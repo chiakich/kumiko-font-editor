@@ -7,6 +7,7 @@ import {
   serializeDesignspace,
 } from '@/lib/fontFormats/designspace'
 import {
+  buildMultiMasterFontData,
   buildUfoFontLevelFontData,
   parseUfoMetadataFiles,
 } from '@/lib/fontFormats/ufoFormat'
@@ -37,6 +38,7 @@ import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { GitWorktree } from '@/lib/git/worktree'
 import {
   buildKumikoUfoExportManifest,
+  type KumikoUfoExportManifest,
   type KumikoUfoExportManifestUfo,
 } from '@/lib/github/sync/ufoExportManifest'
 import {
@@ -108,28 +110,36 @@ const asKumikoWritesIt = (text: string, path: string) => {
 const readImportedLib = async (
   worktree: GitWorktree,
   projectId: string,
-  ufo: KumikoUfoExportManifestUfo,
+  manifest: KumikoUfoExportManifest,
   headOids: ReadonlyMap<string, string>
 ) => {
-  const { relativePath, ufoId } = ufo.metadata
-  const files: Record<string, string> = {}
-  for (const name of UFO_FONT_LEVEL_FILE_NAMES) {
-    const oid = headOids.get(`${relativePath}/${name}`)
-    if (oid) {
-      files[name] = await readText(worktree, oid)
+  const records = []
+  for (const { metadata } of manifest.ufos) {
+    const { relativePath, ufoId } = metadata
+    const files: Record<string, string> = {}
+    for (const name of UFO_FONT_LEVEL_FILE_NAMES) {
+      const oid = headOids.get(`${relativePath}/${name}`)
+      if (oid) {
+        files[name] = await readText(worktree, oid)
+      }
     }
-  }
-  const { metadata } = parseUfoMetadataFiles({
-    projectId,
-    ufo: { ufoId, relativePath, files },
-    updatedAt: 0,
-  })
-  return asPlistDict(
-    parseXmlPlist(
-      serializeXmlPlist(
-        buildUfoLibFromFontData(buildUfoFontLevelFontData(metadata))
-      )
+    const ufo = { ufoId, relativePath, files }
+    records.push(
+      parseUfoMetadataFiles({ projectId, ufo, updatedAt: 0 }).metadata
     )
+  }
+  const path = manifest.designspace?.relativePath
+  const oid = path && headOids.get(path)
+  const fontData =
+    path && oid
+      ? buildMultiMasterFontData(
+          records,
+          [],
+          parseDesignspace(await readText(worktree, oid), path)
+        )
+      : buildUfoFontLevelFontData(records[0]!)
+  return asPlistDict(
+    parseXmlPlist(serializeXmlPlist(buildUfoLibFromFontData(fontData)))
   )
 }
 
@@ -361,6 +371,7 @@ export const collectLocalChanges = async (input: {
 
   const namesInHead = new Set<string>()
   let isNameHeldBack = false
+  let imported: Record<string, unknown> | null = null
   for (const ufo of manifest.ufos) {
     const ufoDir = ufo.metadata.relativePath
     let defaultContents: Record<string, unknown> = {}
@@ -437,7 +448,12 @@ export const collectLocalChanges = async (input: {
       continue
     }
     if (isUfoInHead(ufo)) {
-      const imported = await readImportedLib(worktree, projectId, ufo, headOids)
+      imported ??= await readImportedLib(
+        worktree,
+        projectId,
+        manifest,
+        headOids
+      )
       for (const key of Object.keys(local)) {
         if (!(key in before) && isSamePlistValue(local[key], imported[key])) {
           delete local[key]

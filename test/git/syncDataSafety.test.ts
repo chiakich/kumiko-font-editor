@@ -133,8 +133,9 @@ describe('sending only what was confirmed', () => {
 
 describe('leaving font settings alone', () => {
   // The same fields a real import fills in, which the harness leaves out.
-  const setupImported = async (id: string) => {
+  const setupImported = async (id: string, designspace?: string) => {
     const files = {
+      ...(designspace ? { 'F.designspace': designspace } : {}),
       [`${UFO}/metainfo.plist`]: plist(
         '<dict><key>formatVersion</key><integer>3</integer></dict>'
       ),
@@ -154,15 +155,21 @@ describe('leaving font settings alone', () => {
     const { fontData } = imported
     const p = await setup(id, {
       files,
-      tweak: (project) =>
+      tweak: (project, ufo) => {
+        ufo.ufoId = imported.metadataRecords[0]!.ufoId
+        project.sourceFormat = imported.projectSourceFormat
+        project.sourceData!.ufo!.designspacePath =
+          imported.projectSourceData.ufo!.designspacePath
         Object.assign(project, {
+          axes: fontData.axes,
           fontInfo: fontData.fontInfo,
           unitsPerEm: fontData.unitsPerEm,
           sources: fontData.sources,
           exportInstances: fontData.exportInstances,
           statusDefinitions: fontData.statusDefinitions,
           settings: fontData.settings,
-        }),
+        })
+      },
     })
     return p
   }
@@ -189,6 +196,18 @@ describe('leaving font settings alone', () => {
     expect(text).not.toContain('fontra')
   })
 
+  it('does the same for a font with a designspace', async () => {
+    const p = await setupImported(
+      'settings-designspace',
+      '<designspace format="4.1"><axes><axis tag="wght" name="Weight" minimum="100" default="100" maximum="700"/></axes><sources><source filename="Font.ufo" name="Regular"><location><dimension name="Weight" xvalue="100"/></location></source></sources><instances><instance name="Bold" stylename="Bold"><location><dimension name="Weight" xvalue="700"/></location></instance></instances></designspace>'
+    )
+    expect((await projectOf(p)).exportInstances).toHaveLength(1)
+    await p.addGlyph('aaa3')
+    const text = await p.readText(await p.send(), LIB)
+    expect(text).toContain('aaa3')
+    expect(text).not.toContain('com.kumiko')
+  })
+
   it('still sends a setting the user changed', async () => {
     const p = await setupImported('settings-changed')
     const { settings } = await projectOf(p)
@@ -204,6 +223,7 @@ describe('leaving font settings alone', () => {
       syncDirty: 1,
     })
     await p.setWidth('aaa5', 640)
+    // Only creating a glyph sets this name, and that marks the project too.
     await p.setProjectDirty(1)
     await p.send({ excludeGlyphIds: ['bbb1'] })
     expect(await p.readText(await p.send(), LIB)).toContain('new.name')
