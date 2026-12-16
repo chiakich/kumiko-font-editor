@@ -1,6 +1,10 @@
 import 'fake-indexeddb/auto'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reloadProjectFromPersistence } from '@/features/common/glyphInspector/utils/reloadProject'
+import { importUfoWorkspaceEntries } from '@/lib/fontFormats/ufoFormat'
+import { loadProjectDraftMetadata } from '@/lib/project/projectRepository'
+import { useStore } from '@/store'
 import { parseXmlTree } from '@/lib/fontFormats/xmlTree'
 import { readTreeOids } from '@/lib/git/commitTree'
 import {
@@ -22,7 +26,7 @@ import {
   saveKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
-import { UFO, glif, lib, plist, setup } from './collaborationHarness'
+import { UFO, glif, lib, listing, plist, setup } from './collaborationHarness'
 import { heads, resetRemote } from './fakeRemote'
 
 vi.stubGlobal('self', { location: { origin: 'https://kumiko.test' } })
@@ -124,6 +128,128 @@ describe('sending only what was confirmed', () => {
       (glyph) => glyph.updatedAt === -1
     )
     expect((await p.record('bbb1'))?.syncDirty).toBe(1)
+  })
+})
+
+describe('leaving font settings alone', () => {
+  // The same fields a real import fills in, which the harness leaves out.
+  const setupImported = async (id: string) => {
+    const files = {
+      [`${UFO}/metainfo.plist`]: plist(
+        '<dict><key>formatVersion</key><integer>3</integer></dict>'
+      ),
+      [`${UFO}/fontinfo.plist`]: plist(
+        '<dict><key>ascender</key><integer>880</integer><key>styleName</key><string>Regular</string><key>unitsPerEm</key><integer>1000</integer></dict>'
+      ),
+    }
+    const imported = await importUfoWorkspaceEntries(
+      Object.entries({
+        ...files,
+        [`${UFO}/lib.plist`]: lib(['aaa1', 'aaa5', 'bbb1']),
+        [`${UFO}/glyphs/contents.plist`]: listing(['aaa1']),
+        [`${UFO}/glyphs/aaa1.glif`]: glif('aaa1', 500),
+      }).map(([relativePath, text]) => ({ relativePath, text })),
+      { title: 'Font', sourceFolderName: 'repo' } as never
+    )
+    const { fontData } = imported
+    const p = await setup(id, {
+      files,
+      tweak: (project) =>
+        Object.assign(project, {
+          fontInfo: fontData.fontInfo,
+          unitsPerEm: fontData.unitsPerEm,
+          sources: fontData.sources,
+          exportInstances: fontData.exportInstances,
+          statusDefinitions: fontData.statusDefinitions,
+          settings: fontData.settings,
+        }),
+    })
+    return p
+  }
+  const libChange = async (p: Project, sent: string) =>
+    (await p.changedPaths(p.base, sent)).includes(LIB)
+
+  it('does not offer the project after a glyph was held back', async () => {
+    const p = await setupImported('settings-held-back')
+    await p.setWidth('aaa5', 640)
+    await p.setWidth('bbb1', 640)
+    await p.send({ excludeGlyphIds: ['bbb1'] })
+    expect((await projectOf(p)).syncDirty).toBe(0)
+    expect((await p.record('bbb1'))?.syncDirty).toBe(1)
+    expect(await libChange(p, await p.send())).toBe(false)
+  })
+
+  it('adds only the name when a glyph is added', async () => {
+    const p = await setupImported('settings-added')
+    expect((await projectOf(p)).settings).toBeTruthy()
+    await p.addGlyph('aaa3')
+    const text = await p.readText(await p.send(), LIB)
+    expect(text).toContain('aaa3')
+    expect(text).not.toContain('com.kumiko')
+    expect(text).not.toContain('fontra')
+  })
+
+  it('still sends a setting the user changed', async () => {
+    const p = await setupImported('settings-changed')
+    const { settings } = await projectOf(p)
+    await patchProject(p, { settings: { ...settings!, notes: 'hello' } })
+    expect(await p.readText(await p.send(), LIB)).toContain('hello')
+  })
+
+  it('remembers a held-back production name', async () => {
+    const p = await setupImported('settings-production')
+    await saveKumikoGlyphRecord({
+      ...(await p.record('bbb1'))!,
+      production: 'new.name',
+      syncDirty: 1,
+    })
+    await p.setWidth('aaa5', 640)
+    await p.setProjectDirty(1)
+    await p.send({ excludeGlyphIds: ['bbb1'] })
+    expect(await p.readText(await p.send(), LIB)).toContain('new.name')
+  })
+})
+
+describe('reloading what a sync stored', () => {
+  it('stays on the glyph being edited and drops the old undo steps', async () => {
+    const p = await setup('reload-editor')
+    const open = (await loadProjectDraftMetadata(p.projectId))!
+    const store = useStore.getState()
+    store.loadProjectState(open.id, open.title, open.fontData!)
+    store.setSelectedGlyphId('bbb1')
+    useStore.setState({
+      workspaceView: 'editor',
+      editorGlyphIds: ['aaa1', 'bbb1'],
+      editorActiveGlyphIndex: 1,
+    })
+    await p.setWidth('bbb1', 700)
+    await reloadProjectFromPersistence(p.projectId)
+    const after = useStore.getState()
+    expect(after).toMatchObject({
+      workspaceView: 'editor',
+      editorGlyphIds: ['aaa1', 'bbb1'],
+      editorActiveGlyphIndex: 1,
+      selectedGlyphId: 'bbb1',
+    })
+    expect(after.fontData!.glyphs.bbb1!.layers![UFO]!.metrics.width).toBe(700)
+    expect(useStore.temporal.getState().pastStates).toHaveLength(0)
+  })
+
+  it('opens the overview when an open glyph is gone', async () => {
+    const p = await setup('reload-gone')
+    const open = (await loadProjectDraftMetadata(p.projectId))!
+    useStore.getState().loadProjectState(open.id, open.title, open.fontData!)
+    useStore.setState({ workspaceView: 'editor', editorGlyphIds: ['aaa5'] })
+    await p.deleteGlyph('aaa5')
+    await reloadProjectFromPersistence(p.projectId)
+    expect(useStore.getState().workspaceView).toBe('overview')
+  })
+
+  it('leaves another open project alone', async () => {
+    const p = await setup('reload-other')
+    useStore.setState({ projectId: 'something-else' })
+    await reloadProjectFromPersistence(p.projectId)
+    expect(useStore.getState().projectId).toBe('something-else')
   })
 })
 

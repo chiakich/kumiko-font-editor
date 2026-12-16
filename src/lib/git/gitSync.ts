@@ -151,6 +151,7 @@ export interface GitCommitAndPushResult {
   // and they stay unsent.
   excludedPaths: string[]
   excludedGlyphIds: string[]
+  isProjectHeldBack: boolean
   deletedPaths: string[]
   glyphIdByPath: ReadonlyMap<string, string>
   glyphRevisions: ReadonlyMap<string, number>
@@ -270,6 +271,7 @@ const sendUnsentChanges = async (
     writtenPaths: changes.writtenPaths,
     excludedPaths: changes.excludedPaths,
     excludedGlyphIds: changes.excludedGlyphIds,
+    isProjectHeldBack: changes.isProjectHeldBack,
     deletedPaths: [...changes.oids].flatMap(([path, oid]) =>
       oid === null ? [path] : []
     ),
@@ -447,6 +449,10 @@ export const readRemoteUfoFolders = async (input: {
   const sources = listProjectUfoSources(project)
   const wanted = new Set(input.paths)
   const folders: ParsedUfoFolder[] = []
+  const oids = await readTreeOids(input.worktree, input.remoteHeadSha)
+  // Without it every file parses the whole pack index again, which on a CJK
+  // font turns seconds into many minutes. Dropped with this call.
+  const cache = {}
 
   for (const source of sources) {
     const prefix = `${source.relativePath}/`
@@ -462,13 +468,15 @@ export const readRemoteUfoFolders = async (input: {
     }
 
     for (const innerPath of innerPaths) {
-      const text = await readBlobAtCommit({
-        worktree: input.worktree,
-        oid: input.remoteHeadSha,
-        filepath: `${source.relativePath}/${innerPath}`,
-      })
-      if (text !== null) {
-        files[innerPath] = text
+      const oid = oids.get(`${source.relativePath}/${innerPath}`)
+      if (oid) {
+        const { blob } = await git.readBlob({
+          fs: input.worktree.fs,
+          dir: input.worktree.dir,
+          oid,
+          cache,
+        })
+        files[innerPath] = new TextDecoder().decode(blob)
       }
     }
 
@@ -872,6 +880,7 @@ export interface GitCommitSyncedInput {
   // Paths struck out of this commit: they stay dirty for a later send.
   excludedPaths?: readonly string[]
   excludedGlyphIds?: readonly string[]
+  isProjectHeldBack?: boolean
   deletedPaths?: readonly string[]
   glyphIdByPath?: ReadonlyMap<string, string>
   glyphRevisions?: ReadonlyMap<string, number>
@@ -910,12 +919,11 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
   if (!project) {
     return
   }
-  // Any held-back path leaves the project ahead of the branch, glyph or not:
-  // font-level files (fontinfo, features, kerning) carry no glyph id, so
-  // counting glyphs alone would report a project as clean while a struck-out
-  // font change is still unsent.
+  // A held-back glyph edit stays unsent on its own record. Marking the project
+  // for it too would offer font settings nobody touched. Font-level files carry
+  // no glyph id, so only the project can keep those unsent.
   const hasPendingChanges =
-    (input.excludedPaths ?? []).length > 0 ||
+    (input.isProjectHeldBack ?? (input.excludedPaths ?? []).length > 0) ||
     (input.projectRevision !== undefined &&
       input.projectRevision !== projectRevisionOf(project))
 
