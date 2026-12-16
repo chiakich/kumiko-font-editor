@@ -1,3 +1,4 @@
+import { buildSuggestedGitHubBranchName } from '@/features/common/glyphInspector/utils/githubCommitFlowUtils'
 import { describe, expect, it } from 'vitest'
 import type { GitHubForkStatus } from '@/lib/github/githubAuth'
 import type { GitHubSyncTarget } from '@/lib/github/sync/types'
@@ -205,5 +206,22 @@ describe('after a commit lands', () => {
         3
       ).compareUrl
     ).toBeNull()
+  })
+})
+
+describe('buildSuggestedGitHubBranchName', () => {
+  it.each([
+    [['uni4E00', 'uni4E01', 'A'], 'kumiko/uni4e00-uni4e01'],
+    [['a.sc'], 'kumiko/a.sc'],
+    [['.notdef'], 'kumiko/notdef'],
+    [['A', '.notdef'], 'kumiko/a-.notdef'],
+    [['a..b c~^:?*[\\'], 'kumiko/a.b-c'],
+    [['x.lock'], 'kumiko/x'],
+  ])('names %j in a way git accepts', (names, expected) => {
+    expect(buildSuggestedGitHubBranchName(names)).toBe(expected)
+  })
+
+  it('falls back when no usable character is left', () => {
+    expect(buildSuggestedGitHubBranchName(['...'])).toMatch(/^kumiko\/patch-/)
   })
 })

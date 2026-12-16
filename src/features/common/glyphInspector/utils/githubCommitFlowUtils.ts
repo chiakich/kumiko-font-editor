@@ -18,7 +18,16 @@ export const resolveGitHubBranchSelection = (
   requestedBranch?: string
 ) => requestedBranch?.trim() || forkStatus.selectedBranch || ''
 
+// Git refuses some names a glyph may have, such as `.notdef`.
+const toBranchSegment = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/(\.lock)+$/, '')
+    .replace(/^[.-]+|[.-]+$/g, '')
+
 export const buildSuggestedGitHubBranchName = (glyphNames: string[]) =>
   `kumiko/${
-    glyphNames.slice(0, 2).join('-').toLowerCase() || `patch-${Date.now()}`
+    toBranchSegment(glyphNames.slice(0, 2).join('-')) || `patch-${Date.now()}`
   }`
