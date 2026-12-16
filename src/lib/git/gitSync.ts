@@ -260,6 +260,7 @@ const sendUnsentChanges = async (
     worktree,
     repo: input.pushRepo,
     branch: input.pushBranch,
+    sharedBranch: input.baseBranch,
     commitSha,
   })
   await clearSupersededTip(worktree, input.pushBranch)
@@ -375,6 +376,7 @@ const pushCommit = async (input: {
   worktree: GitWorktree
   repo: string
   branch: string
+  sharedBranch: string | null | undefined
   commitSha: string
 }) => {
   const { worktree } = input
@@ -387,6 +389,7 @@ const pushCommit = async (input: {
       repo: input.repo,
       localRef: pendingRef,
       remoteRef: `refs/heads/${input.branch}`,
+      sharedBranch: input.sharedBranch,
     })
   } catch (error) {
     // A branch tip that was never fetched surfaces as a missing object.
@@ -719,6 +722,7 @@ export const updateGitDraftFromUpstream = async (input: {
     worktree,
     repo: input.pushRepo,
     branch: input.pushBranch,
+    sharedBranch: upstreamBranch,
     commitSha,
   })
   return { commitSha, isPushed: true }

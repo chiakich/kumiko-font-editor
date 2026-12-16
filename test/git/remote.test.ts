@@ -4,6 +4,7 @@ import { createGitFs } from '@/lib/git/gitFileSystem'
 import {
   fetchRemoteBranch,
   gitProxyUrlFor,
+  pushBranch,
   readBlobAtCommit,
   trackingRefFor,
 } from '@/lib/git/remote'
@@ -124,5 +125,70 @@ describe('remote auth failures', () => {
         path: 'remote.origin.fetch',
       })
     ).toBe('+refs/heads/*:refs/remotes/origin/*')
+  })
+})
+
+describe('pushing a new branch', () => {
+  const pktLine = (text: string) =>
+    (text.length + 4).toString(16).padStart(4, '0') + text
+  // How many objects the pack carries once `main` is at the given commit.
+  const countPushed = async (
+    sharedBranch: string | undefined,
+    pickMain: (base: string) => string
+  ) => {
+    const worktree = await makeWorktree()
+    const { fs, dir } = worktree
+    const paths = Array.from({ length: 20 }, (_, index) => `${index}.glif`)
+    for (const path of paths) {
+      await fs.promises.writeFile(`${dir}/${path}`, path)
+    }
+    await git.add({ fs, dir, filepath: paths })
+    const base = await git.commit({ fs, dir, message: 'base', author })
+    await fs.promises.writeFile(`${dir}/0.glif`, 'changed')
+    await git.add({ fs, dir, filepath: '0.glif' })
+    await git.commit({
+      fs,
+      dir,
+      message: 'edit',
+      author,
+      ref: 'refs/kumiko/p',
+      parent: [base],
+    })
+
+    let count = 0
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (init.method !== 'POST') {
+        return new Response(
+          `${pktLine('# service=git-receive-pack\n')}0000${pktLine(`${pickMain(base)} refs/heads/main\0report-status\n`)}0000`
+        )
+      }
+      const body = new Uint8Array(
+        await new Response(init.body as BodyInit).arrayBuffer()
+      )
+      const start = new TextDecoder('latin1').decode(body).indexOf('PACK')
+      count = new DataView(body.buffer, start + 8, 4).getUint32(0)
+      const report = `${pktLine('unpack ok\n')}${pktLine('ok refs/heads/draft\n')}0000`
+      return new Response(`${pktLine(`\u0001${report}`)}0000`)
+    })
+    await pushBranch({
+      worktree,
+      repo: 'owner/repo',
+      localRef: 'refs/kumiko/p',
+      remoteRef: 'refs/heads/draft',
+      sharedBranch,
+    })
+    vi.unstubAllGlobals()
+    vi.stubGlobal('self', { location: { origin: 'https://kumiko.test' } })
+    return count
+  }
+
+  it('uploads only what the remote lacks', async () => {
+    // One commit, one tree, one file.
+    expect(await countPushed('main', (base) => base)).toBe(3)
+  })
+
+  it('still sends everything when the shared branch is unknown here', async () => {
+    // Both commits, both trees, and both versions of the edited file.
+    expect(await countPushed('main', () => 'a'.repeat(40))).toBe(25)
   })
 })

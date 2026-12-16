@@ -131,14 +131,29 @@ export const pushBranch = async (input: {
   repo: string
   localRef: string
   remoteRef?: string
+  // A branch the remote already has. Without one, the first push of a new
+  // branch packs and uploads every file of the font.
+  sharedBranch?: string | null
   force?: boolean
 }) => {
+  if (input.sharedBranch) {
+    // git.push only leaves out what is reachable from the remote's HEAD.
+    await git.writeRef({
+      fs: input.worktree.fs,
+      dir: input.worktree.dir,
+      ref: trackingRefFor('HEAD'),
+      value: trackingRefFor(input.sharedBranch),
+      symbolic: true,
+      force: true,
+    })
+  }
   const result = await withRemoteErrorContext(() =>
     git.push({
       fs: input.worktree.fs,
       http,
       dir: input.worktree.dir,
       url: gitProxyUrlFor(input.repo),
+      remote: REMOTE_NAME,
       ref: input.localRef,
       remoteRef: input.remoteRef ?? input.localRef,
       force: input.force ?? false,
