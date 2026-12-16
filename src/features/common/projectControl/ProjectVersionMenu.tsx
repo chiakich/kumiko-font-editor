@@ -221,10 +221,20 @@ export function ProjectVersionMenu({
                             fontSize="xs"
                             fontWeight={600}
                             lineClamp={1}
+                            color={
+                              pendingKey === row.key ? 'blue.700' : undefined
+                            }
                           >
                             {row.ref}
                           </Text>
-                          <Text fontSize="11px" color="mutedForeground">
+                          <Text
+                            fontSize="11px"
+                            color={
+                              pendingKey === row.key
+                                ? 'blue.700'
+                                : 'mutedForeground'
+                            }
+                          >
                             {row.detail}
                           </Text>
                         </Stack>
@@ -310,6 +320,8 @@ export function ProjectVersionMenu({
                     <Button
                       size="xs"
                       variant="ghost"
+                      color="orange.700"
+                      _hover={{ bg: 'orange.100' }}
                       onClick={() => setPendingKey(null)}
                     >
                       {t('glyphInspector.cancel')}

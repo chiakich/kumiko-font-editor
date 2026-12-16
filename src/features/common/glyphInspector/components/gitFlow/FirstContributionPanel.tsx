@@ -128,17 +128,20 @@ export function FirstContributionPanel({
     stage === 'signIn'
       ? {
           bg: 'muted',
+          fg: undefined,
           title: t('gitFlow.firstRun.signInTitle'),
           body: t('gitFlow.firstRun.signInBody', { repo: sourceRepoName }),
         }
       : stage === 'noFork'
         ? {
             bg: 'blue.50',
+            fg: 'blue.700',
             title: t('gitFlow.firstRun.noForkTitle', { repo: sourceRepoName }),
             body: t('gitFlow.firstRun.noForkBody'),
           }
         : {
             bg: 'blue.50',
+            fg: 'blue.700',
             title: t('gitFlow.firstRun.creatingTitle', {
               repo: forkName ?? sourceRepoName,
             }),
@@ -154,7 +157,12 @@ export function FirstContributionPanel({
         borderRadius="md"
         bg={lede.bg}
       >
-        <Box color="mutedForeground" mt="1px" flexShrink={0} aria-hidden="true">
+        <Box
+          color={lede.fg ?? 'mutedForeground'}
+          mt="1px"
+          flexShrink={0}
+          aria-hidden="true"
+        >
           <svg
             width="17"
             height="17"
@@ -169,8 +177,10 @@ export function FirstContributionPanel({
           </svg>
         </Box>
         <Stack gap={1} minWidth={0}>
-          <Text textStyle="label">{lede.title}</Text>
-          <Text textStyle="supporting" color="mutedForeground">
+          <Text textStyle="label" color={lede.fg}>
+            {lede.title}
+          </Text>
+          <Text textStyle="supporting" color={lede.fg ?? 'mutedForeground'}>
             {lede.body}
           </Text>
         </Stack>
