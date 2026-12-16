@@ -54,6 +54,9 @@ export interface GitHubCommitModalProps {
   // The sync report gates the commit, so committing has to wait for it.
   isCheckingSyncStatus: boolean
   isMergingGitHubUpstream: boolean
+  // The project is reloaded afterwards, so nothing may be edited meanwhile.
+  isReplacingProject: boolean
+  isSwitchingGitBranch: boolean
   canCommitToGitHub: boolean
   gitHubCommitMessage: string
   // What the commit will say when the field is left empty.
@@ -99,6 +102,8 @@ export function GitHubCommitModal({
   isCreatingGitHubCommit,
   isCheckingSyncStatus,
   isMergingGitHubUpstream,
+  isReplacingProject,
+  isSwitchingGitBranch,
   canCommitToGitHub,
   gitHubCommitMessage,
   suggestedCommitMessage,
@@ -228,6 +233,7 @@ export function GitHubCommitModal({
     !editableRepo ||
     githubViewer?.canPush === false ||
     isPreparingGitHubCommit ||
+    isReplacingProject ||
     isCheckingSyncStatus
   const primaryLabel = hasBlockingQuality
     ? t('gitFlow.footer.fixQualityFirst')
@@ -255,12 +261,32 @@ export function GitHubCommitModal({
             })}`
           : t('gitFlow.footer.savedLocally')
 
+  if (isSwitchingGitBranch) {
+    return (
+      <Dialog.Root open role="alertdialog" placement="center">
+        <Portal>
+          <Dialog.Backdrop />
+          <Dialog.Positioner>
+            <Dialog.Content maxWidth="320px">
+              <Dialog.Body py={6}>
+                <HStack gap={3}>
+                  <Spinner size="sm" />
+                  <Text>{t('gitFlow.switchingVersion')}</Text>
+                </HStack>
+              </Dialog.Body>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Portal>
+      </Dialog.Root>
+    )
+  }
+
   return (
     <Dialog.Root
       open={isOpen}
       size="cover"
       onOpenChange={(event) => {
-        if (!event.open) {
+        if (!event.open && !isReplacingProject) {
           onClose()
         }
       }}
@@ -314,7 +340,7 @@ export function GitHubCommitModal({
                 </HStack>
               ) : null}
             </Dialog.Header>
-            <DialogCloseButton />
+            <DialogCloseButton disabled={isReplacingProject} />
 
             <Dialog.Body
               display="flex"
@@ -516,7 +542,11 @@ export function GitHubCommitModal({
                 {firstRunStage ? '' : footerMeta}
               </Text>
               <HStack gap={2}>
-                <Button variant="ghost" onClick={onClose}>
+                <Button
+                  variant="ghost"
+                  onClick={onClose}
+                  disabled={isReplacingProject}
+                >
                   {t('glyphInspector.cancel')}
                 </Button>
                 {firstRunStage ? (

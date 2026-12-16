@@ -48,14 +48,16 @@ export const resolveContentHead = async (input: {
   const { worktree, project } = input
   const head = await resolveHeadSha(worktree)
   const source = project?.githubSource
+  const isReplacing = Boolean(await readRef(worktree, REPLACING_REF))
   if (head) {
-    if (await readRef(worktree, REPLACING_REF)) {
+    if (isReplacing) {
       return { sha: head, isTrusted: false }
     }
     if (
       !source?.commitSha ||
       head === source.commitSha ||
-      (await readRef(worktree, CONTENT_MARKER_REF))
+      // An earlier version can move HEAD on without moving the marker.
+      (await readRef(worktree, CONTENT_MARKER_REF)) === head
     ) {
       return { sha: head, isTrusted: true }
     }
@@ -92,7 +94,10 @@ export const resolveContentHead = async (input: {
     sha,
     input.canFetch
   )
-  return { sha: available, isTrusted: available !== null && isFreshImport }
+  return {
+    sha: available,
+    isTrusted: available !== null && isFreshImport && !isReplacing,
+  }
 }
 
 const fetchMissingCommit = async (

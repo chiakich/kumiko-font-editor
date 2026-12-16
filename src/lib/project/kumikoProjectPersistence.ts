@@ -787,6 +787,42 @@ export const updateKumikoGlyphSyncDirtyState = async (
   await transactionDone(transaction)
 }
 
+// Checked and cleared in one transaction, so a save landing in between stays
+// unsent.
+export const markKumikoGlyphsSent = async (
+  keys: KumikoGlyphPrimaryKey[],
+  isSent: (record: KumikoGlyphRecord) => boolean
+) => {
+  if (keys.length === 0) {
+    return
+  }
+  const database = await openDatabase()
+  const transaction = database.transaction(KUMIKO_GLYPHS_STORE, 'readwrite')
+  const store = transaction.objectStore(KUMIKO_GLYPHS_STORE)
+  const timestamp = Date.now()
+  for (const key of keys) {
+    const record = (await requestToPromise(store.get(key))) as
+      | KumikoGlyphRecord
+      | undefined
+    if (!record || !isSent(record)) {
+      continue
+    }
+    const nextRecord = normalizeKumikoGlyphRecord({
+      ...record,
+      syncDirty: 0,
+      exportDirty: 0,
+      updatedAt: timestamp,
+    })
+    const digest = createKumikoGlyphDigest(nextRecord)
+    putKumikoGlyphRecord(store, {
+      ...nextRecord,
+      syncedDigest: digest,
+      exportedDigest: digest,
+    })
+  }
+  await transactionDone(transaction)
+}
+
 export const deleteKumikoGlyphRecordBatch = async (
   keys: KumikoGlyphPrimaryKey[]
 ) => {

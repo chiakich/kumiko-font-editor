@@ -37,6 +37,7 @@ interface CommitAndPushRequest {
     author: GitCommitAuthor
     excludePaths?: readonly string[]
     excludeGlyphIds?: readonly string[]
+    reviewedGlyphIds?: readonly string[]
   }
 }
 
@@ -133,12 +134,27 @@ type GitSyncResponse =
 
 const post = (message: GitSyncResponse) => self.postMessage(message)
 
-self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
+// Each step reads refs and records a concurrent one could move, from another
+// tab included.
+const withProjectLock = (projectId: string, task: () => Promise<void>) =>
+  navigator.locks
+    ? navigator.locks.request(`kumiko-git-sync:${projectId}`, task)
+    : task()
+
+self.onmessage = (event: MessageEvent<GitSyncRequest>) => {
   const request = event.data
-  const requestId = request?.payload?.requestId
-  if (!requestId) {
+  if (!request?.payload?.requestId) {
     return
   }
+  const { payload } = request
+  void withProjectLock(
+    'target' in payload ? payload.target.projectId : payload.projectId,
+    () => handleRequest(request)
+  )
+}
+
+const handleRequest = async (request: GitSyncRequest) => {
+  const { requestId } = request.payload
 
   try {
     if (request.type === 'build-git-sync-report') {
@@ -163,6 +179,7 @@ self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
         author,
         excludePaths,
         excludeGlyphIds,
+        reviewedGlyphIds,
       } = request.payload
       const result = await commitAndPushProject({
         projectId,
@@ -174,6 +191,7 @@ self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
         author,
         excludePaths,
         excludeGlyphIds,
+        reviewedGlyphIds,
       })
       // Bookkeeping stays next to the commit: it reverses the paths the commit
       // actually wrote, so it must not run against a different materialization.

@@ -1,6 +1,6 @@
 import { useDisclosure } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import {
   startGitHubOAuthLogin,
   type GitHubForkStatus,
@@ -30,7 +30,10 @@ import {
   buildChangeReceipt,
   collectSentGlyphChanges,
 } from '@/features/common/glyphInspector/utils/changeReceipt'
-import { useGitHubSyncStatus } from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
+import {
+  APPLY_REMOTE_MUTATION_KEY,
+  useGitHubSyncStatus,
+} from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
 import { buildGlyphCommitMessage } from '@/lib/github/sync/commitMessage'
 import { useGitSyncPrewarm } from '@/features/common/glyphInspector/hooks/useGitSyncPrewarm'
 import { useTranslation } from 'react-i18next'
@@ -95,10 +98,6 @@ export const useGitHubCommitFlow = ({
   const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
   const persistenceStatus = useStore((state) => state.persistenceStatus)
   const persistenceQueue = useStore((state) => state.persistenceQueue)
-  const loadProjectState = useStore((state) => state.loadProjectState)
-  const hydratePersistedLocalChanges = useStore(
-    (state) => state.hydratePersistedLocalChanges
-  )
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
   const activeMasterId = useStore((state) => state.activeMasterId)
   const editLocation = useStore((state) => state.editLocation)
@@ -200,6 +199,8 @@ export const useGitHubCommitFlow = ({
     repoFullName: githubRepoFullName,
     enabled: hasGitHubSource && Boolean(githubViewer),
   })
+  const isApplyingRemote =
+    useIsMutating({ mutationKey: APPLY_REMOTE_MUTATION_KEY }) > 0
   const forkStatusQuery = useGitHubForkStatusQuery({
     repo: githubRepoFullName,
     branch: null,
@@ -249,13 +250,19 @@ export const useGitHubCommitFlow = ({
       })
     )
 
+  const flushOpenDraft = async () => {
+    if (projectId && fontData) {
+      await flushDraft({ projectId, fontData, layerId: selectedLayerId })
+    }
+  }
+
   const handleSwitchGitBranch = (target: { repo: string; branch: string }) =>
     switchGitBranch(flowContext, {
       projectId,
       target,
       isSwitchingGitBranch,
       setIsSwitchingGitBranch,
-      store: { loadProjectState, hydratePersistedLocalChanges },
+      flushDraft: flushOpenDraft,
     })
 
   const handleLoginGitHub = () =>
@@ -313,6 +320,7 @@ export const useGitHubCommitFlow = ({
       gitHubBranchName,
       gitHubCommitMessage,
       suggestedCommitMessage,
+      reviewedGlyphIds: syncReport?.unsentGlyphIds,
       githubViewer,
       persistenceStatus,
       isCommittingToGitHub,
@@ -356,7 +364,7 @@ export const useGitHubCommitFlow = ({
       gitHubBranchName,
       isPending: isUpdatingGitDraft,
       setIsPending: setIsUpdatingGitDraft,
-      store: { loadProjectState, hydratePersistedLocalChanges },
+      flushDraft: flushOpenDraft,
     })
 
   const changeReceipt = buildChangeReceipt({
@@ -383,6 +391,9 @@ export const useGitHubCommitFlow = ({
     // Committing before the report lands would skip the conflict gate.
     isCheckingSyncStatus: syncStatus.isLoading,
     isMergingGitHubUpstream: isUpdatingGitDraft,
+    isReplacingProject:
+      isUpdatingGitDraft || isSwitchingGitBranch || isApplyingRemote,
+    isSwitchingGitBranch,
     canCommitToGitHub,
     gitHubCommitMessage,
     suggestedCommitMessage,

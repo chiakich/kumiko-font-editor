@@ -84,6 +84,22 @@ const skipProlog = (text: string, from: number) => {
   return from
 }
 
+// A quoted attribute value may hold a bare '>'.
+const findTagEnd = (text: string, from: number) => {
+  let quote: string | null = null
+  for (let index = from; index < text.length; index += 1) {
+    const char = text[index]!
+    if (quote) {
+      quote = char === quote ? null : quote
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '>') {
+      return index
+    }
+  }
+  return -1
+}
+
 export const parseXmlTree = (text: string, context: string): XmlNode => {
   const stack: XmlNode[] = []
   let root: XmlNode | null = null
@@ -122,7 +138,7 @@ export const parseXmlTree = (text: string, context: string): XmlNode => {
       continue
     }
 
-    const end = text.indexOf('>', open)
+    const end = findTagEnd(text, open)
     if (end === -1) {
       throw new Error(`Malformed XML: ${context}`)
     }

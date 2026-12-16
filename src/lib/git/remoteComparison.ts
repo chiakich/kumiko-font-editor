@@ -67,6 +67,18 @@ const libPathsOf = (project: KumikoProjectRecord | undefined) =>
       : []
   )
 
+// A repo can hold other files called contents.plist.
+const listingPathsOf = (project: KumikoProjectRecord | undefined) =>
+  new Set(
+    project
+      ? listProjectUfoSources(project).flatMap((source) =>
+          source.layers.map(
+            (layer) => `${source.relativePath}/${layer.glyphDir}/contents.plist`
+          )
+        )
+      : []
+  )
+
 const orUndefined = (oid: string | null | undefined) => oid ?? undefined
 
 // A conflicting key falls to the remote unless the caller keeps the local side.
@@ -275,6 +287,7 @@ export const createIncorporatedCommit = async (input: {
 
   const { baseOids, headOids, remoteOids } = comparison
   const libPaths = libPathsOf(project)
+  const ufoListingPaths = listingPathsOf(project)
   const textStyleOf = (path: string) =>
     project
       ? listProjectUfoSources(project).find((source) =>
@@ -288,7 +301,7 @@ export const createIncorporatedCommit = async (input: {
     const remoteOid = remoteOids.get(path) ?? null
     const baseOid = baseOids.get(path) ?? null
     if (
-      path.endsWith('/contents.plist') &&
+      ufoListingPaths.has(path) &&
       headOid !== null &&
       remoteOid !== null &&
       headOid !== remoteOid

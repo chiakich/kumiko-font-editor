@@ -31,6 +31,8 @@ import type {
 import {
   parseUfoKerning,
   parseVerticalKerningLib,
+  relinkKerningPairs,
+  ufoKerningGroupKeys,
 } from '@/lib/fontFormats/ufoKerning'
 import {
   KUMIKO_SETTINGS_LIB_KEY,
@@ -41,9 +43,10 @@ import {
   designspaceToFontAxes,
   parseDesignspace,
 } from '@/lib/fontFormats/designspace'
+import { buildKerningGroupMaps } from '@/lib/kerning/resolveKerning'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import { changeDraftsForProject, sameGitTarget } from '@/lib/git/collaboration'
-import type { GlyphLayerData } from '@/domain'
+import type { GlyphLayerData, KerningPair } from '@/domain'
 import {
   glyphDataToKumikoGlyphRecord,
   kumikoGlyphRecordToGlyphData,
@@ -54,6 +57,7 @@ import {
   resolvePulledLayerId,
   type KumikoProjectUfoSource,
 } from '@/lib/github/sync/ufoExportSources'
+import { buildMetadata } from '@/lib/github/sync/ufoExportManifest'
 import { ufoGlyphToGlyphData } from '@/lib/github/sync/ufoGlyphRecords'
 
 export interface ApplyRemoteResult {
@@ -115,18 +119,36 @@ const pickPulledFontFields = (input: {
           ...(KUMIKO_SETTINGS_LIB_KEY in remoteLib
             ? { settings: remote.settings }
             : {}),
-          verticalKerningPairs: remote.verticalKerningPairs,
-        }
-      : {}),
-    ...(takenFiles.has('groups.plist') || takenFiles.has('kerning.plist')
-      ? {
-          kerningGroups: remote.kerningGroups,
-          kerningPairs: remote.kerningPairs,
         }
       : {}),
     ...(takenFiles.has('features.fea')
       ? { openTypeFeatures: remote.openTypeFeatures }
       : {}),
+  }
+}
+
+// Pairs name their groups by id here and by groups.plist key in a UFO. Taking
+// only one of the two files has to keep the other side's references resolving.
+const makeKerningLinker = (
+  project: KumikoProjectRecord,
+  groupsExtra: Record<string, unknown> | null | undefined,
+  tookGroups: boolean
+) => {
+  const keyById = ufoKerningGroupKeys(project.kerningGroups, groupsExtra)
+  const idByKey = new Map([...keyById].map(([id, key]) => [key, id]))
+  const { groupByReference } = buildKerningGroupMaps(project.kerningGroups)
+  return {
+    kept: (pairs: KerningPair[]) =>
+      tookGroups
+        ? relinkKerningPairs(pairs, (classId) => {
+            const group = groupByReference.get(classId)
+            return group && keyById.get(group.id)
+          })
+        : pairs,
+    pulled: (pairs: KerningPair[]) =>
+      tookGroups
+        ? pairs
+        : relinkKerningPairs(pairs, (classId) => idByKey.get(classId)),
   }
 }
 
@@ -439,6 +461,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   const appliedFontLevelShas: Record<string, string> = {}
   let applyFontLevel = false
   const takenFontFiles = new Set<string>()
+  const removedLibPaths = new Set<string>()
   for (const entry of fontLevelEntries) {
     const takeRemote =
       entry.status === 'remoteModified' ||
@@ -462,6 +485,11 @@ export const applyKumikoRemoteSnapshot = async (input: {
       if (entry.remoteSha) {
         appliedFontLevelShas[entry.path] = entry.remoteSha
       }
+      appliedCount += 1
+      continue
+    }
+    if (takeRemote && !entry.remoteSha && entry.fileName === 'lib.plist') {
+      removedLibPaths.add(entry.path)
       appliedCount += 1
       continue
     }
@@ -605,31 +633,20 @@ export const applyKumikoRemoteSnapshot = async (input: {
     const staleIds = scan.metadata
       .filter(
         (glyph) =>
-          !recordsToSave.has(glyph.glyphId) &&
-          !glyphsWithLocalEdits.has(glyph.glyphId) &&
+          // An archive's lib does not carry unsent names the way a merged one does.
+          (input.remoteUfos || !glyphsWithLocalEdits.has(glyph.glyphId)) &&
           (glyph.production ?? glyph.glyphId) !==
             (names[glyph.glyphId] ?? glyph.glyphId)
       )
       .map((glyph) => makeKumikoGlyphKey(input.projectId, glyph.glyphId))
-    for (const glyph of await loadKumikoGlyphRecords(staleIds)) {
+    for (const stored of await loadKumikoGlyphRecords(staleIds)) {
+      const glyph = recordsToSave.get(stored.glyphId) ?? stored
       recordsToSave.set(glyph.glyphId, {
         ...glyph,
         production: names[glyph.glyphId] ?? null,
         updatedAt: timestamp,
       })
     }
-  }
-
-  await input.beforeWrite?.()
-  const deletedIds = new Set(keysToDelete.map(([, glyphId]) => glyphId))
-  for (const glyphId of deletedIds) {
-    recordsToSave.delete(glyphId)
-  }
-  if (recordsToSave.size > 0) {
-    await saveKumikoGlyphRecordBatch([...recordsToSave.values()])
-  }
-  if (keysToDelete.length > 0) {
-    await deleteKumikoGlyphRecordBatch(keysToDelete)
   }
 
   // Re-read each remote UFO through the import parser so pulled font-level
@@ -656,6 +673,18 @@ export const applyKumikoRemoteSnapshot = async (input: {
         })
       : []
   )
+  await input.beforeWrite?.()
+  const deletedIds = new Set(keysToDelete.map(([, glyphId]) => glyphId))
+  for (const glyphId of deletedIds) {
+    recordsToSave.delete(glyphId)
+  }
+  if (recordsToSave.size > 0) {
+    await saveKumikoGlyphRecordBatch([...recordsToSave.values()])
+  }
+  if (keysToDelete.length > 0) {
+    await deleteKumikoGlyphRecordBatch(keysToDelete)
+  }
+
   // Project-level fields come from the primary master; the others contribute
   // their own round-trip stores below.
   const remoteFontLevel =
@@ -674,26 +703,42 @@ export const applyKumikoRemoteSnapshot = async (input: {
 
   // Remote kerning.plist changes on non-default UFOs land in the per-master
   // pair sets, so the next push round-trips them instead of clobbering.
-  const nextKerningPairsByMaster = { ...project.kerningPairsByMaster }
-  const nextVerticalKerningPairsByMaster = {
-    ...project.verticalKerningPairsByMaster,
-  }
-  let kerningByMasterChanged = false
-  let verticalKerningByMasterChanged = false
+  const tookGroups = takenFontFiles.has('groups.plist')
+  const links = makeKerningLinker(
+    project,
+    primarySource.groupsExtra,
+    tookGroups
+  )
+  const keptByMaster = (
+    pairsByMaster: Record<string, KerningPair[]> | null | undefined
+  ) =>
+    Object.fromEntries(
+      Object.entries(pairsByMaster ?? {}).map(([id, pairs]) => [
+        id,
+        links.kept(pairs),
+      ])
+    )
+  const nextKerningPairsByMaster = keptByMaster(project.kerningPairsByMaster)
+  const nextVerticalKerningPairsByMaster = keptByMaster(
+    project.verticalKerningPairsByMaster
+  )
+  let kerningByMasterChanged =
+    tookGroups && Boolean(project.kerningPairsByMaster)
+  let verticalKerningByMasterChanged =
+    tookGroups && Boolean(project.verticalKerningPairsByMaster)
   for (const [ufoId, remoteMetadata] of remoteFontLevelByUfoId) {
     for (const fontSource of Object.values(project.sources ?? {})) {
       if (fontSource.ufoId !== ufoId) {
         continue
       }
       if (
-        (tookFile(ufoId, 'kerning.plist') || tookFile(ufoId, 'groups.plist')) &&
-        remoteMetadata?.kerning &&
+        tookFile(ufoId, 'kerning.plist') &&
         project.kerningPairsByMaster?.[fontSource.id]
       ) {
-        nextKerningPairsByMaster[fontSource.id] = parseUfoKerning(
-          remoteMetadata.groups,
-          remoteMetadata.kerning
-        ).kerningPairs
+        nextKerningPairsByMaster[fontSource.id] = links.pulled(
+          parseUfoKerning(remoteMetadata?.groups, remoteMetadata?.kerning)
+            .kerningPairs
+        )
         kerningByMasterChanged = true
       }
       // Only a remote lib that carries the key speaks about vertical kerning:
@@ -704,10 +749,11 @@ export const applyKumikoRemoteSnapshot = async (input: {
         KUMIKO_VERTICAL_KERNING_LIB_KEY in remoteMetadata.lib &&
         project.verticalKerningPairsByMaster?.[fontSource.id]
       ) {
-        nextVerticalKerningPairsByMaster[fontSource.id] =
+        nextVerticalKerningPairsByMaster[fontSource.id] = links.pulled(
           parseVerticalKerningLib(
             remoteMetadata.lib[KUMIKO_VERTICAL_KERNING_LIB_KEY]
           )
+        )
         verticalKerningByMasterChanged = true
       }
     }
@@ -723,6 +769,19 @@ export const applyKumikoRemoteSnapshot = async (input: {
           takenFiles: takenFontFiles,
         })
       : {}),
+    ...(remoteFontData && tookGroups
+      ? { kerningGroups: remoteFontData.kerningGroups }
+      : {}),
+    kerningPairs:
+      remoteFontData && takenFontFiles.has('kerning.plist')
+        ? links.pulled(remoteFontData.kerningPairs ?? [])
+        : project.kerningPairs && links.kept(project.kerningPairs),
+    verticalKerningPairs:
+      remoteFontData && takenFontFiles.has('lib.plist')
+        ? remoteFontData.verticalKerningPairs &&
+          links.pulled(remoteFontData.verticalKerningPairs)
+        : project.verticalKerningPairs &&
+          links.kept(project.verticalKerningPairs),
     ...(kerningByMasterChanged
       ? { kerningPairsByMaster: nextKerningPairsByMaster }
       : {}),
@@ -760,6 +819,14 @@ export const applyKumikoRemoteSnapshot = async (input: {
                       ...(tookFile(ufo.ufoId, 'kerning.plist')
                         ? { kerningExtra: remoteMetadata.kerning }
                         : {}),
+                    }
+                  : {}),
+                // What the settings were when the file went away, so a later
+                // send can tell whether the user changed them.
+                ...(removedLibPaths.has(`${ufo.relativePath}/lib.plist`)
+                  ? {
+                      libExtra: buildMetadata(project, ufo.ufoId, {}, [], ufo)
+                        .lib,
                     }
                   : {}),
                 remoteBlobShaByPath: {

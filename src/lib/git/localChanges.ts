@@ -20,6 +20,7 @@ import {
   isSamePlistValue,
   mergePlistDict,
   mergeUfoLib,
+  withoutGlyphNames,
 } from '@/lib/git/derivedPlistMerge'
 import {
   buildProjectAdapters,
@@ -109,6 +110,8 @@ export const collectLocalChanges = async (input: {
   headOids: ReadonlyMap<string, string>
   excludePaths?: readonly string[]
   excludeGlyphIds?: readonly string[]
+  // Unsent glyphs the user was shown. One that turned up later is held back.
+  reviewedGlyphIds?: readonly string[]
 }): Promise<LocalChanges> => {
   const { worktree, projectId, headOids } = input
   // Read before anything is serialized: an edit landing in between then counts
@@ -146,6 +149,11 @@ export const collectLocalChanges = async (input: {
     }
   }
 
+  const isUfoInHead = (ufo: KumikoUfoExportManifestUfo) =>
+    headOids.has(
+      `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}/contents.plist`
+    )
+
   // Rewriting a font-level file whose values are unchanged would only restyle
   // it, or bring back one that was removed upstream.
   const isSameFontFile = async (path: string, text: string) => {
@@ -166,9 +174,7 @@ export const collectLocalChanges = async (input: {
     if (!ufo || !name.endsWith('.plist')) {
       return false
     }
-    const isExistingUfo = headOids.has(
-      `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}/contents.plist`
-    )
+    const isExistingUfo = isUfoInHead(ufo)
     // Kumiko never edits these two, so a difference is always someone else's.
     if (name === 'metainfo.plist' || name === 'layercontents.plist') {
       return isExistingUfo
@@ -202,16 +208,30 @@ export const collectLocalChanges = async (input: {
   // Without a trusted head the project's own file list may have forgotten a
   // deletion, so the listing it was imported from has to stand in for it.
   const listedInHead = new Set<string>()
-  if (!input.head.isTrusted) {
-    for (const ufo of manifest.ufos) {
-      for (const layer of listProjectedLayers(ufo.source)) {
-        const dir = `${ufo.metadata.relativePath}/${layer.glyphDir}`
-        const listing = await readPlistDict(
-          worktree,
-          headOids.get(`${dir}/contents.plist`)
-        )
-        for (const fileName of Object.values(listing)) {
-          listedInHead.add(`${dir}/${String(fileName)}`)
+  for (const ufo of manifest.ufos) {
+    const liveGlyphIds = new Set(ufo.glyphIds)
+    for (const layer of listProjectedLayers(ufo.source)) {
+      const isBackground = layer.layerId !== ufo.defaultLayer.layerId
+      if (input.head.isTrusted && !isBackground) {
+        continue
+      }
+      const dir = `${ufo.metadata.relativePath}/${layer.glyphDir}`
+      const listing = await readPlistDict(
+        worktree,
+        headOids.get(`${dir}/contents.plist`)
+      )
+      for (const [name, fileName] of Object.entries(listing)) {
+        const path = `${dir}/${String(fileName)}`
+        // A background may be filed under another name than its glyph.
+        if (isBackground && !glyphIdByPath.has(path)) {
+          glyphIdByPath.set(path, name)
+        }
+        if (
+          !input.head.isTrusted ||
+          dirtyGlyphIds.has(name) ||
+          (name in ufo.source.contents && !liveGlyphIds.has(name))
+        ) {
+          listedInHead.add(path)
         }
       }
     }
@@ -240,6 +260,14 @@ export const collectLocalChanges = async (input: {
 
   const excluded = new Set(input.excludePaths ?? [])
   const excludedGlyphIds = new Set(input.excludeGlyphIds ?? [])
+  if (input.reviewedGlyphIds) {
+    const reviewed = new Set(input.reviewedGlyphIds)
+    for (const glyphId of dirtyGlyphIds) {
+      if (!reviewed.has(glyphId)) {
+        excludedGlyphIds.add(glyphId)
+      }
+    }
+  }
   const glyphNameOf = (path: string) => {
     const known = glyphIdByPath.get(path)
     if (known) {
@@ -325,8 +353,13 @@ export const collectLocalChanges = async (input: {
             (localNameByFile.get(fileName) ?? name) === name
         )
       )
+      const listedFiles = new Set(Object.values(desired))
       for (const [name, fileName] of local) {
-        if (existsAfter(`${layerDir}/${fileName}`)) {
+        // A held-back rename leaves the file, and so its old name, in place.
+        if (
+          existsAfter(`${layerDir}/${fileName}`) &&
+          (oids.has(`${layerDir}/${fileName}`) || !listedFiles.has(fileName))
+        ) {
           desired[name] = fileName
         }
       }
@@ -347,6 +380,21 @@ export const collectLocalChanges = async (input: {
     }
     const before = await readPlistDict(worktree, headOids.get(libPath))
     const local = asPlistDict(parseXmlPlist(libText))
+    // Removed upstream: only settings changed since then bring it back.
+    if (
+      !headOids.has(libPath) &&
+      isUfoInHead(ufo) &&
+      isSamePlistValue(
+        withoutGlyphNames(local),
+        withoutGlyphNames(
+          asPlistDict(
+            parseXmlPlist(serializeXmlPlist(ufo.source.libExtra ?? {}))
+          )
+        )
+      )
+    ) {
+      continue
+    }
     const beforeOrder = asNames(before['public.glyphOrder'])
     const beforeOrderSet = new Set(beforeOrder)
     const localOrder = asNames(local['public.glyphOrder']).filter(

@@ -119,6 +119,37 @@ const ufoGroupKey = (group: KerningGroup, usedKeys: Set<string>) => {
   return key
 }
 
+// The groups.plist key each group is written under.
+export const ufoKerningGroupKeys = (
+  groups: KerningGroup[] | undefined,
+  extras?: Record<string, unknown> | null
+) => {
+  const usedKeys = new Set(
+    Object.keys(extras ?? {}).filter((name) => !isKerningGroupName(name))
+  )
+  return new Map(
+    (groups ?? []).map((group) => [group.id, ufoGroupKey(group, usedKeys)])
+  )
+}
+
+export const relinkKerningPairs = (
+  pairs: KerningPair[],
+  classIdFor: (classId: string) => string | undefined
+): KerningPair[] => {
+  const relink = (selector: GlyphSelector): GlyphSelector =>
+    selector.kind === 'class'
+      ? {
+          ...selector,
+          classId: classIdFor(selector.classId) ?? selector.classId,
+        }
+      : selector
+  return pairs.map((pair) => ({
+    ...pair,
+    left: relink(pair.left),
+    right: relink(pair.right),
+  }))
+}
+
 // Non-kerning groups from the imported UFO are preserved; kern1/kern2 entries
 // are regenerated from canonical kerning data so edits and deletions stick.
 export const serializeUfoKerning = (
@@ -137,12 +168,12 @@ export const serializeUfoKerning = (
     }
   }
 
-  const usedKeys = new Set(Object.keys(groups))
-  const keyByGroupId = new Map<string, string>()
+  const keyByGroupId = ufoKerningGroupKeys(
+    fontData.kerningGroups,
+    extras?.groups
+  )
   for (const group of fontData.kerningGroups ?? []) {
-    const key = ufoGroupKey(group, usedKeys)
-    keyByGroupId.set(group.id, key)
-    groups[key] = [...group.glyphs]
+    groups[keyByGroupId.get(group.id)!] = [...group.glyphs]
   }
 
   const maps = buildKerningGroupMaps(fontData.kerningGroups)

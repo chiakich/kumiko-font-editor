@@ -50,11 +50,10 @@ import type {
 import {
   listKumikoGlyphSyncMetadataForProject,
   listSyncDirtyKumikoGlyphIds,
-  loadKumikoGlyphRecords,
   loadKumikoProjectRecord,
   makeKumikoGlyphKey,
   saveKumikoProjectRecord,
-  updateKumikoGlyphExportDirtyState,
+  markKumikoGlyphsSent,
   updateKumikoGlyphSyncDirtyState,
 } from '@/lib/project/kumikoProjectPersistence'
 import type { FileStore } from '@/lib/git/fileStore'
@@ -79,6 +78,7 @@ export interface GitSyncReport extends EntitySyncReport {
   mergeBaseSha: string | null
   localHeadSha: string | null
   comparedWith: { repo: string; branch: string }
+  unsentGlyphIds: string[]
 }
 
 const DEFAULT_COMMIT_AUTHOR: GitCommitAuthor = {
@@ -117,6 +117,7 @@ export const buildGitSyncReport = async (input: {
     mergeBaseSha: comparison.mergeBaseSha,
     localHeadSha: comparison.head.sha,
     comparedWith,
+    unsentGlyphIds: [...comparison.local.glyphRevisions.keys()],
   }
 }
 
@@ -181,6 +182,8 @@ export const commitAndPushProject = async (input: {
   // struck out but not which file it lands in — the adapter owns that mapping,
   // so the UI never has to reproduce it or wait for a sync report to learn it.
   excludeGlyphIds?: readonly string[]
+  // From the report the user confirmed; a glyph edited after it is held back.
+  reviewedGlyphIds?: readonly string[]
   store?: FileStore
 }): Promise<GitCommitAndPushResult> => {
   const worktree = await openGitWorktree({
@@ -233,6 +236,7 @@ const sendUnsentChanges = async (
     headOids,
     excludePaths: input.excludePaths,
     excludeGlyphIds: input.excludeGlyphIds,
+    reviewedGlyphIds: input.reviewedGlyphIds,
   })
   const tip = await readSupersededTip(worktree, input.pushBranch)
   const supersededTip =
@@ -666,11 +670,12 @@ export const updateGitDraftFromUpstream = async (input: {
     target: { projectId, repo: input.upstreamRepo, branch: upstreamBranch },
     store: input.store,
   })
+  const conflictMessage = '和合併目標有衝突，請先在同步狀態選擇要保留的版本。'
   if (report.conflicts.length > 0) {
-    throw new Error('和合併目標有衝突，請先在同步狀態選擇要保留的版本。')
+    throw new Error(conflictMessage)
   }
   const [owner = '', repo = ''] = input.upstreamRepo.split('/')
-  await applyGitRemoteChanges({
+  const applied = await applyGitRemoteChanges({
     projectId,
     report: {
       target: { owner, repo, ref: upstreamBranch },
@@ -685,6 +690,10 @@ export const updateGitDraftFromUpstream = async (input: {
     remoteHeadSha: report.remoteHeadSha,
     store: input.store,
   })
+  // An edit saved since the report can contest what it called clean.
+  if (applied.remainingConflicts > 0) {
+    throw new Error(conflictMessage)
+  }
 
   const worktree = await openGitWorktree({ projectId, store: input.store })
   const commitSha = await resolveHeadSha(worktree)
@@ -696,7 +705,7 @@ export const updateGitDraftFromUpstream = async (input: {
     branch !== input.pushBranch ||
     (await readSupersededTip(worktree, input.pushBranch))
   ) {
-    return { commitSha }
+    return { commitSha, isPushed: false }
   }
   await pushCommit({
     worktree,
@@ -704,7 +713,7 @@ export const updateGitDraftFromUpstream = async (input: {
     branch: input.pushBranch,
     commitSha,
   })
-  return { commitSha }
+  return { commitSha, isPushed: true }
 }
 
 // A branch switch changes the project the user is looking at, rather than just
@@ -735,6 +744,17 @@ export const switchGitProjectBranch = async (input: {
     repo: input.target.repo,
     branch: input.target.branch,
   })
+  const remoteDesignspace = await readRemoteDesignspace(
+    worktree,
+    project,
+    fetched.remoteHeadSha
+  )
+  const designspacePath = project.sourceData?.ufo?.designspacePath
+  if (designspacePath && remoteDesignspace === null) {
+    throw new Error(
+      `「${input.target.branch}」沒有「${designspacePath}」，無法直接切換，請重新匯入這個專案。`
+    )
+  }
   const adapters = await buildProjectAdapters(input.target.projectId)
   const entityOwning = (path: string) => {
     for (const adapter of adapters) {
@@ -799,11 +819,7 @@ export const switchGitProjectBranch = async (input: {
     projectId: input.target.projectId,
     report,
     remoteUfos,
-    remoteDesignspace: await readRemoteDesignspace(
-      worktree,
-      project,
-      fetched.remoteHeadSha
-    ),
+    remoteDesignspace,
     beforeWrite: () => suspendContentHead(worktree, fetched.remoteHeadSha),
   })
   await moveContentHead(worktree, input.target.branch, fetched.remoteHeadSha)
@@ -881,19 +897,12 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
   ])
   // A glyph edited while the push was running has a newer revision than the one
   // that was sent, and is still unsent.
-  const dirtyGlyphs = await loadKumikoGlyphRecords(
-    dirtyGlyphIds.map((glyphId) => makeKumikoGlyphKey(projectId, glyphId))
+  await markKumikoGlyphsSent(
+    dirtyGlyphIds.map((glyphId) => makeKumikoGlyphKey(projectId, glyphId)),
+    (glyph) =>
+      !excludedGlyphIds.has(glyph.glyphId) &&
+      (!glyphRevisions || glyphRevisions.get(glyph.glyphId) === glyph.updatedAt)
   )
-  const keys = dirtyGlyphs
-    .filter(
-      (glyph) =>
-        !excludedGlyphIds.has(glyph.glyphId) &&
-        (!glyphRevisions ||
-          glyphRevisions.get(glyph.glyphId) === glyph.updatedAt)
-    )
-    .map((glyph) => makeKumikoGlyphKey(projectId, glyph.glyphId))
-  await updateKumikoGlyphSyncDirtyState(keys, 0)
-  await updateKumikoGlyphExportDirtyState(keys, 0)
   const glyphs = await listKumikoGlyphSyncMetadataForProject(projectId)
 
   // Loaded last, so a draft saved while the push ran is not written over.

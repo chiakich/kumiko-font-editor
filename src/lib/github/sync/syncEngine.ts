@@ -54,6 +54,7 @@ const asProjectSyncReport = (
         entry.status === 'localModified' || entry.status === 'localDeleted'
     ),
     isUpToDate: report.isUpToDate,
+    unsentGlyphIds: report.unsentGlyphIds,
   }
 }
 

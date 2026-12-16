@@ -114,13 +114,18 @@ export const mergeGlyphOrder = (
   if (theirs.length === 0 && base.length === 0) {
     return { value: ours, conflicts: [] }
   }
-  if (hasReordered(base, ours)) {
-    return hasReordered(base, theirs)
-      ? { value: theirs, conflicts: [GLYPH_ORDER_KEY] }
-      : mergeGlyphOrder(base, theirs, ours)
-  }
-
   const baseSet = new Set(base)
+  const isReordered = hasReordered(base, ours)
+  if (isReordered && !hasReordered(base, theirs)) {
+    return mergeGlyphOrder(base, theirs, ours)
+  }
+  const isContested =
+    isReordered &&
+    hasReordered(
+      ours.filter((name) => baseSet.has(name)),
+      theirs
+    )
+
   const oursSet = new Set(ours)
   const merged = theirs.filter(
     (name) => !baseSet.has(name) || oursSet.has(name)
@@ -140,8 +145,15 @@ export const mergeGlyphOrder = (
     }
     present.add(name)
   })
-  return { value: merged, conflicts: [] }
+  return { value: merged, conflicts: isContested ? [GLYPH_ORDER_KEY] : [] }
 }
+
+export const withoutGlyphNames = (lib: PlistDict): PlistDict =>
+  Object.fromEntries(
+    Object.entries(lib).filter(
+      ([key]) => key !== GLYPH_ORDER_KEY && key !== POSTSCRIPT_NAMES_KEY
+    )
+  )
 
 // lib.plist mixes glyph bookkeeping, which merges as a set, with settings that
 // need a decision when both sides changed them.
@@ -160,16 +172,10 @@ export const mergeUfoLib = (
     asPlistDict(ours[POSTSCRIPT_NAMES_KEY]),
     asPlistDict(theirs[POSTSCRIPT_NAMES_KEY])
   )
-  const withoutDerived = (lib: PlistDict) =>
-    Object.fromEntries(
-      Object.entries(lib).filter(
-        ([key]) => key !== GLYPH_ORDER_KEY && key !== POSTSCRIPT_NAMES_KEY
-      )
-    )
   const rest = mergePlistDict(
-    withoutDerived(base),
-    withoutDerived(ours),
-    withoutDerived(theirs)
+    withoutGlyphNames(base),
+    withoutGlyphNames(ours),
+    withoutGlyphNames(theirs)
   )
 
   // Seed from theirs so the derived keys keep their position in the file.

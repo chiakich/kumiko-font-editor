@@ -99,6 +99,7 @@ export const commitAndPushProjectInWorker = (input: {
   author: GitCommitAuthor
   excludePaths?: readonly string[]
   excludeGlyphIds?: readonly string[]
+  reviewedGlyphIds?: readonly string[]
 }) => request<GitCommitAndPushResult>('commit-and-push', { ...input })
 
 // Pulling parses every remote glif it touches. That used to need DOMParser,
