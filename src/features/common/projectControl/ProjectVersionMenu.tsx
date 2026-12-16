@@ -195,7 +195,11 @@ export function ProjectVersionMenu({
                       }
                       textAlign="left"
                       cursor={row.isActive ? 'default' : 'pointer'}
-                      _hover={row.isActive ? undefined : { bg: 'muted' }}
+                      _hover={
+                        row.isActive || pendingKey === row.key
+                          ? undefined
+                          : { bg: 'muted' }
+                      }
                     >
                       <HStack gap={2} minWidth={0}>
                         <Box
@@ -321,7 +325,8 @@ export function ProjectVersionMenu({
                       size="xs"
                       variant="ghost"
                       color="orange.700"
-                      _hover={{ bg: 'orange.100' }}
+                      _hover={{ bg: 'orange.100', color: 'orange.700' }}
+                      _active={{ bg: 'orange.100', color: 'orange.700' }}
                       onClick={() => setPendingKey(null)}
                     >
                       {t('glyphInspector.cancel')}
