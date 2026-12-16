@@ -258,6 +258,23 @@ export const getUfoSource = (
   }
 }
 
+// The layer remote content lands in. A single-UFO import keys its layer by UFO
+// id rather than by UFO layer name, so writing to the canonical name would grow
+// a second layer beside the one being edited.
+export const resolvePulledLayerId = (
+  project: KumikoProjectRecord,
+  source: KumikoProjectUfoSource,
+  existingLayers: Record<string, unknown> | null | undefined
+) => {
+  const canonicalLayerId = getCanonicalLayerIdForUfo(project, source)
+  if (existingLayers?.[canonicalLayerId]) {
+    return canonicalLayerId
+  }
+  return (existingLayers ?? project.sources)?.[source.ufoId]
+    ? source.ufoId
+    : canonicalLayerId
+}
+
 // Kerning plists stay out of repos that never had them and still have no
 // kerning data, so importing a plain UFO does not grow new files. Shared by the
 // commit and report paths so the two can never disagree on the file set.

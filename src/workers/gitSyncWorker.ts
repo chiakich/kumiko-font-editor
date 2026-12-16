@@ -5,6 +5,7 @@ import {
   commitAndPushProject,
   markGitCommitSynced,
   switchGitProjectBranch,
+  updateGitDraftFromUpstream,
   type GitCommitAndPushResult,
   type GitSyncReport,
   type GitSyncTarget,
@@ -55,7 +56,20 @@ interface SwitchBranchRequest {
   payload: { requestId: string; target: GitSyncTarget }
 }
 
+interface UpdateDraftRequest {
+  type: 'update-git-draft'
+  payload: {
+    requestId: string
+    projectId: string
+    upstreamRepo: string
+    upstreamBranch: string
+    pushRepo: string
+    pushBranch: string
+  }
+}
+
 type GitSyncRequest =
+  | UpdateDraftRequest
   | BuildReportRequest
   | CommitAndPushRequest
   | ApplyRemoteRequest
@@ -93,6 +107,14 @@ interface SwitchBranchSuccessResponse {
   }
 }
 
+interface UpdateDraftSuccessResponse {
+  type: 'git-update-draft-success'
+  payload: {
+    requestId: string
+    result: Awaited<ReturnType<typeof updateGitDraftFromUpstream>>
+  }
+}
+
 interface ErrorResponse {
   type: 'git-sync-error'
   payload: {
@@ -106,6 +128,7 @@ type GitSyncResponse =
   | CommitSuccessResponse
   | ApplySuccessResponse
   | SwitchBranchSuccessResponse
+  | UpdateDraftSuccessResponse
   | ErrorResponse
 
 const post = (message: GitSyncResponse) => self.postMessage(message)
@@ -178,6 +201,17 @@ self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
             resolutions,
             remoteHeadSha,
           }),
+        },
+      })
+      return
+    }
+
+    if (request.type === 'update-git-draft') {
+      post({
+        type: 'git-update-draft-success',
+        payload: {
+          requestId,
+          result: await updateGitDraftFromUpstream(request.payload),
         },
       })
       return

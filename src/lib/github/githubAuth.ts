@@ -309,25 +309,6 @@ export const fetchGitHubCompareStatus = async (input: {
   return readJsonOrThrow<GitHubCompareStatusResponse>(response)
 }
 
-export const mergeGitHubUpstream = async (input: {
-  repo: string
-  branchName: string
-}) => {
-  const response = await fetch('/api/github/merge', {
-    method: 'POST',
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(input),
-  })
-  return readJsonOrThrow<{
-    ok: boolean
-    branchName: string
-    message: string
-  }>(response)
-}
-
 export const createGitHubCommit = async (payload: {
   repo: string
   baseBranch: string

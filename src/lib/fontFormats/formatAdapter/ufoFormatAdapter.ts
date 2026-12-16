@@ -54,7 +54,13 @@ export const createUfoFormatAdapter = (layout: UfoLayout): FormatAdapter => {
   ]
   const ufoPrefix = layout.relativePath ? `${layout.relativePath}/` : ''
   const contents = layout.contents ?? {}
-  const knownFileNames = new Set(Object.values(contents))
+  // Looked up once per path in the repository, so it cannot be a scan.
+  const glyphNameByFileName = new Map<string, string>()
+  for (const [glyphName, fileName] of Object.entries(contents)) {
+    if (!glyphNameByFileName.has(fileName)) {
+      glyphNameByFileName.set(fileName, glyphName)
+    }
+  }
 
   const glyphFileName = (glyphName: string) =>
     contents[glyphName] ?? userNameToFileName(glyphName, new Set(), '.glif')
@@ -98,12 +104,11 @@ export const createUfoFormatAdapter = (layout: UfoLayout): FormatAdapter => {
         }
         // The contents map is authoritative; fall back to the file stem so a
         // remote-only glyph still resolves to an entity.
-        const known = Object.entries(contents).find(
-          ([, name]) => name === fileName
-        )
         return {
           kind: 'glyph',
-          name: known?.[0] ?? fileName.slice(0, -'.glif'.length),
+          name:
+            glyphNameByFileName.get(fileName) ??
+            fileName.slice(0, -'.glif'.length),
         }
       }
 
@@ -131,7 +136,9 @@ export const createUfoFormatAdapter = (layout: UfoLayout): FormatAdapter => {
         // contents.plist is ours to rewrite, and a .glif only if our own
         // contents map named it — that map is the last state we synced, so it
         // covers both a glyph we deleted and the old name of one we renamed.
-        return fileName === 'contents.plist' || knownFileNames.has(fileName)
+        return (
+          fileName === 'contents.plist' || glyphNameByFileName.has(fileName)
+        )
       }
       if (!path.startsWith(ufoPrefix)) {
         return false

@@ -4,6 +4,7 @@ import type {
   SyncConflictResolution,
 } from '@/lib/github/sync/types'
 import { loadKumikoProjectRecord } from '@/lib/project/kumikoProjectPersistence'
+import { baseTargetForProject, sameGitTarget } from '@/lib/git/collaboration'
 import type { EntitySyncStatus } from '@/lib/git/entitySync'
 import type { GlyphSyncStatus } from '@/lib/github/sync/types'
 
@@ -60,7 +61,9 @@ export const buildProjectSyncReport = async (input: {
   projectId: string
 }): Promise<ProjectSyncReport | null> => {
   const project = await loadKumikoProjectRecord(input.projectId)
-  const target = project ? resolveKumikoSyncTarget(project) : null
+  const active = project ? resolveKumikoSyncTarget(project) : null
+  const base = project ? baseTargetForProject(project) : null
+  const target = base ?? active
   if (!target) {
     return null
   }
@@ -73,11 +76,20 @@ export const buildProjectSyncReport = async (input: {
     projectId: input.projectId,
     repo: `${target.owner}/${target.repo}`,
     branch: target.ref,
+    ...(active && !sameGitTarget(active, target)
+      ? {
+          draft: {
+            repo: `${active.owner}/${active.repo}`,
+            branch: active.ref,
+          },
+        }
+      : {}),
   })
+  const [owner = '', repo = ''] = report.comparedWith.repo.split('/')
   return asProjectSyncReport(report, {
-    owner: target.owner,
-    repo: target.repo,
-    ref: target.ref,
+    owner,
+    repo,
+    ref: report.comparedWith.branch,
   })
 }
 

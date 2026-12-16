@@ -4,6 +4,7 @@ import type {
   GitSyncReport,
   GitSyncTarget,
   switchGitProjectBranch,
+  updateGitDraftFromUpstream,
 } from '@/lib/git/gitSync'
 import type { GitCommitAuthor } from '@/lib/git/worktree'
 import type {
@@ -13,6 +14,7 @@ import type {
 import { createWorkerRpcClient } from '@/lib/workers/createWorkerRpcClient'
 
 type ApplyRemoteResult = Awaited<ReturnType<typeof applyGitRemoteChanges>>
+type UpdateDraftResult = Awaited<ReturnType<typeof updateGitDraftFromUpstream>>
 type SwitchBranchResult = Awaited<ReturnType<typeof switchGitProjectBranch>>
 
 interface ReportResponse {
@@ -35,6 +37,11 @@ interface SwitchBranchResponse {
   payload: { requestId: string; result: SwitchBranchResult }
 }
 
+interface UpdateDraftResponse {
+  type: 'git-update-draft-success'
+  payload: { requestId: string; result: UpdateDraftResult }
+}
+
 interface ErrorResponse {
   type: 'git-sync-error'
   payload: { requestId: string; message: string }
@@ -45,6 +52,7 @@ type WorkerResponse =
   | CommitResponse
   | ApplyResponse
   | SwitchBranchResponse
+  | UpdateDraftResponse
   | ErrorResponse
 
 const client = createWorkerRpcClient<WorkerResponse, string>({
@@ -102,6 +110,14 @@ export const applyGitRemoteChangesInWorker = (input: {
   resolutions?: Record<string, SyncConflictResolution>
   remoteHeadSha: string
 }) => request<ApplyRemoteResult>('apply-remote', { ...input })
+
+export const updateGitDraftFromUpstreamInWorker = (input: {
+  projectId: string
+  upstreamRepo: string
+  upstreamBranch: string
+  pushRepo: string
+  pushBranch: string
+}) => request<UpdateDraftResult>('update-git-draft', { ...input })
 
 export const switchGitProjectBranchInWorker = (target: GitSyncTarget) =>
   request<SwitchBranchResult>('switch-git-branch', { target })

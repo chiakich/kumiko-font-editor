@@ -46,6 +46,7 @@ describe('sync report transport routing', () => {
       remoteHeadSha: 'remote',
       mergeBaseSha: 'base',
       localHeadSha: 'local',
+      comparedWith: { repo: 'owner/repo', branch: 'main' },
     })
 
     await buildProjectSyncReport({ projectId: 'p1' })
@@ -80,6 +81,7 @@ describe('sync report transport routing', () => {
       remoteHeadSha: 'remote-head',
       mergeBaseSha: 'base-sha',
       localHeadSha: 'local-head',
+      comparedWith: { repo: 'owner/repo', branch: 'main' },
     })
 
     const report = await buildProjectSyncReport({ projectId: 'p1' })
@@ -113,6 +115,7 @@ describe('sync report transport routing', () => {
       remoteHeadSha: 'remote-head',
       mergeBaseSha: 'base-sha',
       localHeadSha: 'local-head',
+      comparedWith: { repo: 'owner/repo', branch: 'main' },
     })
 
     const report = await buildProjectSyncReport({ projectId: 'p1' })

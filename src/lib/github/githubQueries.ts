@@ -10,7 +10,6 @@ import {
   fetchGitHubForkStatus,
   fetchGitHubViewer,
   logoutGitHubOAuth,
-  mergeGitHubUpstream,
   type GitHubCompareStatusResponse,
   type GitHubForkStatus,
 } from '@/lib/github/githubAuth'
@@ -145,11 +144,6 @@ export const useCreateGitHubForkMutation = () => {
     },
   })
 }
-
-export const useMergeGitHubUpstreamMutation = () =>
-  useMutation({
-    mutationFn: mergeGitHubUpstream,
-  })
 
 export const useCreateGitHubCommitMutation = () =>
   useMutation({

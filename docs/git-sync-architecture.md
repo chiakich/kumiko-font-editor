@@ -444,6 +444,20 @@ REST 路徑沒有這個問題：它送的是檔案清單並以 `base_tree` 疊�
 
 **`lib.plist` 的 `public.glyphOrder`（+3,600 行）。** 原本的規則是「補齊清單」——把不在 glyphOrder 裡的字形全部附加上去。但 `public.glyphOrder` 是建議性的，來源只列 11k 個字形（共 14.5k）是它自己的選擇。現在只移除已不存在的 id，不再補齊；使用者新增的字形會透過 `fontData.glyphOrder` 自然進入清單。
 
+### 多人協作：`HEAD` 是「本機內容對應的 commit」（2026-12-16）
+
+用 JYRounded 的真實資料模擬多位貢獻者後，確認原本的基準線從不前進：套用遠端後仍列出同樣的更新，解過的衝突會回來，匯入後才送出第一份修改則會還原別人已合併的字。現在只有一個規則：
+
+> 本機專案 = `HEAD` ＋ 尚未送出的修改
+
+- **報告**：`compareWithRemote` 用 `HEAD` 與合併目標的 merge base 做三方比較。已送出但還沒合併的內容算我們的，不算遠端更新，也不算待送出。第一次送出後仍以合併目標為比較對象；只有草稿分支被別人更新時才改比草稿。
+- **送出**：`collectLocalChanges` 算出未送出的修改，commit 直接疊在 `HEAD` 的 tree 上（`writeTreeFrom`），不經過 index，所以沒提到的路徑不可能被刪除或還原。推送成功後 `HEAD` 才前進。
+- **套用遠端**：全部衝突都有決定後才前進。能快轉就直接指向遠端 commit，否則建立以 `HEAD` 與遠端為雙 parent 的 merge commit。
+- **`contents.plist` 與 `lib.plist`**：以鍵為單位合併。新字插在同系列名稱旁邊，而不是一律加在最後，讓不相鄰的新增在 GitHub 的文字合併下也不衝突。相鄰的新增仍會衝突，由「更新」按鈕在本機合併後推回草稿。
+- **圖層**：單一 UFO 匯入時以 UFO id 當圖層 id，拉取必須寫回同一層（`resolvePulledLayerId`），否則會多長出一個圖層，背景與後續編輯都會遺失。
+
+上面「從 index 建 commit」的段落是歷史紀錄，送出已不走那條路徑。
+
 ### 錯誤要看得見（2026-08-20）
 
 實測回報：commit 失敗時 UI 只顯示 `MultipleGitError: There are multiple errors ... refer to the "errors" property`，完全無法判斷原因。兩個成因：

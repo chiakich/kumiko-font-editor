@@ -822,6 +822,21 @@ describe('applying remote changes from git', () => {
       'Kumiko.ufo/glyphs/A.glif': '<glyph name="A"/>',
     })
 
+    const glyph = await loadKumikoGlyphRecord(
+      makeKumikoGlyphKey('gs-apply-conflict', 'A')
+    )
+    await saveKumikoGlyphRecord({
+      ...glyph!,
+      syncDirty: 1,
+      layers: {
+        ...glyph!.layers,
+        'public.default': {
+          ...glyph!.layers['public.default']!,
+          metrics: { width: 640, lsb: 0, rsb: 640 },
+        },
+      },
+    })
+
     const result = await applyGitRemoteChanges({
       projectId: 'gs-apply-conflict',
       remoteHeadSha: remote,

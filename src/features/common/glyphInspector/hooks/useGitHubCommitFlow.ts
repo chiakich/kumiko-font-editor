@@ -11,7 +11,6 @@ import {
   useGitHubViewerQuery,
   useLoginGitHubMutation,
   useLogoutGitHubMutation,
-  useMergeGitHubUpstreamMutation,
 } from '@/lib/github/githubQueries'
 import { buildCurrentDraftFlushInput } from '@/store/currentDraftFlush'
 import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
@@ -111,6 +110,7 @@ export const useGitHubCommitFlow = ({
   // The git transport does not go through a mutation, so its pending state has
   // to be tracked here or the button stays idle for the whole push.
   const [isCommittingToGitHub, setIsCommittingToGitHub] = useState(false)
+  const [isUpdatingGitDraft, setIsUpdatingGitDraft] = useState(false)
   const [isSwitchingGitBranch, setIsSwitchingGitBranch] = useState(false)
   // A failed push has to stay on screen: a toast that flies away is the wrong
   // place for "nothing was changed, here is git's reason".
@@ -211,7 +211,6 @@ export const useGitHubCommitFlow = ({
   const loginMutation = useLoginGitHubMutation()
   const logoutMutation = useLogoutGitHubMutation()
   const createForkMutation = useCreateGitHubForkMutation()
-  const mergeUpstreamMutation = useMergeGitHubUpstreamMutation()
   const githubForkStatus = forkStatusOverride ?? forkStatusQuery.data ?? null
 
   const flowContext: GitHubCommitFlowContext = {
@@ -335,10 +334,11 @@ export const useGitHubCommitFlow = ({
 
   const handleMergeGitHubUpstream = () =>
     mergeGitHubUpstream(flowContext, {
+      projectId,
       gitHubBranchName,
-      isPending: mergeUpstreamMutation.isPending,
-      mergeUpstream: (variables) =>
-        mergeUpstreamMutation.mutateAsync(variables),
+      isPending: isUpdatingGitDraft,
+      setIsPending: setIsUpdatingGitDraft,
+      store: { loadProjectState, hydratePersistedLocalChanges },
     })
 
   const changeReceipt = buildChangeReceipt({
@@ -364,7 +364,7 @@ export const useGitHubCommitFlow = ({
     isCreatingGitHubCommit: isCommittingToGitHub,
     // Committing before the report lands would skip the conflict gate.
     isCheckingSyncStatus: syncStatus.isLoading,
-    isMergingGitHubUpstream: mergeUpstreamMutation.isPending,
+    isMergingGitHubUpstream: isUpdatingGitDraft,
     canCommitToGitHub,
     gitHubCommitMessage,
     suggestedCommitMessage,

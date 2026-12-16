@@ -575,32 +575,39 @@ export const createGitHubCommit = async (
 export const mergeGitHubUpstream = async (
   ctx: GitHubCommitFlowContext,
   input: {
+    projectId: string | null
     gitHubBranchName: string
     isPending: boolean
-    mergeUpstream: (variables: {
-      repo: string
-      branchName: string
-    }) => Promise<{ branchName: string; message: string }>
+    setIsPending: (value: boolean) => void
+    store: ProjectStateLoaders
   }
 ) => {
-  const { githubRepoFullName, t } = ctx
-  if (!githubRepoFullName || !input.gitHubBranchName.trim()) {
-    return
-  }
-
-  if (input.isPending) {
+  const { githubForkStatus, t } = ctx
+  const { projectId } = input
+  const pushBranch = input.gitHubBranchName.trim()
+  const targetRepo = githubForkStatus?.targetRepo
+  if (!projectId || !targetRepo || !pushBranch || input.isPending) {
     return
   }
 
   try {
-    const result = await input.mergeUpstream({
-      repo: githubRepoFullName,
-      branchName: input.gitHubBranchName.trim(),
+    input.setIsPending(true)
+    const { updateGitDraftFromUpstreamInWorker } =
+      await import('@/lib/git/gitSyncWorkerClient')
+    await updateGitDraftFromUpstreamInWorker({
+      projectId,
+      upstreamRepo: githubForkStatus.sourceRepo.fullName,
+      upstreamBranch: githubForkStatus.sourceRepo.defaultBranch,
+      pushRepo: targetRepo.fullName,
+      pushBranch,
     })
-    await refreshGitHubCompareStatus(ctx, result.branchName)
+    await reloadProjectFromPersistence(input.store, projectId)
+    void ctx.queryClient.invalidateQueries({
+      queryKey: githubSyncReportQueryKey(projectId),
+    })
+    await refreshGitHubCompareStatus(ctx, pushBranch)
     toaster.create({
       title: t('glyphInspector.toast.mergeSuccessTitle'),
-      description: result.message,
       type: 'success',
       duration: 3600,
       closable: true,
@@ -616,5 +623,7 @@ export const mergeGitHubUpstream = async (
       duration: 4200,
       closable: true,
     })
+  } finally {
+    input.setIsPending(false)
   }
 }
