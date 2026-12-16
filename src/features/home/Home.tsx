@@ -1,6 +1,7 @@
 import { Box, Grid, VStack, Separator } from '@chakra-ui/react'
 import { DesignspaceImportChoiceModal } from '@/features/home/components/DesignspaceImportChoiceModal'
 import { GitHubImportCard } from '@/features/home/components/GitHubImportCard'
+import { HomeFooter } from '@/features/home/components/HomeFooter'
 import { HomeHeader } from '@/features/home/components/HomeHeader'
 import { LocalImportCard } from '@/features/home/components/LocalImportCard'
 import { PendingGitHubImportModal } from '@/features/home/components/PendingGitHubImportModal'
@@ -142,6 +143,10 @@ export function Home() {
             onDeleteProject={handleDeleteProject}
             onOpenProject={handleOpenProject}
           />
+
+          <Separator borderColor="border" />
+
+          <HomeFooter />
         </VStack>
       </Box>
     </Box>

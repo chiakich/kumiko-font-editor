@@ -718,6 +718,9 @@
     }
   },
   "home": {
+    "contributionWelcome": "Kumiko is open source. Bug reports, ideas, and contributions are welcome!",
+    "reportIssue": "Report an issue",
+    "contributingGuide": "Contributing guide",
     "cancel": "Cancel",
     "createNewProject": "Create new project",
     "creatingNewProject": "Creating...",

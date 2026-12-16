@@ -718,6 +718,9 @@
     }
   },
   "home": {
+    "contributionWelcome": "Kumiko 是開源專案，歡迎回報問題、提供建議或參與貢獻！",
+    "reportIssue": "回報問題",
+    "contributingGuide": "貢獻指南",
     "cancel": "取消",
     "createNewProject": "建立新專案",
     "creatingNewProject": "建立中...",
