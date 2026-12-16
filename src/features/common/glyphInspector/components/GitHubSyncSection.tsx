@@ -169,7 +169,7 @@ export function GitHubSyncSection({
   if (errorMessage) {
     return (
       <Box borderWidth={1} borderRadius="lg" p={3} borderColor="orange.200">
-        <Text fontSize="sm" color="orange.600">
+        <Text fontSize="sm" color="warningText">
           {t('glyphInspector.syncCheckFailed', { message: errorMessage })}
         </Text>
       </Box>
@@ -184,7 +184,7 @@ export function GitHubSyncSection({
     const hasLocalChanges = report.localChanges.length > 0
     return (
       <Box borderWidth={1} borderRadius="lg" p={3} borderColor="green.200">
-        <Text fontSize="sm" color="green.600">
+        <Text fontSize="sm" color="successText">
           {hasLocalChanges
             ? t('glyphInspector.syncLocalChanges', {
                 count: report.localChanges.length,
@@ -207,7 +207,7 @@ export function GitHubSyncSection({
     >
       <Stack gap={3}>
         {hasRemoteChanges ? (
-          <Text fontSize="sm" color="blue.600">
+          <Text fontSize="sm" color="infoText">
             {t('glyphInspector.syncRemoteChanges', {
               count: report.remoteChanges.length,
             })}
@@ -216,7 +216,7 @@ export function GitHubSyncSection({
 
         {hasConflicts ? (
           <Stack gap={2}>
-            <Text fontSize="sm" fontWeight="medium" color="orange.600">
+            <Text fontSize="sm" fontWeight="medium" color="warningText">
               {t('glyphInspector.syncConflicts', {
                 count: report.conflicts.length,
               })}
@@ -270,7 +270,7 @@ export function GitHubSyncSection({
         </HStack>
 
         {hasConflicts && unresolvedConflictCount > 0 ? (
-          <Text fontSize="xs" color="orange.600">
+          <Text fontSize="xs" color="warningText">
             {t('glyphInspector.syncResolveFirst', {
               count: unresolvedConflictCount,
             })}

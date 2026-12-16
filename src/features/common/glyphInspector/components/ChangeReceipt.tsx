@@ -162,7 +162,7 @@ function ReceiptRow({
         letterSpacing="0.04em"
         flexShrink={0}
         opacity={isVoided ? 0.45 : isConflict ? 1 : 0.62}
-        color={isConflict && !isVoided ? 'red.700' : undefined}
+        color={isConflict && !isVoided ? 'dangerText' : undefined}
       >
         {statusLabel}
       </Text>
@@ -306,7 +306,7 @@ export function ChangeReceipt({
                 pb={1}
                 border="2.5px solid currentColor"
                 borderRadius="sm"
-                color={stamp.tone === 'success' ? 'green.700' : 'red.600'}
+                color={stamp.tone === 'success' ? 'successText' : 'dangerText'}
                 opacity={0.86}
                 transform="translateX(-50%) rotate(-7deg)"
                 style={{ maskImage: stampMask, WebkitMaskImage: stampMask }}
@@ -397,7 +397,7 @@ export function ChangeReceipt({
                     fontSize="11px"
                     opacity={total.emphasis ? 1 : 0.62}
                     fontWeight={total.emphasis ? 600 : 400}
-                    color={total.emphasis ? 'red.700' : undefined}
+                    color={total.emphasis ? 'dangerText' : undefined}
                   >
                     {total.label}
                   </Text>
@@ -405,7 +405,7 @@ export function ChangeReceipt({
                     fontSize="11px"
                     opacity={total.emphasis ? 1 : 0.62}
                     fontWeight={total.emphasis ? 600 : 400}
-                    color={total.emphasis ? 'red.700' : undefined}
+                    color={total.emphasis ? 'dangerText' : undefined}
                   >
                     {total.value}
                   </Text>

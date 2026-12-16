@@ -38,6 +38,11 @@ export const semanticColors = {
   success: 'green.500',
   successForeground: 'black', // fixed dark ink on green
   warning: 'yellow.500',
+  // status text on our own surfaces, which the ramps alone cannot flip
+  dangerText: mode('#8F1D13', '#FF8A7D'),
+  warningText: mode('#B34A01', '#F28E2E'),
+  successText: mode('#417F16', '#A8FF5C'),
+  infoText: mode('#0850B4', '#8CBCFB'),
 
   // lines & focus
   border: mode('#31383C', '#3A3C41'),

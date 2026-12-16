@@ -304,7 +304,9 @@ export function SubmitWorkbench({
             <HStack gap={1.5}>
               <Box
                 color={
-                  qualitySummary.hasBlockingIssues ? 'red.600' : 'green.600'
+                  qualitySummary.hasBlockingIssues
+                    ? 'dangerText'
+                    : 'successText'
                 }
                 aria-hidden="true"
               >
