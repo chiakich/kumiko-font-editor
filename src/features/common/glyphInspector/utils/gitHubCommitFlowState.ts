@@ -138,9 +138,11 @@ export const buildForkStatusPatchAfterCommit = (
 })
 
 export const toGitHubSubmitResult = (
-  result: GitCommitSubmissionResult
+  result: GitCommitSubmissionResult,
+  sentCount: number
 ): GitHubSubmitResult => ({
   branch: result.branchName,
   commitSha: result.commitSha,
   compareUrl: result.compare?.compareUrl ?? null,
+  sentCount,
 })

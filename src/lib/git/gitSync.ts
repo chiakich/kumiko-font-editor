@@ -1,38 +1,45 @@
 import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
 import {
-  buildEntitySyncEntries,
   summarizeEntitySync,
-  type EntitySyncInput,
   type EntitySyncReport,
 } from '@/lib/git/entitySync'
 import {
   fetchRemoteBranch,
   pushBranch,
   readBlobAtCommit,
-  trackingRefFor,
 } from '@/lib/git/remote'
 import {
-  commitWorktree,
   openGitWorktree,
-  resetWorktreeIndex,
-  stageWorktreePaths,
-  syncWorktreeFromProject,
-  checkoutWorktreeBranch,
   type GitCommitAuthor,
   type GitWorktree,
 } from '@/lib/git/worktree'
-import { buildProjectAdapters } from '@/lib/git/projectAdapters'
+import { readTreeOids, writeTreeFrom } from '@/lib/git/commitTree'
 import {
-  listUfoTreePaths,
-  materializeUfoTree,
-} from '@/lib/fontFormats/ufoMaterialize'
+  clearSupersededTip,
+  moveContentHead,
+  readRef,
+  readSupersededTip,
+  resolveContentHead,
+  resolveHeadSha,
+  suspendContentHead,
+  writeRef,
+} from '@/lib/git/contentHead'
+import { collectLocalChanges, projectRevisionOf } from '@/lib/git/localChanges'
+import {
+  compareWithRemote,
+  createIncorporatedCommit,
+  findMergeBaseSha,
+  mergeLibBlobs,
+  type RemoteComparison,
+} from '@/lib/git/remoteComparison'
+import { serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
+import { buildProjectAdapters } from '@/lib/git/projectAdapters'
+import { listUfoTreePaths } from '@/lib/fontFormats/ufoMaterialize'
 import {
   applyKumikoRemoteSnapshot,
-  buildKumikoUfoExportManifest,
   listProjectUfoSources,
   makeContents,
-  type KumikoUfoExportManifest,
 } from '@/lib/github/sync/kumikoUfoSync'
 import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
 import type { ParsedUfoFolder } from '@/lib/fontFormats/ufoFormat'
@@ -46,12 +53,13 @@ import {
   loadKumikoProjectRecord,
   makeKumikoGlyphKey,
   saveKumikoProjectRecord,
-  updateKumikoGlyphExportDirtyState,
+  markKumikoGlyphsSent,
   updateKumikoGlyphSyncDirtyState,
 } from '@/lib/project/kumikoProjectPersistence'
 import type { FileStore } from '@/lib/git/fileStore'
 import {
   baseTargetForProject,
+  changeDraftsForProject,
   sameGitTarget,
   withUpdatedChangeDraft,
 } from '@/lib/git/collaboration'
@@ -60,144 +68,26 @@ export interface GitSyncTarget {
   projectId: string
   repo: string
   branch: string
+  // The submitted draft being worked on. It only matters when someone else
+  // moved it; otherwise the merge target is what can have news.
+  draft?: { repo: string; branch: string } | null
 }
 
 export interface GitSyncReport extends EntitySyncReport {
   remoteHeadSha: string
   mergeBaseSha: string | null
   localHeadSha: string | null
+  comparedWith: { repo: string; branch: string }
+  unsentGlyphIds: string[]
 }
 
-// Hashes materialized local entities instead of holding their bodies. Callers
-// normally pass the dirty scope, so a CJK project stays proportional to the
-// user's changes rather than its total glyph count.
-const collectLocalTree = async (input: {
-  projectId: string
-  scope?: 'all' | 'dirty'
-  manifest?: KumikoUfoExportManifest
-}) => {
-  const files = new Map<
-    string,
-    { oid: string; entity: EntitySyncInput['entity'] }
-  >()
-  for await (const file of materializeUfoTree(input)) {
-    const { oid } = await git.hashBlob({ object: file.text })
-    files.set(file.path, { oid, entity: file.entity })
-  }
-  return files
+const DEFAULT_COMMIT_AUTHOR: GitCommitAuthor = {
+  name: 'Kumiko',
+  email: 'noreply@kumiko.font',
 }
 
-// Collects path → blob OID for one commit in a single walk, rather than reading
-// every file to compare content.
-const collectTreeOids = async (worktree: GitWorktree, oid: string | null) => {
-  const oids = new Map<string, string>()
-  if (!oid) {
-    return oids
-  }
-  try {
-    await git.walk({
-      fs: worktree.fs,
-      dir: worktree.dir,
-      trees: [git.TREE({ ref: oid })],
-      map: async (path, entries) => {
-        const entry = entries?.[0]
-        if (!entry || path === '.') {
-          return
-        }
-        if ((await entry.type()) !== 'blob') {
-          return
-        }
-        const entryOid = await entry.oid()
-        if (entryOid) {
-          oids.set(path, entryOid)
-        }
-      },
-    })
-  } catch {
-    return oids
-  }
-  return oids
-}
-
-// The commit the project was imported from, when the fetch actually brought it
-// in. A force-pushed or pruned branch no longer contains it, and then there is
-// no honest base: reporting conflicts beats inventing a baseline.
-const resolveImportedBaseSha = async (
-  worktree: GitWorktree,
-  projectId: string
-) => {
-  const project = await loadKumikoProjectRecord(projectId)
-  const importedSha = project?.githubSource?.commitSha
-  if (!importedSha) {
-    return null
-  }
-  try {
-    const { type } = await git.readObject({
-      fs: worktree.fs,
-      dir: worktree.dir,
-      oid: importedSha,
-    })
-    return type === 'commit' ? importedSha : null
-  } catch {
-    return null
-  }
-}
-
-// A commit is built from the index, and the index of a fresh worktree holds only
-// what we staged. Every base path we did not stage therefore has to be carried
-// through explicitly, or the commit reads as "delete everything this project did
-// not happen to materialize" — that wiped a repository's README, licence and
-// docs, and later deleted glyphs that only existed on the remote.
-//
-// The rule is deliberately about evidence rather than ownership: a base path is
-// dropped only when this sync decided to delete it. Anything else is carried,
-// whether or not the path looks like ours. Runs after staging so removedPaths is
-// known, and returns the base tree so the caller does not walk it twice.
-const carryBasePaths = async (input: {
-  worktree: GitWorktree
-  baseSha: string
-  writtenPaths: ReadonlySet<string>
-  removedPaths: ReadonlySet<string>
-}) => {
-  const { worktree } = input
-  const baseOids = await collectTreeOids(worktree, input.baseSha)
-  const tracked = new Set(
-    await git
-      .listFiles({ fs: worktree.fs, dir: worktree.dir })
-      .catch(() => [] as string[])
-  )
-
-  for (const [path, oid] of baseOids) {
-    if (tracked.has(path) || input.removedPaths.has(path)) {
-      continue
-    }
-    const blob = await git.readBlob({
-      fs: worktree.fs,
-      dir: worktree.dir,
-      oid,
-    })
-    await worktree.fs.promises.writeFile(`${worktree.dir}/${path}`, blob.blob)
-    await git.add({ fs: worktree.fs, dir: worktree.dir, filepath: path })
-  }
-
-  // Mirror deletions too: a file the base no longer has, and that this sync did
-  // not write, is left over from an earlier branch and must not be resurrected
-  // by our index.
-  for (const path of tracked) {
-    if (baseOids.has(path) || input.writtenPaths.has(path)) {
-      continue
-    }
-    await git
-      .remove({ fs: worktree.fs, dir: worktree.dir, filepath: path })
-      .catch(() => undefined)
-  }
-
-  return baseOids
-}
-
-// Builds a sync report by comparing the local materialization, the merge base
-// and the fetched remote head. No per-file baseline is stored anywhere: the
-// merge base commit is the baseline.
+// Builds a sync report from the merge base, the project and the fetched remote
+// head. No per-file baseline is stored anywhere: the commits are the baseline.
 export const buildGitSyncReport = async (input: {
   target: GitSyncTarget
   store?: FileStore
@@ -206,113 +96,49 @@ export const buildGitSyncReport = async (input: {
     projectId: input.target.projectId,
     store: input.store,
   })
-  const fetched = await fetchRemoteBranch({
-    worktree,
+  const movedDraft = input.target.draft
+    ? await fetchMovedDraft(worktree, input.target.draft)
+    : null
+  const comparedWith = movedDraft?.target ?? {
     repo: input.target.repo,
     branch: input.target.branch,
+  }
+  const fetched =
+    movedDraft?.fetched ??
+    (await fetchRemoteBranch({ worktree, ...comparedWith }))
+  const comparison = await compareWithRemote({
+    worktree,
+    projectId: input.target.projectId,
+    remoteHeadSha: fetched.remoteHeadSha,
   })
+  return {
+    ...summarizeEntitySync(comparison.entries),
+    remoteHeadSha: comparison.remoteHeadSha,
+    mergeBaseSha: comparison.mergeBaseSha,
+    localHeadSha: comparison.head.sha,
+    comparedWith,
+    unsentGlyphIds: [...comparison.local.glyphRevisions.keys()],
+  }
+}
 
-  const project = await loadKumikoProjectRecord(input.target.projectId)
-  const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(
-    input.target.projectId
+const fetchMovedDraft = async (
+  worktree: GitWorktree,
+  target: { repo: string; branch: string }
+) => {
+  // A merged draft is usually deleted, so a missing branch is not an error.
+  const fetched = await fetchRemoteBranch({ worktree, ...target }).catch(
+    () => null
   )
-  const hasPotentialLocalChanges =
-    dirtyGlyphIds.length > 0 || project?.syncDirty === 1
-  const adapters = await buildProjectAdapters(input.target.projectId)
-  const canRemovePath = (path: string) =>
-    adapters.some((adapter) => adapter.canRemovePath(path))
-  // Paths only the remote knows still need an owning entity, and which UFO owns
-  // one depends on the project's real layout.
-  const entityOwning = (path: string) => {
-    for (const adapter of adapters) {
-      const entity = adapter.entityOwning(path)
-      if (entity) {
-        return { entity, mergePolicy: adapter.mergePolicy(entity) }
-      }
-    }
+  if (!fetched) {
     return null
   }
-
-  // A project imported from GitHub has no local git history, so there is no
-  // merge base — and without a base every path looks changed on both sides,
-  // turning a clean project into one conflict per glyph. The import records the
-  // commit it came from, which is exactly the base that history would name.
-  const baseSha =
-    fetched.mergeBaseSha ??
-    (fetched.localHeadSha === null
-      ? await resolveImportedBaseSha(worktree, input.target.projectId)
-      : null)
-
-  // This is the common path after a successful send: HEAD already equals the
-  // fetched copy and IndexedDB has no dirty entity. Do not reserialize or hash
-  // an entire CJK font merely to rediscover that fact.
-  if (!hasPotentialLocalChanges && baseSha === fetched.remoteHeadSha) {
-    return {
-      ...summarizeEntitySync([]),
-      remoteHeadSha: fetched.remoteHeadSha,
-      mergeBaseSha: baseSha,
-      localHeadSha: fetched.localHeadSha,
-    }
-  }
-
-  // Dirty flags are Kumiko's local change index. Hash only the affected
-  // entities; clean paths are known to still equal the merge base.
-  // Both projections below scan every glyph record to build a manifest, so the
-  // report builds one and shares it.
-  const manifest = await buildKumikoUfoExportManifest(input.target.projectId)
-  const localTree = await collectLocalTree({
-    projectId: input.target.projectId,
-    scope: 'dirty',
-    manifest,
-  })
-
-  const [baseOids, remoteOids, localPaths] = await Promise.all([
-    collectTreeOids(worktree, baseSha),
-    collectTreeOids(worktree, fetched.remoteHeadSha),
-    hasPotentialLocalChanges
-      ? listUfoTreePaths(input.target.projectId, manifest)
-      : Promise.resolve<string[] | null>(null),
-  ])
-  const localPathSet = localPaths ? new Set(localPaths) : null
-
-  const paths = new Set<string>([
-    ...localTree.keys(),
-    ...baseOids.keys(),
-    ...remoteOids.keys(),
-  ])
-
-  const inputs: EntitySyncInput[] = []
-  for (const path of paths) {
-    const owned = entityOwning(path)
-    const entity = owned?.entity ?? localTree.get(path)?.entity ?? null
-    if (!entity) {
-      continue
-    }
-    inputs.push({
-      entity,
-      path,
-      baseOid: baseOids.get(path) ?? null,
-      // A path absent from the dirty projection did not change locally, so its
-      // OID is the base OID. It reads as a local deletion only when the project
-      // can account for the path having been ours — otherwise this is content we
-      // never had (another contributor's glyph), and calling that a local
-      // deletion would offer to delete their work.
-      localOid:
-        localTree.get(path)?.oid ??
-        (localPathSet && !localPathSet.has(path) && canRemovePath(path)
-          ? null
-          : (baseOids.get(path) ?? null)),
-      remoteOid: remoteOids.get(path) ?? null,
-      mergePolicy: owned?.mergePolicy ?? 'atomic',
-    })
-  }
-
-  return {
-    ...summarizeEntitySync(buildEntitySyncEntries(inputs)),
-    remoteHeadSha: fetched.remoteHeadSha,
-    mergeBaseSha: baseSha,
-    localHeadSha: fetched.localHeadSha,
-  }
+  const head = await resolveHeadSha(worktree)
+  const mergeBaseSha = await findMergeBaseSha(
+    worktree,
+    head,
+    fetched.remoteHeadSha
+  )
+  return mergeBaseSha === fetched.remoteHeadSha ? null : { target, fetched }
 }
 
 export interface GitCommitAndPushResult {
@@ -321,15 +147,20 @@ export interface GitCommitAndPushResult {
   pushedBranch: string
   // Exactly what the commit wrote, so bookkeeping never has to guess file names.
   writtenPaths: string[]
-  // Paths the caller struck out: materialized in the worktree but deliberately
-  // left unstaged, so the commit keeps the base version and they stay dirty.
+  // Paths the caller struck out: the commit keeps the head's version of them,
+  // and they stay unsent.
   excludedPaths: string[]
+  excludedGlyphIds: string[]
+  deletedPaths: string[]
+  glyphIdByPath: ReadonlyMap<string, string>
+  glyphRevisions: ReadonlyMap<string, number>
+  projectRevision: string | null
 }
 
-// Materializes, commits and pushes. Contributors push to their own fork, so the
-// push repository is separate from the one the report fetched. Callers must
-// resolve conflicts first: this never merges file text, matching the
-// entity-level conflict model.
+// Commits the unsent changes and pushes. Contributors push to their own fork, so
+// the push repository is separate from the one the report fetched. The commit
+// goes on top of the content head, never on a newer upstream the project has not
+// taken in: that would silently revert whatever others merged in between.
 export const commitAndPushProject = async (input: {
   projectId: string
   // owner/repo to push to — the contributor's fork, not necessarily upstream.
@@ -343,7 +174,7 @@ export const commitAndPushProject = async (input: {
   baseBranch?: string | null
   message: string
   author: GitCommitAuthor
-  // Struck-out paths: left out of the index so this commit does not carry them.
+  // Struck-out paths: left out of this commit.
   // Anything omitted keeps whatever the base commit has, and stays a local
   // change for a later send.
   excludePaths?: readonly string[]
@@ -351,133 +182,253 @@ export const commitAndPushProject = async (input: {
   // struck out but not which file it lands in — the adapter owns that mapping,
   // so the UI never has to reproduce it or wait for a sync report to learn it.
   excludeGlyphIds?: readonly string[]
+  // From the report the user confirmed; a glyph edited after it is held back.
+  reviewedGlyphIds?: readonly string[]
   store?: FileStore
 }): Promise<GitCommitAndPushResult> => {
   const worktree = await openGitWorktree({
     projectId: input.projectId,
     store: input.store,
   })
-
-  const existingBranches = await git
-    .listBranches({ fs: worktree.fs, dir: worktree.dir })
-    .catch(() => [] as string[])
-  const isExistingDraft = existingBranches.includes(input.pushBranch)
-  let startAt: string | null = null
-  // The first send needs an upstream tree to create a reviewable change draft.
-  // Once the draft exists, its local branch and index already carry that tree;
-  // fetching and walking upstream again only delays a small follow-up change.
-  if (!isExistingDraft && input.baseRepo && input.baseBranch) {
-    const fetched = await fetchRemoteBranch({
-      worktree,
-      repo: input.baseRepo,
-      branch: input.baseBranch,
-    })
-    startAt = fetched.remoteHeadSha
-  }
-
-  await checkoutWorktreeBranch({
-    worktree,
-    branch: input.pushBranch,
-    startAt,
-  })
-
-  const baseSha =
-    startAt ??
-    (await git
-      .resolveRef({ fs: worktree.fs, dir: worktree.dir, ref: 'HEAD' })
-      .catch(() => null))
-
-  const synced = await syncWorktreeFromProject({
-    projectId: input.projectId,
-    worktree,
-  })
-  const excluded = new Set(input.excludePaths ?? [])
-  const excludedGlyphIds = new Set(input.excludeGlyphIds ?? [])
-  if (excludedGlyphIds.size > 0) {
-    const adapters = await buildProjectAdapters(input.projectId)
-    const ownedGlyph = (path: string) =>
-      adapters
-        .map((adapter) => adapter.entityOwning(path))
-        .find((entity) => entity?.kind === 'glyph')
-    for (const path of [...synced.writtenPaths, ...synced.removedPaths]) {
-      const entity = ownedGlyph(path)
-      if (entity?.name && excludedGlyphIds.has(entity.name)) {
-        excluded.add(path)
-      }
+  await settleSupersededDraft(input, worktree)
+  try {
+    return await sendUnsentChanges(input, worktree)
+  } catch (error) {
+    if (
+      error instanceof DraftMovedError &&
+      (await takeInHarmlessDraftMove(input, worktree, error.pendingSha))
+    ) {
+      return sendUnsentChanges(input, worktree)
     }
+    throw error
   }
-  // Only paths this materialization actually produced count as held back; a
-  // caller may name a path that is not part of this send at all.
-  const materializedPaths = new Set([
-    ...synced.writtenPaths,
-    ...synced.removedPaths,
-  ])
-  const heldBackPaths = [...excluded].filter((path) =>
-    materializedPaths.has(path)
-  )
-  const stagedWrittenPaths = synced.writtenPaths.filter(
-    (path) => !excluded.has(path)
-  )
-  const stagedRemovedPaths = synced.removedPaths.filter(
-    (path) => !excluded.has(path)
-  )
-  // Excluded paths are left unstaged on purpose: the index still holds the
-  // checked-out base version of them, which is exactly what "not sent" means.
-  await stageWorktreePaths({
-    worktree,
-    writtenPaths: stagedWrittenPaths,
-    removedPaths: stagedRemovedPaths,
-  })
+}
 
-  if (baseSha) {
-    const removedPaths = new Set(stagedRemovedPaths)
-    const baseOids = await carryBasePaths({
-      worktree,
-      baseSha,
-      writtenPaths: new Set(synced.writtenPaths),
-      removedPaths,
-    })
+const sendUnsentChanges = async (
+  input: Parameters<typeof commitAndPushProject>[0],
+  worktree: GitWorktree
+): Promise<GitCommitAndPushResult> => {
+  const { projectId } = input
+  const project = await loadKumikoProjectRecord(projectId)
 
-    // Fail closed rather than push a commit that drops files nobody asked to
-    // delete. The commit takes its tree from the index, so checking the index is
-    // exactly a check of what is about to be committed — and nothing has been
-    // pushed yet. After the carry above this should never fire; it stays as the
-    // assertion that no future change reintroduces a silent deletion.
-    const staged = new Set(
-      await git.listFiles({ fs: worktree.fs, dir: worktree.dir })
-    )
-    const dropped = [...baseOids.keys()]
-      .filter((path) => !staged.has(path) && !removedPaths.has(path))
-      .slice(0, 5)
-    if (dropped.length > 0) {
+  let head = await resolveContentHead({ worktree, project, canFetch: true })
+  if (!head.sha) {
+    if (project?.githubSource?.commitSha) {
       throw new Error(
-        `這次 commit 會刪掉沒有要求刪除的檔案（${dropped.join('、')}），已中止。`
+        '找不到這個專案匯入時的版本，無法安全送出。請先到同步狀態套用遠端更新。'
       )
     }
+    if (input.baseRepo && input.baseBranch) {
+      const fetched = await fetchRemoteBranch({
+        worktree,
+        repo: input.baseRepo,
+        branch: input.baseBranch,
+      })
+      head = { sha: fetched.remoteHeadSha, isTrusted: false }
+    }
   }
 
-  const commitSha = await commitWorktree({
+  const headOids = await readTreeOids(worktree, head.sha)
+  const changes = await collectLocalChanges({
     worktree,
-    message: input.message,
-    author: input.author,
+    projectId,
+    head,
+    headOids,
+    excludePaths: input.excludePaths,
+    excludeGlyphIds: input.excludeGlyphIds,
+    reviewedGlyphIds: input.reviewedGlyphIds,
   })
-
-  await pushBranch({
+  const tip = await readSupersededTip(worktree, input.pushBranch)
+  const supersededTip =
+    tip && head.sha && !(await isAncestor(worktree, tip, head.sha)) ? tip : null
+  // An untouched tree needs no commit: pushing the head is enough to bring a
+  // draft up to date with updates that were taken in.
+  const commitSha =
+    head.sha && changes.oids.size === 0 && !supersededTip
+      ? head.sha
+      : await git.commit({
+          fs: worktree.fs,
+          dir: worktree.dir,
+          message: input.message,
+          author: input.author ?? DEFAULT_COMMIT_AUTHOR,
+          tree: await writeTreeFrom(worktree, head.sha, changes.oids),
+          parent: [head.sha, supersededTip].filter((sha) => sha !== null),
+          noUpdateBranch: true,
+        })
+  await pushCommit({
     worktree,
     repo: input.pushRepo,
-    localRef: input.pushBranch,
+    branch: input.pushBranch,
+    commitSha,
   })
+  await clearSupersededTip(worktree, input.pushBranch)
 
   return {
     commitSha,
     pushedRepo: input.pushRepo,
     pushedBranch: input.pushBranch,
-    writtenPaths: stagedWrittenPaths,
-    excludedPaths: heldBackPaths,
+    writtenPaths: changes.writtenPaths,
+    excludedPaths: changes.excludedPaths,
+    excludedGlyphIds: changes.excludedGlyphIds,
+    deletedPaths: [...changes.oids].flatMap(([path, oid]) =>
+      oid === null ? [path] : []
+    ),
+    glyphIdByPath: changes.glyphIdByPath,
+    glyphRevisions: changes.glyphRevisions,
+    projectRevision: changes.projectRevision,
   }
 }
 
-export const remoteTrackingRefFor = trackingRefFor
+const isAncestor = async (
+  worktree: GitWorktree,
+  ancestor: string,
+  descendant: string
+) =>
+  (await findMergeBaseSha(worktree, descendant, ancestor).catch(() => null)) ===
+  ancestor
+
+// Replacing a draft an earlier version sent is only safe once the project holds
+// the upstream work that draft was built on.
+const settleSupersededDraft = async (
+  input: Parameters<typeof commitAndPushProject>[0],
+  worktree: GitWorktree
+) => {
+  const project = await loadKumikoProjectRecord(input.projectId)
+  const head = await resolveContentHead({ worktree, project, canFetch: true })
+  const tip = await readSupersededTip(worktree, input.pushBranch)
+  if (!tip || !head.sha || !input.baseRepo || !input.baseBranch) {
+    return
+  }
+  const upstream = await fetchRemoteBranch({
+    worktree,
+    repo: input.baseRepo,
+    branch: input.baseBranch,
+  })
+  const builtOn = await findMergeBaseSha(worktree, tip, upstream.remoteHeadSha)
+  if (builtOn && (await isAncestor(worktree, builtOn, head.sha))) {
+    return
+  }
+  // The project may already hold all of it through an earlier pull.
+  if (
+    await incorporateIfSettled(
+      input.projectId,
+      worktree,
+      input.pushBranch,
+      upstream.remoteHeadSha
+    )
+  ) {
+    return
+  }
+  throw new Error(
+    '這份草稿是舊版 Kumiko 送出的，請先套用遠端更新再送出，才不會還原別人的修改。'
+  )
+}
+
+// Takes in a commit that leaves nothing to pull or decide.
+const incorporateIfSettled = async (
+  projectId: string,
+  worktree: GitWorktree,
+  branch: string,
+  remoteHeadSha: string
+) => {
+  const comparison = await compareWithRemote({
+    worktree,
+    projectId,
+    remoteHeadSha,
+  })
+  if (
+    !comparison.head.sha ||
+    !summarizeEntitySync(comparison.entries).isUpToDate
+  ) {
+    return false
+  }
+  if (!comparison.head.isTrusted) {
+    await flagLocalDifferences(projectId, toSyncReportEntries(comparison), {})
+  }
+  const commitSha = await createIncorporatedCommit({
+    worktree,
+    comparison,
+    resolutions: {},
+    message: `Merge ${branch}`,
+    author: DEFAULT_COMMIT_AUTHOR,
+  })
+  await moveContentHead(worktree, branch, commitSha)
+  return true
+}
+
+class DraftMovedError extends Error {
+  // The commit the previous attempt pushed without getting an answer.
+  readonly pendingSha: string | null
+  constructor(branch: string, pendingSha: string | null) {
+    super(
+      `「${branch}」有這個專案還沒有的內容，請先套用遠端更新或切換到那份草稿再送出。`
+    )
+    this.pendingSha = pendingSha
+  }
+}
+
+// HEAD moves only once the remote has the commit, so a rejected push leaves the
+// changes unsent instead of half recorded.
+const pushCommit = async (input: {
+  worktree: GitWorktree
+  repo: string
+  branch: string
+  commitSha: string
+}) => {
+  const { worktree } = input
+  const pendingRef = `refs/kumiko/pending/${input.branch}`
+  const previousPending = await readRef(worktree, pendingRef)
+  await writeRef(worktree, pendingRef, input.commitSha)
+  try {
+    await pushBranch({
+      worktree,
+      repo: input.repo,
+      localRef: pendingRef,
+      remoteRef: `refs/heads/${input.branch}`,
+    })
+  } catch (error) {
+    // A branch tip that was never fetched surfaces as a missing object.
+    if (
+      error instanceof git.Errors.PushRejectedError ||
+      error instanceof git.Errors.NotFoundError
+    ) {
+      if (previousPending) {
+        await writeRef(worktree, pendingRef, previousPending)
+      }
+      throw new DraftMovedError(input.branch, previousPending)
+    }
+    throw error
+  }
+  await moveContentHead(worktree, input.branch, input.commitSha)
+}
+
+// A draft can be ahead of HEAD without holding anything to decide: our own push
+// whose answer got lost, or a change to files Kumiko does not manage.
+const takeInHarmlessDraftMove = async (
+  input: { projectId: string; pushRepo: string; pushBranch: string },
+  worktree: GitWorktree,
+  pendingSha: string | null
+) => {
+  const fetched = await fetchRemoteBranch({
+    worktree,
+    repo: input.pushRepo,
+    branch: input.pushBranch,
+  }).catch(() => null)
+  const project = await loadKumikoProjectRecord(input.projectId)
+  const head = await resolveContentHead({ worktree, project, canFetch: true })
+  if (!fetched || !head.sha || !head.isTrusted) {
+    return false
+  }
+  const tip = fetched.remoteHeadSha
+  if (
+    tip === pendingSha &&
+    (await isAncestor(worktree, head.sha, pendingSha))
+  ) {
+    await moveContentHead(worktree, input.pushBranch, tip)
+    return true
+  }
+  return incorporateIfSettled(input.projectId, worktree, input.pushBranch, tip)
+}
 
 // Reads the remote side of a pull out of the fetched commit, in the same shape
 // the archive download produces, so the canonical apply logic is shared.
@@ -531,9 +482,9 @@ export const readRemoteUfoFolders = async (input: {
   return folders
 }
 
-// Applies a git-derived report to canonical records. Only the paths the report
-// wants are read out of the commit, so a one-glyph pull does not touch the rest
-// of a CJK-scale repository.
+// Takes the fetched commit into canonical records, then records that it is in.
+// Statuses are recomputed here because the project may have been edited since
+// the report was shown, and an edit made meanwhile must not be overwritten.
 export const applyGitRemoteChanges = async (input: {
   projectId: string
   report: ProjectSyncReport
@@ -541,32 +492,228 @@ export const applyGitRemoteChanges = async (input: {
   remoteHeadSha: string
   store?: FileStore
 }) => {
-  const worktree = await openGitWorktree({
-    projectId: input.projectId,
-    store: input.store,
+  const { projectId, remoteHeadSha } = input
+  const resolutions = input.resolutions ?? {}
+  const worktree = await openGitWorktree({ projectId, store: input.store })
+  const comparison = await compareWithRemote({
+    worktree,
+    projectId,
+    remoteHeadSha,
   })
-  const paths = input.report.entries
-    .filter(
-      (entry) =>
-        entry.status === 'remoteModified' ||
-        entry.status === 'remoteAdded' ||
-        entry.status === 'conflict'
+  const entries = toSyncReportEntries(comparison)
+  const removedDesignspace = entries.find(
+    (entry) =>
+      entry.status === 'remoteDeleted' &&
+      entry.path === comparison.project?.sourceData?.ufo?.designspacePath
+  )
+  if (removedDesignspace) {
+    throw new Error(
+      `遠端移除了「${removedDesignspace.path}」，無法直接套用，請重新匯入這個專案。`
     )
-    .map((entry) => entry.path)
-
+  }
   const remoteUfos = await readRemoteUfoFolders({
     worktree,
-    remoteHeadSha: input.remoteHeadSha,
-    projectId: input.projectId,
-    paths,
+    remoteHeadSha,
+    projectId,
+    paths: entries
+      .filter((entry) => isPulledStatus(entry.status))
+      .map((entry) => entry.path),
   })
 
-  return applyKumikoRemoteSnapshot({
-    projectId: input.projectId,
-    report: input.report,
-    resolutions: input.resolutions,
+  // lib.plist merges key by key, so canonical takes the merged file rather than
+  // the remote's: the remote does not know about unsent glyphs.
+  for (const ufo of remoteUfos) {
+    const path = `${ufo.relativePath}/lib.plist`
+    const entry = comparison.entries.find((item) => item.path === path)
+    if (
+      !entry ||
+      (entry.status !== 'remoteModified' && entry.status !== 'conflict')
+    ) {
+      continue
+    }
+    const merged = await mergeLibBlobs(
+      worktree,
+      {
+        base: entry.baseOid,
+        ours: entry.localOid,
+        theirs: entry.remoteOid,
+      },
+      resolutions[path]
+    )
+    ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
+  }
+
+  const result = await applyKumikoRemoteSnapshot({
+    projectId,
+    report: { ...input.report, remoteHeadSha, entries },
+    resolutions,
     remoteUfos,
+    remoteDesignspace: await readRemoteDesignspace(
+      worktree,
+      comparison.project,
+      remoteHeadSha
+    ),
+    keepActiveDraft: true,
   })
+
+  // Dirty flags were not reliable for this comparison, and they are all the next
+  // one has: flag what turned out to differ before HEAD vouches for the rest.
+  if (!comparison.head.isTrusted) {
+    await flagLocalDifferences(projectId, entries, resolutions)
+  }
+
+  // With a conflict still open the project does not hold this commit yet;
+  // claiming otherwise would let the next send revert the skipped entries.
+  if (result.remainingConflicts === 0) {
+    const commitSha = await createIncorporatedCommit({
+      worktree,
+      comparison,
+      resolutions,
+      message: `Merge ${input.report.target.ref}`,
+      author: DEFAULT_COMMIT_AUTHOR,
+    })
+    const branch =
+      (await git.currentBranch({ fs: worktree.fs, dir: worktree.dir })) ??
+      input.report.target.ref
+    await moveContentHead(worktree, branch, commitSha)
+  }
+  return result
+}
+
+const readRemoteDesignspace = async (
+  worktree: GitWorktree,
+  project: RemoteComparison['project'],
+  oid: string
+) => {
+  const filepath = project?.sourceData?.ufo?.designspacePath
+  return filepath ? readBlobAtCommit({ worktree, oid, filepath }) : null
+}
+
+const flagLocalDifferences = async (
+  projectId: string,
+  entries: ProjectSyncReport['entries'],
+  resolutions: Record<string, SyncConflictResolution>
+) => {
+  const kept = entries.filter(
+    (entry) =>
+      entry.status === 'localModified' ||
+      entry.status === 'localDeleted' ||
+      (entry.status === 'conflict' && resolutions[entry.path] === 'keepLocal')
+  )
+  const glyphIds = new Set(
+    kept.flatMap((entry) => (entry.glyphName ? [entry.glyphName] : []))
+  )
+  await updateKumikoGlyphSyncDirtyState(
+    [...glyphIds].map((glyphId) => makeKumikoGlyphKey(projectId, glyphId)),
+    1
+  )
+  if (
+    kept.some((entry) => entry.status === 'localDeleted' || !entry.glyphName)
+  ) {
+    const project = await loadKumikoProjectRecord(projectId)
+    if (project) {
+      await saveKumikoProjectRecord({ ...project, syncDirty: 1 })
+    }
+  }
+}
+
+const isPulledStatus = (
+  status: ProjectSyncReport['entries'][number]['status']
+) =>
+  status === 'remoteModified' ||
+  status === 'remoteAdded' ||
+  status === 'conflict'
+
+const toSyncReportEntries = (
+  comparison: RemoteComparison
+): ProjectSyncReport['entries'] =>
+  comparison.entries.map((entry) => ({
+    kind: entry.entity.kind,
+    glyphName: entry.entity.kind === 'glyph' ? entry.entity.name : null,
+    fileName: entry.path.slice(entry.path.lastIndexOf('/') + 1),
+    path: entry.path,
+    status: entry.status,
+    baselineSha: entry.baseOid,
+    remoteSha: entry.remoteOid,
+  }))
+
+// Brings an already submitted draft up to date with its merge target. GitHub's
+// own "update branch" merges text, which two added glyphs are enough to break.
+export const updateGitDraftFromUpstream = async (input: {
+  projectId: string
+  upstreamRepo: string
+  upstreamBranch: string
+  pushRepo: string
+  pushBranch: string
+  store?: FileStore
+}) => {
+  const { projectId } = input
+  const project = await loadKumikoProjectRecord(projectId)
+  const active = project?.sourceData?.ufo?.lastSync
+  const isOtherDraft =
+    active?.ref !== input.pushBranch &&
+    (project ? changeDraftsForProject(project) : []).some(
+      (draft) =>
+        draft.ref === input.pushBranch &&
+        `${draft.owner}/${draft.repo}` === input.pushRepo
+    )
+  if (isOtherDraft) {
+    throw new Error(`請先切換到「${input.pushBranch}」，再更新這份草稿。`)
+  }
+  // The branch the project came from, which need not be the default one.
+  const base = project ? baseTargetForProject(project) : null
+  const upstreamBranch =
+    base && `${base.owner}/${base.repo}` === input.upstreamRepo
+      ? base.ref
+      : input.upstreamBranch
+  const report = await buildGitSyncReport({
+    target: { projectId, repo: input.upstreamRepo, branch: upstreamBranch },
+    store: input.store,
+  })
+  const conflictMessage = '和合併目標有衝突，請先在同步狀態選擇要保留的版本。'
+  if (report.conflicts.length > 0) {
+    throw new Error(conflictMessage)
+  }
+  const [owner = '', repo = ''] = input.upstreamRepo.split('/')
+  const applied = await applyGitRemoteChanges({
+    projectId,
+    report: {
+      target: { owner, repo, ref: upstreamBranch },
+      remoteHeadSha: report.remoteHeadSha,
+      remoteTreeTruncated: false,
+      entries: [],
+      conflicts: [],
+      remoteChanges: [],
+      localChanges: [],
+      isUpToDate: false,
+    },
+    remoteHeadSha: report.remoteHeadSha,
+    store: input.store,
+  })
+  // An edit saved since the report can contest what it called clean.
+  if (applied.remainingConflicts > 0) {
+    throw new Error(conflictMessage)
+  }
+
+  const worktree = await openGitWorktree({ projectId, store: input.store })
+  const commitSha = await resolveHeadSha(worktree)
+  const branch = await git.currentBranch({ fs: worktree.fs, dir: worktree.dir })
+  // Nothing was sent to this branch yet, so there is no draft to push. One sent
+  // by an earlier version is replaced by the next send instead.
+  if (
+    !commitSha ||
+    branch !== input.pushBranch ||
+    (await readSupersededTip(worktree, input.pushBranch))
+  ) {
+    return { commitSha, isPushed: false }
+  }
+  await pushCommit({
+    worktree,
+    repo: input.pushRepo,
+    branch: input.pushBranch,
+    commitSha,
+  })
+  return { commitSha, isPushed: true }
 }
 
 // A branch switch changes the project the user is looking at, rather than just
@@ -597,6 +744,17 @@ export const switchGitProjectBranch = async (input: {
     repo: input.target.repo,
     branch: input.target.branch,
   })
+  const remoteDesignspace = await readRemoteDesignspace(
+    worktree,
+    project,
+    fetched.remoteHeadSha
+  )
+  const designspacePath = project.sourceData?.ufo?.designspacePath
+  if (designspacePath && remoteDesignspace === null) {
+    throw new Error(
+      `「${input.target.branch}」沒有「${designspacePath}」，無法直接切換，請重新匯入這個專案。`
+    )
+  }
   const adapters = await buildProjectAdapters(input.target.projectId)
   const entityOwning = (path: string) => {
     for (const adapter of adapters) {
@@ -608,7 +766,7 @@ export const switchGitProjectBranch = async (input: {
     return null
   }
   const [remoteOids, currentPaths] = await Promise.all([
-    collectTreeOids(worktree, fetched.remoteHeadSha),
+    readTreeOids(worktree, fetched.remoteHeadSha),
     listUfoTreePaths(input.target.projectId),
   ])
   const currentPathSet = new Set(currentPaths)
@@ -657,32 +815,14 @@ export const switchGitProjectBranch = async (input: {
     paths: [...remoteOids.keys()],
   })
 
-  // The OPFS tree is derived and is materialized again before the next commit.
-  // Point HEAD at the selected branch without checking out files: the canonical
-  // snapshot below is the source of truth, and noCheckout also avoids walking a
-  // whole CJK font just to switch views.
-  await git.writeRef({
-    fs: worktree.fs,
-    dir: worktree.dir,
-    ref: `refs/heads/${input.target.branch}`,
-    value: fetched.remoteHeadSha,
-    force: true,
-  })
-  await checkoutWorktreeBranch({
-    worktree,
-    branch: input.target.branch,
-    startAt: fetched.remoteHeadSha,
-  })
-  // HEAD moved without a checkout, so the index still describes the branch we
-  // left. Clearing it makes the next sync a full rebuild against the new HEAD
-  // instead of a partial one against a tree that is no longer there.
-  await resetWorktreeIndex(worktree)
-
   const result = await applyKumikoRemoteSnapshot({
     projectId: input.target.projectId,
     report,
     remoteUfos,
+    remoteDesignspace,
+    beforeWrite: () => suspendContentHead(worktree, fetched.remoteHeadSha),
   })
+  await moveContentHead(worktree, input.target.branch, fetched.remoteHeadSha)
   const switchedProject = await loadKumikoProjectRecord(input.target.projectId)
   if (switchedProject?.sourceData?.ufo) {
     const base = baseTargetForProject(switchedProject)
@@ -731,45 +871,54 @@ export interface GitCommitSyncedInput {
   writtenPaths?: readonly string[]
   // Paths struck out of this commit: they stay dirty for a later send.
   excludedPaths?: readonly string[]
+  excludedGlyphIds?: readonly string[]
+  deletedPaths?: readonly string[]
+  glyphIdByPath?: ReadonlyMap<string, string>
+  glyphRevisions?: ReadonlyMap<string, number>
+  projectRevision?: string | null
 }
 
 // Canonical bookkeeping after a git commit. No blob baselines are written: with
 // git the merge base commit is the baseline, so the per-glyph SHA fields the
 // REST transport maintains have nothing to record here.
 export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
-  const project = await loadKumikoProjectRecord(input.projectId)
+  const { projectId, glyphRevisions } = input
+  const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(projectId)
+  const adapters = await buildProjectAdapters(projectId)
+  const glyphNameOf = (path: string) =>
+    input.glyphIdByPath?.get(path) ??
+    adapters
+      .map((adapter) => adapter.entityOwning(path))
+      .find((entity) => entity?.kind === 'glyph')?.name ??
+    null
+  const excludedGlyphIds = new Set<string | null>([
+    ...(input.excludedGlyphIds ?? []),
+    ...(input.excludedPaths ?? []).map(glyphNameOf),
+  ])
+  // A glyph edited while the push was running has a newer revision than the one
+  // that was sent, and is still unsent.
+  await markKumikoGlyphsSent(
+    dirtyGlyphIds.map((glyphId) => makeKumikoGlyphKey(projectId, glyphId)),
+    (glyph) =>
+      !excludedGlyphIds.has(glyph.glyphId) &&
+      (!glyphRevisions || glyphRevisions.get(glyph.glyphId) === glyph.updatedAt)
+  )
+  const glyphs = await listKumikoGlyphSyncMetadataForProject(projectId)
+
+  // Loaded last, so a draft saved while the push ran is not written over.
+  const project = await loadKumikoProjectRecord(projectId)
   if (!project) {
     return
   }
-
-  const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(input.projectId)
-  const adapters = await buildProjectAdapters(input.projectId)
-  // A struck-out path was materialized but never staged, so its glyph is still
-  // ahead of the branch: clearing its dirty flag would lose the change from
-  // every later report.
-  const excludedGlyphIds = new Set(
-    (input.excludedPaths ?? []).flatMap((path) => {
-      const entity = adapters
-        .map((adapter) => adapter.entityOwning(path))
-        .find((owned) => owned?.kind === 'glyph')
-      return entity?.name ? [entity.name] : []
-    })
-  )
-  const committedGlyphIds = dirtyGlyphIds.filter(
-    (glyphId) => !excludedGlyphIds.has(glyphId)
-  )
-  const keys = committedGlyphIds.map((glyphId) =>
-    makeKumikoGlyphKey(input.projectId, glyphId)
-  )
-  await updateKumikoGlyphSyncDirtyState(keys, 0)
-  await updateKumikoGlyphExportDirtyState(keys, 0)
   // Any held-back path leaves the project ahead of the branch, glyph or not:
   // font-level files (fontinfo, features, kerning) carry no glyph id, so
   // counting glyphs alone would report a project as clean while a struck-out
   // font change is still unsent.
-  const hasPendingChanges = (input.excludedPaths ?? []).length > 0
+  const hasPendingChanges =
+    (input.excludedPaths ?? []).length > 0 ||
+    (input.projectRevision !== undefined &&
+      input.projectRevision !== projectRevisionOf(project))
 
-  const glyphs = await listKumikoGlyphSyncMetadataForProject(input.projectId)
   const timestamp = Date.now()
   const syncedTarget = {
     owner: input.pushedRepo.split('/')[0] ?? '',
@@ -782,27 +931,24 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
     project,
     draft: syncedTarget,
   })
+  const deletedPaths = input.deletedPaths && new Set(input.deletedPaths)
   const liveGlyphIds = new Set(glyphs.map((glyph) => glyph.glyphId))
 
   // Recover glyphName → file name per UFO from the committed paths. The adapter
   // owns the path-to-entity mapping, so no naming rule is duplicated here.
   const committedNames = new Map<string, Record<string, string>>()
   for (const path of input.writtenPaths ?? []) {
-    for (const [index, adapter] of adapters.entries()) {
-      const entity = adapter.entityOwning(path)
-      if (entity?.kind !== 'glyph' || !liveGlyphIds.has(entity.name)) {
-        continue
-      }
-      const ufoId = listProjectUfoSources(project)[index]?.ufoId
-      if (!ufoId) {
-        continue
-      }
-      committedNames.set(ufoId, {
-        ...committedNames.get(ufoId),
-        [entity.name]: path.slice(path.lastIndexOf('/') + 1),
-      })
-      break
+    const glyphName = glyphNameOf(path)
+    const ufoId = listProjectUfoSources(project).find((source) =>
+      path.startsWith(`${source.relativePath}/`)
+    )?.ufoId
+    if (!ufoId || !glyphName || !liveGlyphIds.has(glyphName)) {
+      continue
     }
+    committedNames.set(ufoId, {
+      ...committedNames.get(ufoId),
+      [glyphName]: path.slice(path.lastIndexOf('/') + 1),
+    })
   }
 
   await saveKumikoProjectRecord({
@@ -821,16 +967,38 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
               // written, and the difference then reads as a rename — the old
               // path deleted, an identical one added beside it.
               const derived = makeContents(project, glyphs, ufo.ufoId, ufo)
+              const liveContents = Object.fromEntries(
+                glyphs.map((glyph) => [
+                  glyph.glyphId,
+                  committedNames.get(ufo.ufoId)?.[glyph.glyphId] ??
+                    derived[glyph.glyphId] ??
+                    `${glyph.glyphId}.glif`,
+                ])
+              )
+              const liveFiles = new Set(Object.values(liveContents))
+              const layerDir = `${ufo.relativePath}/${
+                (
+                  ufo.layers.find(
+                    (layer) => layer.layerId === ufo.defaultLayerId
+                  ) ?? ufo.layers[0]
+                )?.glyphDir
+              }`
+              // A deletion that was held back, or made while the push ran, is
+              // only known from this listing.
+              const unsentDeletions = Object.entries(ufo.contents).filter(
+                ([glyphId, fileName]) =>
+                  !liveGlyphIds.has(glyphId) &&
+                  !liveFiles.has(fileName) &&
+                  (deletedPaths
+                    ? !deletedPaths.has(`${layerDir}/${fileName}`)
+                    : excludedGlyphIds.has(glyphId))
+              )
               return {
                 ...ufo,
-                contents: Object.fromEntries(
-                  glyphs.map((glyph) => [
-                    glyph.glyphId,
-                    committedNames.get(ufo.ufoId)?.[glyph.glyphId] ??
-                      derived[glyph.glyphId] ??
-                      `${glyph.glyphId}.glif`,
-                  ])
-                ),
+                contents: {
+                  ...Object.fromEntries(unsentDeletions),
+                  ...liveContents,
+                },
                 glyphOrder: project.glyphOrder,
               }
             }),

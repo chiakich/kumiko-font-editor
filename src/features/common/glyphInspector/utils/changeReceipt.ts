@@ -147,6 +147,10 @@ export const buildChangeReceipt = (input: {
         }
         continue
       }
+      // A listing always follows its glyphs, so it is not a choice of its own.
+      if (entry.fileName === 'contents.plist' && entry.status !== 'conflict') {
+        continue
+      }
       fontLines.push({
         key: entry.path,
         path: entry.path,

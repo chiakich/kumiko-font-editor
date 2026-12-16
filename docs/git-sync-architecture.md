@@ -444,6 +444,33 @@ REST 路徑沒有這個問題：它送的是檔案清單並以 `base_tree` 疊�
 
 **`lib.plist` 的 `public.glyphOrder`（+3,600 行）。** 原本的規則是「補齊清單」——把不在 glyphOrder 裡的字形全部附加上去。但 `public.glyphOrder` 是建議性的，來源只列 11k 個字形（共 14.5k）是它自己的選擇。現在只移除已不存在的 id，不再補齊；使用者新增的字形會透過 `fontData.glyphOrder` 自然進入清單。
 
+### 多人協作：`HEAD` 是「本機內容對應的 commit」（2026-12-16）
+
+用 JYRounded 的真實資料模擬多位貢獻者後，確認原本的基準線從不前進：套用遠端後仍列出同樣的更新，解過的衝突會回來，匯入後才送出第一份修改則會還原別人已合併的字。現在只有一個規則：
+
+> 本機專案 = `HEAD` ＋ 尚未送出的修改
+
+- **報告**：`compareWithRemote` 用 `HEAD` 與合併目標的 merge base 做三方比較。已送出但還沒合併的內容算我們的，不算遠端更新，也不算待送出。第一次送出後仍以合併目標為比較對象；只有草稿分支被別人更新時才改比草稿。
+- **送出**：`collectLocalChanges` 算出未送出的修改，commit 直接疊在 `HEAD` 的 tree 上（`writeTreeFrom`），不經過 index，所以沒提到的路徑不可能被刪除或還原。推送成功後 `HEAD` 才前進。
+- **套用遠端**：全部衝突都有決定後才前進。能快轉就直接指向遠端 commit，否則建立以 `HEAD` 與遠端為雙 parent 的 merge commit。
+- **`contents.plist` 與 `lib.plist`**：以鍵為單位合併。新字插在同系列名稱旁邊，而不是一律加在最後，讓不相鄰的新增在 GitHub 的文字合併下也不衝突。相鄰的新增仍會衝突，由「更新」按鈕在本機合併後推回草稿。
+- **圖層**：單一 UFO 匯入時以 UFO id 當圖層 id，拉取必須寫回同一層（`resolvePulledLayerId`），否則會多長出一個圖層，背景與後續編輯都會遺失。
+
+審查後補上的規則：
+
+- **`HEAD` 要有標記才可信**：舊版會把 `HEAD` 移到本機還沒套用的上游內容。只有新規則寫入的 `HEAD` 會留下 `refs/kumiko/content`；沒有標記時改以匯入的 commit 為基準，逐一比對全部內容。舊版送出的草稿記在 `refs/kumiko/superseded/<branch>`，套用上游更新後由下一次送出取代。
+- **已送出以版本為準**：commit 回報每個字送出時的 `updatedAt`，推送途中又改過的字維持未送出。劃掉的項目以字的 id 記錄，不從檔名反推（`uni4E00` 的檔名是 `uni4E_00.glif`）；劃掉的刪除保留在 `contents`。
+- **不是 Kumiko 改的就不寫**：font-level 檔案的值沒變就不重寫；`metainfo.plist`、`layercontents.plist` 與無法呈現的圖層一律保留 `HEAD` 的版本。
+- **刪除以整個字判斷**：上游刪字，而本機改過它的任何一個檔案（包含背景），就是衝突。
+- **草稿被推進時**：若遠端的 commit 是我們上次推送的（回應遺失），或只改了 Kumiko 不管的檔案，就自動接上再送。
+- **designspace**：軸、實例、母版位置與規則可以套用；母版增減、改名或整個檔案被移除時會拒絕套用，需要重新匯入。
+
+- **同一個專案一次只做一件事**：worker 以 `navigator.locks` 依專案排隊，其他分頁也算在內。更新、切換與套用期間不能編輯，結束後（包含推送失敗）才重新載入，而且只在畫面上仍是同一個專案時載入。
+- **只送確認過的字**：報告附上當時所有未送出的字（`unsentGlyphIds`），之後才改的字這次不送，維持未送出。
+- **字距檔案各自處理**：只拉 `groups.plist` 或 `kerning.plist` 其中一個時，另一個保留本機版本，配對依群組重新連結。
+
+上面「從 index 建 commit」的段落是歷史紀錄，送出已不走那條路徑。
+
 ### 錯誤要看得見（2026-08-20）
 
 實測回報：commit 失敗時 UI 只顯示 `MultipleGitError: There are multiple errors ... refer to the "errors" property`，完全無法判斷原因。兩個成因：

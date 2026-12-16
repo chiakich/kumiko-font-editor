@@ -20,6 +20,7 @@ import type { GlyphData, GlyphLayerData } from '@/domain'
 import {
   getCanonicalLayerIdForUfo,
   getUfoSource,
+  resolvePulledLayerId,
   readGlyphUfoSource,
   readLayerUfoSource,
   selectLayerForUfo,
@@ -175,8 +176,9 @@ export const ufoGlyphToGlyphData = (input: {
   text: string
   existing?: KumikoGlyphRecord
   remoteBlobSha: string | null
+  production?: string | null
 }): GlyphData => {
-  const { source, defaultLayer, canonicalLayerId } = getUfoSource(
+  const { source, defaultLayer } = getUfoSource(
     input.project,
     input.activeUfoId
   )
@@ -186,15 +188,23 @@ export const ufoGlyphToGlyphData = (input: {
   const existingGlyph = input.existing
     ? kumikoGlyphRecordToGlyphData(input.existing)
     : null
+  const layerId = resolvePulledLayerId(
+    input.project,
+    source,
+    existingGlyph?.layers
+  )
+  const existingLayer = existingGlyph?.layers?.[layerId]
   const sourceHash = hashString(input.text)
   const layer: GlyphLayerData = {
-    id: canonicalLayerId,
-    name: canonicalLayerId,
+    id: layerId,
+    name:
+      existingLayer?.name ?? input.project.sources?.[layerId]?.name ?? layerId,
     type: 'master',
-    associatedMasterId: canonicalLayerId,
+    associatedMasterId: layerId,
+    background: existingLayer?.background ?? null,
     ...content,
     sourceData: {
-      ...existingGlyph?.layers?.[canonicalLayerId]?.sourceData,
+      ...existingLayer?.sourceData,
       ufo: {
         ufoId: source.ufoId,
         layerId: defaultLayer.layerId,
@@ -204,6 +214,7 @@ export const ufoGlyphToGlyphData = (input: {
         remoteBlobSha: input.remoteBlobSha,
         note: input.record.note,
         lib: input.record.lib,
+        glifStyle: input.record.glifStyle ?? null,
       },
     },
     image: input.record.image
@@ -219,19 +230,22 @@ export const ufoGlyphToGlyphData = (input: {
     id: input.record.glyphName,
     name: existingGlyph?.name ?? input.record.glyphName,
     displayName: existingGlyph?.displayName ?? null,
-    activeLayerId: canonicalLayerId,
+    activeLayerId: layerId,
     layerOrder: [
-      canonicalLayerId,
+      layerId,
       ...(existingGlyph?.layerOrder ?? []).filter(
-        (layerId) => layerId !== canonicalLayerId
+        (existingId) => existingId !== layerId
       ),
     ],
     layers: {
       ...(existingGlyph?.layers ?? {}),
-      [canonicalLayerId]: layer,
+      [layerId]: layer,
     },
     unicodes: input.record.unicodes,
-    production: existingGlyph?.production,
+    production:
+      input.production === undefined
+        ? existingGlyph?.production
+        : input.production,
     export: existingGlyph?.export ?? true,
     sourceData: {
       ...existingGlyph?.sourceData,

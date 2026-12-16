@@ -1,0 +1,148 @@
+import '@/lib/git/nodeGlobals'
+import git from 'isomorphic-git'
+import { hasCommit } from '@/lib/git/commitTree'
+import { fetchRemoteBranch } from '@/lib/git/remote'
+import type { GitWorktree } from '@/lib/git/worktree'
+import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
+
+export interface ContentHead {
+  // The commit canonical records equal once unsent changes are set aside.
+  sha: string | null
+  // False when nothing guarantees that a record without a dirty flag matches
+  // `sha`, so every entity has to be compared.
+  isTrusted: boolean
+}
+
+// Earlier versions moved HEAD onto upstream work the project had never taken
+// in. Only a HEAD written under the current rule leaves this ref behind.
+const CONTENT_MARKER_REF = 'refs/kumiko/content'
+const REPLACING_REF = 'refs/kumiko/replacing'
+const supersededRefFor = (branch: string) => `refs/kumiko/superseded/${branch}`
+
+export const readRef = (worktree: GitWorktree, ref: string) =>
+  git.resolveRef({ fs: worktree.fs, dir: worktree.dir, ref }).catch(() => null)
+
+export const writeRef = (worktree: GitWorktree, ref: string, value: string) =>
+  git.writeRef({
+    fs: worktree.fs,
+    dir: worktree.dir,
+    ref,
+    value,
+    force: true,
+  })
+
+const deleteRef = (worktree: GitWorktree, ref: string) =>
+  git
+    .deleteRef({ fs: worktree.fs, dir: worktree.dir, ref })
+    .catch(() => undefined)
+
+export const resolveHeadSha = (worktree: GitWorktree) =>
+  readRef(worktree, 'HEAD')
+
+export const resolveContentHead = async (input: {
+  worktree: GitWorktree
+  project: KumikoProjectRecord | null | undefined
+  // A missing commit is fetched from the branch it was recorded on.
+  canFetch: boolean
+}): Promise<ContentHead> => {
+  const { worktree, project } = input
+  const head = await resolveHeadSha(worktree)
+  const source = project?.githubSource
+  const isReplacing = Boolean(await readRef(worktree, REPLACING_REF))
+  if (head) {
+    if (isReplacing) {
+      return { sha: head, isTrusted: false }
+    }
+    if (
+      !source?.commitSha ||
+      head === source.commitSha ||
+      // An earlier version can move HEAD on without moving the marker.
+      (await readRef(worktree, CONTENT_MARKER_REF)) === head
+    ) {
+      return { sha: head, isTrusted: true }
+    }
+    const branch = await git.currentBranch({
+      fs: worktree.fs,
+      dir: worktree.dir,
+    })
+    if (branch) {
+      await writeRef(worktree, supersededRefFor(branch), head)
+    }
+    return {
+      sha: await fetchMissingCommit(
+        worktree,
+        source,
+        source.commitSha,
+        input.canFetch
+      ),
+      isTrusted: false,
+    }
+  }
+
+  const lastSync = project?.sourceData?.ufo?.lastSync
+  const importedSha = source?.commitSha ?? null
+  const isFreshImport =
+    !lastSync?.commitSha || lastSync.commitSha === importedSha
+  const origin = isFreshImport ? source : lastSync
+  const sha = origin?.commitSha ?? null
+  if (!origin || !sha) {
+    return { sha: null, isTrusted: false }
+  }
+  const available = await fetchMissingCommit(
+    worktree,
+    origin,
+    sha,
+    input.canFetch
+  )
+  return {
+    sha: available,
+    isTrusted: available !== null && isFreshImport && !isReplacing,
+  }
+}
+
+const fetchMissingCommit = async (
+  worktree: GitWorktree,
+  origin: { owner: string; repo: string; ref: string },
+  sha: string,
+  canFetch: boolean
+) => {
+  if (!(await hasCommit(worktree, sha)) && canFetch) {
+    await fetchRemoteBranch({
+      worktree,
+      repo: `${origin.owner}/${origin.repo}`,
+      branch: origin.ref,
+    }).catch(() => null)
+  }
+  return (await hasCommit(worktree, sha)) ? sha : null
+}
+
+// A draft sent by an earlier version, which the next send to it replaces.
+export const readSupersededTip = (worktree: GitWorktree, branch: string) =>
+  readRef(worktree, supersededRefFor(branch))
+
+export const clearSupersededTip = (worktree: GitWorktree, branch: string) =>
+  deleteRef(worktree, supersededRefFor(branch))
+
+// While canonical records are being replaced nothing vouches for them, so an
+// interruption leaves a project that gets compared in full.
+export const suspendContentHead = (worktree: GitWorktree, target: string) =>
+  writeRef(worktree, REPLACING_REF, target)
+
+// Moves HEAD without a checkout: files are never read from the worktree.
+export const moveContentHead = async (
+  worktree: GitWorktree,
+  branch: string,
+  sha: string
+) => {
+  await writeRef(worktree, `refs/heads/${branch}`, sha)
+  await git.writeRef({
+    fs: worktree.fs,
+    dir: worktree.dir,
+    ref: 'HEAD',
+    value: `refs/heads/${branch}`,
+    symbolic: true,
+    force: true,
+  })
+  await writeRef(worktree, CONTENT_MARKER_REF, sha)
+  await deleteRef(worktree, REPLACING_REF)
+}

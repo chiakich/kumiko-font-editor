@@ -1,7 +1,26 @@
 import { createUfoFormatAdapter } from '@/lib/fontFormats/formatAdapter/ufoFormatAdapter'
-import { listProjectUfoSources } from '@/lib/github/sync/kumikoUfoSync'
+import { isUfoBackgroundLayer } from '@/lib/fontFormats/ufoFontData'
+import {
+  listProjectUfoSources,
+  type KumikoProjectUfoSource,
+} from '@/lib/github/sync/kumikoUfoSync'
 import { loadKumikoProjectRecord } from '@/lib/project/kumikoProjectPersistence'
 import type { FormatAdapter } from '@/lib/fontFormats/formatAdapter/types'
+
+export const listProjectedLayers = (
+  source: Pick<KumikoProjectUfoSource, 'defaultLayerId' | 'layers'>
+) => {
+  const defaultLayer =
+    source.layers.find((layer) => layer.layerId === source.defaultLayerId) ??
+    source.layers[0]
+  return defaultLayer
+    ? source.layers.filter(
+        (layer) =>
+          layer.glyphDir === defaultLayer.glyphDir ||
+          isUfoBackgroundLayer(layer, defaultLayer)
+      )
+    : []
+}
 
 // One adapter per UFO the project writes, so path questions are answered
 // against the project's real layout rather than a guessed one.
@@ -19,7 +38,11 @@ export const buildProjectAdapters = async (
       glyphDir:
         source.layers.find((layer) => layer.layerId === source.defaultLayerId)
           ?.glyphDir ?? 'glyphs',
-      layerGlyphDirs: source.layers.map((layer) => layer.glyphDir),
+      // A layer Kumiko cannot represent is not its to change: a glyph removed
+      // from one must not read as the glyph being gone.
+      layerGlyphDirs: listProjectedLayers(source).map(
+        (layer) => layer.glyphDir
+      ),
       designspacePath,
       contents: source.contents,
     })

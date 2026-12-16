@@ -5,31 +5,20 @@ import {
   buildProjectSyncReport,
   type SyncConflictResolution,
 } from '@/lib/github/sync'
-import {
-  listSyncDirtyKumikoGlyphIds,
-  loadKumikoUiValue,
-} from '@/lib/project/kumikoProjectPersistence'
-import { loadProjectDraftMetadata } from '@/lib/project/projectRepository'
-import {
-  sanitizeGlyphEditTimes,
-  UFO_GLYPH_EDIT_TIMES_KEY,
-} from '@/lib/glyph/glyphEditTimes'
-import { useStore } from '@/store'
+import { reloadProjectFromPersistence } from '@/features/common/glyphInspector/utils/reloadProject'
 
 export const githubSyncReportQueryKey = (projectId: string | null) => [
   'githubSyncReport',
   projectId,
 ]
 
+export const APPLY_REMOTE_MUTATION_KEY = ['applyRemoteGitChanges']
+
 export const useGitHubSyncStatus = (input: {
   projectId: string | null
   enabled: boolean
 }) => {
   const queryClient = useQueryClient()
-  const loadProjectState = useStore((state) => state.loadProjectState)
-  const hydratePersistedLocalChanges = useStore(
-    (state) => state.hydratePersistedLocalChanges
-  )
   const [resolutions, setResolutions] = useState<
     Record<string, SyncConflictResolution>
   >({})
@@ -47,45 +36,20 @@ export const useGitHubSyncStatus = (input: {
     },
   })
 
-  const reloadProjectFromPersistence = async (projectId: string) => {
-    const loadedProject = await loadProjectDraftMetadata(projectId)
-    if (!loadedProject) {
-      return
-    }
-    const sourceFormat = loadedProject.projectSourceFormat ?? null
-    const roundTripFormat = loadedProject.projectRoundTripFormat ?? null
-    loadProjectState(
-      loadedProject.id,
-      loadedProject.title,
-      loadedProject.fontData!,
-      loadedProject.projectMetadata,
-      sourceFormat,
-      roundTripFormat,
-      loadedProject.projectUiState
-    )
-    const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(projectId)
-    const glyphEditTimes = sanitizeGlyphEditTimes(
-      await loadKumikoUiValue(projectId, UFO_GLYPH_EDIT_TIMES_KEY)
-    )
-    hydratePersistedLocalChanges(dirtyGlyphIds, [], glyphEditTimes)
-  }
-
   const applyMutation = useMutation({
+    mutationKey: APPLY_REMOTE_MUTATION_KEY,
     mutationFn: async () => {
       const report = reportQuery.data
       if (!input.projectId || !report) {
         throw new Error('目前沒有可套用的遠端更新')
       }
-      const result = await applyRemoteSnapshot({
-        projectId: input.projectId,
-        report,
-        resolutions,
-      })
-      await reloadProjectFromPersistence(input.projectId)
-      return result
+      const { projectId } = input
+      return applyRemoteSnapshot({ projectId, report, resolutions }).finally(
+        () => reloadProjectFromPersistence(projectId)
+      )
     },
-    onSuccess: () => {
-      setResolutions({})
+    onSuccess: () => setResolutions({}),
+    onSettled: () => {
       void queryClient.invalidateQueries({
         queryKey: githubSyncReportQueryKey(input.projectId),
       })

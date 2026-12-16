@@ -13,16 +13,8 @@ import {
   setForkStatusQueryData,
 } from '@/lib/github/githubQueries'
 import type { GlobalState } from '@/store/types'
-import {
-  listSyncDirtyKumikoGlyphIds,
-  loadKumikoProjectRecord,
-  loadKumikoUiValue,
-} from '@/lib/project/kumikoProjectPersistence'
-import { loadProjectDraftMetadata } from '@/lib/project/projectRepository'
-import {
-  sanitizeGlyphEditTimes,
-  UFO_GLYPH_EDIT_TIMES_KEY,
-} from '@/lib/glyph/glyphEditTimes'
+import { loadKumikoProjectRecord } from '@/lib/project/kumikoProjectPersistence'
+import { reloadProjectFromPersistence } from '@/features/common/glyphInspector/utils/reloadProject'
 import {
   getErrorMessage,
   isExistingGitHubBranch,
@@ -57,11 +49,6 @@ export interface GitHubCommitFlowContext {
   updateGitHubCommitDraft: (update: GitHubCommitDraftUpdate) => void
   setGitCollaboration: (state: GitCollaborationState) => void
 }
-
-type ProjectStateLoaders = Pick<
-  GlobalState,
-  'loadProjectState' | 'hydratePersistedLocalChanges'
->
 
 export const loadGitHubForkStatus = async (
   ctx: GitHubCommitFlowContext,
@@ -135,32 +122,6 @@ export const refreshGitHubCompareStatus = async (
   )
 }
 
-export const reloadProjectFromPersistence = async (
-  store: ProjectStateLoaders,
-  nextProjectId: string
-) => {
-  const loadedProject = await loadProjectDraftMetadata(nextProjectId)
-  if (!loadedProject) {
-    return
-  }
-  store.loadProjectState(
-    loadedProject.id,
-    loadedProject.title,
-    loadedProject.fontData!,
-    loadedProject.projectMetadata,
-    loadedProject.projectSourceFormat ?? null,
-    loadedProject.projectRoundTripFormat ?? null,
-    loadedProject.projectUiState
-  )
-  store.hydratePersistedLocalChanges(
-    await listSyncDirtyKumikoGlyphIds(nextProjectId),
-    [],
-    sanitizeGlyphEditTimes(
-      await loadKumikoUiValue(nextProjectId, UFO_GLYPH_EDIT_TIMES_KEY)
-    )
-  )
-}
-
 export const refreshGitCollaboration = async (
   ctx: GitHubCommitFlowContext,
   nextProjectId: string
@@ -178,7 +139,7 @@ export const switchGitBranch = async (
     target: { repo: string; branch: string }
     isSwitchingGitBranch: boolean
     setIsSwitchingGitBranch: (value: boolean) => void
-    store: ProjectStateLoaders
+    flushDraft: () => Promise<unknown>
   }
 ) => {
   const { projectId, target } = input
@@ -192,14 +153,14 @@ export const switchGitBranch = async (
   }
   try {
     input.setIsSwitchingGitBranch(true)
+    await input.flushDraft()
     const { switchGitProjectBranchInWorker } =
       await import('@/lib/git/gitSyncWorkerClient')
     await switchGitProjectBranchInWorker({
       projectId,
       repo: target.repo,
       branch: target.branch.trim(),
-    })
-    await reloadProjectFromPersistence(input.store, projectId)
+    }).finally(() => reloadProjectFromPersistence(projectId))
     await refreshGitCollaboration(ctx, projectId)
     ctx.updateGitHubCommitDraft({
       branchName: target.branch.trim(),
@@ -349,6 +310,10 @@ export const prepareGitHubCommitModal = async (
   try {
     input.setIsPreparingGitHubCommit(true)
     await input.flushDraft()
+    // A report cached moments ago predates these edits; the send would not match it.
+    void ctx.queryClient.invalidateQueries({
+      queryKey: githubSyncReportQueryKey(input.projectId),
+    })
 
     // The message field stays as the user left it: prefilling it here would
     // both discard a typed message and hide the receipt-derived suggestion,
@@ -421,6 +386,7 @@ export const createGitHubCommit = async (
     gitHubBranchName: string
     gitHubCommitMessage: string
     suggestedCommitMessage: string
+    reviewedGlyphIds: string[] | undefined
     githubViewer: GitHubViewer | null
     persistenceStatus: GlobalState['persistenceStatus']
     isCommittingToGitHub: boolean
@@ -429,8 +395,7 @@ export const createGitHubCommit = async (
     changeReceipt: ChangeReceipt
     voidedLineKeys: string[]
     flushDraft: () => Promise<unknown>
-    markDraftSaved: () => void
-    markLocalSaved: () => void
+    refreshUnsentChanges: (heldBackGlyphIds: string[]) => Promise<void>
     setIsCommittingToGitHub: (value: boolean) => void
     setSubmitErrorMessage: (message: string | null) => void
     setLastSubmitResult: (result: GitHubSubmitResult | null) => void
@@ -504,13 +469,13 @@ export const createGitHubCommit = async (
         input.gitHubCommitMessage.trim() || input.suggestedCommitMessage,
       forkStatus: githubForkStatus,
       author: commitAuthor,
+      reviewedGlyphIds: input.reviewedGlyphIds,
       ...resolveReceiptExclusions({
         receipt: input.changeReceipt,
         voidedKeys: input.voidedLineKeys,
       }),
     })
-    input.markDraftSaved()
-    input.markLocalSaved()
+    await input.refreshUnsentChanges(result.excludedGlyphIds)
     void queryClient.invalidateQueries({
       queryKey: githubSyncReportQueryKey(projectId),
     })
@@ -531,7 +496,15 @@ export const createGitHubCommit = async (
       isCreatingNewBranch: false,
     })
     await refreshGitCollaboration(ctx, projectId)
-    input.setLastSubmitResult(toGitHubSubmitResult(result))
+    input.setLastSubmitResult(
+      toGitHubSubmitResult(
+        result,
+        [
+          ...input.changeReceipt.glyphLines,
+          ...input.changeReceipt.fontLines,
+        ].filter((line) => !input.voidedLineKeys.includes(line.key)).length
+      )
+    )
     input.setVoidedLineKeys([])
     toaster.create({
       title: t('glyphInspector.toast.commitSentTitle'),
@@ -575,32 +548,46 @@ export const createGitHubCommit = async (
 export const mergeGitHubUpstream = async (
   ctx: GitHubCommitFlowContext,
   input: {
+    projectId: string | null
     gitHubBranchName: string
     isPending: boolean
-    mergeUpstream: (variables: {
-      repo: string
-      branchName: string
-    }) => Promise<{ branchName: string; message: string }>
+    setIsPending: (value: boolean) => void
+    flushDraft: () => Promise<unknown>
   }
 ) => {
-  const { githubRepoFullName, t } = ctx
-  if (!githubRepoFullName || !input.gitHubBranchName.trim()) {
-    return
-  }
-
-  if (input.isPending) {
+  const { githubForkStatus, t } = ctx
+  const { projectId } = input
+  const pushBranch = input.gitHubBranchName.trim()
+  const targetRepo = githubForkStatus?.targetRepo
+  if (!projectId || !targetRepo || !pushBranch || input.isPending) {
     return
   }
 
   try {
-    const result = await input.mergeUpstream({
-      repo: githubRepoFullName,
-      branchName: input.gitHubBranchName.trim(),
-    })
-    await refreshGitHubCompareStatus(ctx, result.branchName)
+    input.setIsPending(true)
+    await input.flushDraft()
+    const { updateGitDraftFromUpstreamInWorker } =
+      await import('@/lib/git/gitSyncWorkerClient')
+    // The updates are stored before the push, so they are shown even when it
+    // fails.
+    const { isPushed } = await updateGitDraftFromUpstreamInWorker({
+      projectId,
+      upstreamRepo: githubForkStatus.sourceRepo.fullName,
+      upstreamBranch: githubForkStatus.sourceRepo.defaultBranch,
+      pushRepo: targetRepo.fullName,
+      pushBranch,
+    }).finally(() => reloadProjectFromPersistence(projectId))
+    if (isPushed) {
+      // The draft is updated either way; only its displayed distance is stale.
+      await refreshGitHubCompareStatus(ctx, pushBranch).catch(() => undefined)
+    }
     toaster.create({
-      title: t('glyphInspector.toast.mergeSuccessTitle'),
-      description: result.message,
+      title: isPushed
+        ? t('glyphInspector.toast.mergeSuccessTitle')
+        : t('glyphInspector.toast.mergeLocalOnlyTitle'),
+      description: isPushed
+        ? undefined
+        : t('glyphInspector.toast.mergeLocalOnlyDescription'),
       type: 'success',
       duration: 3600,
       closable: true,
@@ -616,5 +603,10 @@ export const mergeGitHubUpstream = async (
       duration: 4200,
       closable: true,
     })
+  } finally {
+    void ctx.queryClient.invalidateQueries({
+      queryKey: githubSyncReportQueryKey(projectId),
+    })
+    input.setIsPending(false)
   }
 }

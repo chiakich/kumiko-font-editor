@@ -1,0 +1,465 @@
+import '@/lib/git/nodeGlobals'
+import git from 'isomorphic-git'
+import {
+  designspaceToExportInstances,
+  designspaceToFontAxes,
+  parseDesignspace,
+  serializeDesignspace,
+} from '@/lib/fontFormats/designspace'
+import { parseXmlPlist, serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
+import {
+  listUfoTreePaths,
+  materializeUfoTree,
+} from '@/lib/fontFormats/ufoMaterialize'
+import { writeTextBlob } from '@/lib/git/commitTree'
+import type { ContentHead } from '@/lib/git/contentHead'
+import {
+  asPlistDict,
+  canonicalJson,
+  hasReordered,
+  isSamePlistValue,
+  mergePlistDict,
+  mergeUfoLib,
+  withoutGlyphNames,
+} from '@/lib/git/derivedPlistMerge'
+import {
+  buildProjectAdapters,
+  listProjectedLayers,
+} from '@/lib/git/projectAdapters'
+import { hashString } from '@/lib/hash'
+import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
+import type { GitWorktree } from '@/lib/git/worktree'
+import {
+  buildKumikoUfoExportManifest,
+  type KumikoUfoExportManifestUfo,
+} from '@/lib/github/sync/ufoExportManifest'
+import {
+  listSyncDirtyKumikoGlyphIds,
+  loadKumikoGlyphRecords,
+  makeKumikoGlyphKey,
+} from '@/lib/project/kumikoProjectPersistence'
+
+// Every draft save stamps the project, so only its content tells whether it
+// changed.
+export const projectRevisionOf = (project: KumikoProjectRecord) =>
+  hashString(
+    canonicalJson({
+      ...project,
+      updatedAt: 0,
+      syncDirty: 0,
+      exportDirty: 0,
+    })
+  )
+
+export interface LocalChanges {
+  // Paths whose content differs from the head: blob OID, or null once deleted.
+  oids: Map<string, string | null>
+  writtenPaths: string[]
+  excludedPaths: string[]
+  excludedGlyphIds: string[]
+  // File stems are escaped (uni4E_00), so only this maps a new file to its glyph.
+  glyphIdByPath: Map<string, string>
+  // What was read, so a later edit is not mistaken for what was sent.
+  glyphRevisions: Map<string, number>
+  projectRevision: string | null
+}
+
+const readText = async (worktree: GitWorktree, oid: string) =>
+  new TextDecoder().decode(
+    (await git.readBlob({ fs: worktree.fs, dir: worktree.dir, oid })).blob
+  )
+
+const isBlankFile = async (worktree: GitWorktree, oid: string) =>
+  (await readText(worktree, oid)).trim() === ''
+
+export const readPlist = async (worktree: GitWorktree, oid: string) =>
+  parseXmlPlist(await readText(worktree, oid))
+
+export const readPlistDict = async (
+  worktree: GitWorktree,
+  oid: string | undefined
+) => (oid ? asPlistDict(await readPlist(worktree, oid)) : {})
+
+// What exporting an untouched designspace gives, so defaults it fills in and
+// parts it cannot hold do not count as edits.
+const asKumikoWritesIt = (text: string, path: string) => {
+  const parsed = parseDesignspace(text, path)
+  return parseDesignspace(
+    serializeDesignspace(
+      designspaceToFontAxes(parsed),
+      parsed.sources,
+      parsed.rules,
+      designspaceToExportInstances(parsed)
+    ),
+    path
+  )
+}
+
+const asNames = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : []
+
+// The unsent part of the project, as the exact edits a commit on top of the
+// head would make. The report and the commit both read this, so what the user
+// is shown is what gets sent.
+export const collectLocalChanges = async (input: {
+  worktree: GitWorktree
+  projectId: string
+  head: ContentHead
+  headOids: ReadonlyMap<string, string>
+  excludePaths?: readonly string[]
+  excludeGlyphIds?: readonly string[]
+  // Unsent glyphs the user was shown. One that turned up later is held back.
+  reviewedGlyphIds?: readonly string[]
+}): Promise<LocalChanges> => {
+  const { worktree, projectId, headOids } = input
+  // Read before anything is serialized: an edit landing in between then counts
+  // as newer than this send, never as part of it.
+  const dirtyGlyphIds = new Set(await listSyncDirtyKumikoGlyphIds(projectId))
+  const glyphRevisions = new Map(
+    (
+      await loadKumikoGlyphRecords(
+        [...dirtyGlyphIds].map((id) => makeKumikoGlyphKey(projectId, id))
+      )
+    ).map((glyph) => [glyph.glyphId, glyph.updatedAt])
+  )
+  const manifest = await buildKumikoUfoExportManifest(projectId)
+  const adapters = await buildProjectAdapters(projectId)
+  const scope = input.head.isTrusted ? 'dirty' : 'all'
+  const oids = new Map<string, string | null>()
+  const derivedTexts = new Map<string, string>()
+  const libPaths = new Set(
+    manifest.ufos.map((ufo) => `${ufo.metadata.relativePath}/lib.plist`)
+  )
+
+  const glyphIdByPath = new Map<string, string>()
+  for (const ufo of manifest.ufos) {
+    for (const layer of listProjectedLayers(ufo.source)) {
+      const dir = `${ufo.metadata.relativePath}/${layer.glyphDir}`
+      for (const glyphId of ufo.glyphIds) {
+        const fileName = ufo.contents[glyphId]
+        if (fileName) {
+          glyphIdByPath.set(`${dir}/${fileName}`, glyphId)
+        }
+      }
+      for (const extra of ufo.extraGlyphs ?? []) {
+        glyphIdByPath.set(`${dir}/${extra.fileName}`, extra.glyphId)
+      }
+    }
+  }
+
+  const isUfoInHead = (ufo: KumikoUfoExportManifestUfo) =>
+    headOids.has(
+      `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}/contents.plist`
+    )
+
+  // Rewriting a font-level file whose values are unchanged would only restyle
+  // it, or bring back one that was removed upstream.
+  const isSameFontFile = async (path: string, text: string) => {
+    const headOid = headOids.get(path)
+    if (path === manifest.designspace?.relativePath) {
+      return (
+        headOid !== undefined &&
+        isSamePlistValue(
+          parseDesignspace(text, path),
+          asKumikoWritesIt(await readText(worktree, headOid), path)
+        )
+      )
+    }
+    const ufo = manifest.ufos.find((item) =>
+      path.startsWith(`${item.metadata.relativePath}/`)
+    )
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    if (!ufo || !name.endsWith('.plist')) {
+      return false
+    }
+    const isExistingUfo = isUfoInHead(ufo)
+    // Kumiko never edits these two, so a difference is always someone else's.
+    if (name === 'metainfo.plist' || name === 'layercontents.plist') {
+      return isExistingUfo
+    }
+    const value = parseXmlPlist(text)
+    return headOid
+      ? isSamePlistValue(value, await readPlist(worktree, headOid))
+      : isExistingUfo && Object.keys(value).length === 0
+  }
+
+  const materializedPaths = new Set<string>()
+  for await (const file of materializeUfoTree({ projectId, scope, manifest })) {
+    materializedPaths.add(file.path)
+    if (file.path.endsWith('/contents.plist') || libPaths.has(file.path)) {
+      derivedTexts.set(file.path, file.text)
+      continue
+    }
+    const { oid } = await git.hashBlob({ object: file.text })
+    if (
+      headOids.get(file.path) !== oid &&
+      !(
+        file.entity.kind === 'font' &&
+        (await isSameFontFile(file.path, file.text))
+      )
+    ) {
+      oids.set(file.path, await writeTextBlob(worktree, file.text))
+    }
+  }
+
+  const expected = new Set(await listUfoTreePaths(projectId, manifest))
+  // Without a trusted head the project's own file list may have forgotten a
+  // deletion, so the listing it was imported from has to stand in for it.
+  const listedInHead = new Set<string>()
+  for (const ufo of manifest.ufos) {
+    const liveGlyphIds = new Set(ufo.glyphIds)
+    for (const layer of listProjectedLayers(ufo.source)) {
+      const isBackground = layer.layerId !== ufo.defaultLayer.layerId
+      if (input.head.isTrusted && !isBackground) {
+        continue
+      }
+      const dir = `${ufo.metadata.relativePath}/${layer.glyphDir}`
+      const listing = await readPlistDict(
+        worktree,
+        headOids.get(`${dir}/contents.plist`)
+      )
+      for (const [name, fileName] of Object.entries(listing)) {
+        const path = `${dir}/${String(fileName)}`
+        // A background may be filed under another name than its glyph.
+        if (isBackground && !glyphIdByPath.has(path)) {
+          glyphIdByPath.set(path, name)
+        }
+        if (
+          !input.head.isTrusted ||
+          dirtyGlyphIds.has(name) ||
+          (name in ufo.source.contents && !liveGlyphIds.has(name))
+        ) {
+          listedInHead.add(path)
+        }
+      }
+    }
+  }
+  const isFontLevelDirty =
+    manifest.project.syncDirty === 1 || !input.head.isTrusted
+  for (const [path, oid] of headOids) {
+    if (
+      expected.has(path) ||
+      !(
+        listedInHead.has(path) ||
+        adapters.some((adapter) => adapter.canRemovePath(path))
+      )
+    ) {
+      continue
+    }
+    if (
+      !path.endsWith('.glif') &&
+      (!isFontLevelDirty || (await isBlankFile(worktree, oid)))
+    ) {
+      continue
+    }
+    materializedPaths.add(path)
+    oids.set(path, null)
+  }
+
+  const excluded = new Set(input.excludePaths ?? [])
+  const excludedGlyphIds = new Set(input.excludeGlyphIds ?? [])
+  if (input.reviewedGlyphIds) {
+    const reviewed = new Set(input.reviewedGlyphIds)
+    for (const glyphId of dirtyGlyphIds) {
+      if (!reviewed.has(glyphId)) {
+        excludedGlyphIds.add(glyphId)
+      }
+    }
+  }
+  const glyphNameOf = (path: string) => {
+    const known = glyphIdByPath.get(path)
+    if (known) {
+      return known
+    }
+    for (const adapter of adapters) {
+      const entity = adapter.entityOwning(path)
+      if (entity?.kind === 'glyph') {
+        return entity.name
+      }
+    }
+    return null
+  }
+  // Only paths this send would have touched count as held back.
+  const excludedPaths: string[] = []
+  const heldBackNames = new Set(excludedGlyphIds)
+  for (const path of materializedPaths) {
+    const glyphName = glyphNameOf(path)
+    if (
+      !excluded.has(path) &&
+      !(glyphName !== null && excludedGlyphIds.has(glyphName))
+    ) {
+      continue
+    }
+    if (path.endsWith('/contents.plist')) {
+      continue
+    }
+    excludedPaths.push(path)
+    oids.delete(path)
+    if (glyphName !== null) {
+      heldBackNames.add(glyphName)
+    }
+  }
+  const existsAfter = (path: string) =>
+    oids.has(path) ? oids.get(path) !== null : headOids.has(path)
+  const setDerived = async (
+    path: string,
+    before: Record<string, unknown>,
+    after: Record<string, unknown>,
+    ufo: KumikoUfoExportManifestUfo
+  ) => {
+    if (headOids.has(path) && isSamePlistValue(before, after)) {
+      return
+    }
+    const oid = await writeTextBlob(
+      worktree,
+      serializeXmlPlist(after, ufo.metadata.textStyle)
+    )
+    if (headOids.get(path) !== oid) {
+      oids.set(path, oid)
+    }
+  }
+
+  for (const ufo of manifest.ufos) {
+    const ufoDir = ufo.metadata.relativePath
+    let defaultContents: Record<string, unknown> = {}
+    const unlistedNames: string[] = []
+
+    for (const layer of ufo.metadata.layers) {
+      const layerDir = `${ufoDir}/${layer.glyphDir}`
+      const path = `${layerDir}/contents.plist`
+      const text = derivedTexts.get(path)
+      if (
+        text === undefined ||
+        (headOids.has(path) && !listProjectedLayers(ufo.source).includes(layer))
+      ) {
+        continue
+      }
+      const before = await readPlistDict(worktree, headOids.get(path))
+      // The listing follows the files this commit ends up with, so a held-back
+      // glyph or one Kumiko does not know is never listed wrongly.
+      const local = Object.entries(asPlistDict(parseXmlPlist(text)))
+      // A renamed glyph can keep its file, which then has one name, not two.
+      const localNameByFile = new Map(
+        local
+          .filter(([, fileName]) => oids.has(`${layerDir}/${fileName}`))
+          .map(([name, fileName]) => [fileName, name])
+      )
+      const desired: Record<string, unknown> = Object.fromEntries(
+        Object.entries(before).filter(
+          ([name, fileName]) =>
+            oids.get(`${layerDir}/${fileName}`) !== null &&
+            (localNameByFile.get(fileName) ?? name) === name
+        )
+      )
+      const listedFiles = new Set(Object.values(desired))
+      for (const [name, fileName] of local) {
+        // A held-back rename leaves the file, and so its old name, in place.
+        if (
+          existsAfter(`${layerDir}/${fileName}`) &&
+          (oids.has(`${layerDir}/${fileName}`) || !listedFiles.has(fileName))
+        ) {
+          desired[name] = fileName
+        }
+      }
+      const { value } = mergePlistDict(before, desired, before)
+      if (layer.layerId === ufo.defaultLayer.layerId) {
+        defaultContents = value
+        unlistedNames.push(
+          ...Object.keys(before).filter((name) => !(name in value))
+        )
+      }
+      await setDerived(path, before, value, ufo)
+    }
+
+    const libPath = `${ufoDir}/lib.plist`
+    const libText = derivedTexts.get(libPath)
+    if (libText === undefined || excludedPaths.includes(libPath)) {
+      continue
+    }
+    const before = await readPlistDict(worktree, headOids.get(libPath))
+    const local = asPlistDict(parseXmlPlist(libText))
+    // Removed upstream: only settings changed since then bring it back.
+    if (
+      !headOids.has(libPath) &&
+      isUfoInHead(ufo) &&
+      isSamePlistValue(
+        withoutGlyphNames(local),
+        withoutGlyphNames(
+          asPlistDict(
+            parseXmlPlist(serializeXmlPlist(ufo.source.libExtra ?? {}))
+          )
+        )
+      )
+    ) {
+      continue
+    }
+    const beforeOrder = asNames(before['public.glyphOrder'])
+    const beforeOrderSet = new Set(beforeOrder)
+    const localOrder = asNames(local['public.glyphOrder']).filter(
+      (name) => beforeOrderSet.has(name) || name in defaultContents
+    )
+    const localOrderSet = new Set(localOrder)
+    // Names Kumiko does not know but the tree still lists stay where they are.
+    const knownOrder = beforeOrder.filter(
+      (name) => localOrderSet.has(name) || !(name in defaultContents)
+    )
+
+    // A commit files new names by series while the project keeps them last, so
+    // only a move since the last sync is the user's own reordering.
+    const knownOrderSet = new Set(knownOrder)
+    const syncedOrder = ufo.source.glyphOrder.filter((name) =>
+      knownOrderSet.has(name)
+    )
+    const syncedOrderSet = new Set(syncedOrder)
+    const baseOrder = hasReordered(syncedOrder, localOrder)
+      ? knownOrder
+      : [
+          ...syncedOrder,
+          ...knownOrder.filter(
+            (name) => !syncedOrderSet.has(name) && !localOrderSet.has(name)
+          ),
+        ]
+
+    const beforeNames = asPlistDict(before['public.postscriptNames'])
+    const localNames = asPlistDict(local['public.postscriptNames'])
+    const nextNames = { ...beforeNames }
+    const touchedNames = input.head.isTrusted
+      ? [...dirtyGlyphIds, ...unlistedNames]
+      : [...Object.keys(localNames), ...unlistedNames]
+    for (const name of touchedNames) {
+      if (heldBackNames.has(name)) {
+        continue
+      }
+      if (localNames[name] === undefined) {
+        delete nextNames[name]
+      } else {
+        nextNames[name] = localNames[name]
+      }
+    }
+
+    const { value } = mergeUfoLib(
+      { ...before, 'public.glyphOrder': baseOrder },
+      {
+        ...local,
+        'public.glyphOrder': localOrder,
+        'public.postscriptNames': nextNames,
+      },
+      before
+    )
+    await setDerived(libPath, before, value, ufo)
+  }
+
+  return {
+    oids,
+    writtenPaths: [...oids].flatMap(([path, oid]) =>
+      oid === null ? [] : [path]
+    ),
+    excludedPaths,
+    excludedGlyphIds: [...heldBackNames],
+    glyphIdByPath,
+    glyphRevisions,
+    projectRevision: projectRevisionOf(manifest.project),
+  }
+}

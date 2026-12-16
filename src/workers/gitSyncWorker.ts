@@ -5,6 +5,7 @@ import {
   commitAndPushProject,
   markGitCommitSynced,
   switchGitProjectBranch,
+  updateGitDraftFromUpstream,
   type GitCommitAndPushResult,
   type GitSyncReport,
   type GitSyncTarget,
@@ -36,6 +37,7 @@ interface CommitAndPushRequest {
     author: GitCommitAuthor
     excludePaths?: readonly string[]
     excludeGlyphIds?: readonly string[]
+    reviewedGlyphIds?: readonly string[]
   }
 }
 
@@ -55,7 +57,20 @@ interface SwitchBranchRequest {
   payload: { requestId: string; target: GitSyncTarget }
 }
 
+interface UpdateDraftRequest {
+  type: 'update-git-draft'
+  payload: {
+    requestId: string
+    projectId: string
+    upstreamRepo: string
+    upstreamBranch: string
+    pushRepo: string
+    pushBranch: string
+  }
+}
+
 type GitSyncRequest =
+  | UpdateDraftRequest
   | BuildReportRequest
   | CommitAndPushRequest
   | ApplyRemoteRequest
@@ -93,6 +108,14 @@ interface SwitchBranchSuccessResponse {
   }
 }
 
+interface UpdateDraftSuccessResponse {
+  type: 'git-update-draft-success'
+  payload: {
+    requestId: string
+    result: Awaited<ReturnType<typeof updateGitDraftFromUpstream>>
+  }
+}
+
 interface ErrorResponse {
   type: 'git-sync-error'
   payload: {
@@ -106,16 +129,32 @@ type GitSyncResponse =
   | CommitSuccessResponse
   | ApplySuccessResponse
   | SwitchBranchSuccessResponse
+  | UpdateDraftSuccessResponse
   | ErrorResponse
 
 const post = (message: GitSyncResponse) => self.postMessage(message)
 
-self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
+// Each step reads refs and records a concurrent one could move, from another
+// tab included.
+const withProjectLock = (projectId: string, task: () => Promise<void>) =>
+  navigator.locks
+    ? navigator.locks.request(`kumiko-git-sync:${projectId}`, task)
+    : task()
+
+self.onmessage = (event: MessageEvent<GitSyncRequest>) => {
   const request = event.data
-  const requestId = request?.payload?.requestId
-  if (!requestId) {
+  if (!request?.payload?.requestId) {
     return
   }
+  const { payload } = request
+  void withProjectLock(
+    'target' in payload ? payload.target.projectId : payload.projectId,
+    () => handleRequest(request)
+  )
+}
+
+const handleRequest = async (request: GitSyncRequest) => {
+  const { requestId } = request.payload
 
   try {
     if (request.type === 'build-git-sync-report') {
@@ -140,6 +179,7 @@ self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
         author,
         excludePaths,
         excludeGlyphIds,
+        reviewedGlyphIds,
       } = request.payload
       const result = await commitAndPushProject({
         projectId,
@@ -151,17 +191,11 @@ self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
         author,
         excludePaths,
         excludeGlyphIds,
+        reviewedGlyphIds,
       })
       // Bookkeeping stays next to the commit: it reverses the paths the commit
       // actually wrote, so it must not run against a different materialization.
-      await markGitCommitSynced({
-        projectId,
-        pushedRepo: result.pushedRepo,
-        pushedBranch: result.pushedBranch,
-        commitSha: result.commitSha,
-        writtenPaths: result.writtenPaths,
-        excludedPaths: result.excludedPaths,
-      })
+      await markGitCommitSynced({ projectId, ...result })
       post({ type: 'git-commit-success', payload: { requestId, result } })
       return
     }
@@ -178,6 +212,17 @@ self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
             resolutions,
             remoteHeadSha,
           }),
+        },
+      })
+      return
+    }
+
+    if (request.type === 'update-git-draft') {
+      post({
+        type: 'git-update-draft-success',
+        payload: {
+          requestId,
+          result: await updateGitDraftFromUpstream(request.payload),
         },
       })
       return

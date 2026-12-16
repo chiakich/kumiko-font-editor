@@ -214,18 +214,6 @@ export const checkoutWorktreeBranch = async (input: {
   })
 }
 
-// Empties the index. Moving HEAD with noCheckout leaves the index describing
-// the branch we came from, and a commit takes its tree from the index — so
-// without this the next commit would carry the old branch's files onto the new
-// one. Clearing is enough because the index is rebuilt from canonical records
-// plus the base commit before anything is committed; the alternative, checking
-// the tree out, would write a whole CJK font to disk just to fix bookkeeping.
-export const resetWorktreeIndex = async (worktree: GitWorktree) => {
-  await worktree.fs.promises
-    .unlink(`${worktree.dir}/.git/index`)
-    .catch(() => undefined)
-}
-
 export const commitWorktree = async (input: {
   worktree: GitWorktree
   message: string

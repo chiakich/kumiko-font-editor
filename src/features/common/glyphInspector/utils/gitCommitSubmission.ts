@@ -7,6 +7,7 @@ export interface GitCommitSubmissionResult {
   branchName: string
   commitSha: string
   compare: GitHubForkStatus['compare']
+  excludedGlyphIds: string[]
 }
 
 // Commits and pushes through the git transport, then reports the same shape the
@@ -22,6 +23,7 @@ export const commitThroughGit = async (input: {
   // come from a loaded sync report; glyph ids work without one.
   excludePaths?: readonly string[]
   excludeGlyphIds?: readonly string[]
+  reviewedGlyphIds?: readonly string[]
 }): Promise<GitCommitSubmissionResult> => {
   const targetRepo = input.forkStatus?.targetRepo
   if (!targetRepo) {
@@ -51,6 +53,7 @@ export const commitThroughGit = async (input: {
     author: input.author,
     excludePaths: input.excludePaths,
     excludeGlyphIds: input.excludeGlyphIds,
+    reviewedGlyphIds: input.reviewedGlyphIds,
   })
 
   // The PR affordances read compare status, which stays a REST concern.
@@ -69,5 +72,6 @@ export const commitThroughGit = async (input: {
     branchName: pushed.pushedBranch,
     commitSha: pushed.commitSha,
     compare,
+    excludedGlyphIds: pushed.excludedGlyphIds,
   }
 }

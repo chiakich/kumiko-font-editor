@@ -550,6 +550,8 @@
       "commitFailedTitle": "Couldn't send changes",
       "commitFailedDescription": "GitHub changes could not be sent.",
       "mergeSuccessTitle": "Upstream changes merged",
+      "mergeLocalOnlyTitle": "Updates taken in, draft not changed yet",
+      "mergeLocalOnlyDescription": "This project now has the upstream changes. Send to update the draft on GitHub.",
       "mergeFailedTitle": "Couldn't merge upstream changes",
       "mergeFailedDescription": "Upstream changes could not be merged.",
       "applyRemoteSuccessTitle": "Remote updates applied",
@@ -559,6 +561,7 @@
     }
   },
   "gitFlow": {
+    "switchingVersion": "Switching versions…",
     "title": "Send changes",
     "behind": "The merge target has {{count}} new change(s). Update before you send.",
     "updateFromTarget": "Update from target",

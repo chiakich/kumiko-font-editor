@@ -1,6 +1,6 @@
 import { useDisclosure } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import {
   startGitHubOAuthLogin,
   type GitHubForkStatus,
@@ -11,10 +11,10 @@ import {
   useGitHubViewerQuery,
   useLoginGitHubMutation,
   useLogoutGitHubMutation,
-  useMergeGitHubUpstreamMutation,
 } from '@/lib/github/githubQueries'
 import { buildCurrentDraftFlushInput } from '@/store/currentDraftFlush'
 import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
+import { listSyncDirtyKumikoGlyphIds } from '@/lib/project/kumikoProjectPersistence'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
@@ -30,7 +30,10 @@ import {
   buildChangeReceipt,
   collectSentGlyphChanges,
 } from '@/features/common/glyphInspector/utils/changeReceipt'
-import { useGitHubSyncStatus } from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
+import {
+  APPLY_REMOTE_MUTATION_KEY,
+  useGitHubSyncStatus,
+} from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
 import { buildGlyphCommitMessage } from '@/lib/github/sync/commitMessage'
 import { useGitSyncPrewarm } from '@/features/common/glyphInspector/hooks/useGitSyncPrewarm'
 import { useTranslation } from 'react-i18next'
@@ -95,11 +98,6 @@ export const useGitHubCommitFlow = ({
   const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
   const persistenceStatus = useStore((state) => state.persistenceStatus)
   const persistenceQueue = useStore((state) => state.persistenceQueue)
-  const markLocalSaved = useStore((state) => state.markLocalSaved)
-  const loadProjectState = useStore((state) => state.loadProjectState)
-  const hydratePersistedLocalChanges = useStore(
-    (state) => state.hydratePersistedLocalChanges
-  )
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
   const activeMasterId = useStore((state) => state.activeMasterId)
   const editLocation = useStore((state) => state.editLocation)
@@ -111,6 +109,7 @@ export const useGitHubCommitFlow = ({
   // The git transport does not go through a mutation, so its pending state has
   // to be tracked here or the button stays idle for the whole push.
   const [isCommittingToGitHub, setIsCommittingToGitHub] = useState(false)
+  const [isUpdatingGitDraft, setIsUpdatingGitDraft] = useState(false)
   const [isSwitchingGitBranch, setIsSwitchingGitBranch] = useState(false)
   // A failed push has to stay on screen: a toast that flies away is the wrong
   // place for "nothing was changed, here is git's reason".
@@ -200,6 +199,8 @@ export const useGitHubCommitFlow = ({
     repoFullName: githubRepoFullName,
     enabled: hasGitHubSource && Boolean(githubViewer),
   })
+  const isApplyingRemote =
+    useIsMutating({ mutationKey: APPLY_REMOTE_MUTATION_KEY }) > 0
   const forkStatusQuery = useGitHubForkStatusQuery({
     repo: githubRepoFullName,
     branch: null,
@@ -211,7 +212,6 @@ export const useGitHubCommitFlow = ({
   const loginMutation = useLoginGitHubMutation()
   const logoutMutation = useLogoutGitHubMutation()
   const createForkMutation = useCreateGitHubForkMutation()
-  const mergeUpstreamMutation = useMergeGitHubUpstreamMutation()
   const githubForkStatus = forkStatusOverride ?? forkStatusQuery.data ?? null
 
   const flowContext: GitHubCommitFlowContext = {
@@ -250,13 +250,19 @@ export const useGitHubCommitFlow = ({
       })
     )
 
+  const flushOpenDraft = async () => {
+    if (projectId && fontData) {
+      await flushDraft({ projectId, fontData, layerId: selectedLayerId })
+    }
+  }
+
   const handleSwitchGitBranch = (target: { repo: string; branch: string }) =>
     switchGitBranch(flowContext, {
       projectId,
       target,
       isSwitchingGitBranch,
       setIsSwitchingGitBranch,
-      store: { loadProjectState, hydratePersistedLocalChanges },
+      flushDraft: flushOpenDraft,
     })
 
   const handleLoginGitHub = () =>
@@ -314,6 +320,7 @@ export const useGitHubCommitFlow = ({
       gitHubBranchName,
       gitHubCommitMessage,
       suggestedCommitMessage,
+      reviewedGlyphIds: syncReport?.unsentGlyphIds,
       githubViewer,
       persistenceStatus,
       isCommittingToGitHub,
@@ -323,8 +330,26 @@ export const useGitHubCommitFlow = ({
       voidedLineKeys,
       flushDraft: () =>
         flushDraft({ projectId, fontData, layerId: activeLayerId }),
-      markDraftSaved,
-      markLocalSaved,
+      // Read back rather than cleared: struck-out changes and edits made while
+      // the push ran are still unsent.
+      refreshUnsentChanges: async (heldBackGlyphIds) => {
+        const unsentIds = await listSyncDirtyKumikoGlyphIds(projectId)
+        const state = useStore.getState()
+        if (state.projectId !== projectId) {
+          return
+        }
+        const deletedWhileSending = state.localDeletedGlyphIds.filter(
+          (glyphId) =>
+            heldBackGlyphIds.includes(glyphId) ||
+            !localDeletedGlyphIds.includes(glyphId)
+        )
+        state.hydratePersistedLocalChanges(
+          [...new Set([...unsentIds, ...state.dirtyGlyphIds])].filter(
+            (glyphId) => !state.deletedGlyphIds.includes(glyphId)
+          ),
+          [...new Set([...deletedWhileSending, ...state.deletedGlyphIds])]
+        )
+      },
       setIsCommittingToGitHub,
       setSubmitErrorMessage,
       setLastSubmitResult,
@@ -335,10 +360,11 @@ export const useGitHubCommitFlow = ({
 
   const handleMergeGitHubUpstream = () =>
     mergeGitHubUpstream(flowContext, {
+      projectId,
       gitHubBranchName,
-      isPending: mergeUpstreamMutation.isPending,
-      mergeUpstream: (variables) =>
-        mergeUpstreamMutation.mutateAsync(variables),
+      isPending: isUpdatingGitDraft,
+      setIsPending: setIsUpdatingGitDraft,
+      flushDraft: flushOpenDraft,
     })
 
   const changeReceipt = buildChangeReceipt({
@@ -364,7 +390,10 @@ export const useGitHubCommitFlow = ({
     isCreatingGitHubCommit: isCommittingToGitHub,
     // Committing before the report lands would skip the conflict gate.
     isCheckingSyncStatus: syncStatus.isLoading,
-    isMergingGitHubUpstream: mergeUpstreamMutation.isPending,
+    isMergingGitHubUpstream: isUpdatingGitDraft,
+    isReplacingProject:
+      isUpdatingGitDraft || isSwitchingGitBranch || isApplyingRemote,
+    isSwitchingGitBranch,
     canCommitToGitHub,
     gitHubCommitMessage,
     suggestedCommitMessage,

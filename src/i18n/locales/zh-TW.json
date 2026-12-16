@@ -550,6 +550,8 @@
       "commitFailedTitle": "送出修改失敗",
       "commitFailedDescription": "目前無法送出 GitHub 修改。",
       "mergeSuccessTitle": "已合併上游變更",
+      "mergeLocalOnlyTitle": "已套用上游變更，草稿尚未更新",
+      "mergeLocalOnlyDescription": "這個專案已經有上游的變更，再送出一次就會更新 GitHub 上的草稿。",
       "mergeFailedTitle": "合併上游失敗",
       "mergeFailedDescription": "目前無法合併上游變更。",
       "applyRemoteSuccessTitle": "已套用遠端更新",
@@ -559,6 +561,7 @@
     }
   },
   "gitFlow": {
+    "switchingVersion": "正在切換版本…",
     "title": "送出修改",
     "behind": "合併目標有 {{count}} 個新修改，建議先更新再送出。",
     "updateFromTarget": "更新",

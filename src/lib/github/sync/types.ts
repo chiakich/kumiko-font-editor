@@ -36,6 +36,8 @@ export interface ProjectSyncReport {
   remoteChanges: GlyphSyncEntry[]
   localChanges: GlyphSyncEntry[]
   isUpToDate: boolean
+  // Every unsent glyph this report took into account.
+  unsentGlyphIds?: string[]
 }
 
 export type SyncConflictResolution = 'keepLocal' | 'takeRemote'
