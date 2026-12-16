@@ -179,24 +179,31 @@ describe('after a commit lands', () => {
 
   it('maps the submission into the modal result shape', () => {
     expect(
-      toGitHubSubmitResult({
-        headOwner: 'contributor',
-        branchName: 'kumiko/new',
-        commitSha: 'abc',
-        compare,
-      })
+      toGitHubSubmitResult(
+        {
+          headOwner: 'contributor',
+          branchName: 'kumiko/new',
+          commitSha: 'abc',
+          compare,
+        },
+        3
+      )
     ).toEqual({
       branch: 'kumiko/new',
       commitSha: 'abc',
       compareUrl: compare.compareUrl,
+      sentCount: 3,
     })
     expect(
-      toGitHubSubmitResult({
-        headOwner: 'contributor',
-        branchName: 'kumiko/new',
-        commitSha: 'abc',
-        compare: null,
-      }).compareUrl
+      toGitHubSubmitResult(
+        {
+          headOwner: 'contributor',
+          branchName: 'kumiko/new',
+          commitSha: 'abc',
+          compare: null,
+        },
+        3
+      ).compareUrl
     ).toBeNull()
   })
 })

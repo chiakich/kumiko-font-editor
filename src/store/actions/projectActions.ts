@@ -456,13 +456,6 @@ export const buildProjectActions = (
       state.persistenceQueue.lastError = error
     }),
 
-  markLocalSaved: () =>
-    set((state) => {
-      state.hasLocalChanges = false
-      state.localDirtyGlyphIds = []
-      state.localDeletedGlyphIds = []
-    }),
-
   updateFontInfo: (update: {
     fontInfo: FontData['fontInfo']
     unitsPerEm?: number

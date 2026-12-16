@@ -7,6 +7,7 @@ export interface GitCommitSubmissionResult {
   branchName: string
   commitSha: string
   compare: GitHubForkStatus['compare']
+  excludedGlyphIds: string[]
 }
 
 // Commits and pushes through the git transport, then reports the same shape the
@@ -69,5 +70,6 @@ export const commitThroughGit = async (input: {
     branchName: pushed.pushedBranch,
     commitSha: pushed.commitSha,
     compare,
+    excludedGlyphIds: pushed.excludedGlyphIds,
   }
 }

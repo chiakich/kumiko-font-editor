@@ -13,10 +13,31 @@ export interface ContentHead {
   isTrusted: boolean
 }
 
-export const resolveHeadSha = (worktree: GitWorktree) =>
+// Earlier versions moved HEAD onto upstream work the project had never taken
+// in. Only a HEAD written under the current rule leaves this ref behind.
+const CONTENT_MARKER_REF = 'refs/kumiko/content'
+const REPLACING_REF = 'refs/kumiko/replacing'
+const supersededRefFor = (branch: string) => `refs/kumiko/superseded/${branch}`
+
+export const readRef = (worktree: GitWorktree, ref: string) =>
+  git.resolveRef({ fs: worktree.fs, dir: worktree.dir, ref }).catch(() => null)
+
+export const writeRef = (worktree: GitWorktree, ref: string, value: string) =>
+  git.writeRef({
+    fs: worktree.fs,
+    dir: worktree.dir,
+    ref,
+    value,
+    force: true,
+  })
+
+const deleteRef = (worktree: GitWorktree, ref: string) =>
   git
-    .resolveRef({ fs: worktree.fs, dir: worktree.dir, ref: 'HEAD' })
-    .catch(() => null)
+    .deleteRef({ fs: worktree.fs, dir: worktree.dir, ref })
+    .catch(() => undefined)
+
+export const resolveHeadSha = (worktree: GitWorktree) =>
+  readRef(worktree, 'HEAD')
 
 export const resolveContentHead = async (input: {
   worktree: GitWorktree
@@ -26,11 +47,36 @@ export const resolveContentHead = async (input: {
 }): Promise<ContentHead> => {
   const { worktree, project } = input
   const head = await resolveHeadSha(worktree)
+  const source = project?.githubSource
   if (head) {
-    return { sha: head, isTrusted: true }
+    if (await readRef(worktree, REPLACING_REF)) {
+      return { sha: head, isTrusted: false }
+    }
+    if (
+      !source?.commitSha ||
+      head === source.commitSha ||
+      (await readRef(worktree, CONTENT_MARKER_REF))
+    ) {
+      return { sha: head, isTrusted: true }
+    }
+    const branch = await git.currentBranch({
+      fs: worktree.fs,
+      dir: worktree.dir,
+    })
+    if (branch) {
+      await writeRef(worktree, supersededRefFor(branch), head)
+    }
+    return {
+      sha: await fetchMissingCommit(
+        worktree,
+        source,
+        source.commitSha,
+        input.canFetch
+      ),
+      isTrusted: false,
+    }
   }
 
-  const source = project?.githubSource
   const lastSync = project?.sourceData?.ufo?.lastSync
   const importedSha = source?.commitSha ?? null
   const isFreshImport =
@@ -40,17 +86,42 @@ export const resolveContentHead = async (input: {
   if (!origin || !sha) {
     return { sha: null, isTrusted: false }
   }
-  if (!(await hasCommit(worktree, sha)) && input.canFetch) {
+  const available = await fetchMissingCommit(
+    worktree,
+    origin,
+    sha,
+    input.canFetch
+  )
+  return { sha: available, isTrusted: available !== null && isFreshImport }
+}
+
+const fetchMissingCommit = async (
+  worktree: GitWorktree,
+  origin: { owner: string; repo: string; ref: string },
+  sha: string,
+  canFetch: boolean
+) => {
+  if (!(await hasCommit(worktree, sha)) && canFetch) {
     await fetchRemoteBranch({
       worktree,
       repo: `${origin.owner}/${origin.repo}`,
       branch: origin.ref,
     }).catch(() => null)
   }
-  return (await hasCommit(worktree, sha))
-    ? { sha, isTrusted: isFreshImport }
-    : { sha: null, isTrusted: false }
+  return (await hasCommit(worktree, sha)) ? sha : null
 }
+
+// A draft sent by an earlier version, which the next send to it replaces.
+export const readSupersededTip = (worktree: GitWorktree, branch: string) =>
+  readRef(worktree, supersededRefFor(branch))
+
+export const clearSupersededTip = (worktree: GitWorktree, branch: string) =>
+  deleteRef(worktree, supersededRefFor(branch))
+
+// While canonical records are being replaced nothing vouches for them, so an
+// interruption leaves a project that gets compared in full.
+export const suspendContentHead = (worktree: GitWorktree, target: string) =>
+  writeRef(worktree, REPLACING_REF, target)
 
 // Moves HEAD without a checkout: files are never read from the worktree.
 export const moveContentHead = async (
@@ -58,13 +129,7 @@ export const moveContentHead = async (
   branch: string,
   sha: string
 ) => {
-  await git.writeRef({
-    fs: worktree.fs,
-    dir: worktree.dir,
-    ref: `refs/heads/${branch}`,
-    value: sha,
-    force: true,
-  })
+  await writeRef(worktree, `refs/heads/${branch}`, sha)
   await git.writeRef({
     fs: worktree.fs,
     dir: worktree.dir,
@@ -73,4 +138,6 @@ export const moveContentHead = async (
     symbolic: true,
     force: true,
   })
+  await writeRef(worktree, CONTENT_MARKER_REF, sha)
+  await deleteRef(worktree, REPLACING_REF)
 }

@@ -14,6 +14,7 @@ import {
 } from '@/lib/github/githubQueries'
 import { buildCurrentDraftFlushInput } from '@/store/currentDraftFlush'
 import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
+import { listSyncDirtyKumikoGlyphIds } from '@/lib/project/kumikoProjectPersistence'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
@@ -94,7 +95,6 @@ export const useGitHubCommitFlow = ({
   const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
   const persistenceStatus = useStore((state) => state.persistenceStatus)
   const persistenceQueue = useStore((state) => state.persistenceQueue)
-  const markLocalSaved = useStore((state) => state.markLocalSaved)
   const loadProjectState = useStore((state) => state.loadProjectState)
   const hydratePersistedLocalChanges = useStore(
     (state) => state.hydratePersistedLocalChanges
@@ -322,8 +322,26 @@ export const useGitHubCommitFlow = ({
       voidedLineKeys,
       flushDraft: () =>
         flushDraft({ projectId, fontData, layerId: activeLayerId }),
-      markDraftSaved,
-      markLocalSaved,
+      // Read back rather than cleared: struck-out changes and edits made while
+      // the push ran are still unsent.
+      refreshUnsentChanges: async (heldBackGlyphIds) => {
+        const unsentIds = await listSyncDirtyKumikoGlyphIds(projectId)
+        const state = useStore.getState()
+        if (state.projectId !== projectId) {
+          return
+        }
+        const deletedWhileSending = state.localDeletedGlyphIds.filter(
+          (glyphId) =>
+            heldBackGlyphIds.includes(glyphId) ||
+            !localDeletedGlyphIds.includes(glyphId)
+        )
+        state.hydratePersistedLocalChanges(
+          [...new Set([...unsentIds, ...state.dirtyGlyphIds])].filter(
+            (glyphId) => !state.deletedGlyphIds.includes(glyphId)
+          ),
+          [...new Set([...deletedWhileSending, ...state.deletedGlyphIds])]
+        )
+      },
       setIsCommittingToGitHub,
       setSubmitErrorMessage,
       setLastSubmitResult,

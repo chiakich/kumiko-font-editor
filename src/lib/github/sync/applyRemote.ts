@@ -36,6 +36,11 @@ import {
   KUMIKO_SETTINGS_LIB_KEY,
   KUMIKO_VERTICAL_KERNING_LIB_KEY,
 } from '@/lib/fontFormats/fontInfoSettings'
+import {
+  designspaceToExportInstances,
+  designspaceToFontAxes,
+  parseDesignspace,
+} from '@/lib/fontFormats/designspace'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import { changeDraftsForProject, sameGitTarget } from '@/lib/git/collaboration'
 import type { GlyphLayerData } from '@/domain'
@@ -101,7 +106,10 @@ const pickPulledFontFields = (input: {
       : {}),
     ...(tookLib
       ? {
-          axes: remote.axes,
+          // A designspace project keeps its axes in the designspace.
+          ...(project.sourceData?.ufo?.designspacePath
+            ? {}
+            : { axes: remote.axes }),
           // Without saved settings the importer guesses them from outlines,
           // which a font-level pull does not load.
           ...(KUMIKO_SETTINGS_LIB_KEY in remoteLib
@@ -122,6 +130,55 @@ const pickPulledFontFields = (input: {
   }
 }
 
+const REMOVABLE_FONT_FILES = new Set([
+  'features.fea',
+  'groups.plist',
+  'kerning.plist',
+])
+
+const pickPulledDesignspaceFields = (
+  project: KumikoProjectRecord,
+  text: string
+) => {
+  const path = project.sourceData?.ufo?.designspacePath ?? 'designspace'
+  const next = parseDesignspace(text, path)
+  const current = project.sourceData?.ufo?.designspace
+  const identify = (sources: typeof next.sources) =>
+    JSON.stringify(
+      sources
+        .map(({ filename, layer, name }) => [filename, layer ?? null, name])
+        .sort()
+    )
+  // Glyph layers are keyed by master, so another set of masters needs the whole
+  // font read again.
+  if (current && identify(current.sources) !== identify(next.sources)) {
+    throw new Error(
+      `遠端的「${path}」增減或重新命名了母版，無法直接套用，請重新匯入這個專案。`
+    )
+  }
+  const locationByName = new Map(
+    next.sources.map((source) => [source.name, source.location])
+  )
+  return {
+    project: {
+      axes: designspaceToFontAxes(next),
+      exportInstances: designspaceToExportInstances(next),
+      sources:
+        project.sources &&
+        Object.fromEntries(
+          Object.entries(project.sources).map(([id, source]) => [
+            id,
+            {
+              ...source,
+              location: locationByName.get(source.name) ?? source.location,
+            },
+          ])
+        ),
+    },
+    ufo: { designspace: next },
+  }
+}
+
 export const applyKumikoRemoteSnapshot = async (input: {
   projectId: string
   report: ProjectSyncReport
@@ -132,6 +189,9 @@ export const applyKumikoRemoteSnapshot = async (input: {
   remoteUfos?: ParsedUfoFolder[]
   // Taking updates into a submitted draft leaves that draft the active one.
   keepActiveDraft?: boolean
+  remoteDesignspace?: string | null
+  // Runs once everything has parsed, right before canonical records change.
+  beforeWrite?: () => Promise<unknown>
 }): Promise<ApplyRemoteResult> => {
   const resolutions = input.resolutions ?? {}
   const project = await loadKumikoProjectRecord(input.projectId)
@@ -383,12 +443,18 @@ export const applyKumikoRemoteSnapshot = async (input: {
     const takeRemote =
       entry.status === 'remoteModified' ||
       entry.status === 'remoteAdded' ||
-      (entry.status === 'conflict' && resolutions[entry.path] === 'takeRemote')
+      entry.status === 'remoteDeleted' ||
+      (entry.status === 'conflict' &&
+        (resolutions[entry.path] === 'takeRemote' ||
+          // This one arrives merged, with the local side of the conflict in it.
+          (resolutions[entry.path] === 'keepLocal' &&
+            entry.fileName === 'lib.plist')))
     if (entry.status === 'conflict' && resolutions[entry.path] === undefined) {
       remainingConflicts += 1
       continue
     }
     if (
+      !takeRemote &&
       entry.status === 'conflict' &&
       resolutions[entry.path] === 'keepLocal'
     ) {
@@ -399,7 +465,12 @@ export const applyKumikoRemoteSnapshot = async (input: {
       appliedCount += 1
       continue
     }
-    if (!takeRemote || !entry.remoteSha) {
+    // Listings follow their glyphs, and a font without its lib or fontinfo says
+    // nothing about the settings stored there.
+    if (
+      !takeRemote ||
+      (!entry.remoteSha && !REMOVABLE_FONT_FILES.has(entry.fileName))
+    ) {
       continue
     }
     applyFontLevel = true
@@ -407,9 +478,16 @@ export const applyKumikoRemoteSnapshot = async (input: {
     if (sourceForPath(entry.path) === primarySource) {
       takenFontFiles.add(entry.fileName)
     }
-    appliedFontLevelShas[entry.path] = entry.remoteSha
+    if (entry.remoteSha) {
+      appliedFontLevelShas[entry.path] = entry.remoteSha
+    }
     appliedCount += 1
   }
+  const designspaceFields =
+    input.remoteDesignspace &&
+    takenFontPaths.has(project.sourceData?.ufo?.designspacePath ?? '')
+      ? pickPulledDesignspaceFields(project, input.remoteDesignspace)
+      : null
 
   // A glyph is only gone once every master dropped it.
   const remoteDeletedCount = new Map<string, number>()
@@ -542,6 +620,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
     }
   }
 
+  await input.beforeWrite?.()
   const deletedIds = new Set(keysToDelete.map(([, glyphId]) => glyphId))
   for (const glyphId of deletedIds) {
     recordsToSave.delete(glyphId)
@@ -650,12 +729,14 @@ export const applyKumikoRemoteSnapshot = async (input: {
     ...(verticalKerningByMasterChanged
       ? { verticalKerningPairsByMaster: nextVerticalKerningPairsByMaster }
       : {}),
+    ...designspaceFields?.project,
     glyphOrder: nextGlyphOrder,
     sourceData: {
       ...project.sourceData,
       ufo: project.sourceData?.ufo
         ? {
             ...project.sourceData.ufo,
+            ...designspaceFields?.ufo,
             ufos: project.sourceData.ufo.ufos?.map((ufo) => {
               const remoteMetadata = remoteFontLevelByUfoId.get(ufo.ufoId)
               return {

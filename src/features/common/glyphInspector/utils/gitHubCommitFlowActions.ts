@@ -349,6 +349,10 @@ export const prepareGitHubCommitModal = async (
   try {
     input.setIsPreparingGitHubCommit(true)
     await input.flushDraft()
+    // A report cached moments ago predates these edits; the send would not match it.
+    void ctx.queryClient.invalidateQueries({
+      queryKey: githubSyncReportQueryKey(input.projectId),
+    })
 
     // The message field stays as the user left it: prefilling it here would
     // both discard a typed message and hide the receipt-derived suggestion,
@@ -429,8 +433,7 @@ export const createGitHubCommit = async (
     changeReceipt: ChangeReceipt
     voidedLineKeys: string[]
     flushDraft: () => Promise<unknown>
-    markDraftSaved: () => void
-    markLocalSaved: () => void
+    refreshUnsentChanges: (heldBackGlyphIds: string[]) => Promise<void>
     setIsCommittingToGitHub: (value: boolean) => void
     setSubmitErrorMessage: (message: string | null) => void
     setLastSubmitResult: (result: GitHubSubmitResult | null) => void
@@ -509,8 +512,7 @@ export const createGitHubCommit = async (
         voidedKeys: input.voidedLineKeys,
       }),
     })
-    input.markDraftSaved()
-    input.markLocalSaved()
+    await input.refreshUnsentChanges(result.excludedGlyphIds)
     void queryClient.invalidateQueries({
       queryKey: githubSyncReportQueryKey(projectId),
     })
@@ -531,7 +533,15 @@ export const createGitHubCommit = async (
       isCreatingNewBranch: false,
     })
     await refreshGitCollaboration(ctx, projectId)
-    input.setLastSubmitResult(toGitHubSubmitResult(result))
+    input.setLastSubmitResult(
+      toGitHubSubmitResult(
+        result,
+        [
+          ...input.changeReceipt.glyphLines,
+          ...input.changeReceipt.fontLines,
+        ].filter((line) => !input.voidedLineKeys.includes(line.key)).length
+      )
+    )
     input.setVoidedLineKeys([])
     toaster.create({
       title: t('glyphInspector.toast.commitSentTitle'),

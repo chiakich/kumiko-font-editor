@@ -177,14 +177,7 @@ self.onmessage = async (event: MessageEvent<GitSyncRequest>) => {
       })
       // Bookkeeping stays next to the commit: it reverses the paths the commit
       // actually wrote, so it must not run against a different materialization.
-      await markGitCommitSynced({
-        projectId,
-        pushedRepo: result.pushedRepo,
-        pushedBranch: result.pushedBranch,
-        commitSha: result.commitSha,
-        writtenPaths: result.writtenPaths,
-        excludedPaths: result.excludedPaths,
-      })
+      await markGitCommitSynced({ projectId, ...result })
       post({ type: 'git-commit-success', payload: { requestId, result } })
       return
     }

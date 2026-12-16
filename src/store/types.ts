@@ -427,7 +427,6 @@ export interface GlobalState {
     status: PersistenceStatus,
     error?: string | null
   ) => void
-  markLocalSaved: () => void
   updateFontInfo: (update: { fontInfo: FontInfo; unitsPerEm?: number }) => void
   updateFontSettings: (fontDataUpdate: Partial<FontData>) => void
   // Reflect an imported binary master in the store: register the source and, for

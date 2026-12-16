@@ -691,6 +691,7 @@ describe('commit and push', () => {
     )
     await saveKumikoGlyphRecord({
       ...glyph!,
+      syncDirty: 1,
       layers: {
         ...glyph!.layers,
         'public.default': {
@@ -1051,31 +1052,5 @@ describe('switching git collaboration branches', () => {
         },
       ],
     })
-  })
-
-  // HEAD moves with noCheckout, so nothing updates the index. Leaving it in
-  // place made the next commit build its tree from the branch we left.
-  it('leaves no index describing the branch we came from', async () => {
-    const store = createMemoryFileStore()
-    await saveProject('gs-switch-index')
-    const { worktree, base } = await seedRepo('gs-switch-index', store)
-    await saveProject('gs-switch-index', 500, { commitSha: base })
-    expect(
-      await git.listFiles({ fs: worktree.fs, dir: worktree.dir })
-    ).not.toEqual([])
-
-    fetchRemoteBranch.mockResolvedValue({
-      remoteHeadSha: base,
-      mergeBaseSha: base,
-      localHeadSha: base,
-    })
-    await switchGitProjectBranch({
-      target: target('gs-switch-index'),
-      store,
-    })
-
-    expect(await git.listFiles({ fs: worktree.fs, dir: worktree.dir })).toEqual(
-      []
-    )
   })
 })

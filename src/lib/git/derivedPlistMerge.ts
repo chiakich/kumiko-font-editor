@@ -10,7 +10,7 @@ const GLYPH_ORDER_KEY = 'public.glyphOrder'
 const POSTSCRIPT_NAMES_KEY = 'public.postscriptNames'
 const MIN_SERIES_PREFIX = 3
 
-const canonicalJson = (value: unknown): string =>
+export const canonicalJson = (value: unknown): string =>
   JSON.stringify(value, (_key, item: unknown) =>
     item && typeof item === 'object' && !Array.isArray(item)
       ? Object.fromEntries(
@@ -97,7 +97,7 @@ export const mergePlistDict = (
   }
 }
 
-const hasReordered = (base: string[], next: string[]) => {
+export const hasReordered = (base: string[], next: string[]) => {
   const nextSet = new Set(next)
   const baseSet = new Set(base)
   return !isSamePlistValue(

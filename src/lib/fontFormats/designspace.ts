@@ -1,3 +1,9 @@
+import {
+  childrenNamed,
+  findDescendant,
+  parseXmlTree,
+  type XmlNode,
+} from '@/lib/fontFormats/xmlTree'
 import type { FontAxes, FontExportInstance } from '@/domain'
 
 const escapeXmlAttr = (value: string) =>
@@ -82,26 +88,28 @@ const toNumber = (value: string | null | undefined, fallback = 0): number => {
   return Number.isFinite(parsed) ? parsed : fallback
 }
 
-const childText = (element: Element, selector: string): string | undefined =>
-  element.querySelector(selector)?.textContent?.trim() || undefined
+const childText = (node: XmlNode, tag: string): string | undefined =>
+  findDescendant(node, tag)?.text.trim() || undefined
 
-const attrOrChildText = (element: Element, attr: string, selector: string) =>
-  element.getAttribute(attr) ?? childText(element, selector)
+const attrOrChildText = (node: XmlNode, name: string) =>
+  node.attrs[name] ?? childText(node, name)
 
-const parseLocation = (element: Element): Record<string, number> => {
+const descendantsNamed = (node: XmlNode, tag: string): XmlNode[] =>
+  node.children.flatMap((child) => [
+    ...(child.tag === tag ? [child] : []),
+    ...descendantsNamed(child, tag),
+  ])
+
+const parseLocation = (node: XmlNode): Record<string, number> => {
   const location: Record<string, number> = {}
-  for (const dimension of Array.from(
-    element.querySelectorAll('location > dimension')
+  for (const dimension of childrenNamed(node, 'location').flatMap((item) =>
+    childrenNamed(item, 'dimension')
   )) {
-    const name = dimension.getAttribute('name')
+    const { name, xvalue, uservalue, value } = dimension.attrs
     if (!name) {
       continue
     }
-    location[name] = toNumber(
-      dimension.getAttribute('xvalue') ??
-        dimension.getAttribute('uservalue') ??
-        dimension.getAttribute('value')
-    )
+    location[name] = toNumber(xvalue ?? uservalue ?? value)
   }
   return location
 }
@@ -111,123 +119,105 @@ const uniqueNumbers = (values: number[]) =>
     (left, right) => left - right
   )
 
-const parseAxisValues = (axis: Element): number[] => {
-  const valueElements = [
-    ...Array.from(axis.querySelectorAll('values > value')),
-    ...Array.from(axis.children).filter(
-      (child) => child.tagName.toLowerCase() === 'value'
-    ),
-  ]
-  return uniqueNumbers(
-    valueElements.map((valueElement) =>
+const parseAxisValues = (axis: XmlNode): number[] =>
+  uniqueNumbers(
+    [
+      ...childrenNamed(axis, 'values').flatMap((item) =>
+        childrenNamed(item, 'value')
+      ),
+      ...childrenNamed(axis, 'value'),
+    ].map((node) =>
       toNumber(
-        valueElement.getAttribute('value') ??
-          valueElement.getAttribute('uservalue') ??
-          valueElement.getAttribute('xvalue') ??
-          valueElement.textContent,
+        node.attrs.value ??
+          node.attrs.uservalue ??
+          node.attrs.xvalue ??
+          node.text,
         Number.NaN
       )
     )
   )
-}
 
 export const parseDesignspace = (
   text: string,
   context = 'designspace'
 ): Designspace => {
-  const document = new DOMParser().parseFromString(text, 'application/xml')
-  if (document.querySelector('parsererror')) {
+  let root: XmlNode
+  try {
+    root = parseXmlTree(text, context)
+  } catch {
     throw new Error(`Invalid designspace: ${context}`)
   }
+  const listed = (group: string, tag: string) =>
+    childrenNamed(root, group).flatMap((node) => childrenNamed(node, tag))
 
-  const axes: DesignspaceAxis[] = Array.from(
-    document.querySelectorAll('axes > axis')
-  ).map((axis) => {
-    const map = Array.from(axis.querySelectorAll('map')).map(
+  const axes: DesignspaceAxis[] = listed('axes', 'axis').map((axis) => {
+    const map = childrenNamed(axis, 'map').map(
       (entry) =>
-        [
-          toNumber(entry.getAttribute('input')),
-          toNumber(entry.getAttribute('output')),
-        ] as [number, number]
+        [toNumber(entry.attrs.input), toNumber(entry.attrs.output)] as [
+          number,
+          number,
+        ]
     )
     const values = parseAxisValues(axis)
     return {
-      name: axis.getAttribute('name') ?? '',
-      tag: axis.getAttribute('tag') ?? '',
-      minimum: toNumber(axis.getAttribute('minimum')),
-      default: toNumber(axis.getAttribute('default')),
-      maximum: toNumber(axis.getAttribute('maximum')),
+      name: axis.attrs.name ?? '',
+      tag: axis.attrs.tag ?? '',
+      minimum: toNumber(axis.attrs.minimum),
+      default: toNumber(axis.attrs.default),
+      maximum: toNumber(axis.attrs.maximum),
       ...(values.length ? { values } : {}),
       ...(map.length ? { map } : {}),
     }
   })
 
-  const sources: DesignspaceSource[] = Array.from(
-    document.querySelectorAll('sources > source')
-  ).map((source) => {
-    const location = parseLocation(source)
-    const filename = source.getAttribute('filename') ?? ''
-    const layer = source.getAttribute('layer') ?? undefined
-    return {
-      filename,
-      name:
-        source.getAttribute('name') ??
-        source.getAttribute('stylename') ??
+  const sources: DesignspaceSource[] = listed('sources', 'source').map(
+    (source) => {
+      const { filename = '', layer, name, stylename } = source.attrs
+      return {
         filename,
-      ...(layer ? { layer } : {}),
-      styleName: source.getAttribute('stylename') ?? undefined,
-      location,
+        name: name ?? stylename ?? filename,
+        ...(layer ? { layer } : {}),
+        styleName: stylename,
+        location: parseLocation(source),
+      }
     }
-  })
+  )
 
-  const instances: DesignspaceInstance[] = Array.from(
-    document.querySelectorAll('instances > instance')
-  ).map((instance) => ({
-    name: instance.getAttribute('name') ?? undefined,
-    familyName: attrOrChildText(instance, 'familyname', 'familyname'),
-    styleName: attrOrChildText(instance, 'stylename', 'stylename'),
-    fileName: instance.getAttribute('filename') ?? undefined,
-    postScriptFontName:
-      attrOrChildText(instance, 'postscriptfontname', 'postscriptfontname') ??
-      undefined,
-    styleMapFamilyName:
-      attrOrChildText(instance, 'stylemapfamilyname', 'stylemapfamilyname') ??
-      undefined,
-    styleMapStyleName:
-      attrOrChildText(instance, 'stylemapstylename', 'stylemapstylename') ??
-      undefined,
-    location: parseLocation(instance),
-  }))
+  const instances: DesignspaceInstance[] = listed('instances', 'instance').map(
+    (instance) => ({
+      name: instance.attrs.name,
+      familyName: attrOrChildText(instance, 'familyname'),
+      styleName: attrOrChildText(instance, 'stylename'),
+      fileName: instance.attrs.filename,
+      postScriptFontName: attrOrChildText(instance, 'postscriptfontname'),
+      styleMapFamilyName: attrOrChildText(instance, 'stylemapfamilyname'),
+      styleMapStyleName: attrOrChildText(instance, 'stylemapstylename'),
+      location: parseLocation(instance),
+    })
+  )
 
-  const rules: DesignspaceRule[] = Array.from(
-    document.querySelectorAll('rules > rule')
-  ).map((rule) => {
-    const conditions: Record<string, { minimum?: number; maximum?: number }> =
-      {}
-    for (const condition of Array.from(rule.querySelectorAll('condition'))) {
-      const name = condition.getAttribute('name')
-      if (!name) {
+  const rules: DesignspaceRule[] = listed('rules', 'rule').map((rule) => {
+    const conditions: DesignspaceRule['conditions'] = {}
+    for (const { attrs } of descendantsNamed(rule, 'condition')) {
+      if (!attrs.name) {
         continue
       }
-      conditions[name] = {
-        ...(condition.hasAttribute('minimum')
-          ? { minimum: toNumber(condition.getAttribute('minimum')) }
+      conditions[attrs.name] = {
+        ...(attrs.minimum !== undefined
+          ? { minimum: toNumber(attrs.minimum) }
           : {}),
-        ...(condition.hasAttribute('maximum')
-          ? { maximum: toNumber(condition.getAttribute('maximum')) }
+        ...(attrs.maximum !== undefined
+          ? { maximum: toNumber(attrs.maximum) }
           : {}),
       }
     }
-    const substitutions = Array.from(rule.querySelectorAll('sub')).map(
-      (substitution) => ({
-        name: substitution.getAttribute('name') ?? '',
-        with: substitution.getAttribute('with') ?? '',
-      })
-    )
     return {
-      name: rule.getAttribute('name') ?? '',
+      name: rule.attrs.name ?? '',
       conditions,
-      substitutions,
+      substitutions: descendantsNamed(rule, 'sub').map(({ attrs }) => ({
+        name: attrs.name ?? '',
+        with: attrs.with ?? '',
+      })),
     }
   })
 

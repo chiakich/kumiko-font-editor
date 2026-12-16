@@ -37,6 +37,7 @@ export interface GitHubSubmitResult {
   branch: string
   commitSha: string
   compareUrl: string | null
+  sentCount: number
 }
 
 export interface GitHubCommitModalProps {
@@ -463,7 +464,11 @@ export function GitHubCommitModal({
 
                     <SubmitWorkbench
                       state={workbenchState}
-                      sendCount={sendCount}
+                      sendCount={
+                        workbenchState === 'submitted' && lastSubmitResult
+                          ? lastSubmitResult.sentCount
+                          : sendCount
+                      }
                       conflictCount={changeReceipt.conflictCount}
                       forkRepoName={editableRepo?.fullName ?? null}
                       mergeTargetLabel={mergeTargetLabel}

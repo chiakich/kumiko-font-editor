@@ -7,7 +7,11 @@ import {
   writeTreeFrom,
 } from '@/lib/git/commitTree'
 import { resolveContentHead, type ContentHead } from '@/lib/git/contentHead'
-import { mergePlistDict, mergeUfoLib } from '@/lib/git/derivedPlistMerge'
+import {
+  isSamePlistValue,
+  mergePlistDict,
+  mergeUfoLib,
+} from '@/lib/git/derivedPlistMerge'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
 import {
   collectLocalChanges,
@@ -89,6 +93,10 @@ const NO_CHANGES: LocalChanges = {
   oids: new Map(),
   writtenPaths: [],
   excludedPaths: [],
+  excludedGlyphIds: [],
+  glyphIdByPath: new Map(),
+  glyphRevisions: new Map(),
+  projectRevision: null,
 }
 
 // Three-way comparison of the merge base, the project and a fetched commit.
@@ -102,7 +110,13 @@ export const compareWithRemote = async (input: {
   const { worktree, projectId, remoteHeadSha } = input
   const project = await loadKumikoProjectRecord(projectId)
   const head = await resolveContentHead({ worktree, project, canFetch: true })
-  const mergeBaseSha = await findMergeBaseSha(worktree, head.sha, remoteHeadSha)
+  // A rewritten history shares no commit with ours. Until something is sent the
+  // import is still what both sides started from.
+  const mergeBaseSha =
+    (await findMergeBaseSha(worktree, head.sha, remoteHeadSha)) ??
+    (head.sha && head.sha === project?.githubSource?.commitSha
+      ? head.sha
+      : null)
   const hasUnsentChanges =
     !head.isTrusted ||
     project?.syncDirty === 1 ||
@@ -142,7 +156,14 @@ export const compareWithRemote = async (input: {
     for (const adapter of adapters) {
       const entity = adapter.entityOwning(path)
       if (entity) {
-        return { adapter, entity }
+        const glyphId = local.glyphIdByPath.get(path)
+        return {
+          adapter,
+          entity:
+            entity.kind === 'glyph' && glyphId
+              ? { ...entity, name: glyphId }
+              : entity,
+        }
       }
     }
     return null
@@ -188,7 +209,37 @@ export const compareWithRemote = async (input: {
     ) {
       status = 'unchanged'
     }
+    // Without a common commit a deletion cannot be dated, so it is asked about.
+    if (
+      status === 'remoteAdded' &&
+      mergeBaseSha === null &&
+      path.endsWith('.glif') &&
+      owner.canRemovePath(path)
+    ) {
+      status = 'conflict'
+    }
     entries.push({ entity, path, status, baseOid, localOid, remoteOid })
+  }
+
+  // A glyph is deleted as a whole, so an edit to any of its files contests it.
+  const editedGlyphs = new Set(
+    entries
+      .filter(
+        (entry) =>
+          entry.entity.kind === 'glyph' &&
+          entry.localOid !== null &&
+          (entry.status === 'localModified' || entry.status === 'conflict')
+      )
+      .map((entry) => (entry.entity.kind === 'glyph' ? entry.entity.name : ''))
+  )
+  for (const entry of entries) {
+    if (
+      entry.status === 'remoteDeleted' &&
+      entry.entity.kind === 'glyph' &&
+      editedGlyphs.has(entry.entity.name)
+    ) {
+      entry.status = 'conflict'
+    }
   }
 
   return {
@@ -236,11 +287,24 @@ export const createIncorporatedCommit = async (input: {
     const headOid = headOids.get(path) ?? null
     const remoteOid = remoteOids.get(path) ?? null
     const baseOid = baseOids.get(path) ?? null
-    if (headOid === remoteOid || headOid === baseOid) {
+    if (
+      path.endsWith('/contents.plist') &&
+      headOid !== null &&
+      remoteOid !== null &&
+      headOid !== remoteOid
+    ) {
+      listingPaths.push(path)
       continue
     }
-    if (path.endsWith('/contents.plist') && remoteOid !== null) {
-      listingPaths.push(path)
+    if (
+      headOid !== null &&
+      remoteOid === null &&
+      resolutions[path] === 'keepLocal'
+    ) {
+      changes.set(path, headOid)
+      continue
+    }
+    if (headOid === remoteOid || headOid === baseOid) {
       continue
     }
     if (remoteOid === baseOid) {
@@ -295,6 +359,9 @@ export const createIncorporatedCommit = async (input: {
         ([, fileName]) => survives(fileName) || !wasTracked(fileName)
       )
     )
+    if (remoteOids.has(path) && isSamePlistValue(value, theirs)) {
+      continue
+    }
     changes.set(
       path,
       await writeTextBlob(worktree, serializeXmlPlist(value, textStyleOf(path)))
