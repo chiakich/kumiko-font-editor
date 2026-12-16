@@ -10,7 +10,7 @@ import {
 } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { GitBranch } from 'iconoir-react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitHubForkStatus } from '@/lib/github/githubAuth'
 import type { GitHubSyncTarget } from '@/lib/github/sync/types'
@@ -45,6 +45,8 @@ export function ProjectVersionMenu({
   onSwitchToMergeTarget,
 }: ProjectVersionMenuProps) {
   const { t } = useTranslation()
+  // One button triggers both, so they have to look it up by the same id.
+  const triggerId = useId()
   const [isOpen, setIsOpen] = useState(false)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
 
@@ -119,6 +121,7 @@ export function ProjectVersionMenu({
 
   return (
     <Popover.Root
+      ids={{ trigger: triggerId }}
       open={isOpen}
       onOpenChange={(event) => {
         setIsOpen(event.open)
@@ -126,12 +129,17 @@ export function ProjectVersionMenu({
       }}
       positioning={{ placement: 'bottom-start' }}
     >
-      <Tooltip content={t('gitFlow.version.tooltip', { ref: chipLabel })}>
+      <Tooltip
+        ids={{ trigger: triggerId }}
+        content={t('gitFlow.version.tooltip', { ref: chipLabel })}
+      >
         <Popover.Trigger asChild>
           <IconButton
             aria-label={t('gitFlow.version.openMenu')}
             size="sm"
-            minW={9}
+            w={9}
+            minW={0}
+            flexShrink={1}
             h={9}
             px={0}
             borderRadius="full"

@@ -9,7 +9,7 @@ import {
 } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { NavArrowDown, Search, Xmark } from 'iconoir-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OverviewSearchField } from '@/lib/glyph/glyphOverview'
 import type { OverviewSearchOptionsState } from '@/store'
@@ -82,6 +82,8 @@ export function OverviewSearchInput({
   onSearchQueryChange,
 }: OverviewSearchInputProps) {
   const { t } = useTranslation()
+  // One button triggers both, so they have to look it up by the same id.
+  const searchOptionsTriggerId = useId()
   const portalContainerRef = useRef<HTMLDivElement | null>(null)
   const [localSearchQuery, setLocalSearchQuery] = useState<string | null>(null)
   const displayedSearchQuery = localSearchQuery ?? currentSearchQuery
@@ -145,13 +147,17 @@ export function OverviewSearchInput({
         zIndex={1}
       >
         <Menu.Root
+          ids={{ trigger: searchOptionsTriggerId }}
           closeOnSelect={false}
           positioning={{
             placement: 'bottom-start',
             gutter: 8,
           }}
         >
-          <Tooltip content={t('fontOverview.searchOptions')}>
+          <Tooltip
+            ids={{ trigger: searchOptionsTriggerId }}
+            content={t('fontOverview.searchOptions')}
+          >
             <Menu.Trigger asChild>
               <IconButton
                 aria-label={t('fontOverview.searchOptions')}

@@ -175,9 +175,10 @@ export function ProjectControlActions({
   return (
     <>
       <HStack
-        gap={1}
+        gap={0.5}
         justify="flex-end"
         alignSelf="flex-end"
+        maxW="100%"
         px={2}
         py={1}
         bg="muted"
@@ -191,7 +192,9 @@ export function ProjectControlActions({
             <IconButton
               aria-label={t('projectControl.openGitHubCommit')}
               size="sm"
-              minW={9}
+              w={9}
+              minW={0}
+              flexShrink={1}
               h={9}
               px={0}
               borderRadius="full"
@@ -243,7 +246,9 @@ export function ProjectControlActions({
           <IconButton
             aria-label={t('qualityCheck.open')}
             size="sm"
-            minW={9}
+            w={9}
+            minW={0}
+            flexShrink={1}
             h={9}
             px={0}
             borderRadius="full"
@@ -264,7 +269,9 @@ export function ProjectControlActions({
           <IconButton
             aria-label={t('projectControl.openSettings')}
             size="sm"
-            minW={9}
+            w={9}
+            minW={0}
+            flexShrink={1}
             h={9}
             px={0}
             borderRadius="full"
@@ -285,7 +292,9 @@ export function ProjectControlActions({
           <IconButton
             aria-label={t('projectControl.openOpenTypeWorkspace')}
             size="sm"
-            minW={9}
+            w={9}
+            minW={0}
+            flexShrink={1}
             h={9}
             px={0}
             borderRadius="full"
@@ -306,7 +315,9 @@ export function ProjectControlActions({
           <IconButton
             aria-label={t('projectControl.openFontSettings')}
             size="sm"
-            minW={9}
+            w={9}
+            minW={0}
+            flexShrink={1}
             h={9}
             px={0}
             borderRadius="full"
@@ -332,7 +343,9 @@ export function ProjectControlActions({
             <IconButton
               aria-label={t('projectControl.retryLocalSave')}
               size="sm"
-              minW={9}
+              w={9}
+              minW={0}
+              flexShrink={1}
               h={9}
               px={0}
               borderRadius="full"
@@ -356,7 +369,9 @@ export function ProjectControlActions({
             <IconButton
               aria-label={localSaveActionLabel}
               size="sm"
-              minW={9}
+              w={9}
+              minW={0}
+              flexShrink={1}
               h={9}
               px={0}
               borderRadius="full"
@@ -391,7 +406,9 @@ export function ProjectControlActions({
           <IconButton
             aria-label={t('projectControl.export')}
             size="sm"
-            minW={9}
+            w={9}
+            minW={0}
+            flexShrink={1}
             h={9}
             px={0}
             borderRadius="full"
