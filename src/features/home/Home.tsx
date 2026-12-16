@@ -106,7 +106,7 @@ export function Home() {
         />
 
         <VStack gap={6} align="stretch">
-          <Grid templateColumns="1fr 1fr" gap={6}>
+          <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap={6}>
             <LocalImportCard
               folderInputRef={folderInputRef}
               fileInputRef={fileInputRef}
