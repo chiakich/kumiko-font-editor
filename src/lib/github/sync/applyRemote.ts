@@ -57,6 +57,7 @@ import {
   resolvePulledLayerId,
   type KumikoProjectUfoSource,
 } from '@/lib/github/sync/ufoExportSources'
+import { refreshCompositeMetrics } from '@/lib/github/sync/compositeMetrics'
 import { buildMetadata } from '@/lib/github/sync/ufoExportManifest'
 import { ufoGlyphToGlyphData } from '@/lib/github/sync/ufoGlyphRecords'
 
@@ -201,6 +202,41 @@ const pickPulledDesignspaceFields = (
   }
 }
 
+// Every path the project knows is inside these folders. Had they moved, each
+// glyph would read as deleted.
+const assertSameGlyphDirs = (
+  project: KumikoProjectRecord,
+  source: KumikoProjectUfoSource,
+  parsedUfos: ParsedUfoFolder[]
+) => {
+  const ufo = parsedUfos.find(
+    (item) => item.relativePath === source.relativePath
+  )
+  const { defaultLayer } = getUfoSource(project, source.ufoId, source)
+  const remote = ufo
+    ? parseUfoMetadataFiles({
+        projectId: project.projectId,
+        ufo,
+        updatedAt: 0,
+      })
+    : null
+  const isSame =
+    remote?.defaultLayer.glyphDir === defaultLayer.glyphDir &&
+    source.layers.every(
+      (layer) =>
+        !isUfoBackgroundLayer(layer, defaultLayer) ||
+        remote.metadata.layers.every(
+          (item) =>
+            item.layerId !== layer.layerId || item.glyphDir === layer.glyphDir
+        )
+    )
+  if (!isSame) {
+    throw new Error(
+      `遠端的「${source.relativePath}」搬動了字符資料夾，無法直接套用，請重新匯入這個專案。`
+    )
+  }
+}
+
 export const applyKumikoRemoteSnapshot = async (input: {
   projectId: string
   report: ProjectSyncReport
@@ -212,14 +248,20 @@ export const applyKumikoRemoteSnapshot = async (input: {
   // Taking updates into a submitted draft leaves that draft the active one.
   keepActiveDraft?: boolean
   remoteDesignspace?: string | null
+  // Fills in what the stored project lacks, on the copy that gets saved.
+  completeProject?: (
+    project: KumikoProjectRecord
+  ) => Promise<KumikoProjectRecord>
   // Runs once everything has parsed, right before canonical records change.
   beforeWrite?: () => Promise<unknown>
 }): Promise<ApplyRemoteResult> => {
   const resolutions = input.resolutions ?? {}
-  const project = await loadKumikoProjectRecord(input.projectId)
-  if (!project) {
+  const storedProject = await loadKumikoProjectRecord(input.projectId)
+  if (!storedProject) {
     throw new Error('找不到專案資料，無法套用遠端更新')
   }
+  const project =
+    (await input.completeProject?.(storedProject)) ?? storedProject
   const ufoSources = listProjectUfoSources(project)
   const primarySource = ufoSources[0]
   if (!primarySource) {
@@ -236,6 +278,9 @@ export const applyKumikoRemoteSnapshot = async (input: {
         })
       ).ufoEntries
     )
+  for (const source of ufoSources) {
+    assertSameGlyphDirs(project, source, parsedUfos)
+  }
   const affectedGlyphIds = [
     ...new Set(
       input.report.entries
@@ -255,14 +300,31 @@ export const applyKumikoRemoteSnapshot = async (input: {
   // than the last master overwriting the others.
   const recordsToSave = new Map<string, KumikoGlyphRecord>()
   const deletedIds = new Set<string>()
-  const arrivals: Array<{
-    glyphId: string
-    source: KumikoProjectUfoSource
-    fileName: string
-  }> = []
+  const arrivedIds = new Set<string>()
   const nextContentsByUfoId = new Map<string, Record<string, string>>(
     ufoSources.map((entry) => [entry.ufoId, { ...entry.contents }])
   )
+  // Left out where nothing says how the backgrounds are filed.
+  const nextBackgroundsByUfoId = new Map(
+    ufoSources.map((source) => {
+      const { defaultLayer } = getUfoSource(project, source.ufoId, source)
+      const files = parsedUfos.find(
+        (ufo) => ufo.relativePath === source.relativePath
+      )?.files
+      const byDir: Record<string, Record<string, string>> = {}
+      for (const layer of source.layers) {
+        const text = files?.[`${layer.glyphDir}/contents.plist`]
+        const known =
+          source.backgroundContents?.[layer.glyphDir] ??
+          (text ? (parseXmlPlist(text) as Record<string, string>) : null)
+        if (known && isUfoBackgroundLayer(layer, defaultLayer)) {
+          byDir[layer.glyphDir] = { ...known }
+        }
+      }
+      return [source.ufoId, byDir] as const
+    })
+  )
+  const arrivedBackgrounds = new Set<string>()
   let nextGlyphOrder = [...project.glyphOrder]
   let appliedCount = 0
   let remainingConflicts = 0
@@ -360,6 +422,16 @@ export const applyKumikoRemoteSnapshot = async (input: {
       text,
       innerPath.slice(innerPath.lastIndexOf('/') + 1)
     )
+    const separator = innerPath.lastIndexOf('/')
+    const listing = nextBackgroundsByUfoId.get(source.ufoId)?.[
+      innerPath.slice(0, separator)
+    ]
+    if (listing) {
+      listing[parsedGlyph.glyphName] = innerPath.slice(separator + 1)
+    }
+    arrivedBackgrounds.add(
+      `${path.slice(0, path.lastIndexOf('/') + 1)}${parsedGlyph.glyphName}`
+    )
     const record = {
       ...parsedGlyph,
       projectId: input.projectId,
@@ -376,6 +448,44 @@ export const applyKumikoRemoteSnapshot = async (input: {
     )
   }
 
+  // A glyph is only gone once every master that had it dropped it.
+  const droppedBy = new Map<string, Set<string>>()
+  const countRemoteDeleted = (
+    glyphName: string,
+    source: KumikoProjectUfoSource
+  ) => {
+    const dropped = droppedBy.get(glyphName) ?? new Set()
+    droppedBy.set(glyphName, dropped.add(source.ufoId))
+    delete nextContentsByUfoId.get(source.ufoId)?.[glyphName]
+    return dropped.size === ufoSources.length
+  }
+
+  // Only a whole-tree source carries these; a git pull filters leftovers itself.
+  const listedFilesByUfoId = new Map(
+    ufoSources.flatMap((source) => {
+      const { glyphDir } = getUfoSource(
+        project,
+        source.ufoId,
+        source
+      ).defaultLayer
+      const text = parsedUfos.find(
+        (ufo) => ufo.relativePath === source.relativePath
+      )?.files[`${glyphDir}/contents.plist`]
+      return text
+        ? [[source.ufoId, new Set(Object.values(parseXmlPlist(text)))] as const]
+        : []
+    })
+  )
+  const namesByUfoId = new Map(
+    ufoSources.map((source) => {
+      const names = new Map<string, string[]>()
+      for (const [name, fileName] of Object.entries(source.contents)) {
+        names.set(fileName, [...(names.get(fileName) ?? []), name])
+      }
+      return [source.ufoId, names] as const
+    })
+  )
+
   const takeRemoteEntry = async (
     source: KumikoProjectUfoSource,
     fileName: string
@@ -384,10 +494,21 @@ export const applyKumikoRemoteSnapshot = async (input: {
     const remoteUfo =
       parsedUfos.find((ufo) => ufo.relativePath === source.relativePath) ?? null
     const text = remoteUfo?.files[`${defaultLayer.glyphDir}/${fileName}`]
-    if (!text) {
+    const listed = listedFilesByUfoId.get(source.ufoId)
+    if (!text || (listed && !listed.has(fileName))) {
       return false
     }
     const parsedGlyph = parseGlifText(text, fileName)
+    // The file now holds another glyph, so the one it held lost it.
+    for (const name of namesByUfoId.get(source.ufoId)?.get(fileName) ?? []) {
+      if (
+        name !== parsedGlyph.glyphName &&
+        nextContentsByUfoId.get(source.ufoId)?.[name] === fileName &&
+        countRemoteDeleted(name, source)
+      ) {
+        deletedIds.add(name)
+      }
+    }
     const sourceHash = hashString(text)
     const remoteBlobSha = await gitBlobShaFromText(text)
     const existing =
@@ -437,7 +558,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
         },
       },
     })
-    arrivals.push({ glyphId: parsedGlyph.glyphName, source, fileName })
+    arrivedIds.add(parsedGlyph.glyphName)
     const contents = nextContentsByUfoId.get(source.ufoId)
     if (contents) {
       contents[parsedGlyph.glyphName] = fileName
@@ -523,21 +644,13 @@ export const applyKumikoRemoteSnapshot = async (input: {
       ? pickPulledDesignspaceFields(project, input.remoteDesignspace)
       : null
 
-  // A glyph is only gone once every master dropped it.
-  const remoteDeletedCount = new Map<string, number>()
-  const countRemoteDeleted = (
-    glyphName: string,
-    source: KumikoProjectUfoSource
-  ) => {
-    const next = (remoteDeletedCount.get(glyphName) ?? 0) + 1
-    remoteDeletedCount.set(glyphName, next)
-    delete nextContentsByUfoId.get(source.ufoId)?.[glyphName]
-    return next === ufoSources.length
-  }
-
   // Backgrounds attach to their glyph, so the glyph itself has to land first.
   const glyphEntries = input.report.entries
-    .filter((entry) => entry.kind !== 'font')
+    .filter(
+      (entry) =>
+        entry.kind !== 'font' &&
+        (!entry.followsPath || resolutions[entry.followsPath] === 'takeRemote')
+    )
     .map((entry) => {
       const source = sourceForPath(entry.path)
       return {
@@ -553,6 +666,9 @@ export const applyKumikoRemoteSnapshot = async (input: {
         Number(left.entry.remoteSha !== null) -
           Number(right.entry.remoteSha !== null)
     )
+  const takenBackgrounds: Array<
+    Pick<(typeof glyphEntries)[number], 'entry' | 'source'>
+  > = []
   for (const { entry, source, isBackground } of glyphEntries) {
     if (isBackground) {
       const isConflict = entry.status === 'conflict'
@@ -562,10 +678,10 @@ export const applyKumikoRemoteSnapshot = async (input: {
       } else if (isConflict && resolution === 'keepLocal') {
         appliedCount += 1
       } else if (isConflict || entry.status.startsWith('remote')) {
+        takenBackgrounds.push({ entry, source })
         const applied = entry.remoteSha
           ? takeRemoteBackground(source, entry.path)
-          : entry.glyphName !== null &&
-            setBackground(source, entry.glyphName, null)
+          : entry.glyphName !== null
         appliedCount += applied ? 1 : 0
       }
       continue
@@ -628,33 +744,36 @@ export const applyKumikoRemoteSnapshot = async (input: {
     }
   }
 
-  // Every old path went, but another one brought the glyph back. A leftover file
-  // the listing does not name is not the glyph coming back.
-  const isListed = ({
-    glyphId,
-    source,
-    fileName,
-  }: (typeof arrivals)[number]) => {
-    const { glyphDir } = getUfoSource(
-      project,
-      source.ufoId,
-      source
-    ).defaultLayer
-    const text = parsedUfos.find(
-      (ufo) => ufo.relativePath === source.relativePath
-    )?.files[`${glyphDir}/contents.plist`]
-    const listing = text ? parseXmlPlist(text) : null
-    return !listing || Array.isArray(listing) || listing[glyphId] === fileName
+  // The file went or holds another glyph's background now, and no other file
+  // brought this one back.
+  for (const { entry, source } of takenBackgrounds) {
+    const dirEnd = entry.path.lastIndexOf('/')
+    const name = entry.glyphName
+    if (
+      name === null ||
+      arrivedBackgrounds.has(`${entry.path.slice(0, dirEnd + 1)}${name}`)
+    ) {
+      continue
+    }
+    setBackground(source, name, null)
+    const listing = nextBackgroundsByUfoId.get(source.ufoId)?.[
+      entry.path.slice(source.relativePath.length + 1, dirEnd)
+    ]
+    if (listing?.[name] === entry.fileName) {
+      delete listing[name]
+    }
   }
-  const movedIds = new Set(
-    arrivals
-      .filter((arrival) => deletedIds.has(arrival.glyphId) && isListed(arrival))
-      .map(({ glyphId }) => glyphId)
-  )
-  for (const glyphId of movedIds) {
+
+  // Every old path went, but another one brought the glyph back.
+  for (const glyphId of arrivedIds) {
     deletedIds.delete(glyphId)
   }
-  for (const contents of nextContentsByUfoId.values()) {
+  for (const contents of [
+    ...nextContentsByUfoId.values(),
+    ...[...nextBackgroundsByUfoId.values()].flatMap((byDir) =>
+      Object.values(byDir)
+    ),
+  ]) {
     for (const glyphId of deletedIds) {
       delete contents[glyphId]
     }
@@ -708,10 +827,17 @@ export const applyKumikoRemoteSnapshot = async (input: {
         })
       : []
   )
-  await input.beforeWrite?.()
   for (const glyphId of deletedIds) {
     recordsToSave.delete(glyphId)
   }
+  await refreshCompositeMetrics({
+    project,
+    ufoSources,
+    records: recordsToSave,
+    deletedIds,
+    updatedAt: timestamp,
+  })
+  await input.beforeWrite?.()
   if (recordsToSave.size > 0) {
     await saveKumikoGlyphRecordBatch([...recordsToSave.values()])
   }
@@ -839,6 +965,13 @@ export const applyKumikoRemoteSnapshot = async (input: {
               return {
                 ...ufo,
                 contents: nextContentsByUfoId.get(ufo.ufoId) ?? ufo.contents,
+                // Saving an empty one would pass for knowing there are none.
+                backgroundContents:
+                  ufo.backgroundContents ||
+                  Object.keys(nextBackgroundsByUfoId.get(ufo.ufoId) ?? {})
+                    .length > 0
+                    ? nextBackgroundsByUfoId.get(ufo.ufoId)
+                    : undefined,
                 glyphOrder: nextGlyphOrder,
                 ...(remoteMetadata
                   ? {

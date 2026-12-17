@@ -5,6 +5,7 @@ import {
   type KumikoProjectUfoSource,
 } from '@/lib/github/sync/kumikoUfoSync'
 import { loadKumikoProjectRecord } from '@/lib/project/kumikoProjectPersistence'
+import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { FormatAdapter } from '@/lib/fontFormats/formatAdapter/types'
 
 export const listProjectedLayers = (
@@ -25,9 +26,10 @@ export const listProjectedLayers = (
 // One adapter per UFO the project writes, so path questions are answered
 // against the project's real layout rather than a guessed one.
 export const buildProjectAdapters = async (
-  projectId: string
+  projectId: string,
+  loadedProject?: KumikoProjectRecord
 ): Promise<FormatAdapter[]> => {
-  const project = await loadKumikoProjectRecord(projectId)
+  const project = loadedProject ?? (await loadKumikoProjectRecord(projectId))
   if (!project) {
     return []
   }
@@ -45,6 +47,7 @@ export const buildProjectAdapters = async (
       ),
       designspacePath,
       contents: source.contents,
+      backgroundContents: source.backgroundContents,
     })
   )
 }

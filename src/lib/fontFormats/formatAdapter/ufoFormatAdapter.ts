@@ -25,6 +25,8 @@ export interface UfoLayout {
   designspacePath?: string | null
   // glyphId → .glif file name, from the UFO's contents.plist.
   contents?: Record<string, string>
+  // The same per background folder, where it differs from `contents`.
+  backgroundContents?: Record<string, Record<string, string>>
 }
 
 const FONT_LEVEL_OWNERS: Record<string, EntityId> = {
@@ -55,12 +57,32 @@ export const createUfoFormatAdapter = (layout: UfoLayout): FormatAdapter => {
   const ufoPrefix = layout.relativePath ? `${layout.relativePath}/` : ''
   const contents = layout.contents ?? {}
   // Looked up once per path in the repository, so it cannot be a scan.
-  const glyphNameByFileName = new Map<string, string>()
-  for (const [glyphName, fileName] of Object.entries(contents)) {
-    if (!glyphNameByFileName.has(fileName)) {
-      glyphNameByFileName.set(fileName, glyphName)
+  const indexByFileName = (listing: Record<string, string>) => {
+    const names = new Map<string, string>()
+    for (const [glyphName, fileName] of Object.entries(listing)) {
+      if (!names.has(fileName)) {
+        names.set(fileName, glyphName)
+      }
     }
+    return names
   }
+  const contentsByDirPath = new Map(
+    Object.entries(layout.backgroundContents ?? {}).map(([dir, listing]) => [
+      joinPath(layout.relativePath, dir),
+      listing,
+    ])
+  )
+  const defaultNames = indexByFileName(contents)
+  const namesByDirPath = new Map(
+    [...contentsByDirPath].map(([dirPath, listing]) => [
+      dirPath,
+      indexByFileName(listing),
+    ])
+  )
+  const knownGlyphAt = (path: string, fileName: string) =>
+    (
+      namesByDirPath.get(path.slice(0, path.lastIndexOf('/'))) ?? defaultNames
+    ).get(fileName)
 
   const glyphFileName = (glyphName: string) =>
     contents[glyphName] ?? userNameToFileName(glyphName, new Set(), '.glif')
@@ -107,8 +129,7 @@ export const createUfoFormatAdapter = (layout: UfoLayout): FormatAdapter => {
         return {
           kind: 'glyph',
           name:
-            glyphNameByFileName.get(fileName) ??
-            fileName.slice(0, -'.glif'.length),
+            knownGlyphAt(path, fileName) ?? fileName.slice(0, -'.glif'.length),
         }
       }
 
@@ -137,7 +158,8 @@ export const createUfoFormatAdapter = (layout: UfoLayout): FormatAdapter => {
         // contents map named it — that map is the last state we synced, so it
         // covers both a glyph we deleted and the old name of one we renamed.
         return (
-          fileName === 'contents.plist' || glyphNameByFileName.has(fileName)
+          fileName === 'contents.plist' ||
+          knownGlyphAt(path, fileName) !== undefined
         )
       }
       if (!path.startsWith(ufoPrefix)) {
@@ -152,7 +174,12 @@ export const createUfoFormatAdapter = (layout: UfoLayout): FormatAdapter => {
     pathsOwnedBy: (entity) => {
       if (entity.kind === 'glyph') {
         const fileName = glyphFileName(entity.name)
-        return glyphDirPaths.map((dirPath) => joinPath(dirPath, fileName))
+        return glyphDirPaths.map((dirPath) =>
+          joinPath(
+            dirPath,
+            contentsByDirPath.get(dirPath)?.[entity.name] ?? fileName
+          )
+        )
       }
       if (entity.part === 'designspace') {
         return layout.designspacePath ? [layout.designspacePath] : []

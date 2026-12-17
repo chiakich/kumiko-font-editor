@@ -1,221 +1,38 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import git from 'isomorphic-git'
-import { importUfoWorkspaceEntries } from '@/lib/fontFormats/ufoFormat'
-import { writeTextBlob, writeTreeFrom } from '@/lib/git/commitTree'
-import { suspendContentHead } from '@/lib/git/contentHead'
-import { openGitWorktree } from '@/lib/git/worktree'
 import {
   deleteKumikoGlyphRecordBatch,
-  listKumikoGlyphRecordsForProject,
   type loadKumikoGlyphRecord,
   makeKumikoGlyphKey,
   loadKumikoProjectRecord,
   saveKumikoGlyphRecord,
   saveKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
-import { saveProjectDraft } from '@/lib/project/projectRepository'
-import { listing, plist } from './collaborationHarness'
+import { listing } from './collaborationHarness'
 import { heads, resetRemote } from './fakeRemote'
-import { createMemoryFileStore } from './memoryFileStore'
 
 vi.mock('@/lib/git/remote', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/git/remote')>()),
   ...(await import('./fakeRemote')),
 }))
 
-const { applyGitRemoteChanges, buildGitSyncReport, switchGitProjectBranch } =
+const { applyGitRemoteChanges, buildGitSyncReport } =
   await import('@/lib/git/gitSync')
+const {
+  BASE,
+  NAMES,
+  designspace,
+  fileMap,
+  fontinfo,
+  glif,
+  inBoth,
+  lib,
+  setup,
+} = await import('./multiMasterHarness')
+type Changes = Record<string, string | null>
 
 beforeEach(resetRemote)
-
-const MASTERS = ['Light.ufo', 'Bold.ufo']
-const NAMES = ['A', 'B', 'C', 'D']
-const author = { name: 'Upstream', email: 'upstream@example.test' }
-
-const glif = (name: string, width: number) =>
-  `<?xml version='1.0' encoding='UTF-8'?>
-<glyph name="${name}" format="2">
-  <advance width="${width}"/>
-  <outline>
-    <contour>
-      <point x="0" y="0" type="line"/>
-      <point x="${width}" y="0" type="line"/>
-      <point x="0" y="${width}" type="line"/>
-    </contour>
-  </outline>
-</glyph>
-`
-const lib = (names: string[], production: Record<string, string> = {}) =>
-  plist(
-    `<dict><key>public.glyphOrder</key><array>${names.map((name) => `<string>${name}</string>`).join('')}</array><key>public.postscriptNames</key><dict>${Object.entries(
-      production
-    )
-      .map(([key, value]) => `<key>${key}</key><string>${value}</string>`)
-      .join('')}</dict></dict>`
-  )
-const fileMap = (files: Record<string, string>) =>
-  plist(
-    `<dict>${Object.entries(files)
-      .map(([name, file]) => `<key>${name}</key><string>${file}</string>`)
-      .join('')}</dict>`
-  )
-const fontinfo = (ascender: number, style: string) =>
-  plist(
-    `<dict><key>unitsPerEm</key><integer>1000</integer><key>ascender</key><integer>${ascender}</integer><key>styleName</key><string>${style}</string></dict>`
-  )
-const designspace = (maximum: number) =>
-  `<designspace format="4.1"><axes><axis tag="wght" name="Weight" minimum="100" default="100" maximum="${maximum}"/></axes><sources><source filename="Light.ufo" name="Light"><location><dimension name="Weight" xvalue="100"/></location></source><source filename="Bold.ufo" name="Bold"><location><dimension name="Weight" xvalue="700"/></location></source></sources></designspace>`
-const layercontents = plist(
-  '<array><array><string>public.default</string><string>glyphs</string></array><array><string>public.background</string><string>bg</string></array></array>'
-)
-
-const BASE: Record<string, string> = {
-  'Font.designspace': designspace(700),
-  ...Object.fromEntries(
-    MASTERS.flatMap((ufo, master) => [
-      [
-        `${ufo}/metainfo.plist`,
-        plist('<dict><key>formatVersion</key><integer>3</integer></dict>'),
-      ],
-      [`${ufo}/fontinfo.plist`, fontinfo(880, ufo.replace('.ufo', ''))],
-      [`${ufo}/lib.plist`, lib(NAMES, { D: 'D.prod' })],
-      [`${ufo}/layercontents.plist`, layercontents],
-      [`${ufo}/glyphs/contents.plist`, listing(NAMES)],
-      ...NAMES.map((name) => [
-        `${ufo}/glyphs/${name}.glif`,
-        glif(name, 500 + master * 100),
-      ]),
-      [`${ufo}/bg/contents.plist`, listing(['A', 'B'])],
-      [`${ufo}/bg/A.glif`, glif('A', 50)],
-      [`${ufo}/bg/B.glif`, glif('B', 50)],
-    ])
-  ),
-}
-
-type Changes = Record<string, string | null>
-const inBoth = (path: string, text: (master: number) => string | null) =>
-  Object.fromEntries(
-    MASTERS.map((ufo, master) => [`${ufo}/${path}`, text(master)])
-  )
-
-const setup = async (
-  projectId: string,
-  changes: Changes,
-  files: Changes = BASE
-) => {
-  const original = Object.fromEntries(
-    Object.entries(files).filter(
-      (entry): entry is [string, string] => entry[1] !== null
-    )
-  )
-  const store = createMemoryFileStore()
-  const worktree = await openGitWorktree({ projectId, store })
-  const commit = async (files: Changes, parent: string | null) => {
-    const oids = new Map<string, string | null>()
-    for (const [path, text] of Object.entries(files)) {
-      oids.set(path, text === null ? null : await writeTextBlob(worktree, text))
-    }
-    return git.commit({
-      fs: worktree.fs,
-      dir: worktree.dir,
-      message: 'commit',
-      author: { ...author, timestamp: 1, timezoneOffset: 0 },
-      tree: await writeTreeFrom(worktree, parent, oids),
-      parent: parent ? [parent] : [],
-      noUpdateBranch: true,
-    })
-  }
-  const base = await commit(original, null)
-  heads.set('owner/repo:main', base)
-  heads.set('owner/repo:other', await commit(changes, base))
-
-  const imported = await importUfoWorkspaceEntries(
-    Object.entries(original).map(([relativePath, text]) => ({
-      relativePath,
-      text,
-    })),
-    { title: 'Font', sourceFolderName: 'repo' } as never
-  )
-  await saveProjectDraft({
-    id: projectId,
-    title: 'Font',
-    lastModified: 1,
-    createdAt: 1,
-    updatedAt: 1,
-    sourceName: 'repo',
-    sourceType: 'github',
-    githubSource: {
-      owner: 'owner',
-      repo: 'repo',
-      ref: 'main',
-      defaultBranch: 'main',
-      repoUrl: 'https://github.com/owner/repo',
-      zipballUrl: 'https://codeload.github.com/owner/repo/zip/main',
-      archiveRoot: 'repo-main',
-      commitSha: base,
-    },
-    fontData: imported.fontData,
-    projectMetadata: imported.projectMetadata,
-    projectSourceData: imported.projectSourceData,
-    projectSourceFormat: imported.projectSourceFormat,
-    projectRoundTripFormat: 'ufo',
-    projectGlyphsPackage: null,
-  })
-  for (const glyph of await listKumikoGlyphRecordsForProject(projectId)) {
-    await saveKumikoGlyphRecord({ ...glyph, syncDirty: 0, exportDirty: 0 })
-  }
-  await saveKumikoProjectRecord({
-    ...(await loadKumikoProjectRecord(projectId))!,
-    syncDirty: 0,
-  })
-
-  const switchTo = async (branch: string, isFull: boolean) => {
-    if (isFull) {
-      // Nothing vouches for the records then, so every glyph is read again.
-      await suspendContentHead(worktree, base)
-    }
-    await switchGitProjectBranch({
-      target: { projectId, repo: 'owner/repo', branch },
-      store,
-    })
-  }
-  const glyphs = async () =>
-    new Map(
-      (await listKumikoGlyphRecordsForProject(projectId)).map((glyph) => [
-        glyph.glyphId,
-        glyph,
-      ])
-    )
-  // Bookkeeping that says when or from what text a record was read.
-  const content = async () => {
-    const dropped = new Set([
-      'projectId',
-      'updatedAt',
-      'syncedAt',
-      'exportedDigest',
-      'syncedDigest',
-      'remoteBlobSha',
-      'remoteBlobShaByUfoId',
-      'dirty',
-    ])
-    return JSON.parse(
-      JSON.stringify(
-        {
-          project: await loadKumikoProjectRecord(projectId),
-          glyphs: Object.fromEntries([...(await glyphs())].sort()),
-        },
-        (key, value) =>
-          dropped.has(key) || value === null
-            ? undefined
-            : typeof value === 'string'
-              ? value.replaceAll(projectId, 'project')
-              : value
-      )
-    )
-  }
-  return { switchTo, glyphs, content, worktree, store, commit, base }
-}
 
 const SCENARIOS: Record<string, Changes> = {
   'no difference': {},

@@ -49,6 +49,9 @@ export interface KumikoProjectSourceData {
       defaultLayerId: string
       layers: Array<{ layerId: string; glyphDir: string }>
       contents: Record<string, string>
+      // Glyph → file per background folder, where files may be named
+      // differently. Absent in projects saved before this was kept.
+      backgroundContents?: Record<string, Record<string, string>>
       glyphOrder: string[]
       metainfo?: Record<string, unknown> | null
       fontinfoExtra?: Record<string, unknown> | null

@@ -44,6 +44,7 @@ import {
 import {
   listSyncDirtyKumikoGlyphIds,
   loadKumikoGlyphRecords,
+  loadKumikoProjectRecord,
   makeKumikoGlyphKey,
 } from '@/lib/project/kumikoProjectPersistence'
 
@@ -148,6 +149,48 @@ const asNames = (value: unknown) =>
     ? value.filter((item): item is string => typeof item === 'string')
     : []
 
+// Projects saved before background file names were kept find them in HEAD.
+export const withBackgroundNames = async <
+  T extends KumikoProjectRecord | undefined,
+>(
+  worktree: GitWorktree,
+  project: T,
+  headOids: ReadonlyMap<string, string>
+): Promise<T> => {
+  const ufo = project?.sourceData?.ufo
+  if (
+    !project ||
+    headOids.size === 0 ||
+    !ufo?.ufos?.some((source) => !source.backgroundContents)
+  ) {
+    return project
+  }
+  const ufos = await Promise.all(
+    ufo.ufos.map(async (source) => {
+      if (source.backgroundContents) {
+        return source
+      }
+      const backgroundContents: Record<string, Record<string, string>> = {}
+      for (const layer of listProjectedLayers(source)) {
+        const oid = headOids.get(
+          `${source.relativePath}/${layer.glyphDir}/contents.plist`
+        )
+        if (oid && layer.layerId !== source.defaultLayerId) {
+          backgroundContents[layer.glyphDir] = (await readPlistDict(
+            worktree,
+            oid
+          )) as Record<string, string>
+        }
+      }
+      return { ...source, backgroundContents }
+    })
+  )
+  return {
+    ...project,
+    sourceData: { ...project.sourceData, ufo: { ...ufo, ufos } },
+  }
+}
+
 // The unsent part of the project, as the exact edits a commit on top of the
 // head would make. The report and the commit both read this, so what the user
 // is shown is what gets sent.
@@ -172,8 +215,10 @@ export const collectLocalChanges = async (input: {
       )
     ).map((glyph) => [glyph.glyphId, glyph.updatedAt])
   )
-  const manifest = await buildKumikoUfoExportManifest(projectId)
-  const adapters = await buildProjectAdapters(projectId)
+  const storedProject = await loadKumikoProjectRecord(projectId)
+  const project = await withBackgroundNames(worktree, storedProject, headOids)
+  const manifest = await buildKumikoUfoExportManifest(projectId, project)
+  const adapters = await buildProjectAdapters(projectId, project)
   const scope = input.head.isTrusted ? 'dirty' : 'all'
   const oids = new Map<string, string | null>()
   const derivedTexts = new Map<string, string>()
@@ -186,7 +231,7 @@ export const collectLocalChanges = async (input: {
     for (const layer of listProjectedLayers(ufo.source)) {
       const dir = `${ufo.metadata.relativePath}/${layer.glyphDir}`
       for (const glyphId of ufo.glyphIds) {
-        const fileName = ufo.contents[glyphId]
+        const fileName = ufo.contentsByDir[layer.glyphDir]?.[glyphId]
         if (fileName) {
           glyphIdByPath.set(`${dir}/${fileName}`, glyphId)
         }
@@ -259,10 +304,6 @@ export const collectLocalChanges = async (input: {
   for (const ufo of manifest.ufos) {
     const liveGlyphIds = new Set(ufo.glyphIds)
     for (const layer of listProjectedLayers(ufo.source)) {
-      const isBackground = layer.layerId !== ufo.defaultLayer.layerId
-      if (input.head.isTrusted && !isBackground) {
-        continue
-      }
       const dir = `${ufo.metadata.relativePath}/${layer.glyphDir}`
       const listing = await readPlistDict(
         worktree,
@@ -270,8 +311,8 @@ export const collectLocalChanges = async (input: {
       )
       for (const [name, fileName] of Object.entries(listing)) {
         const path = `${dir}/${String(fileName)}`
-        // A background may be filed under another name than its glyph.
-        if (isBackground && !glyphIdByPath.has(path)) {
+        // HEAD may file a glyph, or its background, under another name.
+        if (!glyphIdByPath.has(path)) {
           glyphIdByPath.set(path, name)
         }
         if (
@@ -539,6 +580,6 @@ export const collectLocalChanges = async (input: {
     excludedGlyphIds: [...heldBackNames],
     glyphIdByPath,
     glyphRevisions,
-    projectRevision: projectRevisionOf(manifest.project),
+    projectRevision: storedProject ? projectRevisionOf(storedProject) : null,
   }
 }

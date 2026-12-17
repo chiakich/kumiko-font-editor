@@ -31,7 +31,7 @@ import {
 import {
   collectLocalChanges,
   projectRevisionOf,
-  readPlistDict,
+  withBackgroundNames,
 } from '@/lib/git/localChanges'
 import {
   compareWithRemote,
@@ -44,10 +44,8 @@ import { decodeEntities } from '@/lib/fontFormats/xmlTree'
 import { designspaceDefaultLocation } from '@/lib/fontFormats/designspace'
 import { locationsEqual } from '@/lib/fontFormats/ufoWorkspace'
 import { serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
-import {
-  buildProjectAdapters,
-  listProjectedLayers,
-} from '@/lib/git/projectAdapters'
+import { buildProjectAdapters } from '@/lib/git/projectAdapters'
+import { readListedTree } from '@/lib/git/ufoListings'
 import { listUfoTreePaths } from '@/lib/fontFormats/ufoMaterialize'
 import {
   applyKumikoRemoteSnapshot,
@@ -537,13 +535,19 @@ export const applyGitRemoteChanges = async (input: {
       `遠端移除了「${removedDesignspace.path}」，無法直接套用，請重新匯入這個專案。`
     )
   }
+  assertUfosExist(comparison.project, comparison.remoteOids)
   const remoteUfos = await readRemoteUfoFolders({
     worktree,
     remoteHeadSha,
     projectId,
-    paths: entries
-      .filter((entry) => isPulledStatus(entry.status))
-      .map((entry) => entry.path),
+    paths: [
+      ...entries
+        .filter((entry) => isPulledStatus(entry.status))
+        .map((entry) => entry.path),
+      ...[...comparison.remoteOids.keys()].filter((path) =>
+        path.endsWith('/contents.plist')
+      ),
+    ],
   })
 
   // lib.plist merges key by key, so canonical takes the merged file rather than
@@ -582,6 +586,10 @@ export const applyGitRemoteChanges = async (input: {
       remoteHeadSha
     ),
     keepActiveDraft: true,
+    // From HEAD, not the remote: that one may file backgrounds under names this
+    // project is keeping out.
+    completeProject: (project) =>
+      withBackgroundNames(worktree, project, comparison.headOids),
     beforeWrite: () => markPullOpen(worktree, remoteHeadSha),
   })
 
@@ -589,6 +597,24 @@ export const applyGitRemoteChanges = async (input: {
   // one has: flag what turned out to differ before HEAD vouches for the rest.
   if (!comparison.head.isTrusted) {
     await flagLocalDifferences(projectId, entries, resolutions)
+  }
+
+  // Kept in place while upstream moved another glyph there, so once HEAD is the
+  // remote commit this glyph differs from it without having been edited.
+  if (comparison.mergeBaseSha === comparison.head.sha) {
+    const keptNames = entries.flatMap((entry) =>
+      entry.followsPath &&
+      entry.glyphName &&
+      resolutions[entry.followsPath] === 'keepLocal'
+        ? [entry.glyphName]
+        : []
+    )
+    await updateKumikoGlyphSyncDirtyState(
+      [...new Set(keptNames)].map((glyphId) =>
+        makeKumikoGlyphKey(projectId, glyphId)
+      ),
+      1
+    )
   }
 
   // With a conflict still open the project does not hold this commit yet;
@@ -610,6 +636,26 @@ export const applyGitRemoteChanges = async (input: {
     }
   }
   return result
+}
+
+// A font folder that moved would otherwise read as every glyph being deleted.
+const assertUfosExist = (
+  project: RemoteComparison['project'],
+  oids: ReadonlyMap<string, string>
+) => {
+  const paths = [...oids.keys()]
+  for (const { relativePath } of project
+    ? listProjectUfoSources(project)
+    : []) {
+    if (
+      paths.length > 0 &&
+      !paths.some((path) => path.startsWith(`${relativePath}/`))
+    ) {
+      throw new Error(
+        `遠端沒有「${relativePath}」，無法直接套用，請重新匯入這個專案。`
+      )
+    }
+  }
 }
 
 const readRemoteDesignspace = async (
@@ -667,6 +713,7 @@ const toSyncReportEntries = (
     status: entry.status,
     baselineSha: entry.baseOid,
     remoteSha: entry.remoteOid,
+    ...(entry.followsPath ? { followsPath: entry.followsPath } : {}),
   }))
 
 // Brings an already submitted draft up to date with its merge target. GitHub's
@@ -806,10 +853,23 @@ export const switchGitProjectBranch = async (input: {
     }
     return null
   }
-  const [remoteOids, currentPaths] = await Promise.all([
-    readTreeOids(worktree, fetched.remoteHeadSha),
-    listUfoTreePaths(input.target.projectId),
-  ])
+  const ufoSources = listProjectUfoSources(project)
+  const readTree = async (sha: string) =>
+    readListedTree(worktree, ufoSources, await readTreeOids(worktree, sha))
+  const [{ oids: remoteOids, nameByPath: listedNameByPath }, currentPaths] =
+    await Promise.all([
+      readTree(fetched.remoteHeadSha),
+      listUfoTreePaths(input.target.projectId),
+    ])
+  assertUfosExist(project, remoteOids)
+  // Records equal a trusted head, so only glyphs the two commits disagree on
+  // need reading. Anything less certain replaces the whole font.
+  const head = await resolveContentHead({ worktree, project, canFetch: true })
+  const headTree =
+    head.isTrusted && head.sha && !(await hasOpenPull(worktree))
+      ? await readTree(head.sha)
+      : null
+  const headOids = headTree?.oids ?? null
   const currentPathSet = new Set(currentPaths)
   const allEntries: ProjectSyncReport['entries'] = []
   for (const path of new Set([...currentPathSet, ...remoteOids.keys()])) {
@@ -820,7 +880,10 @@ export const switchGitProjectBranch = async (input: {
     const onTarget = remoteOids.has(path)
     allEntries.push({
       kind: entity.kind,
-      glyphName: entity.kind === 'glyph' ? entity.name : null,
+      glyphName:
+        entity.kind === 'glyph'
+          ? (headTree?.nameByPath.get(path) ?? entity.name)
+          : null,
       fileName: path.slice(path.lastIndexOf('/') + 1),
       path,
       status: onTarget
@@ -846,7 +909,7 @@ export const switchGitProjectBranch = async (input: {
     ...masters.filter((master) => master !== defaultMaster).reverse(),
     ...(defaultMaster ? [defaultMaster] : []),
   ].map((master) => master.ufoId)
-  const masterPaths = [...listProjectUfoSources(project)]
+  const masterPaths = [...ufoSources]
     .sort(
       (left, right) =>
         applyOrder.indexOf(left.ufoId) - applyOrder.indexOf(right.ufoId)
@@ -859,33 +922,12 @@ export const switchGitProjectBranch = async (input: {
       masterOf(left.path) - masterOf(right.path) ||
       (left.path < right.path ? -1 : 1)
   )
-  // Records equal a trusted head, so only glyphs the two commits disagree on
-  // need reading. Anything less certain replaces the whole font.
-  const head = await resolveContentHead({ worktree, project, canFetch: true })
-  const headOids =
-    head.isTrusted && head.sha && !(await hasOpenPull(worktree))
-      ? await readTreeOids(worktree, head.sha)
-      : null
   // A glyph file only one of the project and HEAD has was lost, or is filed
   // under another name than the project would give it.
   const isChanged = (path: string) =>
     !headOids ||
     headOids.get(path) !== remoteOids.get(path) ||
     (path.endsWith('.glif') && headOids.has(path) !== currentPathSet.has(path))
-  // A background may be filed under another name than its glyph.
-  const listedNameByPath = new Map<string, string>()
-  for (const source of headOids ? listProjectUfoSources(project) : []) {
-    for (const layer of listProjectedLayers(source)) {
-      const dir = `${source.relativePath}/${layer.glyphDir}`
-      const listing = await readPlistDict(
-        worktree,
-        remoteOids.get(`${dir}/contents.plist`)
-      )
-      for (const [name, fileName] of Object.entries(listing)) {
-        listedNameByPath.set(`${dir}/${String(fileName)}`, name)
-      }
-    }
-  }
   const changedNames = new Set(
     allEntries
       .filter((entry) => entry.kind !== 'font' && isChanged(entry.path))
@@ -896,6 +938,7 @@ export const switchGitProjectBranch = async (input: {
       (entry) =>
         entry.kind === 'font' ||
         changedNames.has(entry.glyphName) ||
+        // A background may be filed under another name than its glyph.
         changedNames.has(listedNameByPath.get(entry.path) ?? null)
     )
   const readUfos = (entries: ProjectSyncReport['entries']) =>
@@ -1092,10 +1135,10 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
     if (!ufoId || !glyphName || !liveGlyphIds.has(glyphName)) {
       continue
     }
-    committedNames.set(ufoId, {
-      ...committedNames.get(ufoId),
-      [glyphName]: path.slice(path.lastIndexOf('/') + 1),
-    })
+    const dir = path.slice(0, path.lastIndexOf('/'))
+    const names = committedNames.get(dir) ?? {}
+    names[glyphName] = path.slice(path.lastIndexOf('/') + 1)
+    committedNames.set(dir, names)
   }
 
   await saveKumikoProjectRecord({
@@ -1114,15 +1157,6 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
               // written, and the difference then reads as a rename — the old
               // path deleted, an identical one added beside it.
               const derived = makeContents(project, glyphs, ufo.ufoId, ufo)
-              const liveContents = Object.fromEntries(
-                glyphs.map((glyph) => [
-                  glyph.glyphId,
-                  committedNames.get(ufo.ufoId)?.[glyph.glyphId] ??
-                    derived[glyph.glyphId] ??
-                    `${glyph.glyphId}.glif`,
-                ])
-              )
-              const liveFiles = new Set(Object.values(liveContents))
               const layerDir = `${ufo.relativePath}/${
                 (
                   ufo.layers.find(
@@ -1130,6 +1164,15 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
                   ) ?? ufo.layers[0]
                 )?.glyphDir
               }`
+              const liveContents = Object.fromEntries(
+                glyphs.map((glyph) => [
+                  glyph.glyphId,
+                  committedNames.get(layerDir)?.[glyph.glyphId] ??
+                    derived[glyph.glyphId] ??
+                    `${glyph.glyphId}.glif`,
+                ])
+              )
+              const liveFiles = new Set(Object.values(liveContents))
               // A deletion that was held back, or made while the push ran, is
               // only known from this listing.
               const unsentDeletions = Object.entries(ufo.contents).filter(
@@ -1146,6 +1189,27 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
                   ...Object.fromEntries(unsentDeletions),
                   ...liveContents,
                 },
+                backgroundContents:
+                  ufo.backgroundContents &&
+                  Object.fromEntries(
+                    Object.entries(ufo.backgroundContents).map(
+                      ([glyphDir, listing]) => {
+                        const dir = `${ufo.relativePath}/${glyphDir}`
+                        return [
+                          glyphDir,
+                          {
+                            ...Object.fromEntries(
+                              Object.entries(listing).filter(
+                                ([, fileName]) =>
+                                  !deletedPaths?.has(`${dir}/${fileName}`)
+                              )
+                            ),
+                            ...committedNames.get(dir),
+                          },
+                        ]
+                      }
+                    )
+                  ),
                 glyphOrder: project.glyphOrder,
               }
             }),
