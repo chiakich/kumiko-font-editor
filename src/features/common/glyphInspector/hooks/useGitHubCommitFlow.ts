@@ -1,5 +1,5 @@
 import { useDisclosure } from '@chakra-ui/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import {
   startGitHubOAuthLogin,
@@ -14,7 +14,10 @@ import {
 } from '@/lib/github/githubQueries'
 import { buildCurrentDraftFlushInput } from '@/store/currentDraftFlush'
 import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
-import { listSyncDirtyKumikoGlyphIds } from '@/lib/project/kumikoProjectPersistence'
+import {
+  listSyncDirtyKumikoGlyphIds,
+  loadKumikoProjectRecord,
+} from '@/lib/project/kumikoProjectPersistence'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
@@ -38,6 +41,7 @@ import { buildGlyphCommitMessage } from '@/lib/github/sync/commitMessage'
 import { useGitSyncPrewarm } from '@/features/common/glyphInspector/hooks/useGitSyncPrewarm'
 import { useTranslation } from 'react-i18next'
 import {
+  collaborationStateFromProjectRecord,
   createEmptyCommitDraft,
   mergeCommitDraft,
   resolveActiveCommitDraft,
@@ -137,6 +141,21 @@ export const useGitHubCommitFlow = ({
       activeTarget: null,
       changeDrafts: [],
     })
+  // The version menu shows the drafts before the send dialog is ever opened.
+  useEffect(() => {
+    if (!projectId || !hasGitHubSource) {
+      return
+    }
+    let isCurrent = true
+    void loadKumikoProjectRecord(projectId).then((project) => {
+      if (isCurrent) {
+        setGitCollaboration(collaborationStateFromProjectRecord(project))
+      }
+    })
+    return () => {
+      isCurrent = false
+    }
+  }, [hasGitHubSource, projectId])
   const [hasBlockingSyncConflicts, setHasBlockingSyncConflicts] =
     useState(false)
   const [forkStatusOverrideState, setForkStatusOverrideState] =

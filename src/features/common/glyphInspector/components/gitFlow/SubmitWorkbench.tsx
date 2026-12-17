@@ -51,16 +51,19 @@ interface SubmitWorkbenchProps {
   onReauthorize: () => void
 }
 
-const toneFor = (state: WorkbenchState) => {
+// The tinted fills are light in both colour modes, so their text is fixed too.
+const toneFor = (
+  state: WorkbenchState
+): { bg: string; dot: string; fg?: string } => {
   switch (state) {
     case 'conflict':
-      return { bg: 'orange.50', dot: 'orange.400' }
+      return { bg: 'orange.50', dot: 'orange.400', fg: 'orange.700' }
     case 'failed':
-      return { bg: 'red.50', dot: 'destructive' }
+      return { bg: 'red.50', dot: 'destructive', fg: 'red.700' }
     case 'empty':
       return { bg: 'muted', dot: 'haze' }
     case 'submitted':
-      return { bg: 'green.50', dot: 'success' }
+      return { bg: 'green.50', dot: 'success', fg: 'green.800' }
     default:
       return { bg: 'muted', dot: 'success' }
   }
@@ -197,8 +200,10 @@ export function SubmitWorkbench({
           flexShrink={0}
         />
         <Stack gap={1} minWidth={0}>
-          <Text textStyle="label">{headline}</Text>
-          <Text textStyle="supporting" color="mutedForeground">
+          <Text textStyle="label" color={tone.fg}>
+            {headline}
+          </Text>
+          <Text textStyle="supporting" color={tone.fg ?? 'mutedForeground'}>
             {hint}
           </Text>
         </Stack>
@@ -299,7 +304,9 @@ export function SubmitWorkbench({
             <HStack gap={1.5}>
               <Box
                 color={
-                  qualitySummary.hasBlockingIssues ? 'red.600' : 'green.600'
+                  qualitySummary.hasBlockingIssues
+                    ? 'dangerText'
+                    : 'successText'
                 }
                 aria-hidden="true"
               >

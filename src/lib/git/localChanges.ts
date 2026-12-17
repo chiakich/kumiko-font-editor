@@ -6,6 +6,13 @@ import {
   parseDesignspace,
   serializeDesignspace,
 } from '@/lib/fontFormats/designspace'
+import {
+  buildMultiMasterFontData,
+  buildUfoFontLevelFontData,
+  parseUfoMetadataFiles,
+} from '@/lib/fontFormats/ufoFormat'
+import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
+import { buildUfoLibFromFontData } from '@/lib/fontFormats/fontInfoSettings'
 import { parseXmlPlist, serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import {
   listUfoTreePaths,
@@ -31,6 +38,7 @@ import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { GitWorktree } from '@/lib/git/worktree'
 import {
   buildKumikoUfoExportManifest,
+  type KumikoUfoExportManifest,
   type KumikoUfoExportManifestUfo,
 } from '@/lib/github/sync/ufoExportManifest'
 import {
@@ -57,6 +65,8 @@ export interface LocalChanges {
   writtenPaths: string[]
   excludedPaths: string[]
   excludedGlyphIds: string[]
+  // Held back in a way no unsent glyph record stands for.
+  isProjectHeldBack: boolean
   // File stems are escaped (uni4E_00), so only this maps a new file to its glyph.
   glyphIdByPath: Map<string, string>
   // What was read, so a later edit is not mistaken for what was sent.
@@ -92,6 +102,44 @@ const asKumikoWritesIt = (text: string, path: string) => {
       designspaceToExportInstances(parsed)
     ),
     path
+  )
+}
+
+// Importing fills in settings the files never had. Those are no edit, so they
+// do not belong in a commit until the user changes one.
+const readImportedLib = async (
+  worktree: GitWorktree,
+  projectId: string,
+  manifest: KumikoUfoExportManifest,
+  headOids: ReadonlyMap<string, string>
+) => {
+  const records = []
+  for (const { metadata } of manifest.ufos) {
+    const { relativePath, ufoId } = metadata
+    const files: Record<string, string> = {}
+    for (const name of UFO_FONT_LEVEL_FILE_NAMES) {
+      const oid = headOids.get(`${relativePath}/${name}`)
+      if (oid) {
+        files[name] = await readText(worktree, oid)
+      }
+    }
+    const ufo = { ufoId, relativePath, files }
+    records.push(
+      parseUfoMetadataFiles({ projectId, ufo, updatedAt: 0 }).metadata
+    )
+  }
+  const path = manifest.designspace?.relativePath
+  const oid = path && headOids.get(path)
+  const fontData =
+    path && oid
+      ? buildMultiMasterFontData(
+          records,
+          [],
+          parseDesignspace(await readText(worktree, oid), path)
+        )
+      : buildUfoFontLevelFontData(records[0]!)
+  return asPlistDict(
+    parseXmlPlist(serializeXmlPlist(buildUfoLibFromFontData(fontData)))
   )
 }
 
@@ -321,6 +369,9 @@ export const collectLocalChanges = async (input: {
     }
   }
 
+  const namesInHead = new Set<string>()
+  let isNameHeldBack = false
+  let imported: Record<string, unknown> | null = null
   for (const ufo of manifest.ufos) {
     const ufoDir = ufo.metadata.relativePath
     let defaultContents: Record<string, unknown> = {}
@@ -366,6 +417,7 @@ export const collectLocalChanges = async (input: {
       const { value } = mergePlistDict(before, desired, before)
       if (layer.layerId === ufo.defaultLayer.layerId) {
         defaultContents = value
+        Object.keys(before).forEach((name) => namesInHead.add(name))
         unlistedNames.push(
           ...Object.keys(before).filter((name) => !(name in value))
         )
@@ -394,6 +446,19 @@ export const collectLocalChanges = async (input: {
       )
     ) {
       continue
+    }
+    if (isUfoInHead(ufo)) {
+      imported ??= await readImportedLib(
+        worktree,
+        projectId,
+        manifest,
+        headOids
+      )
+      for (const key of Object.keys(local)) {
+        if (!(key in before) && isSamePlistValue(local[key], imported[key])) {
+          delete local[key]
+        }
+      }
     }
     const beforeOrder = asNames(before['public.glyphOrder'])
     const beforeOrderSet = new Set(beforeOrder)
@@ -430,6 +495,7 @@ export const collectLocalChanges = async (input: {
       : [...Object.keys(localNames), ...unlistedNames]
     for (const name of touchedNames) {
       if (heldBackNames.has(name)) {
+        isNameHeldBack ||= localNames[name] !== beforeNames[name]
         continue
       }
       if (localNames[name] === undefined) {
@@ -451,8 +517,21 @@ export const collectLocalChanges = async (input: {
     await setDerived(libPath, before, value, ufo)
   }
 
+  const liveGlyphIds = new Set(manifest.ufos.flatMap((ufo) => ufo.glyphIds))
   return {
     oids,
+    // A new, renamed or deleted glyph also changes the project's own lists.
+    isProjectHeldBack:
+      isNameHeldBack ||
+      excludedPaths.some((path) => {
+        const name = glyphNameOf(path)
+        return (
+          !input.head.isTrusted ||
+          name === null ||
+          !namesInHead.has(name) ||
+          !liveGlyphIds.has(name)
+        )
+      }),
     writtenPaths: [...oids].flatMap(([path, oid]) =>
       oid === null ? [] : [path]
     ),

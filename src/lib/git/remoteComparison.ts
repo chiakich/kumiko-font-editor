@@ -106,6 +106,7 @@ const NO_CHANGES: LocalChanges = {
   writtenPaths: [],
   excludedPaths: [],
   excludedGlyphIds: [],
+  isProjectHeldBack: false,
   glyphIdByPath: new Map(),
   glyphRevisions: new Map(),
   projectRevision: null,
