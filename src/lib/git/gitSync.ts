@@ -23,9 +23,16 @@ import {
   resolveContentHead,
   resolveHeadSha,
   suspendContentHead,
+  clearOpenPull,
+  hasOpenPull,
+  markPullOpen,
   writeRef,
 } from '@/lib/git/contentHead'
-import { collectLocalChanges, projectRevisionOf } from '@/lib/git/localChanges'
+import {
+  collectLocalChanges,
+  projectRevisionOf,
+  readPlistDict,
+} from '@/lib/git/localChanges'
 import {
   compareWithRemote,
   createIncorporatedCommit,
@@ -33,8 +40,14 @@ import {
   mergeLibBlobs,
   type RemoteComparison,
 } from '@/lib/git/remoteComparison'
+import { decodeEntities } from '@/lib/fontFormats/xmlTree'
+import { designspaceDefaultLocation } from '@/lib/fontFormats/designspace'
+import { locationsEqual } from '@/lib/fontFormats/ufoWorkspace'
 import { serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
-import { buildProjectAdapters } from '@/lib/git/projectAdapters'
+import {
+  buildProjectAdapters,
+  listProjectedLayers,
+} from '@/lib/git/projectAdapters'
 import { listUfoTreePaths } from '@/lib/fontFormats/ufoMaterialize'
 import {
   applyKumikoRemoteSnapshot,
@@ -444,6 +457,7 @@ export const readRemoteUfoFolders = async (input: {
   // Repo paths worth reading. Font-level files are always included so pulled
   // metadata lands the same way an import would put it there.
   paths: readonly string[]
+  oids?: ReadonlyMap<string, string>
 }): Promise<ParsedUfoFolder[]> => {
   const project = await loadKumikoProjectRecord(input.projectId)
   if (!project) {
@@ -452,7 +466,8 @@ export const readRemoteUfoFolders = async (input: {
   const sources = listProjectUfoSources(project)
   const wanted = new Set(input.paths)
   const folders: ParsedUfoFolder[] = []
-  const oids = await readTreeOids(input.worktree, input.remoteHeadSha)
+  const oids =
+    input.oids ?? (await readTreeOids(input.worktree, input.remoteHeadSha))
   // Without it every file parses the whole pack index again, which on a CJK
   // font turns seconds into many minutes. Dropped with this call.
   const cache = {}
@@ -554,6 +569,8 @@ export const applyGitRemoteChanges = async (input: {
     ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
   }
 
+  // What an earlier pull left behind is not in this one either.
+  const hadOpenPull = await hasOpenPull(worktree)
   const result = await applyKumikoRemoteSnapshot({
     projectId,
     report: { ...input.report, remoteHeadSha, entries },
@@ -565,6 +582,7 @@ export const applyGitRemoteChanges = async (input: {
       remoteHeadSha
     ),
     keepActiveDraft: true,
+    beforeWrite: () => markPullOpen(worktree, remoteHeadSha),
   })
 
   // Dirty flags were not reliable for this comparison, and they are all the next
@@ -587,6 +605,9 @@ export const applyGitRemoteChanges = async (input: {
       (await git.currentBranch({ fs: worktree.fs, dir: worktree.dir })) ??
       input.report.target.ref
     await moveContentHead(worktree, branch, commitSha)
+    if (!hadOpenPull) {
+      await clearOpenPull(worktree)
+    }
   }
   return result
 }
@@ -728,10 +749,18 @@ export const updateGitDraftFromUpstream = async (input: {
   return { commitSha, isPushed: true }
 }
 
+const glyphNameInGlif = (text: string) =>
+  decodeEntities(
+    /<glyph\b[^>]*?\sname\s*=\s*(?:"([^"]*)"|'([^']*)')/
+      .exec(text)
+      ?.slice(1)
+      .find(Boolean) ?? ''
+  )
+
 // A branch switch changes the project the user is looking at, rather than just
 // changing where the next commit will be sent. IndexedDB holds one canonical
-// project, so this intentionally hydrates every managed entity from the target
-// commit after refusing to overwrite any unsent local work.
+// project, so this hydrates what differs on the target commit after refusing to
+// overwrite any unsent local work.
 export const switchGitProjectBranch = async (input: {
   target: GitSyncTarget
   store?: FileStore
@@ -782,21 +811,18 @@ export const switchGitProjectBranch = async (input: {
     listUfoTreePaths(input.target.projectId),
   ])
   const currentPathSet = new Set(currentPaths)
-  const entries: ProjectSyncReport['entries'] = []
+  const allEntries: ProjectSyncReport['entries'] = []
   for (const path of new Set([...currentPathSet, ...remoteOids.keys()])) {
     const entity = entityOwning(path)
     if (!entity) {
       continue
     }
     const onTarget = remoteOids.has(path)
-    entries.push({
+    allEntries.push({
       kind: entity.kind,
       glyphName: entity.kind === 'glyph' ? entity.name : null,
       fileName: path.slice(path.lastIndexOf('/') + 1),
       path,
-      // Force a full canonical hydration even when a file happens to be byte
-      // identical across branches: its owning entity may have changed in a
-      // sibling master or in the font-level metadata.
       status: onTarget
         ? currentPathSet.has(path)
           ? 'remoteModified'
@@ -805,6 +831,121 @@ export const switchGitProjectBranch = async (input: {
       baselineSha: null,
       remoteSha: onTarget ? fetched.remoteHeadSha : null,
     })
+  }
+  // Trees are listed in no fixed order, and the last file applied becomes the
+  // master a glyph opens on. Apply in reverse of how an import orders them.
+  const designspace = project.sourceData?.ufo?.designspace
+  const defaultLocation = designspace && designspaceDefaultLocation(designspace)
+  const masters = Object.values(project.sources ?? {})
+  const defaultMaster =
+    masters.find(
+      (master) =>
+        defaultLocation && locationsEqual(master.location, defaultLocation)
+    ) ?? masters[0]
+  const applyOrder = [
+    ...masters.filter((master) => master !== defaultMaster).reverse(),
+    ...(defaultMaster ? [defaultMaster] : []),
+  ].map((master) => master.ufoId)
+  const masterPaths = [...listProjectUfoSources(project)]
+    .sort(
+      (left, right) =>
+        applyOrder.indexOf(left.ufoId) - applyOrder.indexOf(right.ufoId)
+    )
+    .map((source) => `${source.relativePath}/`)
+  const masterOf = (path: string) =>
+    masterPaths.findIndex((prefix) => path.startsWith(prefix))
+  allEntries.sort(
+    (left, right) =>
+      masterOf(left.path) - masterOf(right.path) ||
+      (left.path < right.path ? -1 : 1)
+  )
+  // Records equal a trusted head, so only glyphs the two commits disagree on
+  // need reading. Anything less certain replaces the whole font.
+  const head = await resolveContentHead({ worktree, project, canFetch: true })
+  const headOids =
+    head.isTrusted && head.sha && !(await hasOpenPull(worktree))
+      ? await readTreeOids(worktree, head.sha)
+      : null
+  // A glyph file only one of the project and HEAD has was lost, or is filed
+  // under another name than the project would give it.
+  const isChanged = (path: string) =>
+    !headOids ||
+    headOids.get(path) !== remoteOids.get(path) ||
+    (path.endsWith('.glif') && headOids.has(path) !== currentPathSet.has(path))
+  // A background may be filed under another name than its glyph.
+  const listedNameByPath = new Map<string, string>()
+  for (const source of headOids ? listProjectUfoSources(project) : []) {
+    for (const layer of listProjectedLayers(source)) {
+      const dir = `${source.relativePath}/${layer.glyphDir}`
+      const listing = await readPlistDict(
+        worktree,
+        remoteOids.get(`${dir}/contents.plist`)
+      )
+      for (const [name, fileName] of Object.entries(listing)) {
+        listedNameByPath.set(`${dir}/${String(fileName)}`, name)
+      }
+    }
+  }
+  const changedNames = new Set(
+    allEntries
+      .filter((entry) => entry.kind !== 'font' && isChanged(entry.path))
+      .map((entry) => entry.glyphName)
+  )
+  const selectEntries = () =>
+    allEntries.filter(
+      (entry) =>
+        entry.kind === 'font' ||
+        changedNames.has(entry.glyphName) ||
+        changedNames.has(listedNameByPath.get(entry.path) ?? null)
+    )
+  const readUfos = (entries: ProjectSyncReport['entries']) =>
+    readRemoteUfoFolders({
+      worktree,
+      remoteHeadSha: fetched.remoteHeadSha,
+      projectId: input.target.projectId,
+      paths: [
+        ...entries.map((entry) => entry.path),
+        ...[...remoteOids.keys()].filter((path) => !path.endsWith('.glif')),
+      ],
+      oids: remoteOids,
+    })
+  const addNamesIn = (ufos: ParsedUfoFolder[]) => {
+    for (const ufo of ufos) {
+      for (const [path, text] of Object.entries(ufo.files)) {
+        const name = path.endsWith('.glif') ? glyphNameInGlif(text) : null
+        if (name) {
+          changedNames.add(name)
+        }
+      }
+    }
+  }
+  if (head.sha && headOids) {
+    // A file only the current version has may be the one a glyph came from,
+    // and nothing on the target mentions it.
+    addNamesIn(
+      await readRemoteUfoFolders({
+        worktree,
+        remoteHeadSha: head.sha,
+        projectId: input.target.projectId,
+        paths: [...headOids.keys()].filter(
+          (path) => isChanged(path) && entityOwning(path)
+        ),
+        oids: headOids,
+      })
+    )
+  }
+  let entries = selectEntries()
+  let remoteUfos = await readUfos(entries)
+  // A file can hold another glyph than its path suggests. That glyph's other
+  // masters have to come along, or it would be saved without them.
+  for (;;) {
+    addNamesIn(remoteUfos)
+    const widened = selectEntries()
+    if (widened.length === entries.length) {
+      break
+    }
+    entries = widened
+    remoteUfos = await readUfos(entries)
   }
   const report: ProjectSyncReport = {
     target: {
@@ -820,13 +961,6 @@ export const switchGitProjectBranch = async (input: {
     localChanges: [],
     isUpToDate: false,
   }
-  const remoteUfos = await readRemoteUfoFolders({
-    worktree,
-    remoteHeadSha: fetched.remoteHeadSha,
-    projectId: input.target.projectId,
-    paths: [...remoteOids.keys()],
-  })
-
   const result = await applyKumikoRemoteSnapshot({
     projectId: input.target.projectId,
     report,
@@ -835,6 +969,7 @@ export const switchGitProjectBranch = async (input: {
     beforeWrite: () => suspendContentHead(worktree, fetched.remoteHeadSha),
   })
   await moveContentHead(worktree, input.target.branch, fetched.remoteHeadSha)
+  await clearOpenPull(worktree)
   const switchedProject = await loadKumikoProjectRecord(input.target.projectId)
   if (switchedProject?.sourceData?.ufo) {
     const base = baseTargetForProject(switchedProject)

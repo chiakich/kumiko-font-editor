@@ -254,7 +254,12 @@ export const applyKumikoRemoteSnapshot = async (input: {
   // Keyed so a glyph touched in several masters merges into one record rather
   // than the last master overwriting the others.
   const recordsToSave = new Map<string, KumikoGlyphRecord>()
-  const keysToDelete: Array<[string, string]> = []
+  const deletedIds = new Set<string>()
+  const arrivals: Array<{
+    glyphId: string
+    source: KumikoProjectUfoSource
+    fileName: string
+  }> = []
   const nextContentsByUfoId = new Map<string, Record<string, string>>(
     ufoSources.map((entry) => [entry.ufoId, { ...entry.contents }])
   )
@@ -432,6 +437,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
         },
       },
     })
+    arrivals.push({ glyphId: parsedGlyph.glyphName, source, fileName })
     const contents = nextContentsByUfoId.get(source.ufoId)
     if (contents) {
       contents[parsedGlyph.glyphName] = fileName
@@ -540,8 +546,12 @@ export const applyKumikoRemoteSnapshot = async (input: {
         isBackground: isBackgroundPath(source, entry.path),
       }
     })
+    // Removals go first: a moved file is one removal and one arrival.
     .sort(
-      (left, right) => Number(left.isBackground) - Number(right.isBackground)
+      (left, right) =>
+        Number(left.isBackground) - Number(right.isBackground) ||
+        Number(left.entry.remoteSha !== null) -
+          Number(right.entry.remoteSha !== null)
     )
   for (const { entry, source, isBackground } of glyphEntries) {
     if (isBackground) {
@@ -570,13 +580,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
       }
       case 'remoteDeleted': {
         if (entry.glyphName && countRemoteDeleted(entry.glyphName, source)) {
-          keysToDelete.push(
-            makeKumikoGlyphKey(input.projectId, entry.glyphName)
-          )
-          const orderIndex = nextGlyphOrder.indexOf(entry.glyphName)
-          if (orderIndex >= 0) {
-            nextGlyphOrder.splice(orderIndex, 1)
-          }
+          deletedIds.add(entry.glyphName)
           appliedCount += 1
         }
         break
@@ -586,9 +590,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
         if (resolution === 'takeRemote') {
           if (entry.remoteSha === null && entry.glyphName) {
             if (countRemoteDeleted(entry.glyphName, source)) {
-              keysToDelete.push(
-                makeKumikoGlyphKey(input.projectId, entry.glyphName)
-              )
+              deletedIds.add(entry.glyphName)
             }
             appliedCount += 1
           } else if (await takeRemoteEntry(source, entry.fileName)) {
@@ -625,6 +627,39 @@ export const applyKumikoRemoteSnapshot = async (input: {
         break
     }
   }
+
+  // Every old path went, but another one brought the glyph back. A leftover file
+  // the listing does not name is not the glyph coming back.
+  const isListed = ({
+    glyphId,
+    source,
+    fileName,
+  }: (typeof arrivals)[number]) => {
+    const { glyphDir } = getUfoSource(
+      project,
+      source.ufoId,
+      source
+    ).defaultLayer
+    const text = parsedUfos.find(
+      (ufo) => ufo.relativePath === source.relativePath
+    )?.files[`${glyphDir}/contents.plist`]
+    const listing = text ? parseXmlPlist(text) : null
+    return !listing || Array.isArray(listing) || listing[glyphId] === fileName
+  }
+  const movedIds = new Set(
+    arrivals
+      .filter((arrival) => deletedIds.has(arrival.glyphId) && isListed(arrival))
+      .map(({ glyphId }) => glyphId)
+  )
+  for (const glyphId of movedIds) {
+    deletedIds.delete(glyphId)
+  }
+  for (const contents of nextContentsByUfoId.values()) {
+    for (const glyphId of deletedIds) {
+      delete contents[glyphId]
+    }
+  }
+  nextGlyphOrder = nextGlyphOrder.filter((glyphId) => !deletedIds.has(glyphId))
 
   // Production names live in lib.plist, so one can change without its glyph.
   if (takenFontFiles.has('lib.plist')) {
@@ -674,15 +709,18 @@ export const applyKumikoRemoteSnapshot = async (input: {
       : []
   )
   await input.beforeWrite?.()
-  const deletedIds = new Set(keysToDelete.map(([, glyphId]) => glyphId))
   for (const glyphId of deletedIds) {
     recordsToSave.delete(glyphId)
   }
   if (recordsToSave.size > 0) {
     await saveKumikoGlyphRecordBatch([...recordsToSave.values()])
   }
-  if (keysToDelete.length > 0) {
-    await deleteKumikoGlyphRecordBatch(keysToDelete)
+  if (deletedIds.size > 0) {
+    await deleteKumikoGlyphRecordBatch(
+      [...deletedIds].map((glyphId) =>
+        makeKumikoGlyphKey(input.projectId, glyphId)
+      )
+    )
   }
 
   // Project-level fields come from the primary master; the others contribute

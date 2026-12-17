@@ -17,6 +17,7 @@ export interface ContentHead {
 // in. Only a HEAD written under the current rule leaves this ref behind.
 const CONTENT_MARKER_REF = 'refs/kumiko/content'
 const REPLACING_REF = 'refs/kumiko/replacing'
+const PULLING_REF = 'refs/kumiko/pulling'
 const supersededRefFor = (branch: string) => `refs/kumiko/superseded/${branch}`
 
 export const readRef = (worktree: GitWorktree, ref: string) =>
@@ -127,6 +128,17 @@ export const clearSupersededTip = (worktree: GitWorktree, branch: string) =>
 // interruption leaves a project that gets compared in full.
 export const suspendContentHead = (worktree: GitWorktree, target: string) =>
   writeRef(worktree, REPLACING_REF, target)
+
+// A pull writes clean records before HEAD holds them. Until one completes, or a
+// switch replaces everything, such records can be ahead of a trusted HEAD.
+export const markPullOpen = (worktree: GitWorktree, target: string) =>
+  writeRef(worktree, PULLING_REF, target)
+
+export const hasOpenPull = async (worktree: GitWorktree) =>
+  Boolean(await readRef(worktree, PULLING_REF))
+
+export const clearOpenPull = (worktree: GitWorktree) =>
+  deleteRef(worktree, PULLING_REF)
 
 // Moves HEAD without a checkout: files are never read from the worktree.
 export const moveContentHead = async (
