@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Window } from 'happy-dom'
 import git from 'isomorphic-git'
+import { serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import {
   openGitWorktree,
   syncWorktreeFromProject,
@@ -447,6 +448,10 @@ describe('git sync report', () => {
     const { worktree, base } = await seedRepo('gs-added', store)
     const remote = await plantRemoteCommit(worktree, base, {
       'Kumiko.ufo/glyphs/B_.glif': '<glyph name="B"/>',
+      'Kumiko.ufo/glyphs/contents.plist': serializeXmlPlist({
+        A: 'A_.glif',
+        B: 'B_.glif',
+      }),
     })
     fetchRemoteBranch.mockResolvedValue({
       remoteHeadSha: remote,
@@ -463,7 +468,7 @@ describe('git sync report', () => {
       (entry) => entry.path === 'Kumiko.ufo/glyphs/B_.glif'
     )
     expect(added?.status).toBe('remoteAdded')
-    expect(added?.entity).toEqual({ kind: 'glyph', name: 'B_' })
+    expect(added?.entity).toEqual({ kind: 'glyph', name: 'B' })
   })
 
   // The base commit holding a glyph this project never had is the normal state
@@ -484,6 +489,12 @@ describe('git sync report', () => {
       '<glyph name="Z"/>'
     )
     await git.add({ fs: worktree.fs, dir: worktree.dir, filepath: foreign })
+    const listed = 'Kumiko.ufo/glyphs/contents.plist'
+    await worktree.fs.promises.writeFile(
+      `${worktree.dir}/${listed}`,
+      serializeXmlPlist({ A: 'A_.glif', Z: 'Z_.glif' })
+    )
+    await git.add({ fs: worktree.fs, dir: worktree.dir, filepath: listed })
     const base = await commitWorktree({ worktree, message: 'base with Z' })
 
     const glyph = await loadKumikoGlyphRecord(

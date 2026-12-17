@@ -88,7 +88,7 @@ export const listUfoTreePaths = async (
         ? ufo.glyphIds
         : ufo.glyphIds.filter((glyphId) => ufo.backgroundGlyphIds.has(glyphId))
       for (const glyphId of layerGlyphIds) {
-        const fileName = ufo.contents[glyphId]
+        const fileName = ufo.contentsByDir[layer.glyphDir]?.[glyphId]
         if (fileName) {
           paths.push(joinPath(layerDir, fileName))
         }
@@ -176,6 +176,7 @@ export async function* materializeUfoTree(
         continue
       }
 
+      const layerContents = ufo.contentsByDir[layer.glyphDir] ?? ufo.contents
       const writtenContents: Record<string, string> = {}
       // Mirrors listUfoTreePaths: a background layer only carries the glyphs
       // that have one, so it must not even load the rest.
@@ -194,7 +195,7 @@ export async function* materializeUfoTree(
           project: manifest.project,
           activeUfoId: metadata.ufoId,
           source: ufo.source,
-          contents: ufo.contents,
+          contents: layerContents,
           glyphIds: layerGlyphIds.slice(start, start + GLYPH_LOAD_BATCH_SIZE),
           targetLayer: layer,
         })
@@ -254,7 +255,7 @@ export async function* materializeUfoTree(
                 (glyphId) =>
                   isDefaultLayer || ufo.backgroundGlyphIds.has(glyphId)
               )
-              .map((glyphId) => [glyphId, ufo.contents[glyphId]] as const)
+              .map((glyphId) => [glyphId, layerContents[glyphId]] as const)
               .filter((entry): entry is readonly [string, string] => !!entry[1])
               .concat(
                 isDefaultLayer
