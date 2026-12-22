@@ -1,0 +1,131 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
+import { useStore } from '@/store'
+import { renderWithProviders } from './renderWithProviders'
+
+const nothing = () => {}
+const drawing = new Proxy({} as Record<PropertyKey, unknown>, {
+  get: (target, key) =>
+    key in target
+      ? target[key]
+      : key === 'measureText'
+        ? () => ({ width: 1 })
+        : nothing,
+})
+
+// Frames can still be drawn after a test ends.
+vi.stubGlobal(
+  'Path2D',
+  class {
+    constructor() {
+      return new Proxy(this, { get: () => nothing })
+    }
+  }
+)
+vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+  drawing as never
+)
+
+const makeGlyph = (id: string) => ({
+  id,
+  name: id,
+  activeLayerId: 'L',
+  layers: {
+    L: {
+      id: 'L',
+      name: 'L',
+      type: 'master',
+      associatedMasterId: 'L',
+      paths: [
+        {
+          id: 'p',
+          closed: false,
+          nodes: [0, 100].map((x) => ({
+            id: `n${x}`,
+            x,
+            y: 0,
+            kind: 'oncurve',
+            segmentType: 'line',
+          })),
+        },
+      ],
+      components: [],
+      componentRefs: [],
+      anchors: [],
+      guidelines: [],
+      metrics: { width: 500, lsb: 0, rsb: 0 },
+    },
+  },
+})
+
+beforeEach(async () => {
+  useStore.setState({
+    fontData: {
+      unitsPerEm: 1000,
+      glyphs: { A: makeGlyph('A'), B: makeGlyph('B') },
+    },
+    selectedGlyphId: 'A',
+    editorGlyphIds: ['A', 'B'],
+    editorText: 'AB',
+    editorActiveGlyphIndex: 0,
+    selectedNodeIds: [],
+    selectedSegment: null,
+  } as never)
+  renderWithProviders(<CanvasWorkspace />)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+const send = (type: string, x: number) => {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true })
+  for (const key of ['pageX', 'clientX', 'pageY', 'clientY']) {
+    Object.defineProperty(event, key, { value: key.endsWith('X') ? x : 0 })
+  }
+  act(() => {
+    document.querySelector('canvas')!.dispatchEvent(event)
+  })
+}
+
+const activeIndex = () => useStore.getState().editorActiveGlyphIndex
+
+const findNeighbour = () => {
+  for (let x = -900; x < 900; x += 5) {
+    send('click', x)
+    if (activeIndex() === 1) {
+      act(() => useStore.getState().setEditorActiveGlyphIndex(0))
+      return x
+    }
+  }
+  throw new Error('no neighbour')
+}
+
+it('goes to a glyph that is clicked, not one where a drag ends', () => {
+  const x = findNeighbour()
+  for (const start of [x - 200, x + 60]) {
+    send('pointerdown', start)
+    send('click', x)
+    expect(activeIndex()).toBe(0)
+  }
+  send('pointerdown', x + 1)
+  send('click', x)
+  expect(activeIndex()).toBe(1)
+})
+
+it('changes no nodes while space is held', () => {
+  const nodesOf = () =>
+    useStore.getState().fontData!.glyphs.A!.layers!.L!.paths[0]!.nodes.length
+  act(() => useStore.getState().setSelectedNodeIds(['p:n100']))
+  fireEvent.keyDown(document.body, { key: ' ' })
+  fireEvent.keyDown(document.body, { key: 'Backspace' })
+  fireEvent.keyDown(document.body, { key: 'a', metaKey: true })
+  fireEvent.keyUp(document.body, { key: ' ' })
+  expect(nodesOf()).toBe(2)
+  expect(useStore.getState().selectedNodeIds).toEqual(['p:n100'])
+  fireEvent.keyDown(document.body, { key: 'Backspace' })
+  expect(nodesOf()).toBe(1)
+})

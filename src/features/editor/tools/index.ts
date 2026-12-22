@@ -13,4 +13,7 @@ export { KnifeTool } from '@/features/editor/tools/KnifeTool'
 export { PowerRulerTool } from '@/features/editor/tools/PowerRulerTool'
 export { HandTool } from '@/features/editor/tools/HandTool'
 export { TextTool } from '@/features/editor/tools/TextTool'
-export { SceneController } from '@/features/editor/tools/SceneController.ts'
+export {
+  getClickSlop,
+  SceneController,
+} from '@/features/editor/tools/SceneController.ts'
