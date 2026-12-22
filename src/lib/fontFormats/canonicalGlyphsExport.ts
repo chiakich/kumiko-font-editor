@@ -25,6 +25,10 @@ import {
 } from '@/lib/project/projectRepository'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { FontData, GlyphData } from '@/domain'
+import {
+  makeIntermediateLayerConverter,
+  withoutIntermediateSources,
+} from '@/font/layerSources'
 
 const GLYPHS_EXPORT_BATCH_SIZE = 128
 
@@ -45,6 +49,7 @@ const getOrderedGlyphIds = async (projectId: string, glyphOrder: string[]) => {
 const createGlyphBatchLoader = (
   projectId: string,
   glyphIds: string[],
+  toExportGlyph: (glyph: GlyphData) => GlyphData,
   batchSize = GLYPHS_EXPORT_BATCH_SIZE
 ): AsyncIterable<GlyphData[]> => ({
   async *[Symbol.asyncIterator]() {
@@ -62,6 +67,7 @@ const createGlyphBatchLoader = (
           Boolean(record)
         )
         .map(kumikoGlyphRecordToGlyphData)
+        .map(toExportGlyph)
     }
   },
 })
@@ -82,6 +88,7 @@ const loadCanonicalGlyphsExportState = async (
   baseFontData: FontData
   projectMetadata: Record<string, unknown> | null
   glyphIds: string[]
+  toExportGlyph: (glyph: GlyphData) => GlyphData
   source?: GlyphsSourceDocument
 }> => {
   const project = await loadKumikoProjectRecord(projectId)
@@ -97,8 +104,10 @@ const loadCanonicalGlyphsExportState = async (
     getOrderedGlyphIds(project.projectId, project.glyphOrder),
   ])
 
+  const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
   return {
-    baseFontData: kumikoRecordsToFontData(project, [], { metadataOnly: true }),
+    baseFontData: withoutIntermediateSources(fontData),
+    toExportGlyph: makeIntermediateLayerConverter(fontData),
     projectMetadata,
     glyphIds,
     source: getGlyphsSourceDocument(project),
@@ -110,7 +119,7 @@ export const serializeCanonicalGlyphsProjectToBlob = async (input: {
   formatVersion: GlyphsFormatVersion
   batchSize?: number
 }): Promise<GlyphsBatchSerializeResult> => {
-  const { baseFontData, projectMetadata, glyphIds, source } =
+  const { baseFontData, projectMetadata, glyphIds, toExportGlyph, source } =
     await loadCanonicalGlyphsExportState(input.projectId)
 
   return serializeGlyphsFileFromGlyphBatchesToBlob({
@@ -119,6 +128,7 @@ export const serializeCanonicalGlyphsProjectToBlob = async (input: {
     glyphBatches: createGlyphBatchLoader(
       input.projectId,
       glyphIds,
+      toExportGlyph,
       input.batchSize
     ),
     options: { formatVersion: input.formatVersion, source },
@@ -129,7 +139,7 @@ export const createCanonicalGlyphsPackageData = async (input: {
   projectId: string
   batchSize?: number
 }): Promise<GlyphsPackageBatchResult> => {
-  const { baseFontData, projectMetadata, glyphIds, source } =
+  const { baseFontData, projectMetadata, glyphIds, toExportGlyph, source } =
     await loadCanonicalGlyphsExportState(input.projectId)
   const packageData = await loadKumikoUiValue<{ packageName?: string | null }>(
     input.projectId,
@@ -142,6 +152,7 @@ export const createCanonicalGlyphsPackageData = async (input: {
     glyphBatches: createGlyphBatchLoader(
       input.projectId,
       glyphIds,
+      toExportGlyph,
       input.batchSize
     ),
     packageName: packageData?.packageName,

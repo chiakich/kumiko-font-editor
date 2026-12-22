@@ -12,6 +12,7 @@ import {
 } from '@/lib/fontFormats/designspace'
 import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { isAddedSourceId } from '@/font/firstMaster'
+import { listSourcesWithKerning } from '@/font/layerSources'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
@@ -607,7 +608,7 @@ const resolveUfoPairsForOrientation = (
     orientation === 'vertical'
       ? project.verticalKerningPairsByMaster
       : project.kerningPairsByMaster
-  const sources = Object.values(project.sources ?? {})
+  const sources = listSourcesWithKerning(project.sources ?? undefined)
   const ownEntry = sources.find(
     (fontSource) =>
       getSourceUfoId(fontSource) === ufoId && byMaster?.[fontSource.id]

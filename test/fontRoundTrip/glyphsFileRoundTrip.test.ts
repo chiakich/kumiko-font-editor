@@ -1385,3 +1385,80 @@ it('gives an added master a place for the user like the others', async () => {
     { name: 'Axis Location', value: [{ Axis: 'Weight', Location: 500 }] },
   ])
 })
+
+it('writes a designspace source that is only a layer as an intermediate layer', async () => {
+  const layer = (id: string, width: number) => ({
+    id,
+    name: id,
+    type: 'master' as const,
+    associatedMasterId: id,
+    paths: [],
+    componentRefs: [],
+    anchors: [],
+    guidelines: [],
+    metrics: { lsb: 0, rsb: 0, width },
+  })
+  const makeGlyph = (id: string, ids: string[]) => ({
+    id,
+    name: id,
+    unicodes: [],
+    activeLayerId: 'Light',
+    layerOrder: ids,
+    layers: Object.fromEntries(ids.map((name) => [name, layer(name, 500)])),
+  })
+  const source = (id: string, Weight: number, ufoId: string) => ({
+    id,
+    name: id,
+    location: { Weight },
+    ufoId,
+  })
+  const fontData: FontData = {
+    glyphs: {
+      A: makeGlyph('A', ['Light', 'Bold']),
+      B: makeGlyph('B', ['Light', 'Bold', 'mid · {90}']),
+    },
+    glyphOrder: ['A', 'B'],
+    unitsPerEm: 1000,
+    axes: {
+      axes: [
+        {
+          name: 'Weight',
+          label: 'Weight',
+          tag: 'wght',
+          minValue: 20,
+          defaultValue: 20,
+          maxValue: 180,
+        },
+      ],
+      mappings: [],
+    },
+    sources: {
+      Light: source('Light', 20, 'Light.ufo'),
+      'mid · {90}': source('mid · {90}', 90, 'Light.ufo'),
+      Bold: source('Bold', 180, 'Bold.ufo'),
+    },
+    kerningPairsByMaster: { Bold: [], 'mid · {90}': [] },
+  }
+  await saveProjectDraft({
+    id: 'layer-source',
+    title: 'T',
+    lastModified: 1,
+    fontData,
+  })
+  for (const formatVersion of [2, 3] as const) {
+    const { blob } = await serializeCanonicalGlyphsProjectToBlob({
+      projectId: 'layer-source',
+      formatVersion,
+    })
+    const read = importGlyphsFile(await blob.text(), 'T.glyphs').fontData
+    expect(Object.keys(read.sources!)).toEqual(['Light', 'Bold'])
+    expect(Object.keys(read.glyphs.A!.layers!)).toEqual(['Light', 'Bold'])
+    expect(
+      Object.values(read.glyphs.B!.layers!).filter(
+        ({ type }) => type === 'brace'
+      )
+    ).toMatchObject([
+      { associatedMasterId: 'Light', braceLocation: { Weight: 90 } },
+    ])
+  }
+})
