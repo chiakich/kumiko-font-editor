@@ -1186,5 +1186,16 @@
   "projectUpdates": {
     "conflictTitle": "另一個視窗也改了這個專案",
     "conflictDescription": "自動存檔已暫停。按「重試儲存」會保留這個視窗的版本；重新整理頁面則會改用另一個視窗的版本。"
+  },
+  "screenError": {
+    "title": "這個畫面打不開",
+    "description": "可能是網站剛更新過、網路中斷，或程式出錯。重新整理前會先儲存你的修改。",
+    "reload": "儲存並重新整理",
+    "saveFailedTitle": "沒有存成功",
+    "saveFailedDescription": "你的修改還在這個分頁裡，先不要關掉它。可以再試一次；如果直接重新整理，還沒存的修改會不見。",
+    "retry": "再試一次",
+    "discard": "不儲存，直接重新整理",
+    "editorTitle": "編輯器沒有載入成功",
+    "editorDescription": "請檢查網路後再試一次。如果還是不行，可能是網站剛更新過，請存檔後重新整理。"
   }
 }

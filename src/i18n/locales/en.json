@@ -1186,5 +1186,16 @@
   "projectUpdates": {
     "conflictTitle": "Another window changed this project too",
     "conflictDescription": "Autosave is paused. Retry saving to keep the version in this window, or reload the page to use the version from the other window."
+  },
+  "screenError": {
+    "title": "This screen could not be opened",
+    "description": "The site may have just been updated, the connection may have dropped, or something went wrong. Your changes are saved before the page reloads.",
+    "reload": "Save and reload",
+    "saveFailedTitle": "Your changes could not be saved",
+    "saveFailedDescription": "They are still in this tab, so keep it open and try again. If you reload now, changes that are not saved are lost.",
+    "retry": "Try again",
+    "discard": "Reload without saving",
+    "editorTitle": "The editor could not be loaded",
+    "editorDescription": "Check your connection and try again. If it still fails, the site may have just been updated: save, then reload the page."
   }
 }

@@ -238,7 +238,7 @@ session 結束或斷線，狀態落回 IndexedDB；git 同步完全不知道即�
 
 ### 已有的零件
 
-- `src/hooks/useProjectBroadcastSync.ts` 就是單機版的即時共編：BroadcastChannel 廣播 `project-draft-saved`，接收端用 `projectBroadcastPolicy` 判斷「哪些 glyph 變了、我開著的有沒有被動到、dirty 時能不能合併」。把 BroadcastChannel 換成 WebSocket，這套政策直接升級成網路版接收邏輯。
+- `src/features/common/projectUpdates/useProjectBroadcastSync.ts` 就是單機版的即時共編：BroadcastChannel 廣播 `project-draft-saved`，接收端用 `projectBroadcastPolicy` 判斷「哪些 glyph 變了、我開著的有沒有被動到、dirty 時能不能合併」。把 BroadcastChannel 換成 WebSocket，這套政策直接升級成網路版接收邏輯。
 - Cloudflare 已是後端。**Durable Objects** 正是「每份文件一個中央協調程序」的原生對應：每個 project 一個 DO，收 op、定序、廣播、存 op log。
 - **entity 模型直接複用**：廣播與訂閱的單位就是 `EntityId`，LWW 粒度就是 entity 粒度。
 - immer 已在編輯路徑上，`produceWithPatches` 天生產生可廣播的 op。

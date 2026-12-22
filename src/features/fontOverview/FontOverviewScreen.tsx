@@ -667,6 +667,7 @@ export function FontOverviewScreen() {
 
   const handleEnterEditor = useCallback(
     async (glyphId: string) => {
+      const { projectId } = useStore.getState()
       savePendingGridState()
       const selectedGlyphIds = new Set(overviewSelectedGlyphIds)
       if (selectedGlyphId) {
@@ -689,6 +690,27 @@ export function FontOverviewScreen() {
         activeGlyphIndex
       )
 
+      try {
+        await preloadEditorLayout()
+      } catch (error) {
+        console.warn('Loading the editor failed.', error)
+        toaster.create({
+          title: t('screenError.editorTitle'),
+          description: t('screenError.editorDescription'),
+          type: 'error',
+          duration: 8000,
+          closable: true,
+        })
+        return
+      }
+      const current = useStore.getState()
+      if (
+        current.projectId !== projectId ||
+        current.workspaceView !== 'overview'
+      ) {
+        return
+      }
+
       // Store the preview's font-space Rect so the canvas uses the same
       // viewport region on first render, aligning the glyph with the SVG preview.
       const targetGlyph = useStore.getState().fontData?.glyphs[glyphId]
@@ -707,8 +729,6 @@ export function FontOverviewScreen() {
         setWorkspaceView('editor')
         return
       }
-
-      await preloadEditorLayout()
 
       flushSync(() => {
         setEditorViewTransitionLandingGlyphId(glyphId)
@@ -737,6 +757,7 @@ export function FontOverviewScreen() {
       ensureGlyphGeometryLoaded,
       setEditorTextState,
       setWorkspaceView,
+      t,
     ]
   )
 
