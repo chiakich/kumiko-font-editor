@@ -37,6 +37,8 @@ import {
   getGenericExportSources,
   getProjectDesignspaceSource,
   getUfoSource,
+  listDesignspaceMasters,
+  listProjectUfoSources,
   makeBackgroundContents,
   makeContents,
   makeProjectFontDataFromMetadata,
@@ -76,6 +78,8 @@ export interface KumikoUfoExportManifestUfo {
 }
 
 export interface KumikoUfoExportManifest {
+  // Older versions pulled some outlines into a layer that is no master.
+  hasMisplacedOutlines: boolean
   project: KumikoProjectRecord
   ufos: KumikoUfoExportManifestUfo[]
   totalGlyphs: number
@@ -285,26 +289,18 @@ const orderGlyphExportMetadata = <
   ]
 }
 
-// Sources that name a layer have no UFO of their own, so only the imported
-// file knows them.
-const inImportedOrder = (
-  project: KumikoProjectRecord,
-  sources: DesignspaceSourceOut[]
+const listImportedSources = (
+  project: KumikoProjectRecord
 ): DesignspaceSourceOut[] => {
-  const rest = new Set(sources)
-  const imported = (
-    project.sourceData?.ufo?.designspace?.sources ?? []
-  ).flatMap((source): DesignspaceSourceOut[] => {
-    if (source.layer) return [source]
-    const own = sources.find(
-      ({ filename, name }) =>
-        filename === source.filename && name === source.name
-    )
-    if (!own) return []
-    rest.delete(own)
-    return [own]
-  })
-  return [...imported, ...rest]
+  const masters = listDesignspaceMasters(project)
+  if (masters.length === 0) return []
+  // A source whose file or layer is missing is written back as it was.
+  return project.sourceData!.ufo!.designspace!.sources.map((source) => ({
+    ...source,
+    location:
+      masters.find((item) => item.source === source)?.master?.location ??
+      source.location,
+  }))
 }
 
 export const buildKumikoUfoExportManifest = async (
@@ -315,22 +311,21 @@ export const buildKumikoUfoExportManifest = async (
   if (!project) {
     throw new Error('找不到 Kumiko 專案')
   }
-  const sourceBackedUfos = project.sourceData?.ufo?.ufos
-  const baseUfoSourceEntries: KumikoUfoExportSourceEntry[] =
-    sourceBackedUfos?.length
-      ? sourceBackedUfos.map((source, index) => ({
-          source,
-          designspaceSource: getProjectDesignspaceSource(
-            project,
-            source,
-            index
-          ),
-          includeBracketExtras: true,
-        }))
-      : getGenericExportSources(project).map((entry) => ({
-          ...entry,
-          includeBracketExtras: true,
-        }))
+  const importedSources = listImportedSources(project)
+  const baseUfoSourceEntries: KumikoUfoExportSourceEntry[] = project.sourceData
+    ?.ufo?.ufos?.length
+    ? listProjectUfoSources(project).map((source, index) => ({
+        source,
+        designspaceSource:
+          importedSources.length === 0
+            ? getProjectDesignspaceSource(project, source, index)
+            : undefined,
+        includeBracketExtras: true,
+      }))
+    : getGenericExportSources(project).map((entry) => ({
+        ...entry,
+        includeBracketExtras: true,
+      }))
 
   const glyphScan = await listKumikoGlyphExportScanForProject(projectId)
   const glyphs = orderGlyphExportMetadata(project, glyphScan.metadata)
@@ -420,12 +415,18 @@ export const buildKumikoUfoExportManifest = async (
       designspaceSource,
     }
   })
-  const designspaceSources = inImportedOrder(
-    project,
-    ufos
-      .map((ufo) => ufo.designspaceSource)
-      .filter((source): source is DesignspaceSourceOut => Boolean(source))
-  )
+  const hasMisplacedOutlines =
+    importedSources.length > 0 &&
+    [...glyphScan.presence.values()].some(({ layers }) =>
+      baseUfoSourceEntries.some(
+        ({ source: { defaultLayerId } }) =>
+          !project.sources?.[defaultLayerId] && layers[defaultLayerId]?.ufoId
+      )
+    )
+  const designspaceSources = [
+    ...importedSources,
+    ...ufos.flatMap((ufo) => ufo.designspaceSource ?? []),
+  ]
   const needsDesignspace =
     project.sourceFormat === 'designspace' ||
     designspaceSources.length > 1 ||
@@ -452,6 +453,7 @@ export const buildKumikoUfoExportManifest = async (
   return {
     project,
     ufos,
+    hasMisplacedOutlines,
     totalGlyphs: ufos.reduce(
       (sum, ufo) => sum + ufo.glyphIds.length + (ufo.extraGlyphs?.length ?? 0),
       0

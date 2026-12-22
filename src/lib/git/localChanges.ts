@@ -136,7 +136,8 @@ const readImportedLib = async (
       ? buildMultiMasterFontData(
           records,
           [],
-          parseDesignspace(await readText(worktree, oid), path)
+          parseDesignspace(await readText(worktree, oid), path),
+          path
         )
       : buildUfoFontLevelFontData(records[0]!)
   return asPlistDict(
@@ -218,6 +219,11 @@ export const collectLocalChanges = async (input: {
   const storedProject = await loadKumikoProjectRecord(projectId)
   const project = await withBackgroundNames(worktree, storedProject, headOids)
   const manifest = await buildKumikoUfoExportManifest(projectId, project)
+  if (manifest.hasMisplacedOutlines) {
+    throw new Error(
+      '舊版 Kumiko 更新這個專案時，把部分外框放錯了 master，現在送出會蓋掉儲存庫裡的內容。請重新匯入這個專案；還沒送出的修改請先匯出備份。'
+    )
+  }
   const adapters = await buildProjectAdapters(projectId, project)
   const scope = input.head.isTrusted ? 'dirty' : 'all'
   const oids = new Map<string, string | null>()

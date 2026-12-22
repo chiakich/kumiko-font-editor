@@ -10,11 +10,8 @@ import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
-import {
-  basename,
-  dirname,
-  joinRelativePath,
-} from '@/lib/fontFormats/ufoWorkspace'
+import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
+import { dirname } from '@/lib/fontFormats/ufoWorkspace'
 import type { UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { kumikoGlyphRecordToGlyphMetadata } from '@/lib/project/kumikoFontDataAdapter'
 import type { FontData, FontSource } from '@/domain'
@@ -187,32 +184,29 @@ export const getGenericExportSources = (
   ]
 }
 
-// Source file names are relative to the designspace, UFO paths to the repo.
-const findImportedSource = (
-  project: KumikoProjectRecord,
-  ufo: KumikoProjectUfoSource
+// The masters of an imported designspace with the UFO each one is written to.
+export const listDesignspaceMasters = (
+  project: Pick<KumikoProjectRecord, 'sources' | 'sourceData'>
 ) => {
-  const { designspace, designspacePath } = project.sourceData?.ufo ?? {}
-  const sources = designspace?.sources.filter(({ layer }) => !layer) ?? []
-  const baseDir = dirname(designspacePath ?? '')
-  return (
-    sources.find(
-      ({ filename }) => joinRelativePath(baseDir, filename) === ufo.relativePath
-    ) ??
-    // An import goes by the folder name alone.
-    sources.find(
-      ({ filename }) => basename(filename) === basename(ufo.relativePath)
-    )
+  const { designspace, designspacePath, ufos } = project.sourceData?.ufo ?? {}
+  if (!designspace || !ufos?.length) return []
+  return matchDesignspaceSources(designspace, ufos, designspacePath).map(
+    (match) => {
+      const master = project.sources?.[match.sourceId]
+      return {
+        ...match,
+        master,
+        // Older versions could import another folder of the same name.
+        ufo: ufos.find(({ ufoId }) => ufoId === master?.ufoId) ?? match.ufo,
+      }
+    }
   )
 }
 
-const findSourceNamed = (project: KumikoProjectRecord, name: string) => {
-  const sources = Object.values(project.sources ?? {})
-  return (
-    sources.find((source) => source.id === name) ??
-    sources.find((source) => source.name === name)
+const findOwnMaster = (project: KumikoProjectRecord, ufoId: string) =>
+  listDesignspaceMasters(project).find(
+    (item) => item.isDefaultLayer && item.ufo.ufoId === ufoId
   )
-}
 
 export const toDesignspaceFilename = (
   project: KumikoProjectRecord,
@@ -232,18 +226,6 @@ export const getProjectDesignspaceSource = (
   source: KumikoProjectUfoSource,
   index: number
 ): DesignspaceSourceOut | undefined => {
-  const importedSource = findImportedSource(project, source)
-  if (importedSource) {
-    return {
-      filename: importedSource.filename,
-      name: importedSource.name,
-      styleName: importedSource.styleName,
-      location:
-        findSourceNamed(project, importedSource.name)?.location ??
-        importedSource.location,
-    }
-  }
-
   const projectSource = Object.values(project.sources ?? {})[index]
   if (!projectSource) {
     return undefined
@@ -261,11 +243,7 @@ export const getCanonicalLayerIdForUfo = (
   project: KumikoProjectRecord,
   source: KumikoProjectUfoSource
 ) => {
-  const designspaceSource = findImportedSource(project, source)
-  return designspaceSource
-    ? (findSourceNamed(project, designspaceSource.name)?.id ??
-        designspaceSource.name)
-    : source.defaultLayerId
+  return findOwnMaster(project, source.ufoId)?.sourceId ?? source.defaultLayerId
 }
 
 export const getUfoSource = (
@@ -323,8 +301,12 @@ export const listProjectUfoSources = (
   project: KumikoProjectRecord
 ): KumikoProjectUfoSource[] => {
   const sources = project.sourceData?.ufo?.ufos
+  // A UFO that the designspace does not list was never read.
+  const listed = new Set(
+    listDesignspaceMasters(project).map(({ ufo }) => ufo.ufoId)
+  )
   return sources?.length
-    ? sources
+    ? sources.filter(({ ufoId }) => listed.size === 0 || listed.has(ufoId))
     : getGenericExportSources(project).map((entry) => entry.source)
 }
 
