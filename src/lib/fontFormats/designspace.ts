@@ -5,6 +5,7 @@ import {
   type XmlNode,
 } from '@/lib/fontFormats/xmlTree'
 import type { FontAxes, FontExportInstance } from '@/domain'
+import { locationsMatch } from '@/font/designspaceLocation'
 
 const escapeXmlAttr = (value: string) =>
   value
@@ -12,25 +13,6 @@ const escapeXmlAttr = (value: string) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-
-// Tolerance matches locationsMatch (designspaceLocation) so a source that the
-// export guard accepts as the default location is also marked as default here;
-// a strict comparison would leave near-default sources without <info copy>,
-// making varLib fail with "no default source".
-const LOCATION_MATCH_TOLERANCE = 1e-6
-
-const sameLocation = (
-  a: Record<string, number>,
-  b: Record<string, number>
-): boolean => {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  for (const key of keys) {
-    if (Math.abs((a[key] ?? 0) - (b[key] ?? 0)) > LOCATION_MATCH_TOLERANCE) {
-      return false
-    }
-  }
-  return true
-}
 
 // Minimal .designspace (designspaceLib) parser: axes + sources. Instances and
 // avar2 cross-axis rules are out of scope for the first multi-master import.
@@ -328,9 +310,6 @@ export const serializeDesignspace = (
   axisLabels: Record<string, DesignspaceAxisLabelOut[]> = {}
 ): string => {
   const axisEntries = axes?.axes ?? []
-  const defaultLocation = Object.fromEntries(
-    axisEntries.map((axis) => [axis.name, axis.defaultValue])
-  )
   const hasAxisLabels = Object.values(axisLabels).some(
     (labels) => labels.length > 0
   )
@@ -383,7 +362,7 @@ export const serializeDesignspace = (
   // Exactly one source may carry <info copy="1"/>; mark only the first source
   // at the default location even if several coincide there.
   const defaultSourceIndex = sources.findIndex((source) =>
-    sameLocation(source.location, defaultLocation)
+    locationsMatch(source.location, {}, axisEntries)
   )
   const sourcesXml = sources
     .map((source, index) => {

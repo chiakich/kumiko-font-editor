@@ -354,6 +354,13 @@ describe('OTF import → export round-trip', () => {
           id: 'normal',
           name: 'MutatorSans Normal',
           styleName: 'Normal',
+          location: { width: 1000, weight: 850 },
+          export: true,
+        },
+        {
+          id: 'heavier',
+          name: 'Heavier than the axis',
+          styleName: 'Heavier',
           location: { width: 1000, weight: 900 },
           export: true,
         },
@@ -361,7 +368,7 @@ describe('OTF import → export round-trip', () => {
           id: 'extrapolate',
           name: 'MutatorSans Extrapolate',
           styleName: 'Extrapolate',
-          location: { width: 2000, weight: 900 },
+          location: { width: 2000, weight: 850 },
           export: true,
         },
         {

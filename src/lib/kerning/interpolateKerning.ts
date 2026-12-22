@@ -1,9 +1,5 @@
 import { DiscreteVariationModel } from '@/font/fontra-ported/discrete-variation-model'
-import {
-  mapAxesFromUserSpaceToSourceSpace,
-  mapForward,
-} from '@/font/fontra-ported/var-model'
-import { locationsMatch } from '@/font/designspaceLocation'
+import { locationsMatch, toDesignAxes } from '@/font/designspaceLocation'
 import {
   buildKerningGroupMaps,
   getMasterKerningPairs,
@@ -147,12 +143,12 @@ export const createKerningInterpolation = (
     }
     try {
       const model = new DiscreteVariationModel(
-        sources.map((source) => mapForward(source.location, axes)),
-        mapAxesFromUserSpaceToSourceSpace(axes)
+        sources.map((source) => source.location),
+        toDesignAxes(axes)
       )
       const { subModel, subValues } = model.getSubModel(valuesBySource)
       const result = subModel.interpolateFromDeltas(
-        mapForward(location, axes),
+        location,
         subModel.getDeltas(subValues)
       )
       return withValues(result.instance as number[])

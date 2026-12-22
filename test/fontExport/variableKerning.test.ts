@@ -454,3 +454,65 @@ it('reads weights through the mapping of the axis', async () => {
   const regular = await exportCanonicalProjectAsBinary(input)
   expect((await readStyle(regular)).slice(2, 4)).toEqual(['Test Light', 300])
 })
+
+it('builds axes that count in other units than the masters', async () => {
+  const fontData = makeFontData()
+  fontData.axes!.axes[0] = {
+    ...fontData.axes!.axes[0],
+    minValue: 300,
+    defaultValue: 300,
+    maxValue: 700,
+    mapping: [
+      [300, 60],
+      [500, 90],
+      [700, 180],
+    ],
+  }
+  fontData.sources!.Light.location = { Weight: 60 }
+  fontData.sources!.Bold.location = { Weight: 180 }
+  fontData.kerningPairs = pairs('a x -20')
+  fontData.kerningPairsByMaster = { Bold: pairs('a x -60') }
+  fontData.exportInstances = [
+    ['Light', 60],
+    ['Medium', 90],
+    ['Bold', 180],
+  ].map(([name, Weight]) => ({
+    id: `${name}`,
+    name: `${name}`,
+    styleName: `${name}`,
+    location: { Weight: Number(Weight) },
+    export: true,
+  }))
+  const shape = await exportFont('mapped-variable', fontData)
+  expect(await shape(300, 'ax')).toEqual(['a -20', 'x 0'])
+  expect(await shape(500, 'ax')).toEqual(['a -30', 'x 0'])
+  expect(await shape(700, 'ax')).toEqual(['a -60', 'x 0'])
+
+  const { pyodide } = await getFontToolsRuntime()
+  const described = pyodide.runPython(`
+import json
+from fontTools.pens.boundsPen import BoundsPen
+font = TTFont("/tmp/vf.otf")
+name = font["name"].getDebugName
+axis = font["fvar"].axes[0]
+def width(weight):
+    glyphs = instantiateVariableFont(TTFont("/tmp/vf.otf"), {"wght": weight}).getGlyphSet()
+    pen = BoundsPen(glyphs)
+    glyphs["a"].draw(pen)
+    return pen.bounds[2]
+json.dumps({
+    "axis": [axis.minValue, axis.defaultValue, axis.maxValue],
+    "instances": [[name(i.subfamilyNameID), i.coordinates["wght"]] for i in font["fvar"].instances],
+    "widths": [width(300), width(500), width(700)],
+})
+`) as string
+  expect(JSON.parse(described)).toEqual({
+    axis: [300, 300, 700],
+    instances: [
+      ['Light', 300],
+      ['Medium', 500],
+      ['Bold', 700],
+    ],
+    widths: [100, 125, 200],
+  })
+}, 180000)

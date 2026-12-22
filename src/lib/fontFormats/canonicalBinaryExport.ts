@@ -38,6 +38,8 @@ import {
   getOrderedGlyphLayers,
   locationKey,
   locationsMatch,
+  toDesignAxes,
+  toUserValue,
   withFirstMasterLayer,
 } from '@/font/designspaceLocation'
 import {
@@ -59,7 +61,6 @@ import {
   compileManagedFontFeatures,
   needsOpenTypeFeatureCompilationForBinaryExport,
 } from '@/lib/openTypeFeatures'
-import { mapBackward, mapForward } from '@/font/fontra-ported/var-model'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import { activeLayer } from '@/domain/glyphLayer'
 import type {
@@ -146,7 +147,7 @@ const getWeightAtLocation = (
   const weight =
     axis &&
     (axis.name in location
-      ? mapBackward(location, [axis])[axis.name]
+      ? toUserValue(axis, location[axis.name])
       : axis.defaultValue)
   // Some fonts measure this axis in units of their own.
   return weight && weight >= 100 && weight <= 1000
@@ -210,12 +211,8 @@ const getDefaultStyle = (
   fontData: Pick<FontData, 'axes' | 'exportInstances' | 'fontInfo' | 'sources'>
 ): ExportStyle => {
   const axes = fontData.axes?.axes ?? []
-  const defaults = mapForward(
-    Object.fromEntries(axes.map((axis) => [axis.name, axis.defaultValue])),
-    axes
-  )
   const isAtDefault = ({ location }: { location: Record<string, number> }) =>
-    locationsMatch({ ...defaults, ...location }, defaults, axes)
+    locationsMatch(location, {}, axes)
   const instance =
     axes.length > 0 && fontData.exportInstances?.find(isAtDefault)
   if (instance) return getInstanceStyle(fontData, instance)
@@ -426,8 +423,11 @@ export const deriveStatAxisLabels = (
   instances: FontExportInstance[]
 ): Record<string, DesignspaceAxisLabelOut[]> => {
   const result: Record<string, DesignspaceAxisLabelOut[]> = {}
+  // Labels are for the user, unlike locations.
   const axisValue = (instance: FontExportInstance, axis: FontAxis) =>
-    instance.location[axis.name] ?? axis.defaultValue
+    axis.name in instance.location
+      ? toUserValue(axis, instance.location[axis.name])
+      : axis.defaultValue
   const isDefaultOn = (instance: FontExportInstance, axis: FontAxis) =>
     Math.abs(axisValue(instance, axis) - axis.defaultValue) <=
     STAT_LOCATION_TOLERANCE
@@ -480,7 +480,7 @@ export const getVariableBuildExportInstances = (
   axes: FontAxes | undefined,
   instances: FontExportInstance[] = []
 ) => {
-  const axisEntries = axes?.axes ?? []
+  const axisEntries = toDesignAxes(axes?.axes ?? [])
   return instances.filter(
     (instance) =>
       instance.export !== false &&
@@ -675,11 +675,8 @@ export const exportCanonicalProjectAsVariableOtf = async (
     glyphIds,
     input.batchSize
   )
-  const defaultLocation = Object.fromEntries(
-    axes.map((axis) => [axis.name, axis.defaultValue])
-  )
   const isDefaultSource = (source: FontSource) =>
-    locationsMatch(source.location, defaultLocation, axes)
+    locationsMatch(source.location, {}, axes)
   if (!regularSources.some(isDefaultSource)) {
     throw new Error('Variable OTF 匯出需要一個位於軸預設值的 default source。')
   }
