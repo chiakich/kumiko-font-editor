@@ -1,3 +1,4 @@
+import '@/lib/registerPaper'
 import { toaster } from '@/components/ui/toaster'
 import { Grid, GridItem } from '@chakra-ui/react'
 import {

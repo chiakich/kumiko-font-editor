@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { toaster } from '@/components/ui/toaster'
-import {
-  importLocalProjectFiles,
-  listLocalUfoDesignspaceCandidates,
-} from '@/features/home/utils/projectImport'
+import { loadProjectImport } from '@/features/home/utils/loadImporters'
 import type { LoadedKumikoProject } from '@/features/home/hooks/useProjectList'
 import type { KumikoProjectSummary } from '@/lib/project/projectTypes'
 import type { DesignspaceCandidate } from '@/lib/fontFormats/adapters/ufo'
@@ -46,6 +43,8 @@ export const useLocalImport = (input: {
     selectedFiles: File[],
     options: { designspacePath?: string | null } = {}
   ) => {
+    const { importLocalProjectFiles, listLocalUfoDesignspaceCandidates } =
+      await loadProjectImport()
     if (!options.designspacePath) {
       const candidates = await listLocalUfoDesignspaceCandidates(selectedFiles)
       if (candidates.length > 1) {

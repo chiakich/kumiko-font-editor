@@ -1,3 +1,4 @@
+import '@/lib/registerPaper'
 import { Grid, GridItem, useBreakpointValue } from '@chakra-ui/react'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { EditorViewTransitionLanding } from '@/features/editor/EditorViewTransitionLanding'

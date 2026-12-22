@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Box, Grid, VStack, Separator } from '@chakra-ui/react'
 import { DesignspaceImportChoiceModal } from '@/features/home/components/DesignspaceImportChoiceModal'
 import { GitHubImportCard } from '@/features/home/components/GitHubImportCard'
@@ -6,9 +7,21 @@ import { HomeHeader } from '@/features/home/components/HomeHeader'
 import { LocalImportCard } from '@/features/home/components/LocalImportCard'
 import { PendingGitHubImportModal } from '@/features/home/components/PendingGitHubImportModal'
 import { RecentProjectsList } from '@/features/home/components/RecentProjectsList'
+import { loadProjectImport } from '@/features/home/utils/loadImporters'
+import { preloadFontOverview } from '@/features/common/viewTransition/preloadFontOverview'
 import { useHomeProjects } from '@/features/home/hooks/useHomeProjects'
 
+const PRELOAD_DELAY_MS = 1500
+
 export function Home() {
+  // Most visits go on to open a project, so fetch the next screen early.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void Promise.allSettled([preloadFontOverview(), loadProjectImport()])
+    }, PRELOAD_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
   const {
     githubRefInput,
     githubRepoInput,

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700;900&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Sans+Symbols+2&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
-
 @font-face {
   font-family: 'PUAExt';
   src: url('/fonts/PUAExt-Regular.woff2') format('woff2');
@@ -7,9 +5,8 @@
 }
 
 /*
- * This file holds STATIC css only — font loading (@import must be the first
- * statement in a stylesheet, so it can't move into JS-injected globalCss) and
- * the View Transition animations below. Token-driven global styles (bg, colors,
+ * This file holds STATIC css only — the local font face and the View
+ * Transition animations below. The Google fonts are linked in index.html. Token-driven global styles (bg, colors,
  * ::selection, overlays, corner-shape, reduced-motion) live in
  * src/design/globalCss.ts.
  */

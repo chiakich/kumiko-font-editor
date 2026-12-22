@@ -66,6 +66,16 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    rolldownOptions: {
+      treeshake: {
+        moduleSideEffects: [
+          // Importing one helper must not pull in every parser of the folder.
+          { test: /\/src\/lib\/openTypeFeatures\//, sideEffects: false },
+        ],
+      },
+    },
+  },
   test: {
     exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
   },
