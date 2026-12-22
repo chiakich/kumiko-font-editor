@@ -138,7 +138,12 @@ export async function* materializeUfoTree(
       : manifest.totalGlyphs
   )
 
-  if (manifest.designspace && (includeFontLevel || missing?.size)) {
+  if (
+    manifest.designspace &&
+    (includeFontLevel ||
+      missing?.size ||
+      manifest.substitutes.changedGlyphIds.size > 0)
+  ) {
     yield {
       path: manifest.designspace.relativePath,
       text: manifest.designspace.text,
@@ -206,6 +211,7 @@ export async function* materializeUfoTree(
           source: ufo.source,
           contents: layerContents,
           glyphIds: layerGlyphIds.slice(start, start + GLYPH_LOAD_BATCH_SIZE),
+          layerIds: ufo.layerIds,
           targetLayer: layer,
         })
 

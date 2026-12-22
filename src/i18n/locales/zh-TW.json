@@ -928,6 +928,7 @@
     "masterImported": "已匯入 master",
     "masterImportedDetail": "匯入 {{matched}} 個字形,{{unmatched}} 個未對應。",
     "masterImportFailed": "匯入 master 失敗",
+    "renameAxisFailed": "無法重新命名軸，設定沒有儲存",
     "addMaster": "加入 master",
     "addMasterMethod": "方式",
     "addMasterFromFont": "從字型檔",

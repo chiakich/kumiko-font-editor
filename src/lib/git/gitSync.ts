@@ -31,6 +31,7 @@ import {
 import {
   collectLocalChanges,
   projectRevisionOf,
+  refreshSubstitutes,
   withBackgroundNames,
 } from '@/lib/git/localChanges'
 import {
@@ -41,12 +42,15 @@ import {
   type RemoteComparison,
 } from '@/lib/git/remoteComparison'
 import { decodeEntities } from '@/lib/fontFormats/xmlTree'
+import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { designspaceDefaultLocation } from '@/lib/fontFormats/designspace'
 import { locationsEqual } from '@/lib/fontFormats/ufoWorkspace'
 import { serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import { buildProjectAdapters } from '@/lib/git/projectAdapters'
 import { readListedTree } from '@/lib/git/ufoListings'
 import { listUfoTreePaths } from '@/lib/fontFormats/ufoMaterialize'
+import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
+import { buildKumikoUfoExportManifest } from '@/lib/github/sync/ufoExportManifest'
 import {
   applyKumikoRemoteSnapshot,
   listProjectUfoSources,
@@ -54,6 +58,7 @@ import {
 } from '@/lib/github/sync/kumikoUfoSync'
 import {
   findAddedMaster,
+  isBraceUfo,
   listNewMasterUfos,
   withAddedMastersRecorded,
   type SentMasters,
@@ -171,6 +176,7 @@ export interface GitCommitAndPushResult {
   isProjectHeldBack: boolean
   deletedPaths: string[]
   glyphIdByPath: ReadonlyMap<string, string>
+  substitutePaths: ReadonlySet<string>
   glyphRevisions: ReadonlyMap<string, number>
   projectRevision: string | null
   sentMasters: SentMasters
@@ -248,6 +254,7 @@ const sendUnsentChanges = async (
   }
 
   const headOids = await readTreeOids(worktree, head.sha)
+  await refreshSubstitutes(worktree, projectId, headOids)
   const changes = await collectLocalChanges({
     worktree,
     projectId,
@@ -295,6 +302,7 @@ const sendUnsentChanges = async (
       oid === null ? [path] : []
     ),
     glyphIdByPath: changes.glyphIdByPath,
+    substitutePaths: changes.substitutePaths,
     glyphRevisions: changes.glyphRevisions,
     projectRevision: changes.projectRevision,
     sentMasters: changes.sentMasters,
@@ -754,6 +762,7 @@ const toSyncReportEntries = (
     baselineSha: entry.baseOid,
     remoteSha: entry.remoteOid,
     ...(entry.followsPath ? { followsPath: entry.followsPath } : {}),
+    ...(entry.substitute ? { substitute: entry.substitute } : {}),
   }))
 
 // Brings an already submitted draft up to date with its merge target. GitHub's
@@ -852,7 +861,7 @@ export const switchGitProjectBranch = async (input: {
   target: GitSyncTarget
   store?: FileStore
 }) => {
-  const project = await loadKumikoProjectRecord(input.target.projectId)
+  let project = await loadKumikoProjectRecord(input.target.projectId)
   if (!project) {
     throw new Error('找不到專案資料，無法切換版本')
   }
@@ -876,6 +885,15 @@ export const switchGitProjectBranch = async (input: {
     repo: input.target.repo,
     branch: input.target.branch,
   })
+  const head = await resolveContentHead({ worktree, project, canFetch: true })
+  if (head.isTrusted) {
+    await refreshSubstitutes(
+      worktree,
+      input.target.projectId,
+      await readTreeOids(worktree, head.sha)
+    )
+    project = (await loadKumikoProjectRecord(input.target.projectId))!
+  }
   const remoteDesignspace = await readRemoteDesignspace(
     worktree,
     project,
@@ -903,18 +921,24 @@ export const switchGitProjectBranch = async (input: {
   const [{ oids: remoteOids, nameByPath: listedNameByPath }, currentPaths] =
     await Promise.all([
       readTree(fetched.remoteHeadSha),
-      listUfoTreePaths(input.target.projectId),
+      listUfoTreePaths(
+        input.target.projectId,
+        await buildKumikoUfoExportManifest(input.target.projectId, project, {
+          editedGlyphIds: new Set(),
+          heldBackGlyphIds: new Set(),
+        })
+      ),
     ])
   assertUfosExist(project, remoteOids)
   // Records equal a trusted head, so only glyphs the two commits disagree on
   // need reading. Anything less certain replaces the whole font.
-  const head = await resolveContentHead({ worktree, project, canFetch: true })
   const headTree =
     head.isTrusted && head.sha && !(await hasOpenPull(worktree))
       ? await readTree(head.sha)
       : null
   const headOids = headTree?.oids ?? null
   const currentPathSet = new Set(currentPaths)
+  const { ownerOf } = findProjectSubstitutes(project, remoteDesignspace)
   const allEntries: ProjectSyncReport['entries'] = []
   for (const path of new Set([...currentPathSet, ...remoteOids.keys()])) {
     const entity = entityOwning(path)
@@ -922,12 +946,18 @@ export const switchGitProjectBranch = async (input: {
       continue
     }
     const onTarget = remoteOids.has(path)
+    const name =
+      entity.kind === 'glyph'
+        ? (headTree?.nameByPath.get(path) ?? entity.name)
+        : null
+    const substitute =
+      [name, listedNameByPath.get(path)].find(
+        (item) => item && ownerOf(item)
+      ) ?? undefined
     allEntries.push({
       kind: entity.kind,
-      glyphName:
-        entity.kind === 'glyph'
-          ? (headTree?.nameByPath.get(path) ?? entity.name)
-          : null,
+      glyphName: substitute ? ownerOf(substitute)! : name,
+      ...(substitute ? { substitute } : {}),
       fileName: path.slice(path.lastIndexOf('/') + 1),
       path,
       status: onTarget
@@ -941,7 +971,7 @@ export const switchGitProjectBranch = async (input: {
   }
   // Trees are listed in no fixed order, and the last file applied becomes the
   // master a glyph opens on. Apply in reverse of how an import orders them.
-  const designspace = project.sourceData?.ufo?.designspace
+  const designspace = readProjectDesignspace(project)
   const defaultLocation = designspace && designspaceDefaultLocation(designspace)
   const masters = Object.values(project.sources ?? {})
   const defaultMaster =
@@ -1001,7 +1031,7 @@ export const switchGitProjectBranch = async (input: {
       for (const [path, text] of Object.entries(ufo.files)) {
         const name = path.endsWith('.glif') ? glyphNameInGlif(text) : null
         if (name) {
-          changedNames.add(name)
+          changedNames.add(ownerOf(name) ?? name)
         }
       }
     }
@@ -1109,6 +1139,7 @@ export interface GitCommitSyncedInput {
   isProjectHeldBack?: boolean
   deletedPaths?: readonly string[]
   glyphIdByPath?: ReadonlyMap<string, string>
+  substitutePaths?: ReadonlySet<string>
   glyphRevisions?: ReadonlyMap<string, number>
   projectRevision?: string | null
   sentMasters?: SentMasters
@@ -1182,7 +1213,12 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
     const ufoId = listProjectUfoSources(project).find((source) =>
       path.startsWith(`${source.relativePath}/`)
     )?.ufoId
-    if (!ufoId || !glyphName || !liveGlyphIds.has(glyphName)) {
+    if (
+      !ufoId ||
+      !glyphName ||
+      !liveGlyphIds.has(glyphName) ||
+      input.substitutePaths?.has(path)
+    ) {
       continue
     }
     const dir = path.slice(0, path.lastIndexOf('/'))
@@ -1217,9 +1253,9 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
               const liveContents = Object.fromEntries(
                 glyphs.flatMap(({ glyphId }) => {
                   const committed = committedNames.get(layerDir)?.[glyphId]
-                  // Not every glyph has to be drawn in an added master.
+                  // Not every glyph has to be drawn in these.
                   if (
-                    ufo.isAddedMaster &&
+                    (ufo.isAddedMaster || isBraceUfo(ufo)) &&
                     !committed &&
                     !(glyphId in ufo.contents)
                   ) {

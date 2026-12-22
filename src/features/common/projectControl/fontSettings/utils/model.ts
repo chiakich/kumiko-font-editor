@@ -1,4 +1,5 @@
 import { nameFirstMaster } from '@/font/firstMaster'
+import { renameAxisKeys, type RenamedAxes } from '@/font/renameAxes'
 import {
   defaultFontAxes,
   generalFontInfoFields,
@@ -6,6 +7,8 @@ import {
   type FontInfoGeneralKey,
 } from '@/lib/fontFormats/fontInfoSettings'
 import type {
+  CrossAxisMapping,
+  FontAxis,
   FontData,
   FontExportInstance,
   FontInfo,
@@ -16,6 +19,9 @@ import type {
 
 export type FontInfoDraft = Record<FontInfoGeneralKey, string>
 export type OpenTypeDraft = Record<string, string>
+export type AxisDraft = FontAxis & { draftId: string }
+// What each axis is called in a text of the dialog, by draft id.
+export type AxisNames = Record<string, string>
 export type SourceDraft = FontSource & { locationText: string }
 export type ExportDraft = FontExportInstance & { locationText: string }
 
@@ -114,6 +120,85 @@ export const toExportDrafts = (fontData: FontData | null): ExportDraft[] =>
     ...instance,
     locationText: stringifyJson(instance.location),
   }))
+
+export const toAxisDrafts = (axes: FontAxis[]): AxisDraft[] =>
+  axes.map((axis, index) => ({ ...axis, draftId: `axis-${index}` }))
+
+export const toFontAxes = (drafts: AxisDraft[]): FontAxis[] =>
+  drafts.map((draft) => {
+    const axis: Partial<AxisDraft> = { ...draft }
+    delete axis.draftId
+    return axis as FontAxis
+  })
+
+export const listAxisNames = (axes: AxisDraft[]): AxisNames =>
+  Object.fromEntries(axes.map(({ draftId, name }) => [draftId, name]))
+
+// A name that two axes share does not tell which of them a value belongs to,
+// so a value keeps its former name until the new one is unique.
+export const listRenamedAxes = (
+  names: AxisNames,
+  axes: AxisDraft[]
+): RenamedAxes => {
+  const nameOf = ({ draftId, name }: AxisDraft) => names[draftId] ?? name
+  const isUnique = (name: string, all: string[]) =>
+    all.filter((item) => item === name).length === 1
+  let renamed = axes.filter(
+    (axis) =>
+      axis.name.trim() &&
+      axis.name !== nameOf(axis) &&
+      isUnique(nameOf(axis), axes.map(nameOf))
+  )
+  for (;;) {
+    const used = axes.map((axis) =>
+      renamed.includes(axis) ? axis.name : nameOf(axis)
+    )
+    const possible = renamed.filter(({ name }) => isUnique(name, used))
+    if (possible.length === renamed.length) break
+    renamed = possible
+  }
+  return Object.fromEntries(renamed.map((axis) => [nameOf(axis), axis.name]))
+}
+
+export const updateAxisNames = (
+  names: AxisNames,
+  axes: AxisDraft[]
+): AxisNames => {
+  const renamed = listRenamedAxes(names, axes)
+  return Object.fromEntries(
+    axes.map(({ draftId, name }) => {
+      const former = names[draftId] ?? name
+      return [draftId, renamed[former] ?? former]
+    })
+  )
+}
+
+export const renameDraftLocations = <
+  T extends { location: Record<string, number>; locationText: string },
+>(
+  drafts: T[],
+  renamed: RenamedAxes
+): T[] =>
+  drafts.map((draft) => {
+    const before = parseLocation(draft.locationText)
+    if (!Object.keys(before).some((name) => Object.hasOwn(renamed, name))) {
+      return draft
+    }
+    const location = renameAxisKeys(before, renamed)
+    return { ...draft, location, locationText: stringifyJson(location) }
+  })
+
+export const renameMappingsText = (text: string, renamed: RenamedAxes) => {
+  const mappings = parseJsonArray<CrossAxisMapping>(text)
+  if (mappings.length === 0 || Object.keys(renamed).length === 0) return text
+  return stringifyJson(
+    mappings.map((mapping) => ({
+      ...mapping,
+      inputLocation: renameAxisKeys(mapping.inputLocation ?? {}, renamed),
+      outputLocation: renameAxisKeys(mapping.outputLocation ?? {}, renamed),
+    }))
+  )
+}
 
 export const makeId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`

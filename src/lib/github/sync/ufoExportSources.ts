@@ -7,6 +7,7 @@ import type {
   KumikoProjectRecord,
 } from '@/lib/project/kumikoProjectTypes'
 import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
+import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { isAddedSourceId } from '@/font/firstMaster'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
@@ -107,20 +108,26 @@ export const buildMergedUfoFontInfo = (
 export const makeUniqueUfoDir = (
   name: string,
   usedNames: Set<string>,
-  fallback = 'font'
+  extension = '.ufo'
 ) => {
-  const fileBase = Array.from((name || fallback).trim() || fallback, (char) =>
+  const fileBase = Array.from(name.trim() || 'font', (char) =>
     char.charCodeAt(0) < 32 || /[<>:"/\\|?*]/.test(char) ? '_' : char
   ).join('')
-  let fileName = `${fileBase}.ufo`
+  let fileName = `${fileBase}${extension}`
   let suffix = 2
   while (usedNames.has(fileName.toLowerCase())) {
-    fileName = `${fileBase}-${suffix}.ufo`
+    fileName = `${fileBase}-${suffix}${extension}`
     suffix += 1
   }
   usedNames.add(fileName.toLowerCase())
   return fileName
 }
+
+// Its outlines are layers of the glyphs that have one there, not a master.
+export const isBraceUfo = ({
+  relativePath,
+}: Pick<KumikoProjectUfoSource, 'relativePath'>) =>
+  /\.brace\.ufo$/i.test(relativePath)
 
 // Projects that did not start as UFOs write one per source, named after it.
 export const getSourceUfoId = (source: FontSource) => source.ufoId ?? source.id
@@ -352,14 +359,15 @@ export const withAddedMastersRecorded = (
   if (deleted.size === 0 && !isAdded) {
     return record({})
   }
+  const named = readProjectDesignspace(project)
   return record({
     designspacePath,
     designspace: {
       axes: [],
-      ...ufo.designspace,
+      ...named,
       sources: [
-        ...(ufo.designspace?.sources ?? []).filter(
-          (source) => !deleted.has(source)
+        ...(named?.sources ?? []).filter(
+          (_, index) => !deleted.has(ufo.designspace!.sources[index])
         ),
         ...(isAdded ? added : []),
       ],
@@ -488,8 +496,7 @@ export const listProjectUfoSources = (
     listDesignspaceMasters(project)
       .filter(
         ({ isDefaultLayer, master, ufo }) =>
-          // Its outlines are layers of the glyphs, not a master.
-          isDefaultLayer && (master || /\.brace\.ufo$/i.test(ufo.relativePath))
+          isDefaultLayer && (master || isBraceUfo(ufo))
       )
       .map(({ ufo }) => ufo.ufoId)
   )

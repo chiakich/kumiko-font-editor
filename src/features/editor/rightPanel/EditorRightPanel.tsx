@@ -11,6 +11,7 @@ import {
   SlidingTabsContentGroup,
   SlidingTabsRoot,
 } from '@/features/common/SlidingTabList'
+import { saveFontSettings } from '@/features/common/projectControl/fontSettings/utils/saveFontSettings'
 import { FontSettingsModal } from '@/features/common/projectControl/FontSettingsModal'
 import { ProjectControlActions } from '@/features/common/projectControl/ProjectControlActions'
 import { FontQualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
@@ -34,7 +35,6 @@ export function EditorRightPanel() {
   const fontSettingsModal = useDisclosure()
   const qualityCheckModal = useDisclosure()
   const fontExport = useFontExport({ isModalOpen: exportModal.open })
-  const updateFontSettings = useStore((state) => state.updateFontSettings)
   const [activeTabIndex, setActiveTabIndex] = useState(0)
   const tabRequest = useStore((state) => state.editorRightPanelTabRequest)
   const requestEditorRightPanelTab = useStore(
@@ -216,7 +216,7 @@ export function EditorRightPanel() {
           isOpen={fontSettingsModal.open}
           projectTitle={panel.projectTitle}
           onClose={fontSettingsModal.onClose}
-          onSave={updateFontSettings}
+          onSave={saveFontSettings}
         />
       ) : null}
       <GitHubCommitModal

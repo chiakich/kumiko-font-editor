@@ -27,6 +27,8 @@ export interface GlyphSyncEntry {
   remoteSha: string | null
   // See EntitySyncEntry.followsPath.
   followsPath?: string
+  // See EntitySyncEntry.substitute.
+  substitute?: string
 }
 
 export interface ProjectSyncReport {
