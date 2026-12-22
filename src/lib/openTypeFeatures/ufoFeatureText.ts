@@ -19,7 +19,7 @@ export const hasExportableFeatureText = (
 // is. Any difference at all — a lookup added in the editor, a value changed
 // inside an imported one — makes the projections differ and the answer false, so
 // this cannot go stale the way an edited flag can.
-const sourceTextStillDescribes = (
+export const sourceTextStillDescribes = (
   state: OpenTypeFeaturesState,
   text: string
 ) => {

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import {
+  classifyRawFeatureTextSource,
+  createEmptyOpenTypeFeaturesState,
+  selectUfoFeatureText,
+  setRawFeatureTextSource,
+} from '@/lib/openTypeFeatures'
 import type { FontData, GlyphData } from '@/domain'
 import { useStore } from '@/store'
 
@@ -141,6 +146,23 @@ describe('undo and redo', () => {
     })
     history().undo()
     expect(current()).toEqual(gdef)
+  })
+
+  it('keep a hand-written feature file when a glyph it names is deleted', () => {
+    const text = '# mine\nfeature liga { sub B C by B_C; } liga;\n'
+    const section = '\ntable GDEF { GlyphClassDef [A B], , , ; } GDEF;\n'
+    store().updateFontSettings({
+      openTypeFeatures: classifyRawFeatureTextSource(
+        setRawFeatureTextSource(
+          createEmptyOpenTypeFeaturesState(),
+          text + section,
+          { origin: 'ufo-import', verbatimText: text + section }
+        )
+      ),
+    })
+    expect(store().fontData!.openTypeFeatures!.gdef).toBeTruthy()
+    store().deleteGlyphs(['A'])
+    expect(selectUfoFeatureText(store().fontData!)).toBe(text + section)
   })
 
   it('restore every version after the outlines were evicted', () => {

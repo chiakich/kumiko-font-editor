@@ -1,5 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import {
+  createEmptyOpenTypeFeaturesState,
+  generateFea,
+} from '@/lib/openTypeFeatures'
 import { compileManagedFontFeatures } from '@/lib/openTypeFeatures/compileManagedFontFeatures'
 import { importFea } from './openTypeFeatureTestHelpers'
 
@@ -31,4 +34,17 @@ it('leaves glyphs the font does not have out of GDEF', async () => {
   expect(fea).toContain('GlyphClassDef [f], [f_i], , ;')
   expect(fea).toContain('LigatureCaretByPos f_i 20;')
   expect(fea).not.toContain('gone')
+})
+
+it('ignores all marks when none are left of the ones a lookup looks at', () => {
+  const state = importFea(`
+    @MARKS = [acute];
+    lookup A { lookupflag UseMarkFilteringSet @MARKS; sub f i by f_i; } A;
+    feature liga { lookup A; } liga;`)
+  const { text } = generateFea({
+    ...state,
+    glyphClasses: state.glyphClasses.map((item) => ({ ...item, glyphs: [] })),
+  })
+  expect(text).toContain('lookupflag IgnoreMarks;')
+  expect(text).not.toContain('@MARKS')
 })
