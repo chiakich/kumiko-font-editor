@@ -703,15 +703,24 @@ export function FontOverviewScreen() {
         setPendingEditorViewportRect(buildGlyphPreviewFontRect(preview))
       }
 
-      if (!('startViewTransition' in document)) {
-        setWorkspaceView('editor')
+      try {
+        await preloadEditorLayout()
+      } catch (error) {
+        console.warn('Loading the editor failed.', error)
+        toaster.create({
+          title: t('screenError.editorTitle'),
+          description: t('screenError.editorDescription'),
+          type: 'error',
+          duration: 8000,
+          closable: true,
+        })
+        return
+      }
+      if (useStore.getState().workspaceView !== 'overview') {
         return
       }
 
-      try {
-        await preloadEditorLayout()
-      } catch {
-        // The editor screen tries again and reports the failure.
+      if (!('startViewTransition' in document)) {
         setWorkspaceView('editor')
         return
       }
@@ -743,6 +752,7 @@ export function FontOverviewScreen() {
       ensureGlyphGeometryLoaded,
       setEditorTextState,
       setWorkspaceView,
+      t,
     ]
   )
 

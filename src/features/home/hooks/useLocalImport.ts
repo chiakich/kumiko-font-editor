@@ -182,6 +182,9 @@ export const useLocalImport = (input: {
     event.preventDefault()
     localDragDepthRef.current = 0
     setIsDraggingLocal(false)
+    if (isLoadingLocal) {
+      return
+    }
     setIsLoadingLocal(true)
     try {
       const files = await getFilesFromDataTransfer(event.dataTransfer)

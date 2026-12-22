@@ -25,9 +25,9 @@ const FeatureWorkspaceScreen = lazy(() =>
   )
 )
 
-function Screen({ children }: { children: ReactNode }) {
+function Screen({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <ScreenErrorBoundary>
+    <ScreenErrorBoundary screen={name}>
       <Suspense fallback={null}>{children}</Suspense>
     </ScreenErrorBoundary>
   )
@@ -43,7 +43,7 @@ function App() {
 
   if (!fontData) {
     return (
-      <Screen>
+      <Screen name="home">
         <Home />
       </Screen>
     )
@@ -51,7 +51,7 @@ function App() {
 
   if (workspaceView === 'features') {
     return (
-      <Screen>
+      <Screen name={workspaceView}>
         <FeatureWorkspaceScreen />
       </Screen>
     )
@@ -59,7 +59,7 @@ function App() {
 
   return (
     <>
-      <Screen>
+      <Screen name={workspaceView}>
         {workspaceView === 'overview' ? (
           <FontOverviewScreen />
         ) : (
