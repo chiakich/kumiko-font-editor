@@ -1,0 +1,207 @@
+import { beforeAll, expect, it } from 'vitest'
+import { loadPyodide, type PyodideAPI } from 'pyodide'
+import opentype from 'opentype.js'
+import {
+  applyAutoFeatureSuggestion,
+  buildAutoFeatureSuggestions,
+  classifyRawFeatureTextSource,
+  createEmptyOpenTypeFeaturesState,
+  generateFea,
+  setRawFeatureTextSource,
+  type OpenTypeFeaturesState,
+} from '@/lib/openTypeFeatures'
+import { FONTTOOLS_COMPILER_PYTHON } from '@/lib/openTypeFeatures/fontToolsCompilerPython'
+import { shapeTextWithHarfBuzz } from '@/lib/openTypeFeatures/shapeTextWithHarfBuzz'
+import {
+  addRuleToFeature,
+  createFeature,
+} from '@/features/common/openTypeFeatures/utils/featureAuthoring'
+import { setFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
+import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
+import { makeFontData } from './openTypeFeatureTestHelpers'
+
+const ENCODED = ['f', 'i', 'a', 'zero']
+const NAMES = [
+  ...ENCODED,
+  'f_i',
+  'a.ss01',
+  'a.ss05',
+  'zero.tf',
+  'zero.tnum',
+  'i.loclTRK',
+  'i.loclROM',
+]
+const LIGA = 'feature liga { sub f i by f_i; } liga;'
+const HEADER = 'languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n'
+
+const importFea = (text: string) =>
+  classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text, {
+      origin: 'manual-input',
+    }),
+    { origin: 'manual-input' }
+  )
+
+const accept = (state: OpenTypeFeaturesState, names: string[]) =>
+  buildAutoFeatureSuggestions(makeFontData(names), state)
+    .filter((suggestion) => suggestion.featureTag !== 'liga')
+    .reduce(applyAutoFeatureSuggestion, state)
+
+let pyodide: PyodideAPI
+beforeAll(async () => {
+  pyodide = await loadPyodide()
+  await pyodide.loadPackage('fonttools')
+  pyodide.runPython(FONTTOOLS_COMPILER_PYTHON)
+  const font = new opentype.Font({
+    familyName: 'KumikoLanguageTest',
+    styleName: 'Regular',
+    unitsPerEm: 1000,
+    ascender: 800,
+    descender: -200,
+    glyphs: ['.notdef', ...NAMES].map((name) => {
+      const path = new opentype.Path()
+      path.moveTo(0, 0)
+      path.lineTo(500, 0)
+      path.lineTo(500, 700)
+      path.close()
+      return new opentype.Glyph({
+        name,
+        unicode: ENCODED.includes(name)
+          ? name === 'zero'
+            ? 0x30
+            : name.charCodeAt(0)
+          : undefined,
+        advanceWidth: 600,
+        path,
+      })
+    }),
+  })
+  pyodide.FS.writeFile('/tmp/in.otf', new Uint8Array(font.toArrayBuffer()))
+}, 180000)
+
+const shape = async (
+  state: OpenTypeFeaturesState,
+  text: string,
+  options: { language?: string; features?: string[] } = {}
+) => {
+  pyodide.FS.writeFile('/tmp/feat.fea', generateFea(state).text)
+  const proxy = pyodide.runPython(
+    `kumiko_compile_fea('/tmp/in.otf', '/tmp/feat.fea', '/tmp/out.otf', None, None)`
+  ) as {
+    toJs: (o: { dict_converter: typeof Object.fromEntries }) => unknown
+  }
+  const compiled = proxy.toJs({ dict_converter: Object.fromEntries }) as {
+    ok: boolean
+    message: string
+  }
+  expect(compiled.ok, compiled.message).toBe(true)
+  const bytes = pyodide.FS.readFile('/tmp/out.otf') as Uint8Array
+  const result = await shapeTextWithHarfBuzz(
+    bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength
+    ) as ArrayBuffer,
+    text,
+    { script: 'Latn', ...options }
+  )
+  expect(result.ok).toBe(true)
+  return result.ok ? result.glyphs.map((glyph) => NAMES[glyph.glyphId - 1]) : []
+}
+
+const KERN_LATN =
+  'feature kern { script latn; language dflt; pos f a -50; } kern;'
+
+it.each([
+  ['a declared language system', HEADER + LIGA],
+  ['a script only GPOS has', `${LIGA}\n${KERN_LATN}`],
+])('keeps older features working next to a new one: %s', async (_, fea) => {
+  const imported = importFea(fea)
+  expect(imported.features.length).toBeGreaterThan(0)
+  const accepted = accept(imported, ['a', 'a.ss01'])
+  expect(await shape(accepted, 'fia', { features: ['+ss01'] })).toEqual([
+    'f_i',
+    'a.ss01',
+  ])
+
+  const created = createFeature(imported, 'ss05')!
+  const feature = created.state.features.find(({ tag }) => tag === 'ss05')!
+  const added = addRuleToFeature(created.state, feature, 'singleSubstitution')
+  const lookup = added.state.lookups.at(-1)!
+  const authored = updateLookupRule(added.state, lookup.id, {
+    ...lookup.rules[0],
+    target: { kind: 'glyph', glyph: 'a' },
+    replacement: 'a.ss05',
+  } as (typeof lookup.rules)[number])
+  expect(await shape(authored, 'fia', { features: ['+ss05'] })).toEqual([
+    'f_i',
+    'a.ss05',
+  ])
+})
+
+it('reaches Latin text when the table already has a Latin script', async () => {
+  const imported = importFea(
+    'feature liga { script latn; language dflt; sub f i by f_i; } liga;'
+  )
+  const accepted = accept(imported, ['a', 'a.ss01'])
+  expect(await shape(accepted, 'fia', { features: ['+ss01'] })).toEqual([
+    'f_i',
+    'a.ss01',
+  ])
+})
+
+it.each([
+  ['no scripts', LIGA],
+  ['a declared language system', HEADER + LIGA],
+])('localizes one language and leaves the rest alone: %s', async (_, fea) => {
+  const state = accept(importFea(fea), [
+    'i',
+    'i.loclTRK',
+    'i.loclROM',
+    'zero',
+    'zero.tf',
+    'zero.tnum',
+  ])
+  expect(await shape(state, 'ifi')).toEqual(['i', 'f_i'])
+  expect(await shape(state, 'i', { language: 'tr' })).toEqual(['i.loclTRK'])
+  expect(await shape(state, 'i', { language: 'ro' })).toEqual(['i.loclROM'])
+  // locl runs before liga, so only the untouched f shows liga is reachable.
+  expect(
+    state.features
+      .find(({ tag }) => tag === 'liga')!
+      .entries.map(({ language }) => language.trim())
+  ).toEqual(['dflt', 'dflt', 'TRK', 'ROM'])
+  expect(await shape(state, '0', { features: ['+tnum'] })).toEqual(['zero.tf'])
+})
+
+const UNSUPPORTED =
+  'feature ss05 { sub a by a.ss05; language DEU exclude_dflt; } ss05;'
+
+it('compiles text that declares its own language systems', async () => {
+  const state = importFea(`${HEADER}${LIGA}\n${UNSUPPORTED}`)
+  expect(state.features).toEqual([])
+  expect(await shape(state, 'fia', { features: ['+ss05'] })).toEqual([
+    'f_i',
+    'a.ss05',
+  ])
+})
+
+it('exports a feature switched back on after the others became rules', async () => {
+  const off = setFeatureTagEnabled(
+    importFea(`${LIGA}\n${UNSUPPORTED}`),
+    'ss05',
+    false
+  )
+  const classified = classifyRawFeatureTextSource(off, {
+    origin: 'manual-input',
+  })
+  expect(classified.features.map(({ tag }) => tag)).toEqual(['liga'])
+  expect(await shape(classified, 'fia', { features: ['+ss05'] })).toEqual([
+    'f_i',
+    'a',
+  ])
+  expect(
+    await shape(setFeatureTagEnabled(classified, 'ss05', true), 'fia', {
+      features: ['+ss05'],
+    })
+  ).toEqual(['f_i', 'a.ss05'])
+})

@@ -1,8 +1,8 @@
 import { makeFeatureId } from '@/lib/openTypeFeatures/ids'
 import {
   addLanguageSystem,
-  addLookupToEntries,
-  listLanguageSystems,
+  registerLookup,
+  registerLookupForLanguage,
 } from '@/lib/openTypeFeatures/languageSystems'
 import type {
   AutoFeatureSuggestion,
@@ -24,7 +24,8 @@ export const applyAutoFeatureSuggestion = (
   const { featureTag, languageSystem } = suggestion
   const state = languageSystem
     ? [{ ...languageSystem, language: 'dflt' }, languageSystem].reduce(
-        addLanguageSystem,
+        (current, system) =>
+          addLanguageSystem(current, system, suggestion.lookup.table),
         currentState
       )
     : currentState
@@ -45,19 +46,10 @@ export const applyAutoFeatureSuggestion = (
       )
     : [...state.lookups, suggestion.lookup]
 
-  const addLookup = (feature: FeatureRecord): FeatureRecord => ({
-    ...feature,
-    entries: addLookupToEntries(
-      feature.entries,
-      languageSystem
-        ? [languageSystem]
-        : existingFeature
-          ? [{ script: 'DFLT', language: 'dflt' }, ...feature.entries]
-          : listLanguageSystems(state),
-      suggestion.lookup.id,
-      featureTag
-    ),
-  })
+  const addLookup = (feature: FeatureRecord) =>
+    languageSystem
+      ? registerLookupForLanguage(feature, languageSystem, suggestion.lookup.id)
+      : registerLookup(state, feature, suggestion.lookup)
   const nextFeatures = existingFeature
     ? state.features.map((feature) =>
         feature.id === existingFeature.id

@@ -1,7 +1,4 @@
-import {
-  addLookupToEntries,
-  listLanguageSystems,
-} from '@/lib/openTypeFeatures/languageSystems'
+import { registerLookup } from '@/lib/openTypeFeatures/languageSystems'
 import type {
   FeatureRecord,
   GposLookupType,
@@ -77,8 +74,7 @@ const collectRuleIds = (state: OpenTypeFeaturesState) =>
   new Set(state.lookups.flatMap((lookup) => lookup.rules.map((r) => r.id)))
 
 // Adds a blank rule of the given kind to the feature: reuses the feature's
-// last editable lookup of the matching type, or creates one and references it
-// from every entry of the feature.
+// last editable lookup of the matching type, or creates one.
 export function addRuleToFeature(
   state: OpenTypeFeaturesState,
   feature: FeatureRecord,
@@ -136,13 +132,7 @@ export function addRuleToFeature(
       lookups: [...state.lookups, lookup],
       features: state.features.map((candidate) =>
         candidate.id === feature.id
-          ? {
-              ...candidate,
-              entries: candidate.entries.map((entry) => ({
-                ...entry,
-                lookupIds: [...entry.lookupIds, lookupId],
-              })),
-            }
+          ? registerLookup(state, candidate, lookup)
           : candidate
       ),
     },
@@ -195,12 +185,7 @@ export function createFeature(
           tag,
           isActive: true,
           origin: 'manual',
-          entries: addLookupToEntries(
-            [],
-            listLanguageSystems(state),
-            null,
-            tag
-          ),
+          entries: [],
         },
       ],
     },

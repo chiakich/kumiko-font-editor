@@ -183,6 +183,7 @@ describe('OpenType auto feature suggestions', () => {
     const accepted = applyAutoFeatureSuggestion(
       {
         ...state,
+        lookups: [{ ...suggestion.lookup, id: 'old', rules: [] }],
         features: [
           {
             id: 'vert',
