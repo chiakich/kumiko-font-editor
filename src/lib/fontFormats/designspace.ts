@@ -5,7 +5,7 @@ import {
   type XmlNode,
 } from '@/lib/fontFormats/xmlTree'
 import type { FontAxes, FontExportInstance } from '@/domain'
-import { locationsMatch, withMapEnds } from '@/font/designspaceLocation'
+import { locationsMatch } from '@/font/designspaceLocation'
 
 const escapeXmlAttr = (value: string) =>
   value
@@ -309,7 +309,7 @@ export const serializeDesignspace = (
   // present the document is emitted as format 5.0 so varLib builds a STAT table.
   axisLabels: Record<string, DesignspaceAxisLabelOut[]> = {}
 ): string => {
-  const axisEntries = (axes?.axes ?? []).map(withMapEnds)
+  const axisEntries = axes?.axes ?? []
   const hasAxisLabels = Object.values(axisLabels).some(
     (labels) => labels.length > 0
   )

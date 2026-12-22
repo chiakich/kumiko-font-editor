@@ -402,3 +402,36 @@ it('finds axes that were renamed since a file was read', () => {
   expect(now(['Slant', 'slnt', [-9, 0, 0]], ['Width', 'wdth'])).toEqual({})
   expect(now(['Width', 'wdth'])).toEqual({})
 })
+
+it('completes the map of an axis that gets another range, and only then', async () => {
+  await open('range')
+  const mapping: [number, number][] = [
+    [20, 40],
+    [80, 160],
+  ]
+  useStore.setState(({ fontData }) => ({
+    fontData: {
+      ...fontData!,
+      axes: {
+        ...fontData!.axes!,
+        axes: fontData!.axes!.axes.map((item, index) =>
+          index === 0 ? { ...item, mapping } : item
+        ),
+      },
+    },
+  }))
+  reopen()
+  await rename('Weight', 'Dicke')
+  await apply()
+  const listAxes = () => useStore.getState().fontData!.axes!.axes
+  expect(listAxes()[0]).toMatchObject({ name: 'Dicke', mapping })
+
+  reopen()
+  await rename('100', '140')
+  await apply()
+  expect(listAxes()[0]).toMatchObject({
+    maxValue: 140,
+    mapping: [[0, 20], ...mapping, [140, 220]],
+  })
+  expect(listAxes()[1]).toEqual(axis('Width', 'wdth'))
+})
