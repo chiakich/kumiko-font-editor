@@ -66,6 +66,7 @@ import {
 import { toUfoGlyphRecord } from '@/lib/github/sync/ufoGlyphRecords'
 import { kumikoGlyphRecordToGlyphData } from '@/lib/project/kumikoFontDataAdapter'
 import {
+  getDefaultLocation,
   getGlyphMasterLayerForSource,
   getOrderedGlyphLayers,
   locationKey,
@@ -420,14 +421,13 @@ const makeBraceUfoSourceEntries = (
       layers.set(layer.glyphId, layer)
     }
   }
+  const defaults = getDefaultLocation(axes)
   return [...byLocation].map(([key, layersByGlyphId]) => {
     const [first] = layersByGlyphId.values()
     const location = first!.braceLocation ?? {}
     const isShared = layersByGlyphId.size > 1
     const locationName = axes
-      .map(
-        ({ name, defaultValue }) => `${name}${location[name] ?? defaultValue}`
-      )
+      .map(({ name }) => `${name}${location[name] ?? defaults[name]}`)
       .join('-')
     const filename = makeUniqueUfoDir(
       isShared ? locationName : `${first!.glyphId}-${first!.layerId}`,

@@ -32,6 +32,7 @@ import {
   buildEmptyMasterLayer,
 } from '@/font/masterLayerBuilders'
 import {
+  getDefaultLocation,
   getGlyphMasterLayerForSource,
   locationsMatch,
 } from '@/font/designspaceLocation'
@@ -114,7 +115,7 @@ export function AddMasterModal({
   const [method, setMethod] = useState<AddMasterMethod>('font')
   const [name, setName] = useState('')
   const [location, setLocation] = useState<Record<string, number>>(() =>
-    Object.fromEntries(axes.map((axis) => [axis.name, axis.defaultValue]))
+    getDefaultLocation(axes)
   )
   const [candidates, setCandidates] = useState<MasterCandidate[]>([])
   const [candidateId, setCandidateId] = useState<string>('')

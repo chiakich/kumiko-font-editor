@@ -51,6 +51,21 @@ describe('interpolateKerningPairsAtLocation', () => {
     expect(findPair(pairs, 'A', 'V')?.value).toBeCloseTo(-40)
   })
 
+  it('takes locations in the units of the masters', () => {
+    const fontData = baseFontData()
+    Object.assign(fontData.axes!.axes[0], {
+      minValue: 300,
+      defaultValue: 300,
+      maxValue: 700,
+      mapping: [
+        [300, 0],
+        [700, 100],
+      ],
+    })
+    const pairs = interpolateKerningPairsAtLocation(fontData, { Weight: 50 })
+    expect(findPair(pairs, 'A', 'V')?.value).toBeCloseTo(-40)
+  })
+
   it("returns a master's own pairs at its exact location", () => {
     const fontData = baseFontData()
     expect(

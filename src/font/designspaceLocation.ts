@@ -1,7 +1,38 @@
 import type { FontAxis, FontData, GlyphData, GlyphLayerData } from '@/domain'
+import {
+  mapAxesFromUserSpaceToSourceSpace,
+  mapBackward,
+} from '@/font/fontra-ported/var-model'
+
+// Axes are in units for the user, all locations in those of the design.
+export const toDesignAxes = (axes: FontAxis[]): FontAxis[] =>
+  axes.some(({ mapping }) => mapping?.length)
+    ? (mapAxesFromUserSpaceToSourceSpace(axes) as FontAxis[]).map((axis) => {
+        const ends = axis.values?.length
+          ? axis.values
+          : [axis.minValue, axis.maxValue]
+        // A map may run backwards.
+        return {
+          ...axis,
+          minValue: Math.min(...ends),
+          maxValue: Math.max(...ends),
+        }
+      })
+    : axes
+
+export const getDefaultLocation = (axes: FontAxis[]): Record<string, number> =>
+  Object.fromEntries(
+    toDesignAxes(axes).map(({ name, defaultValue }) => [name, defaultValue])
+  )
+
+export const toUserValue = (axis: FontAxis, value: number): number =>
+  !axis.mapping?.length
+    ? value
+    : Math.round(mapBackward({ [axis.name]: value }, [axis])[axis.name] * 1e4) /
+      1e4
 
 const axisValue = (location: Record<string, number>, axis: FontAxis) =>
-  location[axis.name] ?? axis.defaultValue
+  location[axis.name] ?? toDesignAxes([axis])[0].defaultValue
 
 export const locationsMatch = (
   a: Record<string, number>,

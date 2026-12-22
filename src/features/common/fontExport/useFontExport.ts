@@ -157,14 +157,9 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
   const hasVariableDefaultSource = useMemo(() => {
     const axes = fontData?.axes?.axes ?? []
     const sources = Object.values(fontData?.sources ?? {})
-    if (axes.length === 0 || sources.length === 0) {
-      return false
-    }
-    const defaultLocation = Object.fromEntries(
-      axes.map((axis) => [axis.name, axis.defaultValue])
-    )
-    return sources.some((source) =>
-      locationsMatch(source.location, defaultLocation, axes)
+    return (
+      axes.length > 0 &&
+      sources.some((source) => locationsMatch(source.location, {}, axes))
     )
   }, [fontData])
   // Only offer variable OTF when the build can actually succeed: at least one

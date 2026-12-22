@@ -21,6 +21,7 @@ import {
   type SourceDraft,
 } from '@/features/common/projectControl/fontSettings/utils/model'
 import type { FontAxis } from '@/domain'
+import { getDefaultLocation } from '@/font/designspaceLocation'
 import { useTranslation } from 'react-i18next'
 
 interface FontExportsTabProps {
@@ -37,9 +38,7 @@ export function FontExportsTab({
   onExportsChange,
 }: FontExportsTabProps) {
   const { t } = useTranslation()
-  const defaultLocation = Object.fromEntries(
-    axes.map((axis) => [axis.name, axis.defaultValue])
-  )
+  const defaultLocation = getDefaultLocation(axes)
 
   // Create one export instance per master that doesn't already have an instance
   // at its location — mirrors Glyphs' "add instance for each master".

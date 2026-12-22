@@ -3,12 +3,8 @@ import {
   getActiveBracketLayerForSource,
   getOrderedGlyphLayers,
   locationsMatch,
+  toDesignAxes,
 } from '@/font/designspaceLocation'
-import {
-  makeDefaultLocation,
-  mapAxesFromUserSpaceToSourceSpace,
-  mapForward,
-} from '@/font/fontra-ported/var-model'
 import {
   checkGlyphInterpolationCompatibility,
   type GlyphCompatibilityIssue,
@@ -111,11 +107,8 @@ const chooseBaseLayer = (
   entries: SourceLayerEntry[],
   axes: FontAxis[]
 ): GlyphLayerData | null => {
-  const defaultLocation = makeDefaultLocation(axes)
   const defaultEntry = entries.find(
-    (entry) =>
-      entry.layer &&
-      locationsMatch(entry.source.location, defaultLocation, axes)
+    (entry) => entry.layer && locationsMatch(entry.source.location, {}, axes)
   )
   return (
     defaultEntry?.layer ?? entries.find((entry) => entry.layer)?.layer ?? null
@@ -266,10 +259,9 @@ export const interpolateGlyphLayer = ({
   }
 
   try {
-    const modelAxes = mapAxesFromUserSpaceToSourceSpace(axisList)
     const model = new DiscreteVariationModel(
-      entries.map((entry) => mapForward(entry.source.location, axisList)),
-      modelAxes
+      entries.map((entry) => entry.source.location),
+      toDesignAxes(axisList)
     )
     const sourceValues = entries.map((entry) =>
       entry.layer
@@ -278,10 +270,7 @@ export const interpolateGlyphLayer = ({
     )
     const { subModel, subValues } = model.getSubModel(sourceValues)
     const deltas = subModel.getDeltas(subValues)
-    const result = subModel.interpolateFromDeltas(
-      mapForward(location, axisList),
-      deltas
-    )
+    const result = subModel.interpolateFromDeltas(location, deltas)
     const instance = result.instance as InterpolatableLayerValue
     return {
       layer: valueToLayer(instance, baseLayer, layerId, layerName),
