@@ -55,8 +55,8 @@ type RawFeatureTextOrigin = 'manual-input' | 'ufo-import'
 
 interface ClassifyRawFeatureTextOptions {
   origin?: RawFeatureTextOrigin
-  // Reads text as earlier classifiers did, though it means something else.
-  acceptsMisread?: boolean
+  // Reads text as this earlier version did, though it means something else.
+  asVersion?: number
 }
 
 interface ParsedRawFeatureText extends RawRecords {
@@ -84,9 +84,10 @@ const getLookupOrigin = (origin: RawFeatureTextOrigin): LookupOrigin =>
   origin === 'ufo-import' ? 'imported' : 'manual'
 
 // Raised when the same text gives different rules than before.
-export const RAW_CLASSIFIER_VERSION = 3
+export const RAW_CLASSIFIER_VERSION = 4
 
 const DRAFT_LOOKUP_ID = 'draft'
+const INLINE_CLASS_PREFIX = '@KumikoRawInline_'
 
 // In these, a number alone is an advance downwards.
 const VERTICAL_FEATURES = new Set(['vkrn', 'vpal', 'vhal', 'valt'])
@@ -177,12 +178,29 @@ const toLookupRecord = (
   },
 })
 
+// Ids leave out signs and the end of a long name, so names can share one.
+const claimId = (
+  id: string,
+  name: string,
+  taken: ReadonlyMap<string, { name: string }>
+) => {
+  const isTaken = (candidate: string) => {
+    const owner = taken.get(candidate)
+    return owner !== undefined && toClassName(owner.name) !== name
+  }
+  let claimed = id
+  for (let suffix = 2; isTaken(claimed); suffix += 1) {
+    claimed = `${id}_${suffix}`
+  }
+  return claimed
+}
+
 const parseRawFeatureText = (
   rawFeatureText: string,
   sourceOrigin: RawFeatureTextOrigin,
   projectSystems: readonly LanguageSystem[],
   known: KnownRecords,
-  acceptsMisread = false
+  version = RAW_CLASSIFIER_VERSION
 ): ParsedRawFeatureText => {
   const featureOrigin = getFeatureOrigin(sourceOrigin)
   const lookupOrigin = getLookupOrigin(sourceOrigin)
@@ -207,7 +225,12 @@ const parseRawFeatureText = (
     known.markClasses.map((item) => [toClassName(item.name), item.id])
   )
   const positionByLookupId = new Map<string, number>()
-  const inlineGlyphClassIdByKey = new Map<string, string>()
+  const inlineGlyphClassIdByKey = new Map(
+    known.glyphClasses
+      .filter(({ name }) => name.startsWith(INLINE_CLASS_PREFIX))
+      .map(({ id, glyphs }) => [glyphs.join(' '), id])
+  )
+  const nextSuffixByInlineId = new Map<string, number>()
   let workingText = stripComments(rawFeatureText)
 
   const registerInlineGlyphClass: InlineGlyphClassRegistrar = (glyphs) => {
@@ -217,20 +240,18 @@ const parseRawFeatureText = (
     const existingClassId = inlineGlyphClassIdByKey.get(key)
     if (existingClassId) return existingClassId
 
-    const baseName = `@KumikoRawInline_${toStableIdPart(key)}`
+    const baseName = `${INLINE_CLASS_PREFIX}${toStableIdPart(key)}`
+    // An id leaves out the end of a long name.
+    const baseId = makeGlyphClassId(baseName)
     let name = baseName
-    let classId = makeGlyphClassId(name)
-    let suffix = 2
+    let classId = baseId
+    let suffix = nextSuffixByInlineId.get(baseId) ?? 2
     while (glyphClassById.has(classId) || glyphClassIdByName.has(name)) {
-      const existing = glyphClassById.get(classId)
-      if (existing?.glyphs.join(' ') === key) {
-        inlineGlyphClassIdByKey.set(key, classId)
-        return classId
-      }
       name = `${baseName}_${suffix}`
-      classId = makeGlyphClassId(name)
+      classId = `${baseId}_${suffix}`
       suffix += 1
     }
+    nextSuffixByInlineId.set(baseId, suffix)
 
     const glyphClass: GlyphClass = {
       id: classId,
@@ -255,7 +276,9 @@ const parseRawFeatureText = (
   )) {
     const className = `@${match[1]}`
     const glyphs = splitGlyphList(match[2])
-    const classId = makeGlyphClassId(className)
+    const plainId = makeGlyphClassId(className)
+    const classId =
+      version >= 4 ? claimId(plainId, className, glyphClassById) : plainId
     // A feature may give a name its own meaning, which one class cannot hold.
     if (
       glyphClasses.some(
@@ -279,6 +302,13 @@ const parseRawFeatureText = (
     glyphClasses.push(glyphClass)
     glyphClassById.set(classId, glyphClass)
     glyphClassGlyphsByName.set(className, glyphs)
+    const key = glyphs.join(' ')
+    if (
+      className.startsWith(INLINE_CLASS_PREFIX) &&
+      !inlineGlyphClassIdByKey.has(key)
+    ) {
+      inlineGlyphClassIdByKey.set(key, classId)
+    }
     workingText = blankRange(
       workingText,
       match.index ?? 0,
@@ -312,7 +342,9 @@ const parseRawFeatureText = (
     if (!glyphs || glyphs.length === 0) continue
 
     const className = match[4]
-    const classId = makeMarkClassId(className)
+    const plainId = makeMarkClassId(className)
+    const classId =
+      version >= 4 ? claimId(plainId, className, markClassById) : plainId
     markClassIdByName.set(className, classId)
     const existing = markClassById.get(classId)
     const markClass: MarkClass = existing ?? {
@@ -457,7 +489,7 @@ const parseRawFeatureText = (
             knownLookupIdByName,
             registerInlineGlyphClass
           )
-          return VERTICAL_FEATURES.has(tag) && !acceptsMisread
+          return VERTICAL_FEATURES.has(tag) && version >= 3
             ? { ...parsed, rules: parsed.rules.map(toVerticalRule) }
             : parsed
         },
@@ -582,9 +614,9 @@ export const classifyRawFeatureTextSource = (
       (sourceSection.origin === 'ufo-import' ? 'ufo-import' : 'manual-input'),
     baseState.features.length > 0 ? baseState.languagesystems : [],
     baseState,
-    options.acceptsMisread
+    options.asVersion
   )
-  if (!options.acceptsMisread) {
+  if (options.asVersion === undefined) {
     parsed.unsupportedStatements.push(...parsed.misreadStatements)
   }
   const canCommitToModel =

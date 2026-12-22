@@ -88,6 +88,23 @@ const listRecords = (state: OpenTypeFeaturesState) => [
   ...state.markClasses,
 ]
 
+// Lookups apply in this order, and reading the text again puts its own last.
+const restoreOrder = (
+  lookups: LookupRecord[],
+  before: LookupRecord[],
+  refIds: ReadonlySet<string>
+) => {
+  const start = before.findIndex(({ id }) => refIds.has(id))
+  if (start < 0) return lookups
+  const own = before.filter(({ id }) => !refIds.has(id))
+  const ownIds = new Set(own.map(({ id }) => id))
+  return [
+    ...before.slice(0, start),
+    ...lookups.filter(({ id }) => !ownIds.has(id)),
+    ...own.slice(start),
+  ]
+}
+
 const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   const section = state.sourceSections?.find(
     ({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID
@@ -117,14 +134,23 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
     ...snippet,
     disabled: false,
   }))
-  const fresh = classifyRawFeatureTextSource(
-    {
-      ...createEmptyOpenTypeFeaturesState(),
-      rawFeatureSnippets: snippets,
-      sourceSections: [{ ...section, recordRefs: [] }],
-    },
-    { acceptsMisread: true }
-  )
+  const version = Number(section.meta?.classifierVersion ?? 1)
+  const onlyText: OpenTypeFeaturesState = {
+    ...createEmptyOpenTypeFeaturesState(),
+    rawFeatureSnippets: snippets,
+    sourceSections: [{ ...section, recordRefs: [] }],
+  }
+  const fresh = classifyRawFeatureTextSource(onlyText, { asVersion: version })
+  // What versions before 3 left out is not known here.
+  if (
+    version >= 3 &&
+    isSame(
+      listRecords(fresh),
+      listRecords(classifyRawFeatureTextSource(onlyText))
+    )
+  ) {
+    return asItIs
+  }
   const refIds = new Set(section.recordRefs.map(({ id }) => id))
   if (
     !isRawFeatureTextClassified(fresh) ||
@@ -156,6 +182,7 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   )
   return {
     ...next,
+    lookups: restoreOrder(next.lookups, state.lookups, refIds),
     rawFeatureSnippets: state.rawFeatureSnippets,
     features: next.features.map((feature) =>
       inactiveTags.has(feature.tag) ? { ...feature, isActive: false } : feature
