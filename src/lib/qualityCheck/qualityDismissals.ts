@@ -3,9 +3,11 @@ import {
   RADAR_Z_CAP,
   type RadarDimension,
   type RadarGlyphEvaluation,
+  type RadarReason,
 } from '@/lib/qualityCheck/qualityRadar'
 
-// What the designer called "not a problem": how far off each feature was then.
+// What the designer called "not a problem": how far off each feature was then,
+// or its value when it was compared with the glyph before the edit.
 export type GlyphDismissals = Record<string, number>
 export type QualityDismissals = Record<string, GlyphDismissals>
 
@@ -13,12 +15,31 @@ export type QualityDismissals = Record<string, GlyphDismissals>
 // larger deviation is a new problem.
 const REAPPEAR_Z = 1.5
 
+// The glyph before the edit is another one each time it is opened.
+const isDrift = ({ basis }: RadarReason) => basis === 'baseline'
+const dismissalKey = (reason: RadarReason) =>
+  isDrift(reason) ? `${reason.key}@drift` : reason.key
+
+const isDismissed = (reason: RadarReason, before: number | undefined) => {
+  if (before === undefined) return false
+  const { value, median, p90, zScore } = reason
+  return isDrift(reason)
+    ? Math.abs(value - before) <= REAPPEAR_Z * (p90 - median)
+    : Math.sign(before) === Math.sign(zScore) &&
+        Math.abs(zScore) <= Math.abs(before) + REAPPEAR_Z
+}
+
 export const dismissReasons = (
   { reasons }: RadarGlyphEvaluation,
   before: GlyphDismissals = {}
 ): GlyphDismissals => ({
   ...before,
-  ...Object.fromEntries(reasons.map(({ key, zScore }) => [key, zScore])),
+  ...Object.fromEntries(
+    reasons.map((reason) => [
+      dismissalKey(reason),
+      isDrift(reason) ? reason.value : reason.zScore,
+    ])
+  ),
 })
 
 export const withoutDismissed = (
@@ -26,14 +47,9 @@ export const withoutDismissed = (
   dismissed: GlyphDismissals | undefined
 ): RadarGlyphEvaluation => {
   if (!dismissed) return evaluation
-  const reasons = evaluation.reasons.filter(({ key, zScore }) => {
-    const before = dismissed[key]
-    return (
-      before === undefined ||
-      Math.sign(before) !== Math.sign(zScore) ||
-      Math.abs(zScore) > Math.abs(before) + REAPPEAR_Z
-    )
-  })
+  const reasons = evaluation.reasons.filter(
+    (reason) => !isDismissed(reason, dismissed[dismissalKey(reason)])
+  )
   if (reasons.length === evaluation.reasons.length) return evaluation
   const excessByDimension = new Map<RadarDimension, number>()
   for (const { dimension, zScore } of reasons) {

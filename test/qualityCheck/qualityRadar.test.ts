@@ -151,13 +151,15 @@ describe('buildRobustStat / radarZScore', () => {
     expect(radarZScore(14, stat)).toBeLessThan(2)
   })
 
-  it('treats a value that a tenth of the peers share as ordinary', () => {
-    const values = Array.from({ length: 100 }, (_, index) =>
-      index < 85 ? 40 + (index % 11) : 90
-    )
-    const stat = buildRobustStat(values)!
-    expect(radarZScore(90, stat)).toBeLessThan(2)
-    expect(radarZScore(200, stat)).toBeGreaterThan(3)
+  it('takes a long tail as ordinary, but not a batch of wrong glyphs', () => {
+    const statWithTailAt = (tail: number) =>
+      buildRobustStat(
+        Array.from({ length: 100 }, (_, index) =>
+          index < 85 ? 40 + (index % 11) : tail
+        )
+      )!
+    expect(radarZScore(60, statWithTailAt(60))).toBeLessThan(2)
+    expect(radarZScore(90, statWithTailAt(90))).toBeGreaterThan(3)
   })
 })
 
