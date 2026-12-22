@@ -26,6 +26,7 @@ import {
 import { useQualityAnalysis } from '@/features/common/qualityCheck/hooks/useQualityAnalysis'
 import { usePreviewGlyphMap } from '@/features/common/qualityCheck/hooks/usePreviewGlyphMap'
 import {
+  RADAR_RELIABLE_SAMPLES,
   RADAR_SUSPECT_SCORE,
   radarDimensionLabels,
   type RadarGlyphEvaluation,
@@ -180,6 +181,12 @@ export function StructurePanel({
             漢字樣本不足（需 20 個以上），尚無法建立統計基準。
           </Text>
         </Box>
+      ) : null}
+      {radar && radar.sampleCount < RADAR_RELIABLE_SAMPLES ? (
+        <Text fontSize="sm" color="mutedForeground">
+          漢字未滿 {RADAR_RELIABLE_SAMPLES}{' '}
+          個，部分項目還量不準；沒有列出的字不代表沒有問題。
+        </Text>
       ) : null}
       {isFocusedScope ? (
         <Text fontSize="sm" color="mutedForeground">

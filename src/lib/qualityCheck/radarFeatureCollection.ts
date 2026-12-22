@@ -15,6 +15,8 @@ const GAP_FLOOR = 0.02
 const PART_GAP_FLOOR = 0.01
 const STROKE_FLOOR = 0.001
 const PART_STROKE_FLOOR = 0.03
+// Small fonts cannot fill a cohort; a coarser ruler beats none.
+export const ANY_COHORT = 'any'
 
 export const featureStatKey = (feature: RadarFeatureValue) =>
   feature.cohort ? `${feature.key}@${feature.cohort}` : feature.key
@@ -65,6 +67,7 @@ export const collectGlyphFeatures = (
       format: 'units',
       value: sample.sides[side].bearing,
       cohort: sideType(oppositeSide[side]),
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: unitsPerEm * BEARING_FLOOR_RATIO,
     })
   }
@@ -108,6 +111,7 @@ export const collectGlyphFeatures = (
       format: 'ratio',
       value: faceWidth / faceHeight,
       cohort: faceCohort,
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: ASPECT_FLOOR,
     })
   }
@@ -120,6 +124,7 @@ export const collectGlyphFeatures = (
       format: 'percent',
       value: ink.gapX / faceWidth,
       cohort: hCohort,
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: GAP_FLOOR,
     })
   }
@@ -131,6 +136,7 @@ export const collectGlyphFeatures = (
       format: 'percent',
       value: ink.gapY / faceHeight,
       cohort: vCohort,
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: GAP_FLOOR,
     })
   }
@@ -171,6 +177,7 @@ export const collectGlyphFeatures = (
       format: 'percent',
       value: ink.inkToFaceRatio,
       cohort: faceCohort,
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: PERCENT_FLOOR,
     })
   }

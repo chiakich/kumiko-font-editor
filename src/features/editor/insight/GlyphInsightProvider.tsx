@@ -129,6 +129,7 @@ export function GlyphInsightProvider({ children }: { children: ReactNode }) {
       sample,
       evaluation,
       baseline: ruler?.baseline ?? analysis?.baseline ?? null,
+      sampleCount: radar?.sampleCount ?? 0,
       ruler,
       showBands,
       setShowBands,

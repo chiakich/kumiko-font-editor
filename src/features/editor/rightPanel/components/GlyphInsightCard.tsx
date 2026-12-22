@@ -13,7 +13,10 @@ import {
   buildRadarAdvice,
   type RadarAdvice,
 } from '@/lib/qualityCheck/radarAdvice'
-import { RADAR_SUSPECT_SCORE } from '@/lib/qualityCheck/qualityRadar'
+import {
+  RADAR_RELIABLE_SAMPLES,
+  RADAR_SUSPECT_SCORE,
+} from '@/lib/qualityCheck/qualityRadar'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 
 const MAX_VISIBLE_ADVICES = 4
@@ -116,6 +119,13 @@ export function GlyphInsightCard() {
               ) : null}
             </Stack>
           )}
+          {insight.evaluation &&
+          insight.sampleCount < RADAR_RELIABLE_SAMPLES ? (
+            <Text fontSize="xs" color="mutedForeground">
+              目前只有 {insight.sampleCount}{' '}
+              個漢字可比較，部分項目還量不準，沒有提示不代表沒有問題。
+            </Text>
+          ) : null}
           <HStack justify="space-between">
             <Text fontSize="xs" fontWeight="700">
               在畫布顯示分布帶

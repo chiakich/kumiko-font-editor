@@ -25,6 +25,7 @@ export type {
   RadarStrata,
 } from '@/lib/qualityCheck/radarTypes'
 import {
+  ANY_COHORT,
   collectGlyphFeatures,
   featureStatKeys,
   isPlacementFeature,
@@ -128,6 +129,9 @@ export const RADAR_REASON_Z = 2
 export const RADAR_OUTLIER_Z = 2.5
 /** 風險分數達此值才列入可疑字（單維度 z≥3 或多維度中度偏離） */
 export const RADAR_SUSPECT_SCORE = 1
+
+// Below this, many cohorts are still too small to judge and misses are common.
+export const RADAR_RELIABLE_SAMPLES = 300
 /** 單一特徵計分時 |z| 封頂，避免極端字以天文數字霸佔排名 */
 const RADAR_Z_CAP = 8
 const MIN_RADAR_SAMPLES = 20
@@ -137,6 +141,9 @@ const MIN_RADAR_SAMPLES = 20
  * 排序兩端（最簡單/最複雜的一批字）視窗內仍偏斜的殘餘問題。
  */
 const PEER_MISMATCH_RATE = 0.5
+
+// The coarse fallback mixes frame types, so trust it less.
+const COARSE_COHORT_SHRINK = 0.8
 
 /** 批次同儕檢查較保守；小幅移動由編輯階段的同字 baseline 負責。 */
 const PART_GAP_PEER_Z_OFFSET = 1.5
@@ -258,6 +265,9 @@ const evaluateFeatures = (
       if (far.zScore * conservative.zScore <= 0) {
         zScore = 0
       }
+    }
+    if (statKey.endsWith(`@${ANY_COHORT}`)) {
+      zScore *= COARSE_COHORT_SHRINK
     }
     if (feature.key.startsWith('part-gap:') && zScore < 0) {
       zScore = 0
