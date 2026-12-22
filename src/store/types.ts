@@ -13,13 +13,9 @@ import type {
   OverviewSearchField,
 } from '@/lib/glyph/glyphOverview'
 import type {
-  AlternateBehaviorDraft,
-  CombinationBehaviorDraft,
-  ContextualBehaviorDraft,
   AnchorBehaviorDraft,
   GlyphSelector,
   OpenTypeFeaturesState,
-  SpacingBehaviorDraft,
 } from '@/lib/openTypeFeatures'
 export type { ProjectRoundTripFormat, ProjectSourceFormat }
 export type { OpenTypeFeaturesState }
@@ -258,25 +254,7 @@ export interface GlobalState {
       width?: number
     }>
   ) => string[]
-  upsertCombinationBehavior: (draft: CombinationBehaviorDraft) => void
-  deleteCombinationBehavior: (lookupId: string, ruleId: string) => void
-  upsertAlternateBehavior: (draft: AlternateBehaviorDraft) => void
-  deleteAlternateBehavior: (
-    lookupId: string,
-    ruleId: string,
-    alternate: string
-  ) => void
-  upsertSpacingBehavior: (draft: SpacingBehaviorDraft) => void
-  deleteSpacingBehavior: (lookupId: string, ruleId: string) => void
-  splitSpacingClassMember: (input: {
-    lookupId: string
-    ruleId: string
-    side: 'left' | 'right'
-    glyphId: string
-    counterpartGlyphId: string
-    value: number
-  }) => void
-  createGlyphVariant: (sourceGlyphId: string, newGlyphId: string) => void
+  insertGlyph: (glyph: GlyphData) => void
   upsertKerningPair: (
     left: GlyphSelector,
     right: GlyphSelector,
@@ -295,8 +273,6 @@ export interface GlobalState {
     glyphs: string[]
   }) => void
   deleteKerningGroup: (groupId: string) => void
-  upsertContextualBehavior: (draft: ContextualBehaviorDraft) => void
-  deleteContextualBehavior: (lookupId: string, ruleId: string) => void
   upsertAnchorBehavior: (draft: AnchorBehaviorDraft) => void
   deleteAnchorBehavior: (glyphId: string, anchorId: string) => void
   setSelectedNodeIds: (ids: string[]) => void

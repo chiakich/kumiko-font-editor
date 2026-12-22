@@ -22,8 +22,8 @@
     "analyzing": "Analyzing",
     "anchorName": "Anchor name",
     "anchors": "Anchors",
-    "anchorX": "Anchor x",
-    "anchorY": "Anchor y",
+    "anchorX": "Anchor X",
+    "anchorY": "Anchor Y",
     "backToAllGlyphs": "Back to all glyphs",
     "brushCalligraphy": "Calligraphy pen",
     "brushMarker": "Flat marker",
@@ -80,7 +80,6 @@
     "interpolationMoreDiagnostics": "+{{count}} more",
     "interpolationWarning": "Check",
     "invalidInput": "Invalid Input",
-    "isNoLongerUsedByAny": "is no longer used by any behavior.",
     "keep": "Keep",
     "kumikoFontEditor": "Kumiko Font Editor",
     "leftSpacing": "Left spacing",
@@ -142,7 +141,7 @@
     "loadReferenceFont": "Load reference font…",
     "clearReferenceFont": "Remove",
     "removeLastAlternateDraft": "Remove last alternate draft row",
-    "removeLastAnchorDraft": "Remove last anchor draft row",
+    "removeLastAnchorDraft": "Remove last anchor draft",
     "removeLastContextualDraft": "Remove last contextual draft row",
     "removeLastDraftRow": "Remove last draft row",
     "removeTheLastDraftRow": "Remove the last draft row",
@@ -169,7 +168,7 @@
     "top": "top",
     "transform": "Transform",
     "type": "Type",
-    "unusedGlyph": "Unused glyph",
+    "unusedGlyph": "No rule uses this glyph any more",
     "value": "Value",
     "when": "When",
     "xxxx": "xxxx",
@@ -223,7 +222,19 @@
     "partReplace": "Replace component",
     "partSources": "Source glyphs",
     "partSourcesEmpty": "No glyph lets this component be cut out cleanly.",
-    "partSourcesHint": "Pick a source glyph to preview it on the canvas."
+    "partSourcesHint": "Pick a source glyph to preview it on the canvas.",
+    "rightPanelTabs": {
+      "inspect": "Inspect",
+      "transform": "Transform",
+      "features": "Features",
+      "kerning": "Kerning"
+    },
+    "addToFeature": "+ Add to a feature",
+    "addPairException": "Set this pair on its own",
+    "showMoreRules": "{{count}} more",
+    "glyphInNoFeature": "No feature uses this glyph yet.",
+    "featuresNotSearched": "These features are kept as code, so they are not searched for this glyph: {{tags}}",
+    "unusedGlyphBody": "{{glyphs}} has no character, and no other rule or component uses it. Delete it too?"
   },
   "fontExport": {
     "close": "Close",
@@ -569,7 +580,8 @@
       "applyRemoteSuccessDescription": "Updated {{count}} file(s).",
       "applyRemoteFailedTitle": "Couldn't apply remote updates",
       "applyRemoteFailedDescription": "Remote updates could not be applied."
-    }
+    },
+    "usedInFeatures": "Used in features"
   },
   "gitFlow": {
     "switchingVersion": "Switching versions…",
@@ -1076,7 +1088,8 @@
     "fontSettingsTabSupplemental": "Supplemental",
     "suggestionReason": "{{count}} rules found from glyph names.",
     "addRuleSinglePos": "+ Spacing rule",
-    "addRuleContextual": "+ Contextual rule"
+    "addRuleContextual": "+ Contextual rule",
+    "glyphPickerVariantFailed": "Unable to create this glyph"
   },
   "settings": {
     "appearance": "Appearance",
@@ -1226,7 +1239,9 @@
     "rawFeatureHint": "This code uses syntax Kumiko cannot turn into rules yet, so it goes into the font as it is. Edit it in Font settings.",
     "rawFeatureNoSwitch": "This feature is part of shared code. Remove it in Font settings.",
     "deleteFeature": "Delete this empty feature",
-    "rawFeatureLeftOut": "The other code was turned into rules while this feature was off, so it is not in the font. To use it, add this code again in Font settings."
+    "rawFeatureLeftOut": "The other code was turned into rules while this feature was off, so it is not in the font. To use it, add this code again in Font settings.",
+    "composeGlyph": "Compose {{glyph}}",
+    "useGlyph": "Use {{glyph}}"
   },
   "workspaceLayout": {
     "navigation": "Switch panels",

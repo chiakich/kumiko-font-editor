@@ -9,9 +9,10 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
+import { toaster } from '@/components/ui/toaster'
 import { useTranslation } from 'react-i18next'
 import type { FontData, GlyphData } from '@/domain'
-import { useStore } from '@/store'
+import { createGlyphVariant } from '@/features/common/openTypeFeatures/utils/createDerivedGlyph'
 import type { GlyphClass } from '@/lib/openTypeFeatures'
 import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
 
@@ -101,7 +102,6 @@ export function GlyphPickerPopover({
   onRemove,
 }: GlyphPickerProps) {
   const { t } = useTranslation()
-  const createGlyphVariant = useStore((store) => store.createGlyphVariant)
   const [query, setQuery] = useState(initialQuery)
   const [variantSuffix, setVariantSuffix] = useState('')
 
@@ -194,15 +194,26 @@ export function GlyphPickerPopover({
     onClose()
   }
 
-  const createVariant = () => {
+  const createVariant = async () => {
     if (!canCreateVariant || !variantSource) {
       return
     }
-    createGlyphVariant(variantSource.id, variantName)
-    // The copy can still fail silently (e.g. unloaded source outlines): only
-    // hand the name to the rule field when the glyph really exists now.
-    if (useStore.getState().fontData?.glyphs[variantName]) {
+    const isCreated = await createGlyphVariant(
+      variantSource.id,
+      variantName
+    ).catch((error: unknown) => {
+      console.warn('Unable to copy the glyph.', error)
+      return false
+    })
+    if (isCreated) {
       pick(variantName)
+    } else {
+      toaster.create({
+        title: t('projectControl.glyphPickerVariantFailed'),
+        type: 'error',
+        duration: 3600,
+        closable: true,
+      })
     }
   }
 
@@ -329,7 +340,7 @@ export function GlyphPickerPopover({
                     onChange={(event) => setVariantSuffix(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
-                        createVariant()
+                        void createVariant()
                       }
                     }}
                   />
@@ -337,7 +348,7 @@ export function GlyphPickerPopover({
                     size="2xs"
                     variant="outline"
                     disabled={!canCreateVariant}
-                    onClick={createVariant}
+                    onClick={() => void createVariant()}
                   >
                     {t('projectControl.glyphPickerCreateVariant')}
                   </Button>

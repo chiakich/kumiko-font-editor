@@ -5,7 +5,7 @@
   },
   "editor": {
     "addAlternate": "Add alternate",
-    "addAnchor": "Add anchor",
+    "addAnchor": "新增錨點",
     "addCombination": "Add combination",
     "addContextualRule": "Add contextual rule",
     "addSpacingPairToEditor": "Add spacing pair to editor",
@@ -20,10 +20,10 @@
     "alternates": "Alternates",
     "alternateSourceGlyph": "Alternate source glyph",
     "analyzing": "分析中",
-    "anchorName": "Anchor name",
-    "anchors": "Anchors",
-    "anchorX": "Anchor x",
-    "anchorY": "Anchor y",
+    "anchorName": "錨點名稱",
+    "anchors": "錨點",
+    "anchorX": "錨點 X",
+    "anchorY": "錨點 Y",
     "backToAllGlyphs": "⬅︎ 所有字符",
     "brushCalligraphy": "書法筆",
     "brushMarker": "平頭麥克筆",
@@ -56,7 +56,7 @@
     "decrementActionValue": "Decrement action value",
     "decrementValue": "Decrement value",
     "default": "Default",
-    "delete": "Delete",
+    "delete": "刪除",
     "deleteAlternate": "刪除 alternate",
     "deleteAnchor": "Delete anchor",
     "deleteBehavior": "Delete behavior",
@@ -80,17 +80,16 @@
     "interpolationMoreDiagnostics": "還有 {{count}} 筆",
     "interpolationWarning": "檢查",
     "invalidInput": "Invalid Input",
-    "isNoLongerUsedByAny": "is no longer used by any behavior.",
-    "keep": "Keep",
+    "keep": "保留",
     "kumikoFontEditor": "Kumiko Font Editor",
     "leftSpacing": "Left spacing",
     "metrics": "Metrics",
     "mirror": "Mirror",
     "mirrorHorizontally": "Mirror horizontally",
     "mirrorVertically": "Mirror vertically",
-    "name": "Name",
+    "name": "名稱",
     "noAlternatesForThisGlyphYet": "No alternates for this glyph yet.",
-    "noAnchorsForThisGlyphYet": "No anchors for this glyph yet.",
+    "noAnchorsForThisGlyphYet": "這個字形還沒有錨點。",
     "noCombinationsForThisGlyphYet": "No combinations for this glyph yet.",
     "noComponentsAvailable": "找不到可用的拆字部件。",
     "noContextualRulesForThisGlyph": "No contextual rules for this glyph yet.",
@@ -142,10 +141,10 @@
     "loadReferenceFont": "載入參考字體…",
     "clearReferenceFont": "移除",
     "removeLastAlternateDraft": "移除最後一列 alternate 草稿",
-    "removeLastAnchorDraft": "移除最後一列 anchor 草稿",
+    "removeLastAnchorDraft": "移除最後一列錨點草稿",
     "removeLastContextualDraft": "移除最後一列 contextual 草稿",
     "removeLastDraftRow": "移除最後一列草稿",
-    "removeTheLastDraftRow": "Remove the last draft row",
+    "removeTheLastDraftRow": "移除最後一列草稿",
     "reverseSelectedContourDirection": "逆轉選取外框的方向",
     "rightSpacing": "Right spacing",
     "rotate": "Rotate",
@@ -168,8 +167,8 @@
     "splitMemberOutAsAnIndependent": "Split member out as an independent pair",
     "top": "top",
     "transform": "Transform",
-    "type": "Type",
-    "unusedGlyph": "Unused glyph",
+    "type": "類型",
+    "unusedGlyph": "這個字形沒有規則在用了",
     "value": "Value",
     "when": "When",
     "xxxx": "xxxx",
@@ -223,7 +222,19 @@
     "partReplace": "取代原本的部件",
     "partSources": "來源字",
     "partSourcesEmpty": "找不到能乾淨切出這個部件的字。",
-    "partSourcesHint": "點一個來源字，先在畫布上預覽。"
+    "partSourcesHint": "點一個來源字，先在畫布上預覽。",
+    "rightPanelTabs": {
+      "inspect": "檢視",
+      "transform": "變形",
+      "features": "特性",
+      "kerning": "字距"
+    },
+    "addToFeature": "＋ 加進特性",
+    "addPairException": "單獨調整這一對",
+    "showMoreRules": "再看 {{count}} 條",
+    "glyphInNoFeature": "還沒有特性用到這個字形。",
+    "featuresNotSearched": "這些特性是整段程式碼，沒辦法查有沒有用到這個字形：{{tags}}",
+    "unusedGlyphBody": "{{glyphs}} 沒有對應的字元，也沒有其他規則或組件用到。要一起刪除嗎？"
   },
   "fontExport": {
     "close": "關閉",
@@ -569,7 +580,8 @@
       "applyRemoteSuccessDescription": "更新了 {{count}} 個檔案。",
       "applyRemoteFailedTitle": "套用遠端更新失敗",
       "applyRemoteFailedDescription": "目前無法套用遠端更新。"
-    }
+    },
+    "usedInFeatures": "用在這些特性"
   },
   "gitFlow": {
     "switchingVersion": "正在切換版本…",
@@ -1076,7 +1088,8 @@
     "fontSettingsTabSupplemental": "補充",
     "suggestionReason": "依字符名稱找到 {{count}} 條規則。",
     "addRuleSinglePos": "＋ 間距規則",
-    "addRuleContextual": "＋ 看前後文規則"
+    "addRuleContextual": "＋ 看前後文規則",
+    "glyphPickerVariantFailed": "沒辦法建立這個字形"
   },
   "settings": {
     "appearance": "外觀主題",
@@ -1226,7 +1239,9 @@
     "rawFeatureHint": "這段程式碼有 Kumiko 還不能拆成規則的語法，會照原樣放進字型。要修改請到字型設定。",
     "rawFeatureNoSwitch": "這個特性寫在共用的程式碼裡，要移除請到字型設定。",
     "deleteFeature": "刪除這個空特性",
-    "rawFeatureLeftOut": "這個特性關閉時，其他程式碼已經轉成規則，所以不會收進字型。要用它，請到字型設定重新加入這段程式碼。"
+    "rawFeatureLeftOut": "這個特性關閉時，其他程式碼已經轉成規則，所以不會收進字型。要用它，請到字型設定重新加入這段程式碼。",
+    "composeGlyph": "拼出 {{glyph}}",
+    "useGlyph": "用 {{glyph}}"
   },
   "workspaceLayout": {
     "navigation": "切換面板",

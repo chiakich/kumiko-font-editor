@@ -7,7 +7,6 @@ import {
   classifyRawFeatureTextSource,
   createEmptyOpenTypeFeaturesState,
   generateFea,
-  setRawFeatureTextSource,
   type ContextualRule,
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
@@ -26,7 +25,7 @@ import {
   setFeatureTagEnabled,
 } from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
-import { makeFontData } from './openTypeFeatureTestHelpers'
+import { importFea, makeFontData } from './openTypeFeatureTestHelpers'
 
 const ENCODED = ['f', 'i', 'a', 'zero']
 const NAMES = [
@@ -41,14 +40,6 @@ const NAMES = [
 ]
 const LIGA = 'feature liga { sub f i by f_i; } liga;'
 const HEADER = 'languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n'
-
-const importFea = (text: string) =>
-  classifyRawFeatureTextSource(
-    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text, {
-      origin: 'manual-input',
-    }),
-    { origin: 'manual-input' }
-  )
 
 const accept = (state: OpenTypeFeaturesState, names: string[]) =>
   buildAutoFeatureSuggestions(makeFontData(names), state)

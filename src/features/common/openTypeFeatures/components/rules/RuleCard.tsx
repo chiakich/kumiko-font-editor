@@ -12,10 +12,14 @@ import { useTranslation } from 'react-i18next'
 import type {
   ContextualRule,
   GlyphSelector,
+  LigatureSubstitutionRule,
   ReverseChainingSingleSubstitutionRule,
   Rule,
   ValueRecord,
 } from '@/lib/openTypeFeatures'
+import { isValidGlyphName } from '@/lib/openTypeFeatures/validationNames'
+import { toaster } from '@/components/ui/toaster'
+import { createLigatureGlyph } from '@/features/common/openTypeFeatures/utils/createDerivedGlyph'
 import { GlyphTile } from '@/features/common/openTypeFeatures/components/rules/GlyphTile'
 import { useRuleContext } from '@/features/common/openTypeFeatures/components/rules/ruleContext'
 import {
@@ -358,6 +362,67 @@ function MarkTiles({ markClassIds }: { markClassIds: string[] }) {
   )
 }
 
+// Offers the outlines of the parts as a start while the ligature is not drawn.
+function ComposeLigatureButton({
+  rule,
+  onChange,
+}: {
+  rule: LigatureSubstitutionRule
+  onChange: ChangeRule
+}) {
+  const { t } = useTranslation()
+  const { fontData } = useRuleContext()
+  const [isCreating, setIsCreating] = useState(false)
+  const name = rule.replacement || rule.components.join('_')
+  if (
+    !fontData ||
+    fontData.glyphs[rule.replacement] ||
+    rule.components.length < 2 ||
+    !rule.components.every((glyphId) => fontData.glyphs[glyphId]) ||
+    !isValidGlyphName(name)
+  ) {
+    return null
+  }
+  const compose = async () => {
+    setIsCreating(true)
+    try {
+      if (
+        fontData.glyphs[name] ||
+        (await createLigatureGlyph(rule.components, name))
+      ) {
+        onChange({ ...rule, replacement: name })
+        return
+      }
+      throw new Error('The parts have no outlines.')
+    } catch (error) {
+      console.warn('Unable to compose the ligature.', error)
+      toaster.create({
+        title: t('projectControl.glyphPickerVariantFailed'),
+        type: 'error',
+        duration: 3600,
+        closable: true,
+      })
+    } finally {
+      setIsCreating(false)
+    }
+  }
+  return (
+    <Button
+      size="2xs"
+      variant="outline"
+      loading={isCreating}
+      onClick={() => void compose()}
+    >
+      {t(
+        fontData.glyphs[name]
+          ? 'featureWorkspace.useGlyph'
+          : 'featureWorkspace.composeGlyph',
+        { glyph: name }
+      )}
+    </Button>
+  )
+}
+
 function RuleBody({
   lookupId,
   rule,
@@ -420,6 +485,9 @@ function RuleBody({
               })
             }
           />
+          {onChange ? (
+            <ComposeLigatureButton rule={rule} onChange={onChange} />
+          ) : null}
         </>
       )
     case 'multipleSubstitution':

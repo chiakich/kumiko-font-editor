@@ -1,5 +1,7 @@
 import { expect } from 'vitest'
 import { buildAutoFeatureSuggestions } from '@/lib/openTypeFeatures/buildAutoFeatureSuggestions'
+import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
+import { setRawFeatureTextSource } from '@/lib/openTypeFeatures/featureSourceSections'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
 import type {
   AutoFeatureSuggestion,
@@ -106,3 +108,11 @@ export const makeStateWithRule = (rule: Rule): OpenTypeFeaturesState => ({
     },
   ],
 })
+
+export const importFea = (text: string) =>
+  classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text, {
+      origin: 'manual-input',
+    }),
+    { origin: 'manual-input' }
+  )
