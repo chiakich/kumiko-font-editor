@@ -50,11 +50,12 @@ describe('kerningPairsByMaster entries follow source CRUD', () => {
     useStore.getState().applyImportedMaster({
       source: { id: 'Bold', name: 'Bold', location: { Weight: 100 } },
       layersByGlyphId: {},
-      kerningPairs: [pair(-10)],
+      kerning: { kerningPairs: [pair(-10)], verticalKerningPairs: [pair(-7)] },
     })
-    expect(
-      useStore.getState().fontData?.kerningPairsByMaster?.Bold[0].value
-    ).toBe(-10)
+    const { kerningPairsByMaster, verticalKerningPairsByMaster } =
+      useStore.getState().fontData!
+    expect(kerningPairsByMaster?.Bold[0].value).toBe(-10)
+    expect(verticalKerningPairsByMaster?.Bold[0].value).toBe(-7)
   })
 
   it('applyImportedMaster keeps an existing entry untouched', () => {

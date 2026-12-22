@@ -33,7 +33,7 @@ import {
   buildEmptyMasterLayer,
 } from '@/font/masterLayerBuilders'
 import { getGlyphMasterLayerForSource } from '@/font/designspaceLocation'
-import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
+import { copyMasterKerning } from '@/lib/kerning/kerningPairSets'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
   makeId,
@@ -195,20 +195,15 @@ export function AddMasterModal({
       )
       // A copied master keeps kerning constant across the axis until edited;
       // font/empty masters start with no kerning of their own.
-      const seedKerningPairs =
+      const kerning =
         method === 'copy'
-          ? structuredClone(
-              getMasterKerningPairs(
-                useStore.getState().fontData ?? {},
-                baseSourceId
-              )
-            )
+          ? copyMasterKerning(useStore.getState().fontData ?? {}, baseSourceId)
           : undefined
       applyImportedMaster({
         source,
         layersByGlyphId,
         newGlyphs: result.createdGlyphs,
-        kerningPairs: seedKerningPairs,
+        kerning,
       })
       onMasterAdded(source)
       toaster.create({
