@@ -557,7 +557,8 @@ export function CanvasWorkspace() {
       pressPointRef.current = {
         x: event.pageX,
         y: event.pageY,
-        slop: getClickSlop(event),
+        // Placing the text cursor is no drag, however the hand moves.
+        slop: activeToolId === 'text' ? Infinity : getClickSlop(event),
       }
     }
 

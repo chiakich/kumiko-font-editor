@@ -129,3 +129,13 @@ it('changes no nodes while space is held', () => {
   fireEvent.keyDown(document.body, { key: 'Backspace' })
   expect(nodesOf()).toBe(1)
 })
+
+it('places the text cursor when the hand moves a little', () => {
+  const x = findNeighbour()
+  fireEvent.keyDown(document.body, { key: 't' })
+  act(() => useStore.getState().setEditorTextCursorIndex(0))
+  send('pointerdown', x + 8)
+  send('click', x)
+  expect(useStore.getState().editorTextCursorIndex).toBe(1)
+  expect(document.activeElement?.tagName).toBe('TEXTAREA')
+})
