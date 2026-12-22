@@ -4,6 +4,7 @@ import {
   loadKumikoProjectRecord,
   saveKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
+import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import { heads, resetRemote } from './fakeRemote'
 
 vi.mock('@/lib/git/remote', async (importOriginal) => ({
@@ -12,7 +13,7 @@ vi.mock('@/lib/git/remote', async (importOriginal) => ({
 }))
 
 const { plist } = await import('./collaborationHarness')
-const { BASE, setup } = await import('./multiMasterHarness')
+const { BASE, glif, setup } = await import('./multiMasterHarness')
 
 beforeEach(resetRemote)
 
@@ -280,3 +281,98 @@ it.each(['Light', 'Bold'])(
     expect([...known].join()).toContain('Y')
   }
 )
+
+it('sends an edit left out of one master after a pull', async () => {
+  const project = await setup('partial', {}, FILES)
+  await edit('partial', 'Mine')
+  const sent = await project.send([BOLD])
+  heads.set(
+    'owner/repo:main',
+    await project.commit({ 'Light.ufo/glyphs/C.glif': glif('C', 432) }, sent)
+  )
+  await project.pull()
+  const rest = await project.filesAt(await project.send())
+  expect(rest[LIGHT]).toContain('<string>Mine</string>')
+  expect(rest[BOLD]).toContain('<string>Mine</string>')
+})
+
+it('keeps masters apart when a pull takes two steps', async () => {
+  const project = await setup('steps', {}, FILES)
+  await project.setWidth('A', 'Light', 640)
+  await edit('steps', 'Mine')
+  heads.set(
+    'owner/repo:main',
+    await project.commit(
+      {
+        'Light.ufo/glyphs/A.glif': glif('A', 700),
+        [LIGHT]: FILES[LIGHT]!.replace('880', '930'),
+      },
+      project.base
+    )
+  )
+  const first = await project.pull({ [LIGHT]: 'takeRemote' })
+  expect(first.remainingConflicts).toBe(1)
+  await project.pull({
+    'Light.ufo/glyphs/A.glif': 'takeRemote',
+    [LIGHT]: 'keepLocal',
+  })
+  await edit('steps', 'Next')
+  const sent = await project.filesAt(await project.send())
+  expect(sent[LIGHT]).toContain('<integer>930</integer>')
+  expect(sent[BOLD]).toContain('<integer>880</integer>')
+  expect(sent[BOLD]).toContain('<string>Next</string>')
+})
+
+const groupPlists = (groups: Record<string, string[]>, value = -77) => {
+  const [first] = Object.keys(groups).slice(-1)
+  return {
+    groups: plist(
+      `<dict>${Object.entries(groups)
+        .map(
+          ([name, glyphs]) =>
+            `<key>public.kern1.${name}</key><array>${glyphs.map((glyph) => `<string>${glyph}</string>`).join('')}</array>`
+        )
+        .join('')}</dict>`
+    ),
+    kerning: kerning(value, `public.kern1.${first}`),
+  }
+}
+
+it.each([
+  ['changed', { O: ['C'], X: ['A', 'D'] }],
+  ['renamed', { O: ['C'], W: ['A'] }],
+  ['removed', { O: ['C'] }],
+])('follows a group of the other master that was %s', async (id, after) => {
+  const light = groupPlists({ O: ['C'] }, -10)
+  const before = groupPlists({ O: ['C'], X: ['A'] })
+  const project = await setup(
+    id,
+    {},
+    {
+      ...FILES,
+      'Light.ufo/groups.plist': light.groups,
+      'Light.ufo/kerning.plist': light.kerning,
+      'Bold.ufo/groups.plist': before.groups,
+      'Bold.ufo/kerning.plist': before.kerning,
+    }
+  )
+  const next = groupPlists(after)
+  heads.set(
+    'owner/repo:main',
+    await project.commit(
+      {
+        'Bold.ufo/groups.plist': next.groups,
+        'Bold.ufo/kerning.plist': next.kerning,
+      },
+      project.base
+    )
+  )
+  await project.pull()
+  await edit(id, 'Next')
+  const sent = await project.filesAt(await project.send())
+  const groups = parseXmlPlist(sent['Bold.ufo/groups.plist']!)
+  expect(groups).toEqual(parseXmlPlist(next.groups))
+  expect(parseXmlPlist(sent['Bold.ufo/kerning.plist']!)).toEqual(
+    parseXmlPlist(next.kerning)
+  )
+})

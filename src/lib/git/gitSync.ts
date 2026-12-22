@@ -33,7 +33,6 @@ import {
   projectRevisionOf,
   refreshSubstitutes,
   withBackgroundNames,
-  withFontInfoOfHead,
 } from '@/lib/git/localChanges'
 import {
   compareWithRemote,
@@ -608,6 +607,15 @@ export const applyGitRemoteChanges = async (input: {
     ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
   }
 
+  const readFormerUfos = (oids: ReadonlyMap<string, string>) =>
+    readRemoteUfoFolders({
+      worktree,
+      remoteHeadSha,
+      projectId,
+      paths: [],
+      oids,
+    })
+
   // What an earlier pull left behind is not in this one either.
   const hadOpenPull = await hasOpenPull(worktree)
   const result = await applyKumikoRemoteSnapshot({
@@ -623,12 +631,12 @@ export const applyGitRemoteChanges = async (input: {
     keepActiveDraft: true,
     // From HEAD, not the remote: that one may file backgrounds under names this
     // project is keeping out.
-    completeProject: async (project) =>
-      withFontInfoOfHead(
-        worktree,
-        await withBackgroundNames(worktree, project, comparison.headOids),
-        comparison.headOids
-      ),
+    completeProject: (project) =>
+      withBackgroundNames(worktree, project, comparison.headOids),
+    formerUfos: {
+      base: await readFormerUfos(comparison.baseOids),
+      head: await readFormerUfos(comparison.headOids),
+    },
     beforeWrite: () => markPullOpen(worktree, remoteHeadSha),
   })
 
