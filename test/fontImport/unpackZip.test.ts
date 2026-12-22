@@ -98,24 +98,36 @@ it('says that a ZIP has a password', async () => {
   await expect(unpackZip([zip])).rejects.toThrow('有密碼')
 })
 
-it('says which UFOs of a designspace are missing', async () => {
+const makeFamily = (source: string) => {
   const text = (body: string) => strToU8(`<?xml version="1.0"?>${body}`)
-  const zip = zipSync({
-    'F.designspace': text(
-      '<designspace format="4.1"><axes><axis tag="wght" name="Weight" minimum="1" maximum="2" default="1"/></axes><sources><source filename="Gone.ufo"><location><dimension name="Weight" xvalue="1"/></location></source></sources></designspace>'
-    ),
-    'A.ufo/metainfo.plist': text(
+  const makeUfo = (name: string, contents: string) => ({
+    [`${name}/metainfo.plist`]: text(
       '<plist><dict><key>formatVersion</key><integer>3</integer></dict></plist>'
     ),
-    'A.ufo/glyphs/contents.plist': text(
-      '<plist><dict><key>a</key><string>a.glif</string></dict></plist>'
+    [`${name}/glyphs/contents.plist`]: text(
+      `<plist><dict>${contents}</dict></plist>`
     ),
-    'A.ufo/glyphs/a.glif': text('<glyph name="a" format="2"/>'),
   })
-  const files = await unpackZip([
-    new File([zip as Uint8Array<ArrayBuffer>], 'F.zip'),
-  ])
-  await expect(importUfoWorkspace(files)).rejects.toThrow('Gone.ufo')
+  const zip = zipSync({
+    'F.designspace': text(
+      `<designspace format="4.1"><axes><axis tag="wght" name="Weight" minimum="1" maximum="2" default="1"/></axes><sources><source filename="${source}"><location><dimension name="Weight" xvalue="1"/></location></source></sources></designspace>`
+    ),
+    ...makeUfo('A.ufo', '<key>a</key><string>a.glif</string>'),
+    'A.ufo/glyphs/a.glif': text('<glyph name="a" format="2"/>'),
+    ...makeUfo('Empty.ufo', ''),
+  })
+  return unpackZip([new File([zip as Uint8Array<ArrayBuffer>], 'F.zip')])
+}
+
+it('says which UFOs of a designspace are missing', async () => {
+  await expect(
+    importUfoWorkspace(await makeFamily('Gone.ufo'))
+  ).rejects.toThrow('Gone.ufo')
+})
+
+it('opens a designspace whose UFOs have no glyphs yet', async () => {
+  const { fontData } = await importUfoWorkspace(await makeFamily('Empty.ufo'))
+  expect(Object.keys(fontData.sources!)).toHaveLength(1)
 })
 
 it('takes the only font out of a ZIP', async () => {

@@ -14,7 +14,8 @@ const LOCATOR_64_SIZE = 20
 const ENTRY = 0x02014b50
 const ENTRY_SIZE = 46
 const FILE_HEADER_SIZE = 30
-const TOO_BIG = 0xffffffff
+const IN_EXTRA = 0xffffffff
+const EXTRA_64 = 1
 
 const DEFLATED = 8
 
@@ -34,7 +35,10 @@ const decodeName = (bytes: Uint8Array) =>
 
 const findEnd = (view: DataView) => {
   for (let at = view.byteLength - END_SIZE; at >= 0; at -= 1) {
-    if (view.getUint32(at, true) === END) return at
+    const isEnd =
+      view.getUint32(at, true) === END &&
+      at + END_SIZE + view.getUint16(at + 20, true) === view.byteLength
+    if (isEnd) return at
   }
   throw new Error('No end of central directory')
 }
@@ -55,6 +59,26 @@ const findDirectory = (view: DataView) => {
   }
 }
 
+// Sizes that do not fit, or that a tool did not know in time, come last.
+const readSizes = (
+  view: DataView,
+  sizes: number[],
+  from: number,
+  to: number
+) => {
+  let at = from
+  while (at + 4 <= to && view.getUint16(at, true) !== EXTRA_64) {
+    at += 4 + view.getUint16(at + 2, true)
+  }
+  at += 4
+  return sizes.map((size) => {
+    if (size !== IN_EXTRA) return size
+    if (at + 8 > to) throw new Error('No zip64 size')
+    at += 8
+    return Number(view.getBigUint64(at - 8, true))
+  })
+}
+
 // The number of files that a ZIP states is wrong in large ones from macOS, so
 // the directory is read to its end.
 export const readZip = (bytes: Uint8Array): ZipEntry[] => {
@@ -66,23 +90,21 @@ export const readZip = (bytes: Uint8Array): ZipEntry[] => {
     if (view.getUint32(at, true) !== ENTRY) throw new Error('Broken directory')
     const isEncrypted = Boolean(view.getUint16(at + 8, true) & 1)
     const method = view.getUint16(at + 10, true)
-    const packedSize = view.getUint32(at + 20, true)
-    const size = view.getUint32(at + 24, true)
     const nameLength = view.getUint16(at + 28, true)
-    const header = view.getUint32(at + 42, true)
     const nameStart = at + ENTRY_SIZE
-    const path = decodeName(bytes.subarray(nameStart, nameStart + nameLength))
+    const extraStart = nameStart + nameLength
+    const extraEnd = extraStart + view.getUint16(at + 30, true)
+    const [size, packedSize, header] = readSizes(
+      view,
+      [24, 20, 42].map((offset) => view.getUint32(at + offset, true)),
+      extraStart,
+      extraEnd
+    )
+    const path = decodeName(bytes.subarray(nameStart, extraStart))
       .replaceAll('\\', '/')
       .replace(/^(\.?\/)+/, '')
-    at =
-      nameStart +
-      nameLength +
-      view.getUint16(at + 30, true) +
-      view.getUint16(at + 32, true)
+    at = extraEnd + view.getUint16(at + 32, true)
     if (path.endsWith('/')) continue
-    if ([packedSize, size, header].includes(TOO_BIG)) {
-      throw new Error('File over 4 GB')
-    }
     entries.push({
       path,
       isEncrypted,
