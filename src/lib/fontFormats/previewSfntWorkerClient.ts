@@ -3,6 +3,7 @@ import type { FontData } from '@/domain'
 import { createWorkerRpcClient } from '@/lib/workers/createWorkerRpcClient'
 
 export interface BuildSfntPayload {
+  projectId: string | null
   fontData: Pick<
     FontData,
     | 'fontInfo'

@@ -22,6 +22,8 @@ export interface CompilerRuntimeStatus {
 export interface CompileOptions {
   affectedTables: Array<'GSUB' | 'GPOS' | 'GDEF'>
   debug?: boolean
+  // Copies the outlines as they are, which is much faster on large fonts.
+  keepOutlines?: boolean
 }
 
 export interface CompileResult {

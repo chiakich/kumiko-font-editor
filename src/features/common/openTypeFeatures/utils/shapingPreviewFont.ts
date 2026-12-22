@@ -2,6 +2,7 @@ import { buildSfntInWorker } from '@/lib/fontFormats/previewSfntWorkerClient'
 import { getBinaryExportGlyphList } from '@/lib/fontFormats/fontBinaryFormat'
 import { compileManagedFontFeatures } from '@/lib/openTypeFeatures/compileManagedFontFeatures'
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import { useStore } from '@/store'
 import type { FontData } from '@/domain'
 
 // Store updates are immutable, so object identity is the change signal: a new
@@ -11,31 +12,63 @@ const cache = new WeakMap<FontData, WeakMap<object, Promise<ArrayBuffer>>>()
 // Stand-in cache key for a font with no feature state at all.
 const NO_FEATURES_KEY = {}
 
+// Rule and kerning edits leave the glyphs alone, and drawing them is most of
+// the work, so the font without features is kept on its own.
+const outlineFontCache = new WeakMap<
+  FontData['glyphs'],
+  { key: string; buffer: Promise<ArrayBuffer> }
+>()
+
+const getOutlineFontBuffer = (fontData: FontData) => {
+  const { projectId } = useStore.getState()
+  const { fontInfo, unitsPerEm, lineMetricsHorizontalLayout, glyphOrder } =
+    fontData
+  const key = JSON.stringify([
+    projectId,
+    fontInfo,
+    unitsPerEm,
+    lineMetricsHorizontalLayout,
+    glyphOrder,
+  ])
+  const cached = outlineFontCache.get(fontData.glyphs)
+  if (cached?.key === key) {
+    return cached.buffer
+  }
+  const buffer = buildSfntInWorker({
+    projectId,
+    fontData: { fontInfo, unitsPerEm, lineMetricsHorizontalLayout },
+    glyphs: getBinaryExportGlyphList(fontData),
+  })
+  outlineFontCache.set(fontData.glyphs, { key, buffer })
+  buffer.catch(() => {
+    if (outlineFontCache.get(fontData.glyphs)?.buffer === buffer) {
+      outlineFontCache.delete(fontData.glyphs)
+    }
+  })
+  return buffer
+}
+
 const buildPreviewFontBuffer = async (
   fontData: FontData,
   openTypeFeatures: OpenTypeFeaturesState | undefined
 ): Promise<ArrayBuffer> => {
-  const glyphs = getBinaryExportGlyphList(fontData)
   // The outline serialization runs in a worker; the feature compile runs on
   // the shared persistent compiler worker. The main thread only coordinates.
-  const sfntBuffer = await buildSfntInWorker({
-    fontData: {
-      fontInfo: fontData.fontInfo,
-      unitsPerEm: fontData.unitsPerEm,
-      lineMetricsHorizontalLayout: fontData.lineMetricsHorizontalLayout,
-      openTypeFeatures,
+  const outlineFont = await getOutlineFontBuffer(fontData)
+  // The compiler takes its input buffer over, so it gets a copy.
+  return compileManagedFontFeatures(
+    outlineFont.slice(0),
+    openTypeFeatures,
+    {
       kerningGroups: fontData.kerningGroups,
       kerningPairs: fontData.kerningPairs,
       verticalKerningPairs: fontData.verticalKerningPairs,
+      availableGlyphIds: new Set(
+        getBinaryExportGlyphList(fontData).map((glyph) => glyph.id)
+      ),
     },
-    glyphs,
-  })
-  return compileManagedFontFeatures(sfntBuffer, openTypeFeatures, {
-    kerningGroups: fontData.kerningGroups,
-    kerningPairs: fontData.kerningPairs,
-    verticalKerningPairs: fontData.verticalKerningPairs,
-    availableGlyphIds: new Set(glyphs.map((glyph) => glyph.id)),
-  })
+    { keepOutlines: true }
+  )
 }
 
 // Compiles the current canonical font (outlines + feature state) into a binary

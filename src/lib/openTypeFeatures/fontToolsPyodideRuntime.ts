@@ -90,7 +90,7 @@ const runPythonCompile = (
   const resultProxy = pyodide.runPython(
     `kumiko_compile_fea(${JSON.stringify(inputPath)}, ${JSON.stringify(
       feaPath
-    )}, ${JSON.stringify(outputPath)}, ${JSON.stringify(options.affectedTables)})`
+    )}, ${JSON.stringify(outputPath)}, ${JSON.stringify(options.affectedTables)}, ${options.keepOutlines ? 'True' : 'False'})`
   ) as PyProxyLike
 
   try {
