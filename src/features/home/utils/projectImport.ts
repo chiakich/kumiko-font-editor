@@ -17,6 +17,7 @@ import {
   type ImportedGlyphsProject,
 } from '@/lib/fontFormats/adapters/glyphs'
 import type { FontData } from '@/domain'
+export { unpackZip } from '@/lib/fontFormats/unpackZip'
 import type { KumikoProjectSourceData } from '@/lib/project/kumikoProjectTypes'
 
 export interface ImportedKumikoProject {

@@ -40,11 +40,15 @@ export const useLocalImport = (input: {
   }, [])
 
   const importFiles = async (
-    selectedFiles: File[],
+    uploadedFiles: File[],
     options: { designspacePath?: string | null } = {}
   ) => {
-    const { importLocalProjectFiles, listLocalUfoDesignspaceCandidates } =
-      await loadProjectImport()
+    const {
+      importLocalProjectFiles,
+      listLocalUfoDesignspaceCandidates,
+      unpackZip,
+    } = await loadProjectImport()
+    const selectedFiles = await unpackZip(uploadedFiles)
     if (!options.designspacePath) {
       const candidates = await listLocalUfoDesignspaceCandidates(selectedFiles)
       if (candidates.length > 1) {
