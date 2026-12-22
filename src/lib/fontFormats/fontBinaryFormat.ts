@@ -1,3 +1,5 @@
+// A path that does not exist fails the build.
+import woff2WasmUrl from '../../../node_modules/fonteditor-core/woff2/woff2.wasm?url'
 import opentype from 'opentype.js'
 import {
   compileManagedFontFeatures,
@@ -53,11 +55,6 @@ import {
 } from '@/lib/fontFormats/fontInfoTables'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
-const WOFF2_WASM_URL = new URL(
-  '../../node_modules/fonteditor-core/woff2/woff2.wasm',
-  import.meta.url
-).href
-
 export type BinaryFontExportFormat = 'ttf' | 'otf' | 'woff' | 'woff2'
 
 const loadFontEditorCore = async () => (await import('fonteditor-core')).default
@@ -75,7 +72,14 @@ const toExactArrayBuffer = (buffer: ArrayBuffer | Uint8Array) => {
 const ensureWoff2Ready = async () => {
   const fonteditorCore = await loadFontEditorCore()
   if (!fonteditorCore.woff2.isInited()) {
-    await fonteditorCore.woff2.init(WOFF2_WASM_URL)
+    // init() never settles when the file cannot be read.
+    const response = await fetch(woff2WasmUrl).catch(() => null)
+    if (!response?.ok) {
+      throw new Error('無法載入 WOFF2 轉換程式，請確認網路連線後再試一次。')
+    }
+    const url = URL.createObjectURL(await response.blob())
+    await fonteditorCore.woff2.init(url)
+    URL.revokeObjectURL(url)
   }
   return fonteditorCore
 }
