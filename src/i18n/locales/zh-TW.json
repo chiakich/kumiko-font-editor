@@ -709,7 +709,7 @@
     "loadGitHubProjectPrompt": "是否要載入以下 GitHub 專案？",
     "loadProject": "載入專案",
     "localImport": "本地匯入",
-    "localImportDescription": "支援拖曳上傳（自動辨識資料夾/檔案），或手動選擇資料夾、字型檔案（.ufo/.ttf/.otf/.woff/.woff2）",
+    "localImportDescription": "支援拖曳上傳（自動辨識資料夾/檔案），或手動選擇資料夾、檔案（.glyphs/.ttf/.otf/.woff/.woff2，或裝有 UFO、字型的 .zip）",
     "chooseDesignspaceTitle": "選擇 Designspace",
     "chooseDesignspaceDescription": "這個資料夾裡有多個 .designspace。每個 designspace 都是一份 variable font / family 的組裝 recipe；請選擇這次要匯入的入口。",
     "designspaceAxes": "軸: {{axes}}",

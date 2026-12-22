@@ -240,7 +240,8 @@ const makeFont = (signature: Uint8Array, unsorted: Map<string, Uint8Array>) => {
 }
 
 // Tables without data are left out.
-export const replaceFontTables = (
+export const withFontTables = (
+  signature: Uint8Array,
   font: ArrayBuffer,
   changes: Record<string, Uint8Array | undefined>
 ): ArrayBuffer => {
@@ -249,8 +250,13 @@ export const replaceFontTables = (
     if (bytes) tables.set(tag, bytes)
     else tables.delete(tag)
   }
-  return makeFont(new Uint8Array(font, 0, 4), tables)
+  return makeFont(signature, tables)
 }
+
+export const replaceFontTables = (
+  font: ArrayBuffer,
+  changes: Record<string, Uint8Array | undefined>
+) => withFontTables(new Uint8Array(font, 0, 4), font, changes)
 
 const inflate = async (woff: ArrayBuffer, offset: number, length: number) =>
   new Uint8Array(

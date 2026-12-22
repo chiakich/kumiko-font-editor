@@ -53,6 +53,10 @@ import {
   makeInfoTables,
   type ExportStyle,
 } from '@/lib/fontFormats/fontInfoTables'
+import {
+  makeTrueTypeOutline,
+  toTrueTypeFont,
+} from '@/lib/fontFormats/trueTypeOutlines'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
 export type BinaryFontExportFormat = 'ttf' | 'otf' | 'woff' | 'woff2'
@@ -874,6 +878,7 @@ export const toPostScriptFontName = (familyName: string, styleName: string) => {
 interface ExportGlyphListInput extends ExportStyle {
   // Masters that will be merged need the same tables.
   isSetVertically?: boolean
+  hasTrueTypeOutlines?: boolean
   fontData: Pick<
     FontData,
     | 'fontInfo'
@@ -932,10 +937,17 @@ const mapCodePoints = (glyphs: GlyphData[], names: string[]) => {
   return glyphByCodePoint
 }
 
+const getInkRange = (glyph: opentype.Glyph) => {
+  const bounds = glyph.getBoundingBox()
+  return bounds.isEmpty()
+    ? { yMin: 0, yMax: 0 }
+    : { yMin: Math.round(bounds.y1), yMax: Math.round(bounds.y2) }
+}
+
 const buildVerticalTables = (
   { fontData, glyphs }: Pick<ExportGlyphListInput, 'fontData' | 'glyphs'>,
   names: string[],
-  outlines: opentype.Glyph[]
+  inkRanges: { yMin: number; yMax: number }[]
 ) => {
   const unitsPerEm = fontData.unitsPerEm ?? 1000
   const defaultOrigin = getDefaultVerticalOrigin(
@@ -944,15 +956,14 @@ const buildVerticalTables = (
   )
   const glyphsById = new Map(glyphs.map((glyph) => [glyph.id, glyph]))
   return makeVerticalTables(
-    outlines.map((outline, index) => {
+    inkRanges.map(({ yMin, yMax }, index) => {
       const glyph = glyphsById.get(names[index])
-      const bounds = outline.getBoundingBox()
       return {
         ...(glyph
           ? getVerticalPlace(glyph, defaultOrigin, unitsPerEm)
           : { advance: unitsPerEm, origin: defaultOrigin }),
-        yMin: bounds.isEmpty() ? 0 : Math.round(bounds.y1),
-        yMax: bounds.isEmpty() ? 0 : Math.round(bounds.y2),
+        yMin,
+        yMax,
       }
     }),
     defaultOrigin,
@@ -1036,20 +1047,27 @@ export const buildExportSfntBuffer = (
     input.fontData.lineMetricsHorizontalLayout ?? {}
   font.ascender = ascender?.value ?? font.ascender
   font.descender = -Math.abs(descender?.value ?? font.descender)
+  const outlines = input.hasTrueTypeOutlines
+    ? glyphs.map((glyph) => makeTrueTypeOutline(glyph, font.unitsPerEm))
+    : null
   const plain = font.toArrayBuffer()
   const buffer = replaceFontTables(plain, {
     ...makeInfoTables(plain, { ...input, postScriptName }),
     cmap: makeCmapTable(mapCodePoints(input.glyphs, names)),
     ...((input.isSetVertically ?? isSetVertically(input.glyphs)) &&
-      buildVerticalTables(input, names, glyphs)),
+      buildVerticalTables(input, names, outlines ?? glyphs.map(getInkRange))),
+    // Only for CFF outlines.
+    ...(outlines && { VORG: undefined }),
   })
+  if (outlines) return toTrueTypeFont(buffer, outlines, names)
   return isCidKeyed ? toCidKeyedFont(buffer, names) : buffer
 }
 
 export const exportGlyphListAsBinary = (
   input: ExportGlyphListInput & { format: BinaryFontExportFormat }
 ) => {
-  const sfntBuffer = buildExportSfntBuffer(input)
+  const hasTrueTypeOutlines = input.format === 'ttf'
+  const sfntBuffer = buildExportSfntBuffer({ ...input, hasTrueTypeOutlines })
   const getOutputBuffer = async () => {
     const compiled = await compileManagedFontFeatures(
       sfntBuffer,
@@ -1063,9 +1081,10 @@ export const exportGlyphListAsBinary = (
       }
     )
 
-    const compiledBuffer = needsCidKeys(input.glyphs.length + 1)
-      ? withoutGlyphNames(compiled)
-      : compiled
+    const compiledBuffer =
+      hasTrueTypeOutlines || needsCidKeys(input.glyphs.length + 1)
+        ? withoutGlyphNames(compiled)
+        : compiled
 
     if (input.format === 'woff') {
       const fonteditorCore = await loadFontEditorCore()
