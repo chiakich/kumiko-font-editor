@@ -5,6 +5,7 @@ interface NumberFieldProps {
   min?: number
   max?: number
   value: string | number | undefined
+  onBlur?: () => void
   onChange: (value: string) => void
 }
 
@@ -13,6 +14,7 @@ export function NumberField({
   min,
   max,
   value,
+  onBlur,
   onChange,
 }: NumberFieldProps) {
   return (
@@ -22,9 +24,16 @@ export function NumberField({
         min={min}
         max={max}
         value={String(value ?? '')}
+        onBlur={onBlur}
         onValueChange={(details) => onChange(details.value)}
       >
         <NumberInput.Input
+          // Would set the lowest or highest number instead of moving the cursor.
+          onKeyDownCapture={(event) => {
+            if (event.key === 'Home' || event.key === 'End') {
+              event.stopPropagation()
+            }
+          }}
           bg="card"
           borderColor="controlBorder"
           borderRadius="control"

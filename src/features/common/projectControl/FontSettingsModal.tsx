@@ -41,7 +41,10 @@ interface FontSettingsModalProps {
   isOpen: boolean
   projectTitle: string
   onClose: () => void
-  onSave: (update: Partial<FontData>, renamedAxes: RenamedAxes) => void
+  onSave: (
+    update: Partial<FontData>,
+    renamedAxes: RenamedAxes
+  ) => Promise<boolean>
 }
 
 export function FontSettingsModal({
@@ -164,16 +167,21 @@ export function FontSettingsModal({
   }
   const [initialUpdate] = useState(buildUpdate)
 
-  const handleSave = () => {
+  const apply = async () => {
     // Another window may have changed the rest since this dialog was opened.
     const changes = Object.entries(buildUpdate()).filter(
       ([key, value]) =>
         JSON.stringify(value) !==
         JSON.stringify(initialUpdate[key as keyof typeof initialUpdate])
     )
-    if (changes.length > 0) {
-      onSave(Object.fromEntries(changes), renamedAxes)
-    }
+    return (
+      changes.length === 0 ||
+      (await onSave(Object.fromEntries(changes), renamedAxes))
+    )
+  }
+
+  const handleSave = () => {
+    void apply()
     onClose()
   }
 
@@ -225,9 +233,10 @@ export function FontSettingsModal({
       </Tabs.Content>
       <Tabs.Content value="1" p={0} h="100%" overflow="auto">
         <FontSourcesTab
-          fontData={fontData}
           axes={axes}
           sources={sources}
+          onApply={apply}
+          onClose={onClose}
           onSourcesChange={setSources}
         />
       </Tabs.Content>
