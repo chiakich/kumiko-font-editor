@@ -114,3 +114,12 @@ export const normalizeRawFeatureSnippets = <
     rawFeatureSnippets: splitRawFeatureTextIntoSnippets(rawFeatureText),
   } as unknown as T
 }
+
+// Classified text is written out as rules, never as the text itself.
+export const isRawFeatureTextClassified = (state: OpenTypeFeaturesState) =>
+  (state.sourceSections ?? []).some(
+    (section) =>
+      section.textRef === 'rawFeatureText' &&
+      section.meta?.classifiedIntoModel === true &&
+      section.meta?.preserveRawTextInGeneratedFea === false
+  )
