@@ -63,6 +63,8 @@ interface TouchInput extends Point {
 const MOUSE_CLICK_MARGIN = 10
 const TOUCH_CLICK_MARGIN = 22
 const MULTI_TAP_MS = 400
+// Mouse and pen presses further apart than this are separate clicks.
+const CLICK_SLOP = 4
 
 export class SceneController {
   canvasController: CanvasController
@@ -93,7 +95,9 @@ export class SceneController {
   onPreviewGlyphMetrics: SceneControllerOptions['onPreviewGlyphMetrics']
   onClearPreviewGlyphMetrics: SceneControllerOptions['onClearPreviewGlyphMetrics']
   private activePointerId: number | null = null
-  private lastTap: (Point & { time: number; count: number }) | null = null
+  private lastTap:
+    | (Point & { time: number; count: number; target: string })
+    | null = null
   private readonly touchGesture = new TouchGesture<TouchInput>({
     onPinch: (from, to) => this.canvasController.pinch(from, to),
     onDragStart: ({ source }) => this.startTool(source),
@@ -158,6 +162,7 @@ export class SceneController {
     if (this.activeTool) {
       this.activeTool.deactivate()
     }
+    this.lastTap = null
 
     this.sceneModel.selectionRect = undefined
     this.sceneModel.selectionTransformBounds = undefined
@@ -234,14 +239,19 @@ export class SceneController {
   private handlePointerDown(event: PointerEvent) {
     if (!this.activeTool || event.button !== 0) return
     const isTouch = event.pointerType === 'touch'
-    this.mouseClickMargin = isTouch ? TOUCH_CLICK_MARGIN : MOUSE_CLICK_MARGIN
     if (isTouch) {
       event.preventDefault()
+      // A palm must not end the stroke of a pen or mouse.
+      if (this.activePointerId !== null && !this.touchGesture.isActive) return
+      this.mouseClickMargin = TOUCH_CLICK_MARGIN
       this.canvasController.canvas.setPointerCapture(event.pointerId)
       this.canvasController.isTouching = true
       this.touchGesture.down(this.touchInputOf(event))
     } else if (event.isPrimary && this.activePointerId === null) {
       event.preventDefault()
+      this.touchGesture.reset()
+      this.canvasController.isTouching = false
+      this.mouseClickMargin = MOUSE_CLICK_MARGIN
       this.canvasController.canvas.setPointerCapture(event.pointerId)
       this.startTool(event)
     }
@@ -260,6 +270,7 @@ export class SceneController {
       event.preventDefault()
       coalescedEventsOf(event).forEach((item) => this.pushToTool(item))
     } else {
+      this.mouseClickMargin = MOUSE_CLICK_MARGIN
       this.activeTool.handleHover(this.pointerEventToToolEvent(event))
     }
   }
@@ -306,28 +317,56 @@ export class SceneController {
   }
 
   private pushToTool(event: PointerEvent) {
+    if (event.pointerId !== this.activePointerId) return
+    if (
+      this.lastTap &&
+      distance(this.lastTap, { x: event.pageX, y: event.pageY }) > CLICK_SLOP
+    ) {
+      this.lastTap = null
+    }
     this._eventStream?.push(this.pointerEventToToolEvent(event))
   }
 
   private finishTool(event: PointerEvent) {
-    if (this._eventStream) {
+    if (event.pointerId !== this.activePointerId) return
+    if (event.type === 'pointercancel') {
+      // Its position means nothing, so the stroke ends at the last move.
+      this.lastTap = null
+    } else {
       this.pushToTool(event)
-      this._eventStream.end()
-      this._eventStream = null
     }
+    this._eventStream?.end()
+    this._eventStream = null
     this.activePointerId = null
   }
 
   // Pointer events always report a click count of zero.
   private countTap(event: PointerEvent) {
     const { pageX: x, pageY: y, timeStamp: time } = event
+    const slop = event.pointerType === 'touch' ? TOUCH_CLICK_MARGIN : CLICK_SLOP
+    const target = this.tapTargetAt(event)
     const isRepeat =
       this.lastTap !== null &&
       time - this.lastTap.time < MULTI_TAP_MS &&
-      distance(this.lastTap, { x, y }) < this.mouseClickMargin
+      distance(this.lastTap, { x, y }) <= slop &&
+      this.lastTap.target === target
     const count = isRepeat && this.lastTap ? this.lastTap.count + 1 : 1
-    this.lastTap = { x, y, time, count }
+    this.lastTap = { x, y, time, count, target }
     return count
+  }
+
+  private tapTargetAt(event: PointerEvent) {
+    const hit = this.hitTestAtPoint(
+      this.localPoint(event),
+      this.mouseClickMargin
+    )
+    const target =
+      'pointIndex' in hit
+        ? hit.pointIndex
+        : 'pathHit' in hit
+          ? hit.pathHit.segment.key
+          : ''
+    return `${this.sceneModel.glyph?.glyphId ?? ''}|${hit.type}|${target}`
   }
 
   private handleDoubleClick() {

@@ -261,9 +261,13 @@ export function OverviewSearchInput({
           enterKeyHint="search"
           onChange={(event) => setLocalSearchQuery(event.target.value)}
           onKeyDown={(event) => {
-            // Enter also confirms a character in an input method.
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-              event.currentTarget.blur()
+            // Enter also confirms a character in an input method, which Safari
+            // reports only through the key code.
+            if (
+              event.key === 'Enter' &&
+              !event.nativeEvent.isComposing &&
+              event.keyCode !== 229
+            ) {
               onSubmit()
             }
           }}

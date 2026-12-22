@@ -20,7 +20,13 @@ export function EditorLayout() {
   useEffect(
     () =>
       useStore.subscribe((state, previous) => {
-        if (state.editorGlyphIds.join() !== previous.editorGlyphIds.join()) {
+        const hasRenamedGlyph = previous.editorGlyphIds.some(
+          (glyphId) => !state.fontData?.glyphs[glyphId]
+        )
+        if (
+          !hasRenamedGlyph &&
+          state.editorGlyphIds.join() !== previous.editorGlyphIds.join()
+        ) {
           setActivePane('center')
         } else if (
           state.editorRightPanelTabRequest !== null &&

@@ -1,4 +1,10 @@
-import { Button, Grid, GridItem, HStack } from '@chakra-ui/react'
+import {
+  Button,
+  Grid,
+  GridItem,
+  HStack,
+  useBreakpointValue,
+} from '@chakra-ui/react'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 import type { WorkspacePane } from '@/features/common/workspaceLayout/workspacePane'
 
@@ -32,6 +38,8 @@ export function WorkspaceLayout({
   onActivePaneChange,
 }: WorkspaceLayoutProps) {
   const panes = { left, center, right }
+  const isNarrow =
+    useBreakpointValue({ base: true, lg: false }, { ssr: false }) ?? false
   const sideDisplay = (pane: WorkspacePane) => ({
     base: activePane === pane ? 'block' : 'none',
     lg: 'block',
@@ -53,7 +61,12 @@ export function WorkspaceLayout({
       overflow="hidden"
       bg={bg}
     >
-      <GridItem area={{ base: 'stage', lg: 'center' }} minW={0} minH={0}>
+      <GridItem
+        area={{ base: 'stage', lg: 'center' }}
+        inert={isNarrow && activePane !== 'center'}
+        minW={0}
+        minH={0}
+      >
         {center.content}
       </GridItem>
       <GridItem
@@ -82,7 +95,7 @@ export function WorkspaceLayout({
         gap={1}
         px={2}
         pt={1}
-        pb="calc(4px + env(safe-area-inset-bottom))"
+        pb={1}
         bg="card"
         borderTopWidth="1px"
         borderColor="border"
