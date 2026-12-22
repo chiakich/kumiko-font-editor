@@ -1,0 +1,148 @@
+import { beforeAll, expect, it } from 'vitest'
+import {
+  appendRawFeatureText,
+  generateFea,
+  getRawFeatureText,
+  type OpenTypeFeaturesState,
+  type SingleSubstitutionRule,
+} from '@/lib/openTypeFeatures'
+import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
+import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
+import { loadShapingRuntime } from './helpers/shapingRuntime'
+import { importFea } from './openTypeFeatureTestHelpers'
+
+const LETTERS = ['a', 'b', 'c', 'f', 'i', 'l', 'x']
+const NAMES = [...LETTERS, 'f_i', 'f_l', 'a.alt', 'b.alt', 'i.TRK', 'i.ROM']
+
+let run: Awaited<ReturnType<typeof loadShapingRuntime>>
+beforeAll(async () => {
+  run = await loadShapingRuntime(
+    NAMES,
+    Object.fromEntries(LETTERS.map((name) => [name, name.charCodeAt(0)]))
+  )
+}, 180000)
+
+const shapeEverywhere = async (fea: string) => {
+  const lines: string[] = []
+  for (const language of [undefined, 'tr', 'ro']) {
+    const glyphs = await run(fea, 'fiflabcxafafxbiab', {
+      language,
+      features: ['+salt'],
+    })
+    lines.push(glyphs.map((g) => `${g.name}:${g.xAdvance}`).join(' '))
+  }
+  return lines
+}
+
+const SYSTEMS =
+  'languagesystem DFLT dflt; languagesystem latn dflt; languagesystem latn TRK;'
+
+const TEXTS = {
+  'one feature in two blocks': `${SYSTEMS}
+    feature liga { sub f i by f_i; } liga;
+    feature liga { sub f l by f_l; } liga;`,
+  'several languages in one block': `${SYSTEMS}
+    lookup A { sub a by a.alt; } A;
+    feature salt {
+      lookup A;
+      script latn;
+      language TRK; sub i by i.TRK;
+      language ROM exclude_dflt; sub i by i.ROM;
+    } salt;`,
+  'languages listed one by one': `${SYSTEMS}
+    lookup A { sub f i by f_i; } A;
+    feature liga {
+      script DFLT; language dflt; lookup A;
+      script latn; language dflt; lookup A;
+      language TRK exclude_dflt;
+    } liga;
+    feature locl { script latn; language TRK; sub i by i.TRK; } locl;`,
+  'different kinds of rules side by side': `${SYSTEMS}
+    feature liga { sub f i by f_i; sub a by a.alt; sub f l by f_l; } liga;
+    feature kern { pos x a.alt -50; pos b <0 0 -20 0>; } kern;`,
+  'a script nobody declared': `
+    feature liga { sub f i by f_i; } liga;
+    feature salt { sub a by a.alt; script latn; sub b by b.alt; } salt;`,
+  'lookups shared between features': `${SYSTEMS}
+    feature liga { lookup B { sub b by b.alt; } B; sub f i by f_i; } liga;
+    feature calt { sub a b' lookup B; sub x f' lookup B b; } calt;
+    feature salt { lookup B; } salt;`,
+  'flags that last until the next script': `${SYSTEMS}
+    feature liga {
+      lookupflag IgnoreMarks; sub f i by f_i;
+      lookup M { sub f l by f_l; } M;
+      script latn; sub a by a.alt;
+    } liga;`,
+}
+
+it.each(Object.entries(TEXTS))('reads %s', async (_, text) => {
+  const state = importFea(text)
+  expect(isRawFeatureTextClassified(state)).toBe(true)
+  const generated = generateFea(state).text
+  const expected = await shapeEverywhere(text)
+  expect(await shapeEverywhere(generated)).toEqual(expected)
+  expect(await shapeEverywhere(generateFea(importFea(generated)).text)).toEqual(
+    expected
+  )
+})
+
+const KERN = `${SYSTEMS} feature kern { pos x a -50; } kern;`
+const kernOf = async (state: OpenTypeFeaturesState) =>
+  (await run(generateFea(state).text, 'xa'))[0].xAdvance
+
+it('adds a feature file without repeating or losing rules', async () => {
+  const state = importFea(KERN)
+  expect(await kernOf(state)).toBe(550)
+
+  expect(appendRawFeatureText(state, KERN)).toBe(state)
+
+  const unreadable =
+    'feature salt { sub a by a.alt; language DEU required; } salt;'
+  const mixed = appendRawFeatureText(state, unreadable)
+  expect(mixed.lookups).toHaveLength(1)
+  expect(getRawFeatureText(mixed)).toBe(unreadable)
+  expect(await kernOf(mixed)).toBe(550)
+  expect(await kernOf(appendRawFeatureText(mixed, KERN))).toBe(550)
+})
+
+it('keeps edited rules when a feature file is added', async () => {
+  const state = importFea('feature salt { sub a by a.alt; } salt;')
+  const [lookup] = state.lookups
+  const edited = updateLookupRule(state, lookup.id, {
+    ...(lookup.rules[0] as SingleSubstitutionRule),
+    target: { kind: 'glyph', glyph: 'c' },
+  })
+  const next = appendRawFeatureText(
+    edited,
+    'feature salt { sub b by b.alt; } salt;'
+  )
+  const shaped = await run(generateFea(next).text, 'abc', {
+    features: ['+salt'],
+  })
+  expect(shaped.map(({ name }) => name)).toEqual(['a', 'b.alt', 'a.alt'])
+})
+
+it('gives saved projects the rules an earlier version left out', () => {
+  const full = importFea(TEXTS['languages listed one by one'])
+  const [section] = full.sourceSections
+  const saved: OpenTypeFeaturesState = {
+    ...full,
+    features: full.features.map((feature) => ({
+      ...feature,
+      entries: feature.entries.slice(0, 1),
+    })),
+    sourceSections: [
+      { ...section, meta: { ...section.meta, classifierVersion: undefined } },
+    ],
+  }
+  expect(generateFea(upgradeRawFeatureRules(saved)).text).toBe(
+    generateFea(full).text
+  )
+
+  const edited = {
+    ...saved,
+    lookups: saved.lookups.map((lookup) => ({ ...lookup, rules: [] })),
+  }
+  expect(upgradeRawFeatureRules(edited).features).toEqual(edited.features)
+})

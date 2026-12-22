@@ -6,6 +6,8 @@ import {
 import {
   getRawFeatureText,
   isRawFeatureTextClassified,
+  joinRawFeatureSnippets,
+  splitRawFeatureTextIntoSnippets,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures/types'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
@@ -22,22 +24,20 @@ const readText = (state: OpenTypeFeaturesState, text: string) =>
 
 export const appendRawFeatureText = (
   state: OpenTypeFeaturesState,
-  text: string
+  addedText: string
 ): OpenTypeFeaturesState => {
   const existing = getRawFeatureText(state)?.trimEnd()
-  const joined = existing ? `${existing}\n\n${text}` : text
-  if (!existing || !isRawFeatureTextClassified(state)) {
-    return readText(state, joined)
+  const known = new Set(state.rawFeatureSnippets?.map(({ text }) => text))
+  const text = joinRawFeatureSnippets(
+    splitRawFeatureTextIntoSnippets(addedText).filter(
+      (snippet) => !known.has(snippet.text)
+    )
+  )
+  if (!text) {
+    return state
   }
-  if (sourceTextStillDescribes(state, existing)) {
-    const next = readText(state, joined)
-    if (isRawFeatureTextClassified(next)) {
-      return next
-    }
-  }
-  // Reading the old text again would undo edits made to its rules, and text
-  // that cannot be read would turn all of them back into text.
-  return readText(
+  // Reading the old text again would undo edits made to its rules.
+  const separate = readText(
     {
       ...state,
       rawFeatureText: undefined,
@@ -48,4 +48,21 @@ export const appendRawFeatureText = (
     },
     text
   )
+  if (
+    isRawFeatureTextClassified(separate) &&
+    separate.sourceSections.every(
+      ({ id, recordRefs }) =>
+        id !== RAW_FEATURE_TEXT_SOURCE_ID || recordRefs.length === 0
+    )
+  ) {
+    return state
+  }
+
+  const isClassified = isRawFeatureTextClassified(state)
+  if (existing && isClassified && !sourceTextStillDescribes(state, existing)) {
+    return separate
+  }
+  const joined = readText(state, existing ? `${existing}\n\n${text}` : text)
+  // Code that cannot be read must not turn the rules back into code.
+  return isClassified && !isRawFeatureTextClassified(joined) ? separate : joined
 }

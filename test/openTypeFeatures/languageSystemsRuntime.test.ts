@@ -1,6 +1,4 @@
 import { beforeAll, expect, it } from 'vitest'
-import { loadPyodide, type PyodideAPI } from 'pyodide'
-import opentype from 'opentype.js'
 import {
   applyAutoFeatureSuggestion,
   buildAutoFeatureSuggestions,
@@ -10,8 +8,6 @@ import {
   type ContextualRule,
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
-import { FONTTOOLS_COMPILER_PYTHON } from '@/lib/openTypeFeatures/fontToolsCompilerPython'
-import { shapeTextWithHarfBuzz } from '@/lib/openTypeFeatures/shapeTextWithHarfBuzz'
 import {
   addRuleToFeature,
   createFeature,
@@ -25,11 +21,17 @@ import {
   setFeatureTagEnabled,
 } from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
+import {
+  loadShapingRuntime,
+  type ShapingOptions,
+} from './helpers/shapingRuntime'
 import { importFea, makeFontData } from './openTypeFeatureTestHelpers'
 
-const ENCODED = ['f', 'i', 'a', 'zero']
 const NAMES = [
-  ...ENCODED,
+  'f',
+  'i',
+  'a',
+  'zero',
   'f_i',
   'a.ss01',
   'a.ss05',
@@ -46,70 +48,22 @@ const accept = (state: OpenTypeFeaturesState, names: string[]) =>
     .filter((suggestion) => suggestion.featureTag !== 'liga')
     .reduce(applyAutoFeatureSuggestion, state)
 
-let pyodide: PyodideAPI
+const CODE_POINTS = { f: 0x66, i: 0x69, a: 0x61, zero: 0x30 }
+
+let run: Awaited<ReturnType<typeof loadShapingRuntime>>
 beforeAll(async () => {
-  pyodide = await loadPyodide()
-  await pyodide.loadPackage('fonttools')
-  pyodide.runPython(FONTTOOLS_COMPILER_PYTHON)
-  const font = new opentype.Font({
-    familyName: 'KumikoLanguageTest',
-    styleName: 'Regular',
-    unitsPerEm: 1000,
-    ascender: 800,
-    descender: -200,
-    glyphs: ['.notdef', ...NAMES].map((name) => {
-      const path = new opentype.Path()
-      path.moveTo(0, 0)
-      path.lineTo(500, 0)
-      path.lineTo(500, 700)
-      path.close()
-      return new opentype.Glyph({
-        name,
-        unicode: ENCODED.includes(name)
-          ? name === 'zero'
-            ? 0x30
-            : name.charCodeAt(0)
-          : undefined,
-        advanceWidth: 600,
-        path,
-      })
-    }),
-  })
-  pyodide.FS.writeFile('/tmp/in.otf', new Uint8Array(font.toArrayBuffer()))
+  run = await loadShapingRuntime(NAMES, CODE_POINTS)
 }, 180000)
 
-const shapeGlyphs = async (
+const shapeGlyphs = (
   state: OpenTypeFeaturesState,
   text: string,
-  options: { language?: string; features?: string[] } = {},
+  options: ShapingOptions = {},
   extraFea = ''
-) => {
-  pyodide.FS.writeFile('/tmp/feat.fea', generateFea(state).text + extraFea)
-  const proxy = pyodide.runPython(
-    `kumiko_compile_fea('/tmp/in.otf', '/tmp/feat.fea', '/tmp/out.otf', None, None)`
-  ) as {
-    toJs: (o: { dict_converter: typeof Object.fromEntries }) => unknown
-  }
-  const compiled = proxy.toJs({ dict_converter: Object.fromEntries }) as {
-    ok: boolean
-    message: string
-  }
-  expect(compiled.ok, compiled.message).toBe(true)
-  const bytes = pyodide.FS.readFile('/tmp/out.otf') as Uint8Array
-  const result = await shapeTextWithHarfBuzz(
-    bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength
-    ) as ArrayBuffer,
-    text,
-    { script: 'Latn', ...options }
-  )
-  expect(result.ok).toBe(true)
-  return result.ok ? result.glyphs : []
-}
+) => run(generateFea(state).text + extraFea, text, options)
 
 const shape = async (...input: Parameters<typeof shapeGlyphs>) =>
-  (await shapeGlyphs(...input)).map((glyph) => NAMES[glyph.glyphId - 1])
+  (await shapeGlyphs(...input)).map((glyph) => glyph.name)
 
 const KERN_LATN =
   'feature kern { script latn; language dflt; pos f a -50; } kern;'
