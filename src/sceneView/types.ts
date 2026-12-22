@@ -33,6 +33,8 @@ export interface SceneModel {
   brushPreviewPath?: Path2D
   // Translucent preview of a component about to be inserted (glyph-local).
   componentGhostPath?: Path2D
+  // Outlines a part replacement would remove (glyph-local).
+  componentRemovalPath?: Path2D
   // Destination region of the component being searched (glyph-local).
   componentTargetBox?: {
     xMin: number

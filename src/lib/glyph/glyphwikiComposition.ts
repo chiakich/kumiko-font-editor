@@ -89,7 +89,7 @@ export const getGlyphwikiComposition = async (character: string) => {
 /** 整張組成表（快取共用）。供需要全量掃描的消費者（如語意結構分類）使用。 */
 export const getGlyphwikiCompositionMap = () => getCompositionMap()
 
-const unionBoxes = (boxes: GlyphwikiPartBox[]): GlyphwikiPartBox => ({
+export const unionBoxes = (boxes: GlyphwikiPartBox[]): GlyphwikiPartBox => ({
   x1: Math.min(...boxes.map((box) => box.x1)),
   y1: Math.min(...boxes.map((box) => box.y1)),
   x2: Math.max(...boxes.map((box) => box.x2)),

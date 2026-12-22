@@ -212,7 +212,18 @@
     "kerningIssueMissingGroupReference": "Missing group reference",
     "openInFeatureWorkspace": "Open in feature workspace",
     "unusedGlyphDeleteSaveFailed": "Saving after deletion failed",
-    "unusedGlyphDeleteSaveFailedDescription": "The glyph was removed from the current session but has not been written to the local project."
+    "unusedGlyphDeleteSaveFailedDescription": "The glyph was removed from the current session but has not been written to the local project.",
+    "partForms": "Component form",
+    "partFormSuggested": "Suggested",
+    "partFormUnavailable": "No glyph in this project has it",
+    "partInsert": "Add component",
+    "partNotSeparable": "The components of this glyph cannot be told apart, so this one cannot be swapped on its own.",
+    "partOccurrence": "No. {{index}}",
+    "partPreviewHint": "Red is removed, blue is added. You can undo it afterwards.",
+    "partReplace": "Replace component",
+    "partSources": "Source glyphs",
+    "partSourcesEmpty": "No glyph lets this component be cut out cleanly.",
+    "partSourcesHint": "Pick a source glyph to preview it on the canvas."
   },
   "fontExport": {
     "close": "Close",

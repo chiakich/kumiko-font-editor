@@ -329,11 +329,15 @@ registerVisualizationLayerDefinition({
     fillColor: '#1E88A833',
     strokeColor: '#1E88A8',
     targetBoxColor: '#1E88A866',
+    removalFillColor: '#E5484D40',
+    removalStrokeColor: '#E5484D',
   },
   colorsDarkMode: {
     fillColor: '#81e6d933',
     strokeColor: '#81e6d9',
     targetBoxColor: '#81e6d966',
+    removalFillColor: '#FF636940',
+    removalStrokeColor: '#FF6369',
   },
   draw: (
     canvasController: CanvasController,
@@ -341,7 +345,11 @@ registerVisualizationLayerDefinition({
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (!model.componentGhostPath && !model.componentTargetBox) {
+    if (
+      !model.componentGhostPath &&
+      !model.componentRemovalPath &&
+      !model.componentTargetBox
+    ) {
       return
     }
 
@@ -363,6 +371,13 @@ registerVisualizationLayerDefinition({
         box.xMax - box.xMin,
         box.yMax - box.yMin
       )
+    }
+
+    if (model.componentRemovalPath) {
+      context.fillStyle = parameters.removalFillColor as string
+      context.strokeStyle = parameters.removalStrokeColor as string
+      context.fill(model.componentRemovalPath, 'evenodd')
+      context.stroke(model.componentRemovalPath)
     }
 
     if (model.componentGhostPath) {

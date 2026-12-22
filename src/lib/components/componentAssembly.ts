@@ -21,9 +21,12 @@ export const getFontVerticalBox = (
   fontData: Pick<FontData, 'unitsPerEm' | 'lineMetricsHorizontalLayout'>
 ): FontVerticalBox => {
   const unitsPerEm = fontData.unitsPerEm ?? 1000
-  const top =
-    fontData.lineMetricsHorizontalLayout?.ascender?.value ??
-    Math.round(unitsPerEm * 0.88)
+  const metrics = fontData.lineMetricsHorizontalLayout
+  const ascender = metrics?.ascender?.value ?? Math.round(unitsPerEm * 0.88)
+  const descender = metrics?.descender?.value ?? ascender - unitsPerEm
+  // Many fonts add line spacing evenly above and below the em box.
+  const spacing = Math.max(0, ascender - descender - unitsPerEm)
+  const top = Math.round(ascender - spacing / 2)
   return { top, bottom: top - unitsPerEm }
 }
 
@@ -101,49 +104,124 @@ export const extractPartPaths = (paths: PathData[], partBox: Rect) =>
   })
 
 const GROUP_OVERLAP_THRESHOLD = 0.4
+const NESTED_SHARE = 0.8
+
+const signedAreaOf = (path: PathData) =>
+  path.nodes.reduce((sum, node, index) => {
+    const next = path.nodes[(index + 1) % path.nodes.length]!
+    return sum + node.x * next.y - next.x * node.y
+  }, 0) / 2
+
+const containsPoint = (path: PathData, point: { x: number; y: number }) => {
+  let isInside = false
+  for (let index = 0; index < path.nodes.length; index += 1) {
+    const from = path.nodes[index]!
+    const to = path.nodes[(index + 1) % path.nodes.length]!
+    if (
+      from.y > point.y !== to.y > point.y &&
+      point.x <
+        ((to.x - from.x) * (point.y - from.y)) / (to.y - from.y) + from.x
+    ) {
+      isInside = !isInside
+    }
+  }
+  return isInside
+}
+
+const containsRect = (outer: Rect, inner: Rect) =>
+  outer.xMin <= inner.xMin &&
+  outer.xMax >= inner.xMax &&
+  outer.yMin <= inner.yMin &&
+  outer.yMax >= inner.yMax
+
+// Maps each hole to the outline it is cut from.
+const findHoleOwners = (paths: PathData[]) => {
+  const shapes = paths.flatMap((path) => {
+    const bounds = getPathsBounds([path])
+    return bounds ? [{ path, bounds, area: signedAreaOf(path) }] : []
+  })
+  const owners = new Map<PathData, PathData>()
+  for (const shape of shapes) {
+    const containers = shapes
+      .filter(
+        (other) =>
+          Math.abs(other.area) > Math.abs(shape.area) &&
+          containsRect(other.bounds, shape.bounds) &&
+          containsPoint(other.path, shape.path.nodes[0]!)
+      )
+      .sort((left, right) => Math.abs(left.area) - Math.abs(right.area))
+    const filledSign = Math.sign(containers.at(-1)?.area ?? shape.area)
+    if (Math.sign(shape.area) !== filledSign) {
+      const owner = containers.find(
+        ({ area }) => Math.sign(area) === filledSign
+      )
+      if (owner) {
+        owners.set(shape.path, owner.path)
+      }
+    }
+  }
+  return owners
+}
+
+const shapeMatch = (left: Rect, right: Rect) => {
+  const shared = intersectionArea(left, right)
+  return shared / Math.max(1, rectArea(left) + rectArea(right) - shared)
+}
+
+export const isNested = (left: Rect, right: Rect) =>
+  intersectionArea(left, right) >=
+  NESTED_SHARE * Math.min(rectArea(left), rectArea(right))
+
+const findPartIndex = (path: PathData, partRects: Rect[]) => {
+  const bounds = getPathsBounds([path])
+  if (!bounds) {
+    return -1
+  }
+
+  const area = rectArea(bounds)
+  const candidates = partRects
+    .map((rect, index) => ({
+      rect,
+      index,
+      ratio:
+        area > 0
+          ? intersectionArea(bounds, rect) / area
+          : containsRect(rect, {
+                xMin: (bounds.xMin + bounds.xMax) / 2,
+                xMax: (bounds.xMin + bounds.xMax) / 2,
+                yMin: (bounds.yMin + bounds.yMax) / 2,
+                yMax: (bounds.yMin + bounds.yMax) / 2,
+              })
+            ? 1
+            : 0,
+    }))
+    .filter(({ ratio }) => ratio >= GROUP_OVERLAP_THRESHOLD)
+  if (candidates.length === 0) {
+    return -1
+  }
+  return candidates.reduce((best, candidate) => {
+    // An enclosure's box covers its content too, so there the shape decides.
+    const isBetter = isNested(best.rect, candidate.rect)
+      ? shapeMatch(bounds, candidate.rect) > shapeMatch(bounds, best.rect)
+      : candidate.ratio > best.ratio
+    return isBetter ? candidate : best
+  }).index
+}
 
 // Partition paths among semantic part boxes (e.g. the 火/垔 regions of 煙):
-// each path goes to the box covering most of it; unclaimed paths are
-// returned separately for geometric fallback grouping.
+// each path goes to the box covering most of it, holes with their outline;
+// unclaimed paths are returned separately for geometric fallback grouping.
 export const groupPathsByPartBoxes = (
   paths: PathData[],
   partRects: Rect[]
 ): { groups: PathData[][]; remaining: PathData[] } => {
   const groups: PathData[][] = partRects.map(() => [])
   const remaining: PathData[] = []
+  const holeOwners = findHoleOwners(paths)
 
   for (const path of paths) {
-    const bounds = getPathsBounds([path])
-    if (!bounds) {
-      remaining.push(path)
-      continue
-    }
-
-    const area = rectArea(bounds)
-    let bestIndex = -1
-    let bestRatio = 0
-    for (let index = 0; index < partRects.length; index += 1) {
-      const rect = partRects[index]!
-      const ratio =
-        area > 0
-          ? intersectionArea(bounds, rect) / area
-          : (bounds.xMin + bounds.xMax) / 2 >= rect.xMin &&
-              (bounds.xMin + bounds.xMax) / 2 <= rect.xMax &&
-              (bounds.yMin + bounds.yMax) / 2 >= rect.yMin &&
-              (bounds.yMin + bounds.yMax) / 2 <= rect.yMax
-            ? 1
-            : 0
-      if (ratio > bestRatio) {
-        bestRatio = ratio
-        bestIndex = index
-      }
-    }
-
-    if (bestIndex >= 0 && bestRatio >= GROUP_OVERLAP_THRESHOLD) {
-      groups[bestIndex]!.push(path)
-    } else {
-      remaining.push(path)
-    }
+    const index = findPartIndex(holeOwners.get(path) ?? path, partRects)
+    ;(groups[index] ?? remaining).push(path)
   }
 
   return { groups, remaining }

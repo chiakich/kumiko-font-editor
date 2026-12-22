@@ -61,6 +61,7 @@ interface CanvasSceneModelSyncOptions {
   canvasSize: { width: number; height: number }
   canEdit: boolean
   componentGhostPaths: PathData[] | null
+  partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
   componentTargetRect: {
     xMin: number
     yMin: number
@@ -92,6 +93,7 @@ export function useCanvasSceneModelSync({
   canvasSize,
   canEdit,
   componentGhostPaths,
+  partReplacementPreview,
   componentTargetRect,
   didCenterInitialGlyphRef,
   editorTextCursorIndex,
@@ -117,8 +119,15 @@ export function useCanvasSceneModelSync({
       return
     }
 
-    sceneController.sceneModel.componentGhostPath = componentGhostPaths?.length
-      ? buildPath2DFromPaths(componentGhostPaths)
+    const ghostPaths = componentGhostPaths ?? partReplacementPreview?.added
+    const removedPaths = componentGhostPaths
+      ? null
+      : partReplacementPreview?.removed
+    sceneController.sceneModel.componentGhostPath = ghostPaths?.length
+      ? buildPath2DFromPaths(ghostPaths)
+      : undefined
+    sceneController.sceneModel.componentRemovalPath = removedPaths?.length
+      ? buildPath2DFromPaths(removedPaths)
       : undefined
     sceneController.sceneModel.componentTargetBox =
       componentTargetRect ?? undefined
@@ -127,6 +136,7 @@ export function useCanvasSceneModelSync({
     canvasControllerRef,
     componentGhostPaths,
     componentTargetRect,
+    partReplacementPreview,
     sceneControllerRef,
   ])
 

@@ -167,6 +167,18 @@ describe('getFontVerticalBox', () => {
     ).toEqual({ top: 880, bottom: -120 })
   })
 
+  it('leaves out line spacing added around the em box', () => {
+    expect(
+      getFontVerticalBox({
+        unitsPerEm: 1000,
+        lineMetricsHorizontalLayout: {
+          ascender: { value: 1060 },
+          descender: { value: -340 },
+        },
+      })
+    ).toEqual({ top: 860, bottom: -140 })
+  })
+
   it('falls back to 0.88em', () => {
     expect(getFontVerticalBox({ unitsPerEm: 1000 })).toEqual({
       top: 880,
