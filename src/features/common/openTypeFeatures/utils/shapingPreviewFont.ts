@@ -5,19 +5,26 @@ import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
 import { useStore } from '@/store'
 import type { FontData } from '@/domain'
 
-// Store updates are immutable, so object identity is the change signal: a new
-// fontData or features object means the compiled preview font is stale.
-const cache = new WeakMap<FontData, WeakMap<object, Promise<ArrayBuffer>>>()
+// Undo history keeps old fontData objects alive, so buffers are not tied to
+// them: only the latest fonts are kept. Two compiled ones, because the kerning
+// view and the workspace pass different feature states.
+const COMPILED_FONT_LIMIT = 2
 
-// Stand-in cache key for a font with no feature state at all.
-const NO_FEATURES_KEY = {}
+interface CompiledFont {
+  fontData: FontData
+  openTypeFeatures: OpenTypeFeaturesState | undefined
+  buffer: Promise<ArrayBuffer>
+}
+
+let compiledFonts: CompiledFont[] = []
 
 // Rule and kerning edits leave the glyphs alone, and drawing them is most of
 // the work, so the font without features is kept on its own.
-const outlineFontCache = new WeakMap<
-  FontData['glyphs'],
-  { key: string; buffer: Promise<ArrayBuffer> }
->()
+let outlineFont: {
+  glyphs: FontData['glyphs']
+  key: string
+  buffer: Promise<ArrayBuffer>
+} | null = null
 
 const getOutlineFontBuffer = (fontData: FontData) => {
   const { projectId } = useStore.getState()
@@ -30,19 +37,18 @@ const getOutlineFontBuffer = (fontData: FontData) => {
     lineMetricsHorizontalLayout,
     glyphOrder,
   ])
-  const cached = outlineFontCache.get(fontData.glyphs)
-  if (cached?.key === key) {
-    return cached.buffer
+  if (outlineFont?.glyphs === fontData.glyphs && outlineFont.key === key) {
+    return outlineFont.buffer
   }
   const buffer = buildSfntInWorker({
     projectId,
     fontData: { fontInfo, unitsPerEm, lineMetricsHorizontalLayout },
     glyphs: getBinaryExportGlyphList(fontData),
   })
-  outlineFontCache.set(fontData.glyphs, { key, buffer })
+  outlineFont = { glyphs: fontData.glyphs, key, buffer }
   buffer.catch(() => {
-    if (outlineFontCache.get(fontData.glyphs)?.buffer === buffer) {
-      outlineFontCache.delete(fontData.glyphs)
+    if (outlineFont?.buffer === buffer) {
+      outlineFont = null
     }
   })
   return buffer
@@ -54,10 +60,10 @@ const buildPreviewFontBuffer = async (
 ): Promise<ArrayBuffer> => {
   // The outline serialization runs in a worker; the feature compile runs on
   // the shared persistent compiler worker. The main thread only coordinates.
-  const outlineFont = await getOutlineFontBuffer(fontData)
+  const outlineBuffer = await getOutlineFontBuffer(fontData)
   // The compiler takes its input buffer over, so it gets a copy.
   return compileManagedFontFeatures(
-    outlineFont.slice(0),
+    outlineBuffer.slice(0),
     openTypeFeatures,
     {
       kerningGroups: fontData.kerningGroups,
@@ -78,18 +84,21 @@ export const getShapingPreviewFontBuffer = (
   fontData: FontData,
   openTypeFeatures: OpenTypeFeaturesState | undefined
 ): Promise<ArrayBuffer> => {
-  let byFeatures = cache.get(fontData)
-  if (!byFeatures) {
-    byFeatures = new WeakMap()
-    cache.set(fontData, byFeatures)
+  const cached = compiledFonts.find(
+    (font) =>
+      font.fontData === fontData && font.openTypeFeatures === openTypeFeatures
+  )
+  if (cached) {
+    return cached.buffer
   }
-  const featuresKey = openTypeFeatures ?? NO_FEATURES_KEY
-  let pending = byFeatures.get(featuresKey)
-  if (!pending) {
-    pending = buildPreviewFontBuffer(fontData, openTypeFeatures)
-    byFeatures.set(featuresKey, pending)
-    // A failed compile must not be sticky, or the preview can never recover.
-    pending.catch(() => byFeatures?.delete(featuresKey))
-  }
-  return pending
+  const buffer = buildPreviewFontBuffer(fontData, openTypeFeatures)
+  compiledFonts = [
+    { fontData, openTypeFeatures, buffer },
+    ...compiledFonts,
+  ].slice(0, COMPILED_FONT_LIMIT)
+  // A failed compile must not be sticky, or the preview can never recover.
+  buffer.catch(() => {
+    compiledFonts = compiledFonts.filter((font) => font.buffer !== buffer)
+  })
+  return buffer
 }
