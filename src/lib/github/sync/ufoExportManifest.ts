@@ -6,6 +6,11 @@ import {
 import { buildUfoLibFromFontData } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
+import {
+  basename,
+  dirname,
+  joinRelativePath,
+} from '@/lib/fontFormats/ufoWorkspace'
 import { serializeUfoKerning } from '@/lib/fontFormats/ufoKerning'
 import { isUfoBackgroundLayer } from '@/lib/fontFormats/ufoFormat'
 import type {
@@ -166,13 +171,18 @@ const mergeDesignspaceRules = (
 }
 
 const makeBraceUfoSourceEntries = (
+  project: KumikoProjectRecord,
   braceLayers: KumikoGlyphSpecialLayerMetadata[],
-  usedDirs: Set<string>
+  usedNames: Set<string>
 ): KumikoUfoExportSourceEntry[] =>
   braceLayers.map((layer) => {
-    const relativePath = makeUniqueUfoDir(
+    const filename = makeUniqueUfoDir(
       `${layer.glyphId}-${layer.layerId}.brace`,
-      usedDirs
+      usedNames
+    )
+    const relativePath = joinRelativePath(
+      dirname(project.sourceData?.ufo?.designspacePath ?? ''),
+      filename
     )
     return {
       source: {
@@ -194,7 +204,7 @@ const makeBraceUfoSourceEntries = (
         kerningExtra: null,
       },
       designspaceSource: {
-        filename: relativePath,
+        filename,
         name: layer.name || layer.layerId,
         styleName: layer.name || layer.layerId,
         location: layer.braceLocation ?? {},
@@ -275,6 +285,28 @@ const orderGlyphExportMetadata = <
   ]
 }
 
+// Sources that name a layer have no UFO of their own, so only the imported
+// file knows them.
+const inImportedOrder = (
+  project: KumikoProjectRecord,
+  sources: DesignspaceSourceOut[]
+): DesignspaceSourceOut[] => {
+  const rest = new Set(sources)
+  const imported = (
+    project.sourceData?.ufo?.designspace?.sources ?? []
+  ).flatMap((source): DesignspaceSourceOut[] => {
+    if (source.layer) return [source]
+    const own = sources.find(
+      ({ filename, name }) =>
+        filename === source.filename && name === source.name
+    )
+    if (!own) return []
+    rest.delete(own)
+    return [own]
+  })
+  return [...imported, ...rest]
+}
+
 export const buildKumikoUfoExportManifest = async (
   projectId: string,
   loadedProject?: KumikoProjectRecord
@@ -313,10 +345,16 @@ export const buildKumikoUfoExportManifest = async (
   const bracketLayers = specialLayers.filter(
     (layer) => layer.type === 'bracket' && layer.bracketAxisRules
   )
-  const usedDirs = new Set(
-    baseUfoSourceEntries.map(({ source }) => source.relativePath.toLowerCase())
+  const usedNames = new Set(
+    baseUfoSourceEntries.map(({ source }) =>
+      basename(source.relativePath).toLowerCase()
+    )
   )
-  const braceUfoSourceEntries = makeBraceUfoSourceEntries(braceLayers, usedDirs)
+  const braceUfoSourceEntries = makeBraceUfoSourceEntries(
+    project,
+    braceLayers,
+    usedNames
+  )
   const glyphsById = new Map(glyphs.map((glyph) => [glyph.glyphId, glyph]))
   const ufoSourceEntries = [...baseUfoSourceEntries, ...braceUfoSourceEntries]
   const ufos = ufoSourceEntries.map((entry) => {
@@ -382,9 +420,12 @@ export const buildKumikoUfoExportManifest = async (
       designspaceSource,
     }
   })
-  const designspaceSources = ufos
-    .map((ufo) => ufo.designspaceSource)
-    .filter((source): source is DesignspaceSourceOut => Boolean(source))
+  const designspaceSources = inImportedOrder(
+    project,
+    ufos
+      .map((ufo) => ufo.designspaceSource)
+      .filter((source): source is DesignspaceSourceOut => Boolean(source))
+  )
   const needsDesignspace =
     project.sourceFormat === 'designspace' ||
     designspaceSources.length > 1 ||

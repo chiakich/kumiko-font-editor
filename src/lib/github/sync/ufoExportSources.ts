@@ -10,6 +10,11 @@ import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
+import {
+  basename,
+  dirname,
+  joinRelativePath,
+} from '@/lib/fontFormats/ufoWorkspace'
 import type { UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { kumikoGlyphRecordToGlyphMetadata } from '@/lib/project/kumikoFontDataAdapter'
 import type { FontData, FontSource } from '@/domain'
@@ -182,20 +187,60 @@ export const getGenericExportSources = (
   ]
 }
 
+// Source file names are relative to the designspace, UFO paths to the repo.
+const findImportedSource = (
+  project: KumikoProjectRecord,
+  ufo: KumikoProjectUfoSource
+) => {
+  const { designspace, designspacePath } = project.sourceData?.ufo ?? {}
+  const sources = designspace?.sources.filter(({ layer }) => !layer) ?? []
+  const baseDir = dirname(designspacePath ?? '')
+  return (
+    sources.find(
+      ({ filename }) => joinRelativePath(baseDir, filename) === ufo.relativePath
+    ) ??
+    // An import goes by the folder name alone.
+    sources.find(
+      ({ filename }) => basename(filename) === basename(ufo.relativePath)
+    )
+  )
+}
+
+const findSourceNamed = (project: KumikoProjectRecord, name: string) => {
+  const sources = Object.values(project.sources ?? {})
+  return (
+    sources.find((source) => source.id === name) ??
+    sources.find((source) => source.name === name)
+  )
+}
+
+export const toDesignspaceFilename = (
+  project: KumikoProjectRecord,
+  path: string
+) => {
+  const from = dirname(project.sourceData?.ufo?.designspacePath ?? '')
+    .split('/')
+    .filter(Boolean)
+  const to = path.split('/')
+  let shared = 0
+  while (shared < from.length && from[shared] === to[shared]) shared += 1
+  return [...from.slice(shared).map(() => '..'), ...to.slice(shared)].join('/')
+}
+
 export const getProjectDesignspaceSource = (
   project: KumikoProjectRecord,
   source: KumikoProjectUfoSource,
   index: number
 ): DesignspaceSourceOut | undefined => {
-  const importedSource = project.sourceData?.ufo?.designspace?.sources.find(
-    (candidate) => candidate.filename === source.relativePath
-  )
+  const importedSource = findImportedSource(project, source)
   if (importedSource) {
     return {
-      filename: source.relativePath,
+      filename: importedSource.filename,
       name: importedSource.name,
       styleName: importedSource.styleName,
-      location: importedSource.location,
+      location:
+        findSourceNamed(project, importedSource.name)?.location ??
+        importedSource.location,
     }
   }
 
@@ -205,7 +250,7 @@ export const getProjectDesignspaceSource = (
   }
 
   return {
-    filename: source.relativePath,
+    filename: toDesignspaceFilename(project, source.relativePath),
     name: projectSource.name || projectSource.id,
     styleName: projectSource.name || projectSource.id,
     location: projectSource.location,
@@ -216,22 +261,11 @@ export const getCanonicalLayerIdForUfo = (
   project: KumikoProjectRecord,
   source: KumikoProjectUfoSource
 ) => {
-  const designspaceSource = project.sourceData?.ufo?.designspace?.sources.find(
-    (candidate) => candidate.filename === source.relativePath
-  )
-  if (!designspaceSource) {
-    return source.defaultLayerId
-  }
-
-  const projectSources = Object.values(project.sources ?? {})
-  return (
-    projectSources.find((candidate) => candidate.id === designspaceSource.name)
-      ?.id ??
-    projectSources.find(
-      (candidate) => candidate.name === designspaceSource.name
-    )?.id ??
-    designspaceSource.name
-  )
+  const designspaceSource = findImportedSource(project, source)
+  return designspaceSource
+    ? (findSourceNamed(project, designspaceSource.name)?.id ??
+        designspaceSource.name)
+    : source.defaultLayerId
 }
 
 export const getUfoSource = (
