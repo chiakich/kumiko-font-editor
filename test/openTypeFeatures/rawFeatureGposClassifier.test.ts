@@ -306,7 +306,7 @@ describe('OpenType raw FEA GPOS classifier', () => {
     expect(generateFea(state).text).toContain('pos A V -80 -20;')
   })
 
-  it('accepts raw subtable break hints without preserving them as rules', () => {
+  it('keeps subtable breaks between pairs', () => {
     const state = classifyRawFeatureTextSource(
       setRawFeatureTextSource(
         createEmptyOpenTypeFeaturesState(),
@@ -348,9 +348,7 @@ describe('OpenType raw FEA GPOS classifier', () => {
     ])
 
     const generated = generateFea(state).text
-    expect(generated).toContain('pos A V -80;')
-    expect(generated).toContain('pos T o -40;')
-    expect(generated).not.toContain('subtable;')
+    expect(generated).toMatch(/pos A V -80;[^;]*subtable;[^;]*pos T o -40;/)
   })
 
   it('expands raw enumerated pair positioning into glyph pair rules', () => {

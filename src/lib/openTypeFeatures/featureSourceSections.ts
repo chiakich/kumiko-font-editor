@@ -63,6 +63,56 @@ export const createRawFeatureTextSourceSection = ({
   },
 })
 
+export const RAW_FEATURE_DIAGNOSTIC_PREFIX =
+  'feature-diagnostic-warning-raw-fea-parser'
+
+const recordIdsFor = (
+  state: OpenTypeFeaturesState,
+  kind:
+    | 'languageSystem'
+    | 'feature'
+    | 'lookup'
+    | 'glyphClass'
+    | 'markClass'
+    | 'gdef'
+) =>
+  new Set(
+    (state.sourceSections ?? [])
+      .find((section) => section.id === RAW_FEATURE_TEXT_SOURCE_ID)
+      ?.recordRefs.filter((ref) => ref.kind === kind)
+      .map((ref) => ref.id) ?? []
+  )
+
+export const removeRawFeatureTextClassification = (
+  state: OpenTypeFeaturesState
+): OpenTypeFeaturesState => {
+  const languageSystemIds = recordIdsFor(state, 'languageSystem')
+  const featureIds = recordIdsFor(state, 'feature')
+  const lookupIds = recordIdsFor(state, 'lookup')
+  const glyphClassIds = recordIdsFor(state, 'glyphClass')
+  const markClassIds = recordIdsFor(state, 'markClass')
+  const hasRawGdef = recordIdsFor(state, 'gdef').has('gdef')
+
+  return {
+    ...state,
+    languagesystems: state.languagesystems.filter(
+      (languageSystem) => !languageSystemIds.has(languageSystem.id)
+    ),
+    features: state.features.filter((feature) => !featureIds.has(feature.id)),
+    lookups: state.lookups.filter((lookup) => !lookupIds.has(lookup.id)),
+    glyphClasses: state.glyphClasses.filter(
+      (glyphClass) => !glyphClassIds.has(glyphClass.id)
+    ),
+    markClasses: state.markClasses.filter(
+      (markClass) => !markClassIds.has(markClass.id)
+    ),
+    gdef: hasRawGdef ? null : state.gdef,
+    diagnostics: (state.diagnostics ?? []).filter(
+      (diagnostic) => !diagnostic.id.startsWith(RAW_FEATURE_DIAGNOSTIC_PREFIX)
+    ),
+  }
+}
+
 export const setRawFeatureSnippetsSource = (
   state: OpenTypeFeaturesState,
   snippets: RawFeatureSnippet[],
@@ -72,7 +122,7 @@ export const setRawFeatureSnippetsSource = (
     (section) => section.textRef !== 'rawFeatureText'
   )
   return {
-    ...state,
+    ...removeRawFeatureTextClassification(state),
     rawFeatureText: undefined,
     rawFeatureSnippets: snippets.length > 0 ? snippets : undefined,
     sourceSections:

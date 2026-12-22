@@ -12,6 +12,42 @@ export const stripComments = (text: string) =>
 export const blankRange = (text: string, start: number, end: number) =>
   `${text.slice(0, start)}${' '.repeat(end - start)}${text.slice(end)}`
 
+export interface FeaBlockMatch {
+  body: string
+  end: number
+  name: string
+  raw: string
+  start: number
+}
+
+const collectNamedBlocks = (
+  text: string,
+  keyword: 'feature' | 'lookup',
+  namePattern: string
+) =>
+  [
+    ...text.matchAll(
+      new RegExp(
+        `\\b${keyword}\\s+(${namePattern})\\s*\\{([\\s\\S]*?)\\}\\s*\\1\\s*;`,
+        'g'
+      )
+    ),
+  ].map(
+    (match): FeaBlockMatch => ({
+      body: match[2],
+      end: match.index + match[0].length,
+      name: match[1],
+      raw: match[0],
+      start: match.index,
+    })
+  )
+
+export const collectFeatureBlocks = (text: string) =>
+  collectNamedBlocks(text, 'feature', '[A-Za-z0-9]{4}')
+
+export const collectLookupBlocks = (text: string) =>
+  collectNamedBlocks(text, 'lookup', FEA_NAME_PATTERN)
+
 export const splitStatements = (body: string) =>
   body
     .split(';')

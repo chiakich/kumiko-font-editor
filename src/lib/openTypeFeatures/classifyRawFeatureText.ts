@@ -1,4 +1,13 @@
-import { RAW_FEATURE_TEXT_SOURCE_ID } from '@/lib/openTypeFeatures/featureSourceSections'
+import {
+  RAW_FEATURE_DIAGNOSTIC_PREFIX,
+  RAW_FEATURE_TEXT_SOURCE_ID,
+  removeRawFeatureTextClassification,
+} from '@/lib/openTypeFeatures/featureSourceSections'
+import {
+  mergeRawRecords,
+  type RawRecords,
+} from '@/lib/openTypeFeatures/mergeRawRecords'
+import { parseFeatureBlock } from '@/lib/openTypeFeatures/rawFeatureBlockParser'
 import { toStableIdPart } from '@/lib/openTypeFeatures/ids'
 import {
   getLookupShape,
@@ -15,7 +24,8 @@ import {
 } from '@/lib/openTypeFeatures/rawFeatureGdefParser'
 import {
   blankRange,
-  FEA_NAME_PATTERN,
+  collectFeatureBlocks,
+  collectLookupBlocks,
   isInsideRange,
   makeGlyphClassId,
   makeLanguageSystemId,
@@ -23,70 +33,78 @@ import {
   splitGlyphList,
   splitStatements,
   stripComments,
+  type FeaBlockMatch,
 } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import type {
   FeatureDiagnostic,
   FeatureOrigin,
+  FeatureParams,
   FeatureRecord,
   GdefState,
   GlyphClass,
   LanguageSystem,
-  LookupFlagIR,
   LookupOrigin,
   LookupRecord,
   MarkClass,
   OpenTypeFeaturesState,
-  Rule,
 } from '@/lib/openTypeFeatures/types'
 
 type RawFeatureTextOrigin = 'manual-input' | 'ufo-import'
 
 interface ClassifyRawFeatureTextOptions {
   origin?: RawFeatureTextOrigin
+  // Accepts text as the first classifier did, though it means something else.
+  acceptsMisread?: boolean
 }
 
-interface ParsedLookup {
-  id: string
-  markAttachmentClassId?: string
-  markFilteringSetClassId?: string
-  name: string
-  table: LookupRecord['table']
-  lookupType: LookupRecord['lookupType']
-  lookupFlag: LookupFlagIR
-  rules: Rule[]
-}
-
-interface ParsedRawFeatureText {
-  languageSystems: LanguageSystem[]
-  glyphClasses: GlyphClass[]
-  markClasses: MarkClass[]
+interface ParsedRawFeatureText extends RawRecords {
   gdef: GdefState | null
-  lookups: LookupRecord[]
-  features: FeatureRecord[]
   unsupportedStatements: string[]
+  // Statements that would become rules with another effect.
+  misreadStatements: string[]
 }
 
-interface BlockMatch {
-  body: string
-  end: number
-  name: string
-  raw: string
-  start: number
-}
+// Records the text may refer to without defining them.
+type KnownRecords = Pick<
+  OpenTypeFeaturesState,
+  'glyphClasses' | 'markClasses' | 'lookups'
+>
 
 interface LookupCandidate extends LookupDependencyCandidate {
   record: LookupRecord
   raw: string
 }
 
-const RAW_FEATURE_DIAGNOSTIC_PREFIX =
-  'feature-diagnostic-warning-raw-fea-parser'
-
 const getFeatureOrigin = (origin: RawFeatureTextOrigin): FeatureOrigin =>
   origin === 'ufo-import' ? 'imported' : 'manual'
 
 const getLookupOrigin = (origin: RawFeatureTextOrigin): LookupOrigin =>
   origin === 'ufo-import' ? 'imported' : 'manual'
+
+// Raised when the same text gives different rules than before.
+export const RAW_CLASSIFIER_VERSION = 2
+
+const DRAFT_LOOKUP_ID = 'draft'
+
+const toClassName = (name: string) => (name.startsWith('@') ? name : `@${name}`)
+
+type FeatureBlockEntries = Parameters<typeof parseFeatureBlock>[1]['entries']
+
+const makeLanguageSystem = (
+  script: string,
+  language: string
+): LanguageSystem => ({
+  id: makeLanguageSystemId(script, language),
+  script,
+  language,
+})
+
+const makeUnique = (base: string, used: Set<string>) => {
+  let value = base
+  for (let suffix = 2; used.has(value); suffix += 1) value = `${base}_${suffix}`
+  used.add(value)
+  return value
+}
 
 const makeRawDiagnostic = (
   unsupportedStatements: string[]
@@ -99,27 +117,9 @@ const makeRawDiagnostic = (
   target: { kind: 'global' },
 })
 
-const collectNamedBlocks = (text: string, blockName: 'feature' | 'lookup') =>
-  [
-    ...text.matchAll(
-      new RegExp(
-        `\\b${blockName}\\s+(${blockName === 'feature' ? '[A-Za-z0-9]{4}' : FEA_NAME_PATTERN})\\s*\\{([\\s\\S]*?)\\}\\s*\\1\\s*;`,
-        'g'
-      )
-    ),
-  ].map(
-    (match): BlockMatch => ({
-      body: match[2],
-      end: (match.index ?? 0) + match[0].length,
-      name: match[1],
-      raw: match[0],
-      start: match.index ?? 0,
-    })
-  )
-
 const collectGdefBlocks = (text: string) =>
   [...text.matchAll(/\btable\s+GDEF\s*\{([\s\S]*?)\}\s*GDEF\s*;/g)].map(
-    (match): Omit<BlockMatch, 'name'> & { name: 'GDEF' } => ({
+    (match): FeaBlockMatch => ({
       body: match[1],
       end: (match.index ?? 0) + match[0].length,
       name: 'GDEF',
@@ -129,7 +129,7 @@ const collectGdefBlocks = (text: string) =>
   )
 
 const toLookupRecord = (
-  lookup: ParsedLookup,
+  lookup: Omit<LookupRecord, 'editable' | 'origin' | 'meta'>,
   origin: LookupOrigin
 ): LookupRecord => ({
   id: lookup.id,
@@ -150,21 +150,33 @@ const toLookupRecord = (
 
 const parseRawFeatureText = (
   rawFeatureText: string,
-  sourceOrigin: RawFeatureTextOrigin
+  sourceOrigin: RawFeatureTextOrigin,
+  projectSystems: readonly LanguageSystem[],
+  known: KnownRecords
 ): ParsedRawFeatureText => {
   const featureOrigin = getFeatureOrigin(sourceOrigin)
   const lookupOrigin = getLookupOrigin(sourceOrigin)
   const glyphClasses: GlyphClass[] = []
-  const glyphClassById = new Map<string, GlyphClass>()
+  const glyphClassById = new Map(
+    known.glyphClasses.map((item) => [item.id, item])
+  )
   const markClassById = new Map<string, MarkClass>()
   let gdef: GdefState | null = null
   const lookups: LookupRecord[] = []
   const features: FeatureRecord[] = []
   const languageSystems = new Map<string, LanguageSystem>()
   const unsupportedStatements: string[] = []
-  const glyphClassIdByName = new Map<string, string>()
-  const glyphClassGlyphsByName = new Map<string, string[]>()
-  const markClassIdByName = new Map<string, string>()
+  const misreadStatements: string[] = []
+  const glyphClassIdByName = new Map(
+    known.glyphClasses.map((item) => [toClassName(item.name), item.id])
+  )
+  const glyphClassGlyphsByName = new Map(
+    known.glyphClasses.map((item) => [toClassName(item.name), item.glyphs])
+  )
+  const markClassIdByName = new Map(
+    known.markClasses.map((item) => [toClassName(item.name), item.id])
+  )
+  const positionByLookupId = new Map<string, number>()
   const inlineGlyphClassIdByKey = new Map<string, string>()
   let workingText = stripComments(rawFeatureText)
 
@@ -214,6 +226,15 @@ const parseRawFeatureText = (
     const className = `@${match[1]}`
     const glyphs = splitGlyphList(match[2])
     const classId = makeGlyphClassId(className)
+    // A feature may give a name its own meaning, which one class cannot hold.
+    if (
+      glyphClasses.some(
+        ({ name, glyphs: other }) =>
+          name === className && other.join(' ') !== glyphs.join(' ')
+      )
+    ) {
+      misreadStatements.push(match[0])
+    }
     glyphClassIdByName.set(className, classId)
     const glyphClass: GlyphClass = {
       id: classId,
@@ -287,13 +308,9 @@ const parseRawFeatureText = (
   }
 
   for (const match of workingText.matchAll(
-    /\blanguagesystem\s+([A-Za-z]{4})\s+([A-Za-z0-9_.-]{4})\s*;/g
+    /\blanguagesystem\s+([A-Za-z0-9]{2,4})\s+([A-Za-z0-9]{2,4})\s*;/g
   )) {
-    const languageSystem: LanguageSystem = {
-      id: makeLanguageSystemId(match[1], match[2]),
-      script: match[1],
-      language: match[2],
-    }
+    const languageSystem = makeLanguageSystem(match[1], match[2])
     languageSystems.set(languageSystem.id, languageSystem)
     workingText = blankRange(
       workingText,
@@ -302,25 +319,30 @@ const parseRawFeatureText = (
     )
   }
 
-  const featureBlocks = collectNamedBlocks(workingText, 'feature')
+  const featureBlocks = collectFeatureBlocks(workingText)
   const featureRanges = featureBlocks.map((block) => ({
     start: block.start,
     end: block.end,
   }))
-  const lookupBlocks = collectNamedBlocks(workingText, 'lookup').filter(
+  const lookupBlocks = collectLookupBlocks(workingText).filter(
     (block) => !isInsideRange(block.start, featureRanges)
   )
+  const usedLookupIds = new Set<string>()
   const lookupIdByName = new Map(
-    lookupBlocks.map((block) => [
-      block.name,
-      `lookup_raw_${toStableIdPart(block.name)}`,
-    ])
+    known.lookups.map((lookup) => [lookup.name, lookup.id])
   )
+  for (const { name } of lookupBlocks) {
+    lookupIdByName.set(
+      name,
+      makeUnique(`lookup_raw_${toStableIdPart(name)}`, usedLookupIds)
+    )
+  }
   const lookupCandidates: LookupCandidate[] = []
 
   for (const block of lookupBlocks) {
     const name = block.name
-    const id = `lookup_raw_${toStableIdPart(name)}`
+    const id = lookupIdByName.get(name)!
+    positionByLookupId.set(id, block.start)
     const parsed = parseLookupStatements(
       block.body,
       id,
@@ -354,8 +376,10 @@ const parseRawFeatureText = (
     }
     workingText = blankRange(workingText, block.start, block.end)
   }
-  const partitionedLookupCandidates =
-    partitionLookupCandidates(lookupCandidates)
+  const partitionedLookupCandidates = partitionLookupCandidates(
+    lookupCandidates,
+    known.lookups.map(({ id }) => id)
+  )
   lookups.push(
     ...partitionedLookupCandidates.valid.map((candidate) => candidate.record)
   )
@@ -363,154 +387,130 @@ const parseRawFeatureText = (
     ...partitionedLookupCandidates.invalid.map((candidate) => candidate.raw)
   )
 
-  const committedLookupIdByName = new Map(
-    lookups.map((lookup) => [lookup.name, lookup.id])
+  const knownLookupIdByName = new Map(
+    [...known.lookups, ...lookups].map((lookup) => [lookup.name, lookup.id])
   )
-  const appendLookupId = (lookupIds: string[], lookupId: string) => {
-    if (!lookupIds.includes(lookupId)) lookupIds.push(lookupId)
+  const usedLookupNames = new Set(lookups.map((lookup) => lookup.name))
+  const defaultSystems = [...languageSystems.values(), ...projectSystems]
+  if (defaultSystems.length === 0) {
+    defaultSystems.push(makeLanguageSystem('DFLT', 'dflt'))
   }
-  for (const block of collectNamedBlocks(workingText, 'feature')) {
+  const blocksByTag = new Map<string, FeatureBlockEntries[]>()
+  const paramsByTag = new Map<string, FeatureParams>()
+
+  for (const [blockIndex, block] of collectFeatureBlocks(
+    workingText
+  ).entries()) {
     const tag = block.name
-    let featureBody = block.body
-    const extractedParams = extractFeatureParamsFromBody(featureBody, tag)
-    featureBody = extractedParams.body
+    const extractedParams = extractFeatureParamsFromBody(block.body, tag)
     unsupportedStatements.push(...extractedParams.unsupportedStatements)
-    const scripts = [...featureBody.matchAll(/\bscript\s+([A-Za-z]{4})\s*;/g)]
-    const languages = [
-      ...featureBody.matchAll(/\blanguage\s+([A-Za-z0-9_.-]{4})\s*;/g),
-    ]
-    const script = scripts[0]?.[1] ?? 'DFLT'
-    const language = languages[0]?.[1] ?? 'dflt'
-    const lookupIds: string[] = []
-
-    const localLookupBlocks = collectNamedBlocks(featureBody, 'lookup')
-    const localLookupIdByName = new Map(
-      localLookupBlocks.map((lookupBlock) => [
-        lookupBlock.name,
-        `lookup_raw_${toStableIdPart(tag)}_${toStableIdPart(lookupBlock.name)}`,
-      ])
-    )
-    const featureLookupIdByName = new Map([
-      ...committedLookupIdByName,
-      ...localLookupIdByName,
-    ])
-
-    for (const lookupBlock of localLookupBlocks) {
-      const lookupId = localLookupIdByName.get(lookupBlock.name)
-      if (!lookupId) continue
-
-      const parsed = parseLookupStatements(
-        lookupBlock.body,
-        lookupId,
-        featureOrigin,
-        glyphClassIdByName,
-        glyphClassGlyphsByName,
-        markClassIdByName,
-        featureLookupIdByName,
-        registerInlineGlyphClass
-      )
-      const shape = getLookupShape(parsed.rules)
-      if (parsed.unsupportedStatements.length > 0 || !shape) {
-        unsupportedStatements.push(lookupBlock.raw.trim())
-      } else {
-        const localLookup = toLookupRecord(
-          {
-            id: lookupId,
-            name: lookupBlock.name,
-            table: shape.table,
-            lookupType: shape.lookupType,
-            lookupFlag: parsed.lookupFlag,
-            markAttachmentClassId: parsed.markAttachmentClassId,
-            markFilteringSetClassId: parsed.markFilteringSetClassId,
-            rules: parsed.rules,
-          },
-          lookupOrigin
-        )
-        lookups.push(localLookup)
-        appendLookupId(lookupIds, localLookup.id)
-      }
-      featureBody = blankRange(featureBody, lookupBlock.start, lookupBlock.end)
+    if (extractedParams.featureParams) {
+      paramsByTag.set(tag, extractedParams.featureParams)
     }
+    const entries: FeatureBlockEntries = new Map()
+    blocksByTag.set(tag, [...(blocksByTag.get(tag) ?? []), entries])
 
-    for (const lookupRef of featureBody.matchAll(
-      /\blookup\s+([A-Za-z_][A-Za-z0-9_.-]*)\s*;/g
-    )) {
-      const lookupId = featureLookupIdByName.get(lookupRef[1])
-      if (lookupId) {
-        appendLookupId(lookupIds, lookupId)
-      } else {
-        unsupportedStatements.push(lookupRef[0].trim())
-      }
-    }
-
-    featureBody = featureBody
-      .replace(/\bscript\s+[A-Za-z]{4}\s*;/g, '')
-      .replace(/\blanguage\s+[A-Za-z0-9_.-]{4}\s*;/g, '')
-      .replace(/\blookup\s+[A-Za-z_][A-Za-z0-9_.-]*\s*;/g, '')
-
-    const inlineLookupId = `lookup_raw_${toStableIdPart(tag)}_${features.length}`
-    const parsed = parseLookupStatements(
-      featureBody,
-      inlineLookupId,
-      featureOrigin,
-      glyphClassIdByName,
-      glyphClassGlyphsByName,
-      markClassIdByName,
-      featureLookupIdByName,
-      registerInlineGlyphClass
-    )
-    const shape = getLookupShape(parsed.rules)
-    if (parsed.unsupportedStatements.length > 0) {
-      unsupportedStatements.push(...parsed.unsupportedStatements)
-    }
-    if (shape && parsed.rules.length > 0) {
-      const inlineLookup = toLookupRecord(
-        {
-          id: inlineLookupId,
-          name: `raw_${tag}_${features.length}`,
-          table: shape.table,
-          lookupType: shape.lookupType,
-          lookupFlag: parsed.lookupFlag,
-          markAttachmentClassId: parsed.markAttachmentClassId,
-          markFilteringSetClassId: parsed.markFilteringSetClassId,
-          rules: parsed.rules,
+    unsupportedStatements.push(
+      ...parseFeatureBlock(extractedParams.body, {
+        entries,
+        defaultSystems,
+        reportMisread: (statement) => misreadStatements.push(statement),
+        findLookupId: (name) => knownLookupIdByName.get(name),
+        parse: (body) =>
+          parseLookupStatements(
+            body,
+            DRAFT_LOOKUP_ID,
+            featureOrigin,
+            glyphClassIdByName,
+            glyphClassGlyphsByName,
+            markClassIdByName,
+            knownLookupIdByName,
+            registerInlineGlyphClass
+          ),
+        commit: ({ name, rules, shape, ...lookup }) => {
+          const stableTag = toStableIdPart(tag)
+          const id = makeUnique(
+            `lookup_raw_${stableTag}_${name ? toStableIdPart(name) : blockIndex}`,
+            usedLookupIds
+          )
+          positionByLookupId.set(id, block.start)
+          const lookupName =
+            name ?? makeUnique(`raw_${tag}_${blockIndex}`, usedLookupNames)
+          if (name) {
+            if (usedLookupNames.has(name)) {
+              unsupportedStatements.push(`lookup ${name}`)
+            }
+            usedLookupNames.add(name)
+            knownLookupIdByName.set(name, id)
+          }
+          lookups.push(
+            toLookupRecord(
+              {
+                id,
+                name: lookupName,
+                table: shape.table,
+                lookupType: shape.lookupType,
+                lookupFlag: lookup.lookupFlag,
+                markAttachmentClassId: lookup.markAttachmentClassId,
+                markFilteringSetClassId: lookup.markFilteringSetClassId,
+                rules: rules.map((rule) => ({
+                  ...rule,
+                  id: rule.id.replace(DRAFT_LOOKUP_ID, id),
+                })),
+              },
+              lookupOrigin
+            )
+          )
+          return id
         },
-        lookupOrigin
-      )
-      lookups.push(inlineLookup)
-      appendLookupId(lookupIds, inlineLookup.id)
-    }
+      })
+    )
+    workingText = blankRange(workingText, block.start, block.end)
+  }
 
-    const languageSystem = {
-      id: makeLanguageSystemId(script, language),
-      script,
-      language,
+  for (const [tag, blocks] of blocksByTag) {
+    // Language statements only change what their own block registers.
+    const entries: FeatureBlockEntries = new Map()
+    for (const [key, entry] of blocks.flatMap((block) => [...block])) {
+      const lookupIds = entries.get(key)?.lookupIds ?? []
+      entries.set(key, {
+        ...entry,
+        lookupIds: [...new Set([...lookupIds, ...entry.lookupIds])],
+      })
     }
-    languageSystems.set(languageSystem.id, languageSystem)
+    const stableTag = toStableIdPart(tag)
+    const featureParams = paramsByTag.get(tag)
+    const used = [...entries.values()].filter(
+      ({ lookupIds }) => lookupIds.length > 0
+    )
     features.push({
-      id: `feature_raw_${toStableIdPart(tag)}`,
+      id: `feature_raw_${stableTag}`,
       tag,
       isActive: true,
-      ...(extractedParams.featureParams
-        ? { featureParams: extractedParams.featureParams }
-        : {}),
-      entries: [
-        {
-          id: `feature_entry_raw_${toStableIdPart(tag)}_${toStableIdPart(script)}_${toStableIdPart(language)}`,
-          script,
-          language,
-          lookupIds,
-        },
-      ],
+      ...(featureParams ? { featureParams } : {}),
+      entries: used.map(({ script, language, lookupIds }) => ({
+        id: `feature_entry_raw_${stableTag}_${toStableIdPart(script)}_${toStableIdPart(language)}`,
+        script,
+        language,
+        lookupIds,
+      })),
       origin: featureOrigin,
       meta: {
         sourceSectionId: RAW_FEATURE_TEXT_SOURCE_ID,
         classifiedFromRawFeatureText: true,
       },
     })
-    workingText = blankRange(workingText, block.start, block.end)
+    for (const { script, language } of used) {
+      const system = makeLanguageSystem(script, language)
+      languageSystems.set(system.id, system)
+    }
   }
 
+  // Lookups apply in the order of the text.
+  lookups.sort(
+    (left, right) =>
+      positionByLookupId.get(left.id)! - positionByLookupId.get(right.id)!
+  )
   const leftovers = splitStatements(workingText)
   unsupportedStatements.push(...leftovers)
 
@@ -522,61 +522,8 @@ const parseRawFeatureText = (
     lookups,
     features,
     unsupportedStatements,
+    misreadStatements,
   }
-}
-
-const recordIdsFor = (
-  state: OpenTypeFeaturesState,
-  kind:
-    | 'languageSystem'
-    | 'feature'
-    | 'lookup'
-    | 'glyphClass'
-    | 'markClass'
-    | 'gdef'
-) =>
-  new Set(
-    (state.sourceSections ?? [])
-      .find((section) => section.id === RAW_FEATURE_TEXT_SOURCE_ID)
-      ?.recordRefs.filter((ref) => ref.kind === kind)
-      .map((ref) => ref.id) ?? []
-  )
-
-const removePreviousRawFeatureTextClassification = (
-  state: OpenTypeFeaturesState
-): OpenTypeFeaturesState => {
-  const languageSystemIds = recordIdsFor(state, 'languageSystem')
-  const featureIds = recordIdsFor(state, 'feature')
-  const lookupIds = recordIdsFor(state, 'lookup')
-  const glyphClassIds = recordIdsFor(state, 'glyphClass')
-  const markClassIds = recordIdsFor(state, 'markClass')
-  const hasRawGdef = recordIdsFor(state, 'gdef').has('gdef')
-
-  return {
-    ...state,
-    languagesystems: state.languagesystems.filter(
-      (languageSystem) => !languageSystemIds.has(languageSystem.id)
-    ),
-    features: state.features.filter((feature) => !featureIds.has(feature.id)),
-    lookups: state.lookups.filter((lookup) => !lookupIds.has(lookup.id)),
-    glyphClasses: state.glyphClasses.filter(
-      (glyphClass) => !glyphClassIds.has(glyphClass.id)
-    ),
-    markClasses: state.markClasses.filter(
-      (markClass) => !markClassIds.has(markClass.id)
-    ),
-    gdef: hasRawGdef ? null : state.gdef,
-    diagnostics: (state.diagnostics ?? []).filter(
-      (diagnostic) => !diagnostic.id.startsWith(RAW_FEATURE_DIAGNOSTIC_PREFIX)
-    ),
-  }
-}
-
-const mergeById = <T extends { id: string }>(left: T[], right: T[]) => {
-  const merged = new Map<string, T>()
-  for (const item of left) merged.set(item.id, item)
-  for (const item of right) merged.set(item.id, item)
-  return [...merged.values()]
 }
 
 export const classifyRawFeatureTextSource = (
@@ -586,7 +533,7 @@ export const classifyRawFeatureTextSource = (
   const rawFeatureText = getRawFeatureText(state, {
     includeDisabled: false,
   })?.trim()
-  const baseState = removePreviousRawFeatureTextClassification(state)
+  const baseState = removeRawFeatureTextClassification(state)
   const sourceSections = baseState.sourceSections ?? []
   const sourceSection = sourceSections.find(
     (section) => section.id === RAW_FEATURE_TEXT_SOURCE_ID
@@ -598,8 +545,13 @@ export const classifyRawFeatureTextSource = (
   const parsed = parseRawFeatureText(
     rawFeatureText,
     options.origin ??
-      (sourceSection.origin === 'ufo-import' ? 'ufo-import' : 'manual-input')
+      (sourceSection.origin === 'ufo-import' ? 'ufo-import' : 'manual-input'),
+    baseState.features.length > 0 ? baseState.languagesystems : [],
+    baseState
   )
+  if (!options.acceptsMisread) {
+    parsed.unsupportedStatements.push(...parsed.misreadStatements)
+  }
   const canCommitToModel =
     parsed.unsupportedStatements.length === 0 &&
     (parsed.features.length > 0 ||
@@ -628,6 +580,7 @@ export const classifyRawFeatureTextSource = (
               recordRefs: [],
               meta: {
                 ...section.meta,
+                classifierVersion: RAW_CLASSIFIER_VERSION,
                 classifiedIntoModel: false,
                 preserveRawTextInGeneratedFea: true,
                 unsupportedStatementCount: parsed.unsupportedStatements.length,
@@ -639,42 +592,35 @@ export const classifyRawFeatureTextSource = (
     }
   }
 
+  const { added, state: merged } = mergeRawRecords(baseState, parsed)
   const recordRefs = [
-    ...parsed.languageSystems.map((languageSystem) => ({
+    ...added.languageSystems.map((languageSystem) => ({
       kind: 'languageSystem' as const,
       id: languageSystem.id,
     })),
-    ...parsed.glyphClasses.map((glyphClass) => ({
+    ...added.glyphClasses.map((glyphClass) => ({
       kind: 'glyphClass' as const,
       id: glyphClass.id,
     })),
-    ...parsed.markClasses.map((markClass) => ({
+    ...added.markClasses.map((markClass) => ({
       kind: 'markClass' as const,
       id: markClass.id,
     })),
     ...(parsed.gdef ? [{ kind: 'gdef' as const, id: 'gdef' }] : []),
-    ...parsed.lookups.map((lookup) => ({
+    ...added.lookups.map((lookup) => ({
       kind: 'lookup' as const,
       id: lookup.id,
       table: lookup.table,
     })),
-    ...parsed.features.map((feature) => ({
+    ...added.features.map((feature) => ({
       kind: 'feature' as const,
       id: feature.id,
     })),
   ]
 
   return {
-    ...baseState,
-    languagesystems: mergeById(
-      baseState.languagesystems,
-      parsed.languageSystems
-    ),
-    glyphClasses: mergeById(baseState.glyphClasses, parsed.glyphClasses),
-    markClasses: mergeById(baseState.markClasses, parsed.markClasses),
+    ...merged,
     gdef: parsed.gdef ?? baseState.gdef,
-    lookups: mergeById(baseState.lookups, parsed.lookups),
-    features: mergeById(baseState.features, parsed.features),
     sourceSections: sourceSections.map((section) =>
       section.id === RAW_FEATURE_TEXT_SOURCE_ID
         ? {
@@ -684,6 +630,7 @@ export const classifyRawFeatureTextSource = (
             recordRefs,
             meta: {
               ...section.meta,
+              classifierVersion: RAW_CLASSIFIER_VERSION,
               classifiedIntoModel: true,
               preserveRawTextInGeneratedFea: false,
               parsedFeatureCount: parsed.features.length,

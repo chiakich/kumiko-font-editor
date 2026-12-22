@@ -160,6 +160,8 @@ export interface RuleMeta {
   userOverridden?: boolean
   locked?: boolean
   dirty?: boolean
+  // Pairs before this one do not share a subtable with it.
+  startsSubtable?: boolean
   reason?: string
   provenance?: SourceProvenance
 }
