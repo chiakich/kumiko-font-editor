@@ -18,6 +18,7 @@ import type {
 import {
   deleteKumikoGlyphRecordBatch,
   listKumikoGlyphExportScanForProject,
+  listKumikoGlyphIds,
   loadKumikoProjectRecord,
   loadKumikoGlyphRecords,
   makeKumikoGlyphKey,
@@ -394,9 +395,10 @@ export const applyKumikoRemoteSnapshot = async (input: {
   }
 
   const formerRules = project.sourceData?.ufo?.designspace?.rules ?? []
-  const projectGlyphIds = new Set(project.glyphOrder)
+  const projectGlyphIds = await listKumikoGlyphIds(input.projectId)
   const substitutes = findProjectSubstitutes(
     project,
+    projectGlyphIds,
     input.remoteDesignspace ?? null
   )
 

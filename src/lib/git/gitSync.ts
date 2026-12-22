@@ -70,6 +70,7 @@ import type {
 } from '@/lib/github/sync/types'
 import {
   listKumikoGlyphSyncMetadataForProject,
+  listKumikoGlyphIds,
   listSyncDirtyKumikoGlyphIds,
   loadKumikoProjectRecord,
   makeKumikoGlyphKey,
@@ -937,7 +938,11 @@ export const switchGitProjectBranch = async (input: {
       : null
   const headOids = headTree?.oids ?? null
   const currentPathSet = new Set(currentPaths)
-  const { ownerOf } = findProjectSubstitutes(project, remoteDesignspace)
+  const { ownerOf } = findProjectSubstitutes(
+    project,
+    await listKumikoGlyphIds(input.target.projectId),
+    remoteDesignspace
+  )
   const allEntries: ProjectSyncReport['entries'] = []
   for (const path of new Set([...currentPathSet, ...remoteOids.keys()])) {
     const entity = entityOwning(path)

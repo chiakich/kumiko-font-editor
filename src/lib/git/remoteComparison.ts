@@ -30,6 +30,7 @@ import {
 } from '@/lib/github/sync/ufoExportSources'
 import type { SyncConflictResolution } from '@/lib/github/sync/types'
 import {
+  listKumikoGlyphIds,
   listSyncDirtyKumikoGlyphIds,
   loadKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
@@ -201,6 +202,7 @@ export const compareWithRemote = async (input: {
   )
   const substitutes = findProjectSubstitutes(
     project,
+    await listKumikoGlyphIds(projectId),
     designspaceOid ? await readText(worktree, designspaceOid) : null
   )
   const substituteAt = (path: string) =>

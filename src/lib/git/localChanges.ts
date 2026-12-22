@@ -50,6 +50,7 @@ import {
   type SentMasters,
 } from '@/lib/github/sync/ufoExportSources'
 import {
+  listKumikoGlyphIds,
   listSyncDirtyKumikoGlyphIds,
   loadKumikoGlyphRecords,
   loadKumikoProjectRecord,
@@ -221,14 +222,8 @@ export const refreshSubstitutes = async (
   const { rules = [] } = parseDesignspace(await readText(worktree, oid), path)
   const isSameRules =
     JSON.stringify(rules) === JSON.stringify(ufo.designspace.rules ?? [])
-  if (isSameRules && rules.length === 0) {
-    return
-  }
-  const glyphIds = new Set(project.glyphOrder)
-  const { names, ownersOf } = findSubstitutes(rules, (name) =>
-    glyphIds.has(name)
-  )
-  const owners = new Set(names.flatMap(ownersOf))
+  const glyphIds = await listKumikoGlyphIds(projectId)
+  const { names } = findSubstitutes(rules, (name) => glyphIds.has(name))
   const fixesByUfoId = new Map<string, Record<string, string>>()
   for (const { ufoId, relativePath, contents, ...source } of ufo.ufos) {
     const dir = (
@@ -239,12 +234,15 @@ export const refreshSubstitutes = async (
       worktree,
       headOids.get(`${relativePath}/${dir}/contents.plist`)
     )) as Record<string, string>
-    const substituteFiles = new Set(names.map((name) => listing[name]))
+    const nameByFile = new Map(
+      Object.entries(listing).map(([name, file]) => [file, name])
+    )
+    const mixedUp = Object.keys(contents).flatMap((name) => {
+      const actual = nameByFile.get(contents[name]!)
+      return listing[name] && actual && actual !== name ? [name] : []
+    })
     const fixes = Object.fromEntries(
-      [
-        ...names,
-        ...[...owners].filter((name) => substituteFiles.has(contents[name])),
-      ].flatMap((name) =>
+      [...new Set([...names, ...mixedUp])].flatMap((name) =>
         listing[name] && listing[name] !== contents[name]
           ? [[name, listing[name]]]
           : []
