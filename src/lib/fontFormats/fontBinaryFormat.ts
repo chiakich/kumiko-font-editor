@@ -92,11 +92,26 @@ const NOTDEF = '.notdef'
 const UNNAMED_NOTDEF = 'glyph-0'
 
 const toGlyphId = (glyph: opentype.Glyph, idx: number) => {
-  if (glyph.name) return glyph.name
   if (idx === 0) return NOTDEF
+  // Features cannot name a glyph such as "alef;".
+  const name = glyph.name?.replace(/[^\w.-]/g, '_').replace(/^(?=[\d-])/, '_')
+  if (name && (name === glyph.name || /[A-Za-z0-9]/.test(name))) return name
   if (glyph.unicode !== undefined)
     return `uni${glyph.unicode.toString(16).toUpperCase().padStart(4, '0')}`
   return `glyph-${idx}`
+}
+
+// Two glyphs of a font can have the same name.
+const createGlyphIdMaker = () => {
+  const used = new Set<string>([NOTDEF])
+  return (glyph: opentype.Glyph, idx: number) => {
+    const base = toGlyphId(glyph, idx)
+    if (idx === 0) return base
+    let id = base
+    for (let copy = 1; used.has(id); copy += 1) id = `${base}.${copy}`
+    used.add(id)
+    return id
+  }
 }
 
 const toLineMetric = (value: unknown) =>
@@ -110,7 +125,12 @@ const buildLineMetricsFromOpenTypeFont = (font: opentype.Font) => {
   const os2 = getOpenTypeOs2Table(font)
   const lineMetricsHorizontalLayout = {
     ascender: toLineMetric(os2?.sTypoAscender ?? font.ascender),
-    descender: toLineMetric(os2?.sTypoDescender ?? font.descender),
+    // Some fonts leave out the minus sign here.
+    descender: toLineMetric(
+      Number(os2?.sTypoDescender) > 0
+        ? font.descender
+        : (os2?.sTypoDescender ?? font.descender)
+    ),
     xHeight: toLineMetric(os2?.sxHeight),
     capHeight: toLineMetric(os2?.sCapHeight),
   }
@@ -453,6 +473,7 @@ export const importBinaryFontFile = async (file: File) => {
   const font = opentype.parse(buffer)
   const glyphs: Record<string, GlyphData> = {}
   const glyphOrder: string[] = []
+  const makeGlyphId = createGlyphIdMaker()
 
   for (let idx = 0; idx < font.glyphs.length; idx += 1) {
     const glyph = font.glyphs.get(idx)
@@ -460,7 +481,7 @@ export const importBinaryFontFile = async (file: File) => {
 
     const width = glyph.advanceWidth ?? font.unitsPerEm
     const metrics = buildGlyphMetrics(glyph, width)
-    const glyphId = toGlyphId(glyph, idx)
+    const glyphId = makeGlyphId(glyph, idx)
     glyphOrder.push(glyphId)
     glyphs[glyphId] = {
       id: glyphId,
@@ -849,10 +870,8 @@ export const buildExportSfntBuffer = (
     styleName,
     postScriptName: toPostScriptFontName(familyName, styleName),
     unitsPerEm: input.fontData.unitsPerEm ?? 1000,
-    ascender:
-      input.fontData.lineMetricsHorizontalLayout?.ascender?.value ?? 800,
-    descender:
-      input.fontData.lineMetricsHorizontalLayout?.descender?.value ?? -200,
+    ascender: 800,
+    descender: -200,
     glyphs,
     // @types/opentype.js types these OS/2 fields as strings, but the runtime
     // (and the sfnt it writes) expects numbers; cast to satisfy the checker.
@@ -867,6 +886,11 @@ export const buildExportSfntBuffer = (
       ? { fsSelection: input.fsSelection as unknown as string }
       : {}),
   })
+  // The constructor refuses an ascender of 0 and a descender above 0.
+  const { ascender, descender } =
+    input.fontData.lineMetricsHorizontalLayout ?? {}
+  font.ascender = ascender?.value ?? font.ascender
+  font.descender = descender?.value ?? font.descender
   return replaceFontTable(
     font.toArrayBuffer(),
     'cmap',

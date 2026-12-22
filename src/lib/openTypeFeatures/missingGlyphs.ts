@@ -1,5 +1,6 @@
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
 import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
+import { isValidGlyphName } from '@/lib/openTypeFeatures/validationNames'
 import { getRuleGlyphReferences } from '@/lib/openTypeFeatures/ruleReferences'
 import { splitGlyphList } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import type {
@@ -15,7 +16,7 @@ export const MISSING_GLYPH = 'missing-glyph'
 type HasGlyph = (glyphId: string) => boolean
 
 const isInFont = (name: string, hasGlyph: HasGlyph) => {
-  if (hasGlyph(name)) return true
+  if (hasGlyph(name)) return isValidGlyphName(name)
   const escaped = /^\\(?:(\d+)|(.+))$/.exec(name)
   return Boolean(
     escaped && hasGlyph(escaped[2] ?? `cid${escaped[1].padStart(5, '0')}`)
@@ -163,8 +164,8 @@ export const withoutMissingGlyphs = (
       .map((mark) => ({ ...mark, glyph: keepName(mark.glyph) }))
       .filter(({ glyph }) => glyph),
   }))
-  const emptyMarkClassIds = new Set(
-    markClasses.filter(({ marks }) => marks.length === 0).map(({ id }) => id)
+  const markClassIds = new Set(
+    markClasses.filter(({ marks }) => marks.length > 0).map(({ id }) => id)
   )
   for (let size = -1; size !== emptyClassNames.size; ) {
     size = emptyClassNames.size
@@ -176,13 +177,13 @@ export const withoutMissingGlyphs = (
       if (glyphs.length === 0) emptyClassNames.add(name)
     }
     for (const { id, name } of markClasses) {
-      if (emptyMarkClassIds.has(id)) emptyClassNames.add(name)
+      if (!markClassIds.has(id)) emptyClassNames.add(name)
     }
   }
 
   const keepAnchors = (anchors: Record<string, AnchorPoint>) => {
     const entries = Object.entries(anchors)
-    const kept = entries.filter(([id]) => !emptyMarkClassIds.has(id))
+    const kept = entries.filter(([id]) => markClassIds.has(id))
     return entries.length > 0 && kept.length === 0
       ? null
       : Object.fromEntries(kept)
@@ -201,12 +202,11 @@ export const withoutMissingGlyphs = (
         return anchors ? { ...next, anchors } : { ...next, baseMarks: BLANK }
       }
       case 'markToLigature': {
-        const componentAnchors = next.componentAnchors
-          .map(keepAnchors)
-          .filter((item) => item !== null)
-        return componentAnchors.length === next.componentAnchors.length
-          ? { ...next, componentAnchors }
-          : { ...next, ligatures: BLANK }
+        const kept = next.componentAnchors.map(keepAnchors)
+        return kept.includes(null) &&
+          kept.every((anchors) => !anchors || !Object.keys(anchors).length)
+          ? { ...next, ligatures: BLANK }
+          : { ...next, componentAnchors: kept.map((anchors) => anchors ?? {}) }
       }
       case 'singleSubstitution':
         return deletesGlyph(rule) ? { ...next, replacement: 'NULL' } : next

@@ -56,19 +56,6 @@ const mapMarkAttachments = (
     })
     .filter((entry): entry is MarkAttachment => Boolean(entry))
 
-const missingMarkClassIds = (
-  anchors: Record<string, { x: number; y: number }>,
-  markClassNameById: Map<string, string>
-) =>
-  Object.keys(anchors).filter(
-    (markClassId) => !markClassNameById.has(markClassId)
-  )
-
-const markRuleMissingClassComment = (rule: Rule, missingIds: string[]) => ({
-  kind: 'Comment' as const,
-  value: `Cannot serialize rule ${rule.id}: missing mark class ${missingIds.join(', ')}`,
-})
-
 const markRuleMissingAnchorsComment = (rule: Rule) => ({
   kind: 'Comment' as const,
   value: `Cannot serialize rule ${rule.id}: mark positioning rule has no mark anchors`,
@@ -171,10 +158,6 @@ const ruleToNode = (
         lookahead: rule.lookahead,
       }
     case 'markToBase': {
-      const missingIds = missingMarkClassIds(rule.anchors, markClassNameById)
-      if (missingIds.length > 0) {
-        return markRuleMissingClassComment(rule, missingIds)
-      }
       const marks = mapMarkAttachments(rule.anchors, markClassNameById)
       if (marks.length === 0) {
         return markRuleMissingAnchorsComment(rule)
@@ -187,10 +170,6 @@ const ruleToNode = (
       }
     }
     case 'markToMark': {
-      const missingIds = missingMarkClassIds(rule.anchors, markClassNameById)
-      if (missingIds.length > 0) {
-        return markRuleMissingClassComment(rule, missingIds)
-      }
       const marks = mapMarkAttachments(rule.anchors, markClassNameById)
       if (marks.length === 0) {
         return markRuleMissingAnchorsComment(rule)
@@ -203,19 +182,10 @@ const ruleToNode = (
       }
     }
     case 'markToLigature': {
-      const missingIds = rule.componentAnchors.flatMap((componentAnchors) =>
-        missingMarkClassIds(componentAnchors, markClassNameById)
-      )
-      if (missingIds.length > 0) {
-        return markRuleMissingClassComment(rule, missingIds)
-      }
       const componentMarks = rule.componentAnchors.map((componentAnchors) =>
         mapMarkAttachments(componentAnchors, markClassNameById)
       )
-      if (
-        componentMarks.length === 0 ||
-        componentMarks.some((marks) => marks.length === 0)
-      ) {
+      if (componentMarks.every((marks) => marks.length === 0)) {
         return markRuleMissingAnchorsComment(rule)
       }
       return {
@@ -637,9 +607,6 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
     }
   )
   const lookupById = new Map(state.lookups.map((lookup) => [lookup.id, lookup]))
-  const lookupNameById = new Map(
-    state.lookups.map((lookup) => [lookup.id, lookup.name])
-  )
   const rawReferences = listUndefinedNames(rawSource ?? '')
   const rawUsesProject =
     state.lookups.some(({ name }) => rawReferences.has(name)) ||
@@ -658,8 +625,11 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
       (glyphClass) => [glyphClass.id, toClassName(glyphClass.name)] as const
     ),
   ])
+  // A class is defined by its marks, so one without any cannot be named.
   const markClassNameById = new Map(
-    state.markClasses.map((markClass) => [markClass.id, markClass.name])
+    state.markClasses
+      .filter(({ marks }) => marks.length > 0)
+      .map((markClass) => [markClass.id, markClass.name])
   )
   const activeLookupIds = new Set(
     state.features
@@ -704,6 +674,15 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
       .filter((glyphClass) => glyphClass.glyphs.length > 0)
       .map((glyphClass) => glyphClass.id),
   ])
+  const hasContent = createContentCheck(populatedClassIds)
+  // A rule can only call the lookups that are written.
+  const lookupNameById = new Map(
+    state.lookups
+      .filter(({ rules }) =>
+        rules.some((rule) => !isRuleIncomplete(rule, hasContent))
+      )
+      .map((lookup) => [lookup.id, lookup.name])
+  )
   const lookupBlocks = orderedLookups
     .map((lookup) =>
       lookupToBlock(

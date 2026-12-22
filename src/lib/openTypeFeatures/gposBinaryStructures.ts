@@ -114,6 +114,8 @@ export const readClassDefGlyphIds = (
 
   const classes = new Map<number, number[]>()
   const addGlyph = (classId: number, glyphId: number) => {
+    // Class 0 is for the glyphs that have none, listed here or not.
+    if (classId === 0) return
     const glyphIds = classes.get(classId) ?? []
     glyphIds.push(glyphId)
     classes.set(classId, glyphIds)
