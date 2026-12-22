@@ -21,11 +21,15 @@ import { buildVariableFontWithFontTools } from '@/lib/fontFormats/variableFontEx
 import {
   serializeDesignspace,
   type DesignspaceAxisLabelOut,
-  type DesignspaceRule,
 } from '@/lib/fontFormats/designspace'
+import {
+  listBracketAlternates,
+  type BracketAlternate,
+} from '@/lib/fontFormats/bracketAlternates'
 import {
   getDefaultMasterId,
   getOrderedGlyphLayers,
+  locationKey,
   locationsMatch,
   withFirstMasterLayer,
 } from '@/font/designspaceLocation'
@@ -429,108 +433,38 @@ const formatVariableMasterBakeError = (
 ) =>
   `無法匯出 Variable OTF：source「${source.name}」${formatBakeProblemPreview(errors)}`
 
-interface BracketLayerSource {
-  glyph: GlyphData
-  layer: GlyphLayerData
-  substituteName: string
-}
-
-const locationKey = (
-  location: Record<string, number>,
-  axes: FontAxis[]
-): string =>
-  axes
-    .map((axis) => `${axis.name}:${location[axis.name] ?? axis.defaultValue}`)
-    .join('|')
-
-const sanitizeGlyphNamePart = (value: string) =>
-  Array.from(value.trim() || 'layer', (char) =>
-    char.charCodeAt(0) < 32 || /[\s<>:"/\\|?*]/.test(char) ? '_' : char
-  ).join('')
-
-const makeBracketSubstituteGlyphName = (glyphId: string, layerId: string) =>
-  `${glyphId}.bracket.${sanitizeGlyphNamePart(layerId)}`
-
-const getBracketLayerSources = (glyphs: GlyphData[]): BracketLayerSource[] =>
-  glyphs.flatMap((glyph) =>
-    getOrderedGlyphLayers(glyph)
-      .filter(
-        (layer) =>
-          layer.type === 'bracket' &&
-          layer.bracketAxisRules &&
-          Object.keys(layer.bracketAxisRules).length > 0
-      )
-      .map((layer) => ({
-        glyph,
-        layer,
-        substituteName: makeBracketSubstituteGlyphName(glyph.id, layer.id),
-      }))
-  )
-
-const makeBracketRules = (
-  bracketLayers: BracketLayerSource[]
-): DesignspaceRule[] =>
-  bracketLayers.map(({ glyph, layer, substituteName }) => ({
-    name: `${glyph.id}.${layer.id}`,
-    conditions: Object.fromEntries(
-      Object.entries(layer.bracketAxisRules ?? {}).map(([axis, rule]) => [
-        axis,
-        {
-          ...(rule.min !== undefined ? { minimum: rule.min } : {}),
-          ...(rule.max !== undefined ? { maximum: rule.max } : {}),
-        },
-      ])
-    ),
-    substitutions: [
-      {
-        name: glyph.id,
-        with: substituteName,
-      },
-    ],
-  }))
-
-const cloneBracketLayerAsMaster = (
-  layer: GlyphLayerData,
-  layerId: string
-): GlyphLayerData => ({
-  ...structuredClone(layer),
-  id: layerId,
-  name: layer.name || layerId,
-  type: 'master',
-  associatedMasterId: layerId,
-})
-
-const makeBracketAlternateGlyphs = (
-  bracketLayers: BracketLayerSource[]
-): GlyphData[] =>
-  bracketLayers.map(({ glyph, layer, substituteName }) => {
-    const layerId = 'public.default'
-    return {
-      ...structuredClone(glyph),
-      id: substituteName,
-      name: substituteName,
-      displayName: substituteName,
-      unicodes: [],
-      activeLayerId: layerId,
-      layerOrder: [layerId],
-      layers: {
-        [layerId]: cloneBracketLayerAsMaster(layer, layerId),
-      },
+const makeBracketAlternateGlyph = (
+  glyph: GlyphData,
+  { name, layerByMasterId }: BracketAlternate
+): GlyphData => {
+  const layers: Record<string, GlyphLayerData> = {}
+  for (const [id, layer] of layerByMasterId) {
+    if (layer) {
+      layers[id] = { ...layer, id, type: 'master', associatedMasterId: id }
     }
-  })
+  }
+  const layerOrder = Object.keys(layers)
+  return {
+    ...glyph,
+    id: name,
+    name,
+    displayName: name,
+    unicodes: [],
+    activeLayerId: layerOrder[0],
+    layerOrder,
+    layers,
+  }
+}
 
 // Every master gets the same pairs, which is what varLib can merge.
 const listMasterKerning = (
   fontData: FontData,
   sources: VariableMasterSource[],
-  bracketLayers: BracketLayerSource[]
+  bracketAlternates: BracketAlternate[]
 ) => {
   const alternates = new Map<string, string[]>()
-  for (const { glyph, substituteName } of bracketLayers) {
-    alternates.set(glyph.id, [
-      ...(alternates.get(glyph.id) ?? []),
-      substituteName,
-    ])
+  for (const { glyphId, name } of bracketAlternates) {
+    alternates.set(glyphId, [...(alternates.get(glyphId) ?? []), name])
   }
   const listPairs = (orientation: KerningOrientation) => {
     const { kerningPairs = [] } = orientedKerning(fontData, orientation)
@@ -669,7 +603,6 @@ export const exportCanonicalProjectAsVariableOtf = async (
     glyphIds,
     input.batchSize
   )
-  const bracketLayerSources = getBracketLayerSources(glyphs)
   const defaultLocation = Object.fromEntries(
     axes.map((axis) => [axis.name, axis.defaultValue])
   )
@@ -681,18 +614,28 @@ export const exportCanonicalProjectAsVariableOtf = async (
     throw new Error('Variable OTF 匯出需要一個位於軸預設值的 default source。')
   }
   const variableSources = getVariableMasterSources(regularSources, glyphs, axes)
-  const bracketAlternateGlyphs = makeBracketAlternateGlyphs(bracketLayerSources)
-  const bracketRules = makeBracketRules(bracketLayerSources)
+  const masterIds = regularSources.map(({ id }) => id)
+  const brackets = glyphs.map((glyph) => ({
+    glyph,
+    ...listBracketAlternates(glyph, masterIds),
+  }))
+  const bracketAlternates = brackets.flatMap(({ alternates }) => alternates)
+  const glyphsWithAlternates = [
+    ...glyphs,
+    ...brackets.flatMap(({ glyph, alternates }) =>
+      alternates.map((alternate) => makeBracketAlternateGlyph(glyph, alternate))
+    ),
+  ]
   const masterKerning = listMasterKerning(
     fontData,
     variableSources,
-    bracketLayerSources
+    bracketAlternates
   )
   // Kerning can only vary when the masters have it, and the bracket rules of the
   // merged font would not survive another compile.
   const shouldCompileFeaturesBeforeVariableBuild =
     masterKerning.isVarying ||
-    (bracketLayerSources.length > 0 &&
+    (bracketAlternates.length > 0 &&
       (masterKerning.hasPairs ||
         Boolean(
           fontData.openTypeFeatures &&
@@ -720,7 +663,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
     const buildNames = variableBuildMasterNames[index]
     const baked = bakeStaticInstanceGlyphs({
       fontData,
-      glyphs,
+      glyphs: glyphsWithAlternates,
       instance: {
         id: `source-${source.id}`,
         name: source.name,
@@ -749,7 +692,10 @@ export const exportCanonicalProjectAsVariableOtf = async (
     }
   })
 
-  const incompatibleGlyphs = findIncompatibleMasterGlyphs(glyphs, bakedMasters)
+  const incompatibleGlyphs = findIncompatibleMasterGlyphs(
+    glyphsWithAlternates,
+    bakedMasters
+  )
   if (incompatibleGlyphs.length > 0) {
     throw new Error(formatIncompatibleMasterError(incompatibleGlyphs))
   }
@@ -764,7 +710,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
           ...(shouldCompileFeaturesBeforeVariableBuild &&
             masterKerning.pairs[index]),
         },
-        glyphs: [...master.glyphs, ...bracketAlternateGlyphs],
+        glyphs: master.glyphs,
         format: 'otf',
         familyName: master.buildNames.familyName,
         styleName: master.buildNames.styleName,
@@ -784,7 +730,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
   const designspaceText = serializeDesignspace(
     getVariableBuildAxes(fontData.axes),
     masters.map((master) => master.source),
-    bracketRules,
+    brackets.flatMap(({ rules }) => rules),
     variableExportInstances,
     deriveStatAxisLabels(axes, variableExportInstances)
   )
