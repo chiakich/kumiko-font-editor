@@ -115,6 +115,7 @@ export const exportCanonicalFontDataAsUfoZip = async (input: {
           source: ufo.source,
           contents: ufo.contents,
           glyphIds: ufo.glyphIds,
+          layerIds: ufo.layerIds,
           targetLayer: layer,
         })
         const extraGlyphs = isDefaultLayer

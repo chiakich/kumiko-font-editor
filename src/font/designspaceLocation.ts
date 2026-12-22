@@ -13,8 +13,14 @@ export const locationsMatch = (
     (axis) => Math.abs(axisValue(a, axis) - axisValue(b, axis)) <= tolerance
   )
 
+// The same for every way to write a location, with axes left out or not.
+export const locationKey = (
+  location: Record<string, number>,
+  axes: FontAxis[]
+) => axes.map((axis) => `${axis.name}:${axisValue(location, axis)}`).join('|')
+
 export const findSourceIdAtLocation = (
-  fontData: FontData | null | undefined,
+  fontData: Pick<FontData, 'axes' | 'sources'> | null | undefined,
   location: Record<string, number>
 ): string | null => {
   const axes = fontData?.axes?.axes ?? []

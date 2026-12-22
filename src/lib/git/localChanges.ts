@@ -33,6 +33,7 @@ import {
   buildProjectAdapters,
   listProjectedLayers,
 } from '@/lib/git/projectAdapters'
+import { findSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
 import { hashString } from '@/lib/hash'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
@@ -49,10 +50,12 @@ import {
   type SentMasters,
 } from '@/lib/github/sync/ufoExportSources'
 import {
+  listKumikoGlyphIds,
   listSyncDirtyKumikoGlyphIds,
   loadKumikoGlyphRecords,
   loadKumikoProjectRecord,
   makeKumikoGlyphKey,
+  patchKumikoProjectData,
 } from '@/lib/project/kumikoProjectPersistence'
 
 // Every draft save stamps the project, so only its content tells whether it
@@ -77,13 +80,15 @@ export interface LocalChanges {
   isProjectHeldBack: boolean
   // File stems are escaped (uni4E_00), so only this maps a new file to its glyph.
   glyphIdByPath: Map<string, string>
+  // Those that hold a substitute of the glyph and not the glyph itself.
+  substitutePaths: Set<string>
   // What was read, so a later edit is not mistaken for what was sent.
   glyphRevisions: Map<string, number>
   projectRevision: string | null
   sentMasters: SentMasters
 }
 
-const readText = async (worktree: GitWorktree, oid: string) =>
+export const readText = async (worktree: GitWorktree, oid: string) =>
   new TextDecoder().decode(
     (await git.readBlob({ fs: worktree.fs, dir: worktree.dir, oid })).blob
   )
@@ -200,6 +205,82 @@ export const withBackgroundNames = async <
   }
 }
 
+// Rules are taken from HEAD, so a send changes only those of edited glyphs.
+// Older versions also took the file of a substitute for that of its glyph.
+export const refreshSubstitutes = async (
+  worktree: GitWorktree,
+  projectId: string,
+  headOids: ReadonlyMap<string, string>
+) => {
+  const project = await loadKumikoProjectRecord(projectId)
+  const ufo = project?.sourceData?.ufo
+  const path = ufo?.designspacePath
+  const oid = path && headOids.get(path)
+  if (!project || !ufo?.ufos || !ufo.designspace || !path || !oid) {
+    return
+  }
+  const { rules = [] } = parseDesignspace(await readText(worktree, oid), path)
+  const isSameRules =
+    JSON.stringify(rules) === JSON.stringify(ufo.designspace.rules ?? [])
+  const glyphIds = await listKumikoGlyphIds(projectId)
+  const { names } = findSubstitutes(rules, (name) => glyphIds.has(name))
+  const fixesByUfoId = new Map<string, Record<string, string>>()
+  for (const { ufoId, relativePath, contents, ...source } of ufo.ufos) {
+    const dir = (
+      source.layers.find(({ layerId }) => layerId === source.defaultLayerId) ??
+      source.layers[0]
+    )?.glyphDir
+    const listing = (await readPlistDict(
+      worktree,
+      headOids.get(`${relativePath}/${dir}/contents.plist`)
+    )) as Record<string, string>
+    const nameByFile = new Map(
+      Object.entries(listing).map(([name, file]) => [file, name])
+    )
+    const mixedUp = Object.keys(contents).flatMap((name) => {
+      const actual = nameByFile.get(contents[name]!)
+      return listing[name] && actual && actual !== name ? [name] : []
+    })
+    const fixes = Object.fromEntries(
+      [...new Set([...names, ...mixedUp])].flatMap((name) =>
+        listing[name] && listing[name] !== contents[name]
+          ? [[name, listing[name]]]
+          : []
+      )
+    )
+    if (Object.keys(fixes).length > 0) {
+      fixesByUfoId.set(ufoId, fixes)
+    }
+  }
+  if (isSameRules && fixesByUfoId.size === 0) {
+    return
+  }
+  await patchKumikoProjectData({
+    projectId,
+    updateProject: (current) => {
+      const record = current ?? project
+      const stored = record.sourceData?.ufo
+      return {
+        ...record,
+        sourceData: {
+          ...record.sourceData,
+          ufo: stored && {
+            ...stored,
+            designspace: stored.designspace && { ...stored.designspace, rules },
+            ufos: stored.ufos?.map((source) => ({
+              ...source,
+              contents: {
+                ...source.contents,
+                ...fixesByUfoId.get(source.ufoId),
+              },
+            })),
+          },
+        },
+      }
+    },
+  })
+}
+
 // One that others added is unknown here, and writing ours would undo it.
 const assertDesignspaceIsOurs = async (
   worktree: GitWorktree,
@@ -253,7 +334,46 @@ export const collectLocalChanges = async (input: {
   )
   const storedProject = await loadKumikoProjectRecord(projectId)
   const project = await withBackgroundNames(worktree, storedProject, treeOids)
-  const manifest = await buildKumikoUfoExportManifest(projectId, project)
+  const excluded = new Set(input.excludePaths ?? [])
+  const excludedGlyphIds = new Set(input.excludeGlyphIds ?? [])
+  if (input.reviewedGlyphIds) {
+    const reviewed = new Set(input.reviewedGlyphIds)
+    for (const glyphId of dirtyGlyphIds) {
+      if (!reviewed.has(glyphId)) {
+        excludedGlyphIds.add(glyphId)
+      }
+    }
+  }
+  const buildManifest = () =>
+    buildKumikoUfoExportManifest(projectId, project, {
+      editedGlyphIds: new Set(
+        [...dirtyGlyphIds].filter((id) => !excludedGlyphIds.has(id))
+      ),
+      heldBackGlyphIds: excludedGlyphIds,
+    })
+  let manifest = await buildManifest()
+  // Rules and the files they need are only sent together.
+  const splitGlyphIds = [...manifest.substitutes.changedGlyphIds].filter(
+    (glyphId) =>
+      excluded.has(manifest.designspace?.relativePath ?? '') ||
+      manifest.ufos.some(({ metadata, defaultLayer, contents, extraGlyphs }) =>
+        [
+          contents[glyphId],
+          ...(extraGlyphs ?? []).flatMap((extra) =>
+            extra.glyphId === glyphId ? [extra.fileName] : []
+          ),
+        ].some((fileName) =>
+          excluded.has(
+            `${metadata.relativePath}/${defaultLayer.glyphDir}/${fileName}`
+          )
+        )
+      )
+  )
+  if (splitGlyphIds.length > 0) {
+    splitGlyphIds.forEach((glyphId) => excludedGlyphIds.add(glyphId))
+    manifest = await buildManifest()
+  }
+  const { ownerByName, usedNames } = manifest.substitutes
   if (manifest.hasMisplacedOutlines) {
     throw new Error(
       '舊版 Kumiko 更新這個專案時，把部分外框放錯了 master，現在送出會蓋掉儲存庫裡的內容。請重新匯入這個專案；還沒送出的修改請先匯出備份。'
@@ -279,6 +399,7 @@ export const collectLocalChanges = async (input: {
   )
 
   const glyphIdByPath = new Map<string, string>()
+  const substitutePaths = new Set<string>()
   for (const ufo of manifest.ufos) {
     for (const layer of listProjectedLayers(ufo.source)) {
       const dir = `${ufo.metadata.relativePath}/${layer.glyphDir}`
@@ -290,6 +411,7 @@ export const collectLocalChanges = async (input: {
       }
       for (const extra of ufo.extraGlyphs ?? []) {
         glyphIdByPath.set(`${dir}/${extra.fileName}`, extra.glyphId)
+        substitutePaths.add(`${dir}/${extra.fileName}`)
       }
     }
   }
@@ -372,6 +494,7 @@ export const collectLocalChanges = async (input: {
   // Without a trusted head the project's own file list may have forgotten a
   // deletion, so the listing it was imported from has to stand in for it.
   const listedInHead = new Set<string>()
+  const neededSubstitutes = new Set<string>()
   for (const ufo of manifest.ufos) {
     const liveGlyphIds = new Set(ufo.glyphIds)
     for (const layer of listProjectedLayers(ufo.source)) {
@@ -382,6 +505,13 @@ export const collectLocalChanges = async (input: {
       )
       for (const [name, fileName] of Object.entries(listing)) {
         const path = `${dir}/${String(fileName)}`
+        const owner = ownerByName.get(name)
+        if (owner !== undefined) {
+          glyphIdByPath.set(path, owner)
+          substitutePaths.add(path)
+          ;(usedNames.has(name) ? neededSubstitutes : listedInHead).add(path)
+          continue
+        }
         // HEAD may file a glyph, or its background, under another name.
         if (!glyphIdByPath.has(path)) {
           glyphIdByPath.set(path, name)
@@ -401,6 +531,7 @@ export const collectLocalChanges = async (input: {
   for (const [path, oid] of headOids) {
     if (
       expected.has(path) ||
+      neededSubstitutes.has(path) ||
       !(
         listedInHead.has(path) ||
         adapters.some((adapter) => adapter.canRemovePath(path))
@@ -418,16 +549,6 @@ export const collectLocalChanges = async (input: {
     oids.set(path, null)
   }
 
-  const excluded = new Set(input.excludePaths ?? [])
-  const excludedGlyphIds = new Set(input.excludeGlyphIds ?? [])
-  if (input.reviewedGlyphIds) {
-    const reviewed = new Set(input.reviewedGlyphIds)
-    for (const glyphId of dirtyGlyphIds) {
-      if (!reviewed.has(glyphId)) {
-        excludedGlyphIds.add(glyphId)
-      }
-    }
-  }
   const glyphNameOf = (path: string) => {
     const known = glyphIdByPath.get(path)
     if (known) {
@@ -674,6 +795,7 @@ export const collectLocalChanges = async (input: {
     excludedPaths,
     excludedGlyphIds: [...heldBackNames],
     glyphIdByPath,
+    substitutePaths,
     glyphRevisions,
     projectRevision: storedProject ? projectRevisionOf(storedProject) : null,
     sentMasters: {

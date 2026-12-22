@@ -12,10 +12,13 @@ import {
   mergePlistDict,
   mergeUfoLib,
 } from '@/lib/git/derivedPlistMerge'
+import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
 import {
   collectLocalChanges,
   readPlistDict,
+  readText,
+  refreshSubstitutes,
   type LocalChanges,
 } from '@/lib/git/localChanges'
 import { buildProjectAdapters } from '@/lib/git/projectAdapters'
@@ -27,6 +30,7 @@ import {
 } from '@/lib/github/sync/ufoExportSources'
 import type { SyncConflictResolution } from '@/lib/github/sync/types'
 import {
+  listKumikoGlyphIds,
   listSyncDirtyKumikoGlyphIds,
   loadKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
@@ -119,6 +123,7 @@ const NO_CHANGES: LocalChanges = {
   excludedGlyphIds: [],
   isProjectHeldBack: false,
   glyphIdByPath: new Map(),
+  substitutePaths: new Set(),
   glyphRevisions: new Map(),
   projectRevision: null,
   sentMasters: { ufos: [], removedUfoIds: [] },
@@ -133,7 +138,7 @@ export const compareWithRemote = async (input: {
   remoteHeadSha: string
 }): Promise<RemoteComparison> => {
   const { worktree, projectId, remoteHeadSha } = input
-  const project = await loadKumikoProjectRecord(projectId)
+  let project = await loadKumikoProjectRecord(projectId)
   const head = await resolveContentHead({ worktree, project, canFetch: true })
   // A rewritten history shares no commit with ours. Until something is sent the
   // import is still what both sides started from.
@@ -170,6 +175,8 @@ export const compareWithRemote = async (input: {
   const readTree = async (sha: string | null) =>
     readListedTree(worktree, ufoSources, await readTreeOids(worktree, sha))
   const headTree = await readTree(head.sha)
+  await refreshSubstitutes(worktree, projectId, headTree.oids)
+  project = await loadKumikoProjectRecord(projectId)
   const baseTree =
     mergeBaseSha === head.sha ? headTree : await readTree(mergeBaseSha)
   const remoteTree =
@@ -190,14 +197,32 @@ export const compareWithRemote = async (input: {
     headTree.nameByPath.get(path) ??
     baseTree.nameByPath.get(path) ??
     remoteTree.nameByPath.get(path)
+  const designspaceOid = remoteOids.get(
+    project?.sourceData?.ufo?.designspacePath ?? ''
+  )
+  const substitutes = findProjectSubstitutes(
+    project,
+    await listKumikoGlyphIds(projectId),
+    designspaceOid ? await readText(worktree, designspaceOid) : null
+  )
+  const substituteAt = (path: string) =>
+    [headTree, baseTree, remoteTree]
+      .map(({ nameByPath }) => nameByPath.get(path))
+      .find((name) => name !== undefined && substitutes.isSubstitute(name)) ??
+    (local.substitutePaths.has(path)
+      ? path.slice(path.lastIndexOf('/') + 1)
+      : undefined)
   const adapters = await buildProjectAdapters(projectId)
   const ownerOf = (path: string) => {
     for (const adapter of adapters) {
       const entity = adapter.entityOwning(path)
       if (entity) {
-        const glyphId = listedNameOf(path)
+        const substitute = substituteAt(path)
+        const glyphId =
+          (substitute && substitutes.ownerOf(substitute)) ?? listedNameOf(path)
         return {
           adapter,
+          substitute,
           entity:
             entity.kind === 'glyph' && glyphId
               ? { ...entity, name: glyphId }
@@ -220,7 +245,7 @@ export const compareWithRemote = async (input: {
     if (!owned) {
       continue
     }
-    const { adapter: owner, entity } = owned
+    const { adapter: owner, entity, substitute } = owned
     const headOid = headOids.get(path) ?? null
     const remoteOid = remoteOids.get(path) ?? null
     const localOid = local.oids.has(path) ? local.oids.get(path)! : headOid
@@ -257,7 +282,15 @@ export const compareWithRemote = async (input: {
     ) {
       status = 'conflict'
     }
-    entries.push({ entity, path, status, baseOid, localOid, remoteOid })
+    entries.push({
+      entity,
+      path,
+      status,
+      baseOid,
+      localOid,
+      remoteOid,
+      ...(substitute ? { substitute } : {}),
+    })
   }
 
   // A glyph is deleted as a whole, so an edit to any of its files contests it.
@@ -277,6 +310,7 @@ export const compareWithRemote = async (input: {
       entry.status === 'remoteDeleted' ||
       (entry.status === 'remoteModified' &&
         remoteName !== undefined &&
+        !entry.substitute &&
         entry.entity.kind === 'glyph' &&
         remoteName !== entry.entity.name)
     if (
@@ -291,9 +325,10 @@ export const compareWithRemote = async (input: {
   // Where each glyph was before upstream moved it to the path in question.
   const entryByPath = new Map(entries.map((entry) => [entry.path, entry]))
   const formerPathByGlyph = new Map<string, string>()
-  for (const { entity, path } of entries) {
+  for (const { entity, path, substitute } of entries) {
     if (
       entity.kind === 'glyph' &&
+      !substitute &&
       (local.glyphIdByPath.has(path) || headTree.nameByPath.has(path))
     ) {
       formerPathByGlyph.set(`${dirOf(path)}${entity.name}`, path)
