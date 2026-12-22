@@ -47,8 +47,15 @@ export function PartFormSection({ component, glyph }: PartFormSectionProps) {
   const part = usePartForms(glyph, component)
   const glyphMap = useStore((state) => state.fontData?.glyphs)
 
-  if (part.slots.length === 0) {
+  if (part.slots.length === 0 || !part.isEditable) {
     return null
+  }
+  if (!part.isSeparable) {
+    return (
+      <Text fontSize="xs" color="mutedForeground">
+        {t('editor.partNotSeparable')}
+      </Text>
+    )
   }
 
   return (

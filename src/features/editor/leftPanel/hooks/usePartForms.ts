@@ -6,14 +6,15 @@ import {
   type PathData,
 } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
+import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import { getFontVerticalBox } from '@/lib/components/componentAssembly'
 import {
   canShareLayer,
   cutPartFromDonor,
+  findReplaceablePart,
   keepConsistentCuts,
   placePart,
   rankPartDonors,
-  splitOutPart,
   type PartDonor,
 } from '@/lib/components/partReplacement'
 import {
@@ -154,8 +155,19 @@ export function usePartForms(
 ) {
   const datasets = usePartDatasets()
   const projectId = useStore((state) => state.projectId)
-  const glyphCount = useStore(
-    (state) => Object.keys(state.fontData?.glyphs ?? {}).length
+  const glyphCount = useStore((state) =>
+    state.fontData?.glyphOrder
+      ? state.fontData.glyphOrder.length
+      : Object.keys(state.fontData?.glyphs ?? {}).length
+  )
+  const isEditable = useStore(
+    (state) =>
+      !state.isDesignspaceScrubbing &&
+      !isInterpolatedGlyphLocation(
+        state.fontData,
+        selectedGlyph,
+        state.editLocation
+      )
   )
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm)
   const lineMetricsHorizontalLayout = useStore(
@@ -164,15 +176,10 @@ export function usePartForms(
   const replacePaths = useStore((state) => state.replacePaths)
   const setPreview = useStore((state) => state.setPartReplacementPreview)
   const [choice, setChoice] = useState<{
-    component: string | null
     slotIndex: number
     form: string | null
     sourceId: string | null
-  }>({ component: null, slotIndex: 0, form: null, sourceId: null })
-  const current =
-    choice.component === component
-      ? choice
-      : { component, slotIndex: 0, form: null, sourceId: null }
+  }>({ slotIndex: 0, form: null, sourceId: null })
 
   const glyphId = selectedGlyph?.id ?? null
   const character = getGlyphCharacter(selectedGlyph)
@@ -207,7 +214,7 @@ export function usePartForms(
         : [],
     [character, datasets, matcher]
   )
-  const slot = slots[current.slotIndex] ?? null
+  const slot = slots[choice.slotIndex] ?? null
 
   const donorsByForm = useMemo(() => {
     if (!datasets || !matcher || !slot || glyphCount === 0) {
@@ -229,65 +236,71 @@ export function usePartForms(
     )
   }, [datasets, glyphCount, glyphId, matcher, slot])
 
-  const form = current.form ?? slot?.form ?? null
-  const donors = form ? donorsByForm.get(form) : undefined
+  const form = choice.form ?? slot?.form ?? null
+  const search = useMemo(() => {
+    const donors = form ? donorsByForm.get(form) : undefined
+    return form && donors && slot && layerId
+      ? { form, donors, target: slot, layerId, advanceWidth }
+      : null
+  }, [advanceWidth, donorsByForm, form, layerId, slot])
 
   const [found, setFound] = useState<{
-    donors: PartDonor[]
+    search: typeof search
     sources: PartSource[]
   } | null>(null)
   useEffect(() => {
     const fontData = useStore.getState().fontData
-    if (!projectId || !fontData || !form || !donors || !slot || !layerId) {
+    if (!projectId || !fontData || !search) {
       return
     }
     let cancelled = false
-    void findSources({
-      projectId,
-      fontData,
-      form,
-      donors,
-      target: slot,
-      layerId,
-      advanceWidth,
-    })
+    void findSources({ projectId, fontData, ...search })
       .catch(() => [])
       .then((sources) => {
         if (!cancelled) {
-          setFound({ donors, sources })
+          setFound({ search, sources })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [advanceWidth, donors, form, layerId, projectId, slot])
+  }, [projectId, search])
 
-  const removed = useMemo(
+  const hasComponentRefs = Boolean(layer?.componentRefs.length)
+  const replaceable = useMemo(
     () =>
-      slot && layerPaths.length > 0
-        ? splitOutPart(
+      slot && !hasComponentRefs
+        ? findReplaceablePart(
             layerPaths,
             slot,
             frameOf({ unitsPerEm, lineMetricsHorizontalLayout }, advanceWidth)
-          ).part
-        : EMPTY_PATHS,
-    [advanceWidth, layerPaths, lineMetricsHorizontalLayout, slot, unitsPerEm]
+          )
+        : null,
+    [
+      advanceWidth,
+      hasComponentRefs,
+      layerPaths,
+      lineMetricsHorizontalLayout,
+      slot,
+      unitsPerEm,
+    ]
   )
+  const removed = replaceable ?? EMPTY_PATHS
   const kept = useMemo(() => {
     const removedIds = new Set(removed.map((path) => path.id))
     return layerPaths.filter((path) => !removedIds.has(path.id))
   }, [layerPaths, removed])
 
-  const isSearching = Boolean(donors) && found?.donors !== donors
+  const isSearching = search !== null && found?.search !== search
   const sources = useMemo(
     () =>
-      found && found.donors === donors
+      replaceable && isEditable && found && found.search === search
         ? found.sources.filter((source) => canShareLayer(kept, source.paths))
         : [],
-    [donors, found, kept]
+    [found, isEditable, kept, replaceable, search]
   )
   const selectedSource =
-    sources.find((source) => source.glyphId === current.sourceId) ?? null
+    sources.find((source) => source.glyphId === choice.sourceId) ?? null
 
   useEffect(() => {
     if (!selectedSource) {
@@ -298,6 +311,8 @@ export function usePartForms(
   }, [removed, selectedSource, setPreview])
 
   return {
+    isEditable,
+    isSeparable: replaceable !== null,
     forms: (matcher?.forms ?? []).map((value) => ({
       form: value,
       isSuggested: value === slot?.form,
@@ -305,18 +320,18 @@ export function usePartForms(
     })),
     form,
     slots,
-    slotIndex: current.slotIndex,
+    slotIndex: choice.slotIndex,
     isSearching,
     sources,
     selectedSource,
     kept,
     removed,
     selectForm: (value: string) =>
-      setChoice({ ...current, form: value, sourceId: null }),
+      setChoice({ ...choice, form: value, sourceId: null }),
     selectSlot: (slotIndex: number) =>
-      setChoice({ ...current, slotIndex, form: null, sourceId: null }),
+      setChoice({ ...choice, slotIndex, form: null, sourceId: null }),
     selectSource: (sourceId: string | null) =>
-      setChoice({ ...current, sourceId }),
+      setChoice({ ...choice, sourceId }),
     apply: () => {
       if (glyphId && selectedSource) {
         replacePaths(
@@ -324,7 +339,7 @@ export function usePartForms(
           removed.map((path) => path.id),
           selectedSource.paths
         )
-        setChoice({ ...current, sourceId: null })
+        setChoice({ ...choice, sourceId: null })
       }
     },
   }

@@ -22,6 +22,7 @@ export function LeftPanel() {
       h="100%"
       display="flex"
       flexDirection="column"
+      overflowY="auto"
       bg="background"
       backgroundSize="26px 26px"
       backgroundRepeat="repeat"

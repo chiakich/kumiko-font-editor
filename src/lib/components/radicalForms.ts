@@ -7,13 +7,11 @@ import {
   unionBoxes,
 } from '@/lib/glyph/glyphwikiComposition'
 
-// Positional shapes of one radical, in the canonical characters GlyphWiki
-// uses. 阝 and 月 stand for two radicals each, so they join both.
+// In GlyphWiki's canonical characters; 阝 and 月 each stand for two radicals.
 const RADICAL_FORMS = [
   '人亻𠆢',
   '刀刂',
   '卩㔾',
-  '小⺌',
   '巛川',
   '心忄㣺',
   '手扌龵',

@@ -63,7 +63,7 @@ export function GlyphPreviewStrip({
       bg="muted"
       borderRadius="sm"
       p="5px"
-      flex="1"
+      flex="1 0 88px"
       minH="88px"
       overflow="hidden"
     >

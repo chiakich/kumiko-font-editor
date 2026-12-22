@@ -15,8 +15,7 @@ export interface PartFrame {
   verticalBox: FontVerticalBox
 }
 
-// Share of the em a cut-out part may stray from its GlyphWiki box. On two
-// commercial fonts this accepts about 70% of the characters.
+// Share of the em an outline may stray from its GlyphWiki box.
 const MAX_PART_DEVIATION = 0.12
 
 const partRectOf = (slot: PartSlot, frame: PartFrame) =>
@@ -45,8 +44,7 @@ const deviationOf = (bounds: Rect, rect: Rect) =>
     Math.abs(bounds.yMax - rect.yMax)
   )
 
-// Null when the part cannot be told apart, e.g. its strokes are merged with a
-// neighbour's.
+// Null when the part cannot be told apart, e.g. it is merged with a neighbour.
 export const cutPartFromDonor = (
   paths: PathData[],
   slot: PartSlot,
@@ -62,6 +60,43 @@ export const cutPartFromDonor = (
       emHeight * MAX_PART_DEVIATION
     ? part
     : null
+}
+
+const MAX_COVERED_SHARE = 0.4
+
+const coveredShare = (rect: Rect, by: Rect) =>
+  (Math.max(0, Math.min(rect.xMax, by.xMax) - Math.max(rect.xMin, by.xMin)) *
+    Math.max(0, Math.min(rect.yMax, by.yMax) - Math.max(rect.yMin, by.yMin))) /
+  Math.max(1, (rect.xMax - rect.xMin) * (rect.yMax - rect.yMin))
+
+// Null when taking the part out would break others; empty when it is not drawn.
+export const findReplaceablePart = (
+  paths: PathData[],
+  slot: PartSlot,
+  frame: PartFrame
+): PathData[] | null => {
+  const { part, others } = splitOutPart(paths, slot, frame)
+  const areas = [slot.box, ...slot.siblings].map((box, index) => ({
+    rect: mapGlyphwikiBoxToFontUnits(
+      box,
+      frame.advanceWidth,
+      frame.verticalBox
+    ),
+    bounds: getPathsBounds([part, ...others][index] ?? []),
+  }))
+  // An enclosure covers its content by design, unless that content is missing.
+  const isMerged = areas.some(
+    (area) =>
+      area.bounds &&
+      areas.some(
+        (other) =>
+          other !== area &&
+          (!other.bounds ||
+            coveredShare(other.rect, area.rect) <= MAX_COVERED_SHARE) &&
+          coveredShare(other.rect, area.bounds!) > MAX_COVERED_SHARE
+      )
+  )
+  return isMerged ? null : part
 }
 
 const centerOf = (rect: Rect) => ({
@@ -138,8 +173,7 @@ export const rankPartDonors = (
 
 const STANDALONE_VOTES = 2
 
-// A cut that caught a neighbour's stroke, or missed one, has a different
-// number of outlines from the rest.
+// A cut that caught or missed a stroke has a different number of outlines.
 export const keepConsistentCuts = <T extends { paths: PathData[] }>(
   cuts: T[],
   standaloneOutlineCount: number | null

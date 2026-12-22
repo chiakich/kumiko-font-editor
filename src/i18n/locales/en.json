@@ -217,6 +217,7 @@
     "partFormSuggested": "Suggested",
     "partFormUnavailable": "No glyph in this project has it",
     "partInsert": "Add component",
+    "partNotSeparable": "The components of this glyph cannot be told apart, so this one cannot be swapped on its own.",
     "partOccurrence": "No. {{index}}",
     "partPreviewHint": "Red is removed, blue is added. You can undo it afterwards.",
     "partReplace": "Replace component",

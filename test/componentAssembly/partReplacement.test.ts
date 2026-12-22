@@ -4,6 +4,7 @@ import { getPathsBounds } from '@/lib/components/componentAssembly'
 import {
   canShareLayer,
   cutPartFromDonor,
+  findReplaceablePart,
   keepConsistentCuts,
   placePart,
   rankPartDonors,
@@ -118,6 +119,30 @@ describe('cutting and placing a part', () => {
       frame
     )
     expect(part.map((path) => path.id)).toEqual(['box'])
+  })
+
+  it('takes only the part out of the glyph being edited', () => {
+    const ids = (paths: PathData[]) =>
+      findReplaceablePart(paths, slotOf('仕', '亻'), frame)?.map(({ id }) => id)
+    expect(ids([left, right])).toEqual(['left'])
+    // A shorter form swapped in earlier can still be swapped out.
+    expect(ids([rect('person', 60, 200, 340, 640), right])).toEqual(['person'])
+    expect(ids([right])).toEqual([])
+    expect(ids([])).toEqual([])
+  })
+
+  it('refuses to take a part out of merged strokes', () => {
+    const slot = slotOf('仕', '亻')
+    const merged = rect('merged', 65, -50, 930, 805)
+    expect(findReplaceablePart([merged], slot, frame)).toBeNull()
+    expect(findReplaceablePart([merged], slotOf('囚', '囗'), frame)).toBeNull()
+    expect(
+      findReplaceablePart(
+        [rect('box', 100, -20, 900, 780)],
+        slotOf('囚', '人'),
+        frame
+      )
+    ).toBeNull()
   })
 
   it('ranks donors by how closely their slot matches, per form', () => {

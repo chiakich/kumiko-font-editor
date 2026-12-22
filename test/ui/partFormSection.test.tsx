@@ -140,3 +140,18 @@ it('shows nothing for a part without a known position', async () => {
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   expect(container.querySelector('button')).toBeNull()
 })
+
+it('offers nothing for a glyph whose strokes are merged', async () => {
+  useStore.setState((state) => ({
+    fontData: {
+      ...state.fontData!,
+      glyphs: {
+        ...state.fontData!.glyphs,
+        休: glyph('休', [rect('merged', 60, -50, 910, 805)]),
+      },
+    },
+  }))
+  renderWithProviders(<Section />)
+  expect(await screen.findByText(/沒辦法只換這一個/)).toBeVisible()
+  expect(screen.queryByRole('button')).toBeNull()
+})
