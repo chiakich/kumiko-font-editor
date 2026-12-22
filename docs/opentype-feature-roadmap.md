@@ -14,13 +14,13 @@
   `gsub*` / `gpos*` / `gdefParser`）：自製二進位解析器，GSUB type 1–8、GPOS
   type 1–9 全部支援，contextual / chaining 三種 format 齊全，extension lookup
   解包成等效 rules，巢狀 lookup 引用完整保留。解析不了的 lookup 降級為
-  `unsupportedLookups` 並配合 `preserve-if-unchanged` 匯出策略。
+  `unsupportedLookups`，匯出時會列出來但不收進字型。
 - **IR**（`src/lib/openTypeFeatures/types.ts` 的 `OpenTypeFeaturesState`）：
   lookup 為全域扁平清單、feature 只存引用，支援 named lookup 跨 feature 重用、
   完整 lookupflag、mark/cursive positioning、GDEF。雙軌 source-of-truth
   （`rawFeatureText` + `sourceSections` 的 preservationPolicy）。
 - **編譯管線**：IR → `generateFea()` → Pyodide worker 跑 fontTools feaLib →
-  binary export，三種 export policy，錯誤可經 source map 回映 IR record。
+  binary export，錯誤可經 source map 回映 IR record。
 - **HarfBuzz shaping**（`shapeTextWithHarfBuzz.ts`）：runtime 完整、支援
   feature on/off，**但目前沒有任何 UI 消費者**。
 
@@ -186,8 +186,7 @@ decode`）——`toPostScriptFontName` 在匯出層消毒（`fontBinaryFormat.ts
   此前完全不進二進位匯出與預覽。現在 `synthesizeKerning.ts` 在每次編譯時
   將其合成為 kern feature（`compileManagedFontFeatures` 第三參數；variable
   build 亦接線，per-master 或合併後擇一）。IR kern 已涵蓋的字對自動略過以免
-  加倍；`preserve-compiled-layout-tables` 政策下不注入。kern auto-suggestion
-  因此退場。Pyodide 回歸測試：`kerningCompileRuntime.test.ts`。
+  加倍。kern auto-suggestion 因此退場。Pyodide 回歸測試：`kerningCompileRuntime.test.ts`。
 - **kern 字對工作檯**（`KernPairView`）：kerningPairs 的投影——虛擬化字對表、
   值就地編輯（走既有 kerning actions）、選取列以目前字型即時 before/after
   對照；匯入的 GPOS kern 另列並可跳規則表。

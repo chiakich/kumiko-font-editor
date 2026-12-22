@@ -764,8 +764,8 @@
         "title": "Features cannot be compiled"
       },
       "feature-variations": {
-        "message": "The imported font swaps glyphs at some weights or widths (FeatureVariations). The exported font does not.",
-        "title": "Glyph changes along an axis are left out"
+        "message": "The imported font changes some features at certain weights or widths (FeatureVariations). The exported font does not.",
+        "title": "Feature changes along an axis are left out"
       },
       "unsupported-lookups": {
         "message": "Kumiko cannot read these lookups of the imported font, so the exported font does not have them.",
@@ -1049,7 +1049,7 @@
     "attachFeaFile": "Attach .fea file",
     "featureVariationsTitle": "Feature variations",
     "featureVariationsReadOnly": "read-only",
-    "featureVariationsHint": "Axis-range feature substitutions from a variable font. Kumiko preserves the original data but cannot edit it yet; use the preserve-compiled-tables export policy when rebuilding.",
+    "featureVariationsHint": "Feature changes along an axis of the imported font. Kumiko shows them but cannot edit them, and the exported font does not have them.",
     "featureVariationsAlways": "(unconditional)",
     "kernMaster": "master: {{master}}",
     "kernVerticalChipHint": "This project has vertical kerning. HarfBuzz does not apply vkrn on its own — enable the vkrn feature above to see it.",

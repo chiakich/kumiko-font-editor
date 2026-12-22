@@ -621,7 +621,7 @@ export const extractBinaryFeatures = (
       .map((inventory) =>
         makeExtractorDiagnostic(
           'warning',
-          `${inventory.table} FeatureVariations table is present. Kumiko preserves this as explicit unsupported compiled layout data; feature variation reconstruction is not implemented yet.`,
+          `${inventory.table} FeatureVariations are read-only and are not in the exported font.`,
           `${inventory.table.toLowerCase()}-feature-variations-present`
         )
       )

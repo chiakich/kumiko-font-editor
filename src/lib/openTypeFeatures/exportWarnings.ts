@@ -154,9 +154,9 @@ const getFeatureVariationWarning = (
     id: 'open-type-export-feature-variations',
     code: 'feature-variations',
     severity: 'warning',
-    title: 'Glyph changes along an axis are left out',
+    title: 'Feature changes along an axis are left out',
     message:
-      'The imported font swaps glyphs at some weights or widths (FeatureVariations). The exported font does not.',
+      'The imported font changes some features at certain weights or widths (FeatureVariations). The exported font does not.',
   }
 }
 

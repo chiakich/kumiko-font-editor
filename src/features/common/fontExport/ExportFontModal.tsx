@@ -335,6 +335,13 @@ export function ExportFontModal({
       ? `${group.label} (${selectedFormatCount})`
       : group.label
   })
+  // Nothing can be selected while an error blocks the export.
+  const blockingWarnings = openTypeWarnings.filter(
+    ({ severity }) => severity === 'error'
+  )
+  const otherWarnings = openTypeWarnings.filter(
+    ({ severity }) => severity !== 'error'
+  )
   const canSubmit =
     canExport && selectedFormats.length > 0 && !isExporting && hasBinaryTarget
 
@@ -424,10 +431,10 @@ export function ExportFontModal({
 
   const renderFontOutputSettings = () => (
     <>
-      {hasSelectedFontOutputFormat && openTypeWarnings.length > 0 ? (
+      {hasSelectedFontOutputFormat && otherWarnings.length > 0 ? (
         <>
           <Separator />
-          <OpenTypeExportWarnings warnings={openTypeWarnings} />
+          <OpenTypeExportWarnings warnings={otherWarnings} />
         </>
       ) : null}
 
@@ -536,6 +543,7 @@ export function ExportFontModal({
                 />
               </HStack>
               <Dialog.Body pb={5} overflowY="auto" flex={1} minH={0}>
+                <OpenTypeExportWarnings warnings={blockingWarnings} />
                 <SlidingTabsContentGroup mt={0}>
                   {visibleOptionGroups.map((group, index) => (
                     <Tabs.Content key={group.id} value={String(index)} p={0}>

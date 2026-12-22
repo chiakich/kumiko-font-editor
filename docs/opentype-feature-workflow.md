@@ -145,7 +145,7 @@ openTypeFeatures.markClasses
 openTypeFeatures.gdef
 openTypeFeatures.unsupportedLookups
         ↓
-generated .fea / UI / export policy
+generated .fea / UI
 ```
 
 ## 目前做到哪裡
@@ -168,13 +168,12 @@ generated .fea / UI / export policy
   - 成功分類後，generated `.fea` 不再重複輸出 raw source，而是從 records 產生。
   - 無法完整分類時，source section 維持 raw，並加 diagnostic；export 仍保留 raw source。
 - UI 初步接線
-  - Font Settings 的「特性」已改成 `OpenType` 工作區，避免把 layout tables、feature source 與 export policy 都塞進單一 feature editor 心智模型。
+  - Font Settings 的「特性」已改成 `OpenType` 工作區，避免把 layout tables 與 feature source 都塞進單一 feature editor 心智模型。
   - 左側 outline 分成 Source、Prefixes、Features、Used layout tables、Build。
-  - 右側工作區依左側選取項目顯示單一內容：raw `features.fea`、imported table source records、prefix records、單一 feature block、單一 table inventory、generated FEA、export policy、diagnostics 或 suggestions。
+  - 右側工作區依左側選取項目顯示單一內容：raw `features.fea`、imported table source records、prefix records、單一 feature block、單一 table inventory、generated FEA、總覽、diagnostics 或 suggestions。
   - `sourceSections.recordRefs` 會解析成可讀的 feature / lookup / class / diagnostic 摘要，缺失 record 也會標出。
-  - Feature 與 table 視圖會回指 source sections，保留 compiled provenance、feature / lookup index、subtable format、extension wrapper policy 等資訊。
-  - Export policy UI 會列出 raw / rebuild / preserve / drop / review 的 export impact。
-  - Binary importer diagnostics（例如 FeatureVariations）會併入 diagnostics 與 export policy warnings。
+  - Feature 與 table 視圖會回指 source sections，保留 compiled provenance、feature / lookup index、subtable format 等資訊。
+  - Binary importer diagnostics（例如 FeatureVariations）會併入 diagnostics 與匯出警告。
 - 測試覆蓋
   - raw source section 建立。
   - raw `.fea` 成功分類與保留 raw 的兩條路。
@@ -304,11 +303,6 @@ binary import 已經會產生 `features` / `lookups` / `unsupportedLookups`。�
 4. 補 source-to-record UI
    - 在 Source panel 點 source section 可以看到 `recordRefs`。
    - 點 lookup / feature 可以回看來源 table、lookup index、subtable format 或 raw `.fea` section。
-5. 補 export policy UX
-   - 明確列出哪些 source 已 classified。
-   - 哪些 lookup 會 preserve。
-   - 哪些會在 rebuild 時 drop。
-   - 哪些 raw source 仍會直接進 generated `.fea`。
 
 ### 5. UI 方向
 
@@ -316,7 +310,7 @@ Feature UI 應該避免只是一個大文字框。比較好的形狀是：
 
 - 左側：GDEF / GPOS / GSUB / feature tag / lookup tree
 - 中間：選中 feature 或 lookup 的可編輯 rule UI
-- 右側或 workflow 區：generated FEA preview、diagnostics、unsupported lookup list、export policy
+- 右側或 workflow 區：generated FEA preview、diagnostics、unsupported lookup list
 - raw `.fea` editor 保留，但定位為 source input / advanced escape hatch
 
 ## 原則

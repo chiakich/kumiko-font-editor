@@ -764,8 +764,8 @@
         "title": "特性沒辦法編譯"
       },
       "feature-variations": {
-        "message": "匯入的字型在某些粗細或寬度會換字形（FeatureVariations），匯出的字型不會。",
-        "title": "隨軸換字形的規則不會收進字型"
+        "message": "匯入的字型有些特性在某些粗細或寬度會改變（FeatureVariations），匯出的字型不會。",
+        "title": "隨軸變化的特性不會收進字型"
       },
       "unsupported-lookups": {
         "message": "匯入的字型有這些 lookup 讀不懂，所以匯出的字型不會有。",
@@ -1049,7 +1049,7 @@
     "attachFeaFile": "掛載 .fea 檔案",
     "featureVariationsTitle": "特性變體(FeatureVariations)",
     "featureVariationsReadOnly": "唯讀",
-    "featureVariationsHint": "可變字型的軸區間特性替換。Kumiko 會保留原始資料但尚未支援編輯;重建版面表時請使用保留原編譯表的匯出政策。",
+    "featureVariationsHint": "匯入的字型隨軸變化的特性。這裡只能看，不能編輯，也不會收進匯出的字型。",
     "featureVariationsAlways": "(無條件)",
     "kernMaster": "Master:{{master}}",
     "kernVerticalChipHint": "此專案有直排字距。HarfBuzz 不會自動套用 vkrn,請在右上開啟 vkrn 特性才看得到效果。",
