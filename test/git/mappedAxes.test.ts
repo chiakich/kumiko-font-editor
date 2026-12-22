@@ -46,3 +46,29 @@ it('finds the default master of an axis with a map', async () => {
   const sent = await project.filesAt(await project.send())
   expect(sent['Light.ufo/features.fea']).toBe(features)
 })
+
+it('completes the map of an axis with a new range, and only then', async () => {
+  const files: Record<string, string> = {
+    ...BASE,
+    'Font.designspace': `<designspace format="4.1"><axes><axis tag="wght" name="Weight" minimum="200" default="300" maximum="700"><map input="300" output="60"/><map input="700" output="180"/></axis></axes><sources>${source('Light', 60)}${source('Bold', 180)}</sources></designspace>`,
+  }
+  const project = await setup('map-ends', {}, files)
+  const record = (await loadKumikoProjectRecord('map-ends'))!
+  await saveKumikoProjectRecord({ ...record, unitsPerEm: 2000, syncDirty: 1 })
+  const untouched = await project.filesAt(await project.send())
+  expect(untouched['Font.designspace']).toBe(files['Font.designspace'])
+
+  const sent = (await loadKumikoProjectRecord('map-ends'))!
+  sent.axes!.axes[0].maxValue = 740
+  await saveKumikoProjectRecord({ ...sent, syncDirty: 1 })
+  const { 'Font.designspace': text } = await project.filesAt(
+    await project.send()
+  )
+  const map = text.matchAll(/<map input="(.+?)" output="(.+?)"/g)
+  expect([...map].map(([, user, design]) => [user, design])).toEqual([
+    ['200', '-40'],
+    ['300', '60'],
+    ['700', '180'],
+    ['740', '220'],
+  ])
+})

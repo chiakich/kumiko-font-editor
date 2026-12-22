@@ -40,6 +40,7 @@ import {
   locationsMatch,
   toDesignAxes,
   toUserValue,
+  withMapEnds,
   withFirstMasterLayer,
 } from '@/font/designspaceLocation'
 import {
@@ -61,7 +62,6 @@ import {
   compileManagedFontFeatures,
   needsOpenTypeFeatureCompilationForBinaryExport,
 } from '@/lib/openTypeFeatures'
-import { mapAxesFromUserSpaceToSourceSpace } from '@/font/fontra-ported/var-model'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import { activeLayer } from '@/domain/glyphLayer'
 import type {
@@ -330,19 +330,16 @@ export const exportCanonicalProjectInstanceAsBinary = async (
 
 const blobToArrayBuffer = (blob: Blob) => blob.arrayBuffer()
 
-// fontTools wants a map that begins and ends with the axis.
-const fitMapToAxis = (axis: FontAxis): FontAxis => {
-  const { mapping, minValue, defaultValue, maxValue, values } = axis
-  if (!mapping?.length || values?.length) return axis
-  const fitted = new Map(
-    mapping.filter(([user]) => user > minValue && user < maxValue)
-  )
-  const designAxis = mapAxesFromUserSpaceToSourceSpace([axis])[0]
-  fitted.set(minValue, designAxis.minValue)
-  fitted.set(defaultValue, designAxis.defaultValue)
-  fitted.set(maxValue, designAxis.maxValue)
-  return { ...axis, mapping: [...fitted].sort(([a], [b]) => a - b) }
-}
+// varLib wants a map that begins and ends with the axis.
+const fitMapToAxis = (axis: FontAxis): FontAxis =>
+  axis.values?.length
+    ? axis
+    : {
+        ...axis,
+        mapping: withMapEnds(axis).mapping?.filter(
+          ([user]) => user >= axis.minValue && user <= axis.maxValue
+        ),
+      }
 
 const getVariableBuildAxes = (axes: FontAxes | undefined) =>
   axes && { ...axes, axes: axes.axes.map(fitMapToAxis) }
