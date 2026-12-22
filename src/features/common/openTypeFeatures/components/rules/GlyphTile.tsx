@@ -19,6 +19,7 @@ interface GlyphTileProps {
   onChange?: (next: GlyphSelector) => void
   onRemove?: () => void
   acceptsClasses?: boolean
+  isCompact?: boolean
 }
 
 export function GlyphTile({
@@ -29,6 +30,7 @@ export function GlyphTile({
   onChange,
   onRemove,
   acceptsClasses = false,
+  isCompact = false,
 }: GlyphTileProps) {
   const { t } = useTranslation()
   const { classById, fontData, state } = useRuleContext()
@@ -49,7 +51,7 @@ export function GlyphTile({
     <>
       <chakra.button
         type="button"
-        w="76px"
+        w={isCompact ? '36px' : '76px'}
         p={1}
         flexShrink={0}
         borderRadius="control"
@@ -110,7 +112,7 @@ export function GlyphTile({
           lineClamp={1}
           wordBreak="break-all"
         >
-          {name}
+          {isCompact ? '\u00a0' : name}
         </Text>
       </chakra.button>
       {onChange && fontData && isPickerOpen ? (

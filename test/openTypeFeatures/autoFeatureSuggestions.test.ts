@@ -129,11 +129,130 @@ describe('OpenType auto feature suggestions', () => {
 
     const extended = accept([...first, 'b', 'b.ss01'], accepted)
     expect(extended.features).toHaveLength(1)
-    expect(extended.features[0].entries).toHaveLength(2)
+    expect(extended.features[0].entries).toHaveLength(1)
     expect(extended.lookups).toHaveLength(1)
     expect(singleSubstitutionPairs(extended.lookups[0])).toEqual([
       'a->a.ss01',
       'b->b.ss01',
     ])
+  })
+
+  it('keeps one rule for a glyph with two spellings of the same form', () => {
+    const suggestions = makeSuggestions(
+      makeFontData(['zero', 'zero.tf', 'zero.tnum'])
+    )
+    expect(
+      singleSubstitutionPairs(findSuggestion(suggestions, 'tnum').lookup)
+    ).toEqual(['zero->zero.tf'])
+  })
+
+  it('does not repeat what an imported alternate rule covers', () => {
+    const state = createEmptyOpenTypeFeaturesState()
+    const [suggestion] = makeSuggestions(makeFontData(['a', 'a.salt']))
+    const accepted = applyAutoFeatureSuggestion(state, suggestion)
+    const imported = {
+      ...accepted,
+      lookups: accepted.lookups.map((lookup) => ({
+        ...lookup,
+        rules: [
+          {
+            id: 'imported',
+            kind: 'alternateSubstitution' as const,
+            target: 'a',
+            alternates: ['a.salt', 'a.alt'],
+            meta: { origin: 'imported' as const },
+          },
+        ],
+      })),
+    }
+    expect(
+      buildAutoFeatureSuggestions(makeFontData(['a', 'a.salt']), imported)
+    ).toEqual([])
+  })
+
+  it('tells glyphs with Chinese names apart', () => {
+    const [{ ruleIds }] = makeSuggestions(
+      makeFontData(['永', '永.vert', '一', '一.vert'])
+    )
+    expect(new Set(ruleIds).size).toBe(2)
+  })
+
+  it('adds a form to every script its feature is registered for', () => {
+    const state = createEmptyOpenTypeFeaturesState()
+    const [suggestion] = makeSuggestions(makeFontData(['comma', 'comma.vert']))
+    const accepted = applyAutoFeatureSuggestion(
+      {
+        ...state,
+        features: [
+          {
+            id: 'vert',
+            tag: 'vert',
+            isActive: true,
+            origin: 'imported',
+            entries: [
+              {
+                id: 'hani',
+                script: 'hani',
+                language: 'dflt',
+                lookupIds: ['old'],
+              },
+            ],
+          },
+        ],
+      },
+      suggestion
+    )
+    expect(
+      accepted.features[0].entries.map(({ script, lookupIds }) => [
+        script,
+        lookupIds,
+      ])
+    ).toEqual([
+      ['hani', ['old', suggestion.lookup.id]],
+      ['DFLT', [suggestion.lookup.id]],
+    ])
+
+    const [salt] = makeSuggestions(makeFontData(['a', 'a.salt']))
+    expect(
+      applyAutoFeatureSuggestion(accepted, salt).features[1].entries.map(
+        ({ script }) => script
+      )
+    ).toEqual(['DFLT', 'hani'])
+  })
+
+  it('keeps localized forms to their own language', () => {
+    const fontData = makeFontData([
+      'i',
+      'i.loclTRK',
+      'i.loclROM',
+      'a',
+      'a.ss01',
+    ])
+    const state = makeSuggestions(fontData).reduce(
+      applyAutoFeatureSuggestion,
+      createEmptyOpenTypeFeaturesState()
+    )
+    const lookupById = new Map(state.lookups.map((item) => [item.id, item]))
+    const pairsIn = (tag: string) =>
+      state.features
+        .find((feature) => feature.tag === tag)!
+        .entries.map((entry) => [
+          `${entry.script}/${entry.language.trim()}`,
+          entry.lookupIds.flatMap((id) =>
+            singleSubstitutionPairs(lookupById.get(id)!)
+          ),
+        ])
+    expect(pairsIn('locl')).toEqual([
+      ['latn/TRK', ['i->i.loclTRK']],
+      ['latn/ROM', ['i->i.loclROM']],
+    ])
+    // Turkish text no longer falls back to DFLT, so ss01 has to be there too.
+    expect(pairsIn('ss01')).toEqual(
+      ['DFLT/dflt', 'latn/dflt', 'latn/TRK', 'latn/ROM'].map((system) => [
+        system,
+        ['a->a.ss01'],
+      ])
+    )
+    expect(buildAutoFeatureSuggestions(fontData, state)).toEqual([])
   })
 })

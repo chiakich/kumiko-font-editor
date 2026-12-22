@@ -94,24 +94,23 @@ export const createRuleFilter = (
   const text = query.trim()
   const needle = text.toLowerCase()
   const classById = new Map(state.glyphClasses.map((item) => [item.id, item]))
-  const matchesGlyph = (glyphId: string) =>
-    glyphId.toLowerCase().includes(needle) ||
+  const isExactly = (glyphId: string) =>
+    glyphId === text ||
     Boolean(
       fontData?.glyphs[glyphId]?.unicodes?.some(
         (unicode) => toCharacter(unicode) === text
       )
     )
+  // One character means that character; as part of a name it matches far more.
+  const isCharacter = [...text].length === 1 && text !== '@'
+  const matchesGlyph = (glyphId: string) =>
+    isExactly(glyphId) ||
+    (!isCharacter && glyphId.toLowerCase().includes(needle))
   const matchesClass = (classId: string) => {
     const glyphClass = classById.get(classId)
     return Boolean(
-      glyphClass?.name.toLowerCase().includes(needle) ||
-      glyphClass?.glyphs.some(
-        (glyphId) =>
-          glyphId === text ||
-          fontData?.glyphs[glyphId]?.unicodes?.some(
-            (unicode) => toCharacter(unicode) === text
-          )
-      )
+      glyphClass?.glyphs.some(isExactly) ||
+      (!isCharacter && glyphClass?.name.toLowerCase().includes(needle))
     )
   }
   return ({ rule }: RuleRow) =>

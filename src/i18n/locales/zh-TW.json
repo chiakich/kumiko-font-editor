@@ -936,8 +936,6 @@
     "noMarkClasses": "尚無 mark classes。",
     "none": "none",
     "noPendingSuggestions": "目前沒有新的建議。",
-    "noReferencedLookups": "No referenced lookups.",
-    "noRulesInThisLookup": "No rules in this lookup.",
     "notes": "Notes",
     "noUnsupportedImportedLookupsAreRecorded": "No unsupported imported lookups are recorded.",
     "noUsedLayoutTables": "尚未偵測到 layout tables。",
@@ -1052,8 +1050,6 @@
     "ruleLeft": "左側",
     "ruleRight": "右側",
     "ruleCount": "{{count}} 條規則",
-    "lookupReadOnly": "唯讀",
-    "noRules": "這個 lookup 沒有規則。",
     "shapingHorizontal": "橫排",
     "shapingVertical": "直排",
     "shapingUnknownGlyphs": "字型裡沒有這些字形：{{names}}",
@@ -1064,9 +1060,6 @@
     "glyphPickerEmpty": "沒有符合的字形。",
     "glyphPickerOpen": "開啟字形挑選器",
     "ruleTableFilter": "搜尋字形、文字或 @類別…",
-    "substitutionGridEmpty": "這個特性沒有一對一替換規則。",
-    "substitutionGridCount": "{{count}} 組對照",
-    "substitutionGridMissing": "缺字形",
     "addRuleSingleSub": "＋ 替換規則",
     "addRuleLigature": "＋ 連字規則",
     "addRulePair": "＋ 字對規則",
@@ -1228,7 +1221,10 @@
       "xPlacement": "水平移動",
       "yPlacement": "垂直移動",
       "pair": "間距"
-    }
+    },
+    "rawFeatureHint": "這段程式碼有 Kumiko 還不能拆成規則的語法，會照原樣放進字型。要修改請到字型設定。",
+    "rawFeatureNoSwitch": "這個特性寫在共用的程式碼裡，要移除請到字型設定。",
+    "deleteFeature": "刪除這個空特性"
   },
   "workspaceLayout": {
     "navigation": "切換面板",

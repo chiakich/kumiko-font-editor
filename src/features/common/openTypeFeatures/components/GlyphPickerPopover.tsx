@@ -230,6 +230,7 @@ export function GlyphPickerPopover({
                 size="sm"
                 fontFamily="mono"
                 autoFocus
+                onFocus={(event) => event.target.select()}
                 value={query}
                 placeholder={t('projectControl.glyphPickerPlaceholder')}
                 onChange={(event) => setQuery(event.target.value)}

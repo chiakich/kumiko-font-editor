@@ -155,6 +155,7 @@ function GlyphSequence({
       ))}
       {onChange ? (
         <GlyphTile
+          isCompact={glyphs.length > 0}
           value={toSelector('')}
           label={`${label}・${t('featureWorkspace.addGlyph')}`}
           onChange={(next) => {

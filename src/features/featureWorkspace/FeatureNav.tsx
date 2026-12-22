@@ -21,7 +21,7 @@ import {
 import { NativeSelect } from '@/components/ui/native-select'
 import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
 import type { WorkspaceFeatureRow } from '@/features/featureWorkspace/workspaceFeatureModel'
-import type { FeatureWorkspaceView } from '@/features/featureWorkspace/workspaceView'
+import type { FeatureWorkspaceView } from '@/store/types'
 
 interface FeatureNavProps {
   classCount: number

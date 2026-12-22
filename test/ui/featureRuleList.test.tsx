@@ -4,7 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { expect, it, vi } from 'vitest'
 import { FeatureRuleList } from '@/features/common/openTypeFeatures/components/rules/FeatureRuleList'
-import { createFeature } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
+import {
+  createFeature,
+  deleteFeature,
+} from '@/features/common/openTypeFeatures/utils/featureAuthoring'
 import type { OpenTypeFeaturesState, Rule } from '@/lib/openTypeFeatures'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
 import { makeFontData } from '../openTypeFeatures/openTypeFeatureTestHelpers'
@@ -195,4 +198,12 @@ it('finds rules by the character they are for', async () => {
   )
   await user.type(screen.getByRole('searchbox'), 'i')
   expect(screen.getAllByRole('button', { name: /^目標：/ })).toHaveLength(1)
+})
+
+it('deletes an empty feature but keeps the others', () => {
+  const state = makeState('ss01')
+  const two = createFeature(state, 'ss02')!
+  expect(
+    deleteFeature(two.state, two.featureId).features.map(({ tag }) => tag)
+  ).toEqual(['ss01'])
 })

@@ -936,8 +936,6 @@
     "noMarkClasses": "No mark classes.",
     "none": "none",
     "noPendingSuggestions": "No new suggestions.",
-    "noReferencedLookups": "No referenced lookups.",
-    "noRulesInThisLookup": "No rules in this lookup.",
     "notes": "Notes",
     "noUnsupportedImportedLookupsAreRecorded": "No unsupported imported lookups are recorded.",
     "noUsedLayoutTables": "No layout tables detected.",
@@ -1052,8 +1050,6 @@
     "ruleLeft": "Left",
     "ruleRight": "Right",
     "ruleCount": "{{count}} rules",
-    "lookupReadOnly": "Read-only",
-    "noRules": "This lookup has no rules.",
     "shapingHorizontal": "Horizontal",
     "shapingVertical": "Vertical",
     "shapingUnknownGlyphs": "No such glyphs in this font: {{names}}",
@@ -1064,9 +1060,6 @@
     "glyphPickerEmpty": "No matching glyphs.",
     "glyphPickerOpen": "Open the glyph picker",
     "ruleTableFilter": "Search glyph, character or @class…",
-    "substitutionGridEmpty": "This feature has no one-to-one substitutions.",
-    "substitutionGridCount": "{{count}} mappings",
-    "substitutionGridMissing": "missing",
     "addRuleSingleSub": "+ Substitution rule",
     "addRuleLigature": "+ Ligature rule",
     "addRulePair": "+ Pair rule",
@@ -1228,7 +1221,10 @@
       "xPlacement": "Move X",
       "yPlacement": "Move Y",
       "pair": "Space"
-    }
+    },
+    "rawFeatureHint": "This code uses syntax Kumiko cannot turn into rules yet, so it goes into the font as it is. Edit it in Font settings.",
+    "rawFeatureNoSwitch": "This feature is part of shared code. Remove it in Font settings.",
+    "deleteFeature": "Delete this empty feature"
   },
   "workspaceLayout": {
     "navigation": "Switch panels",

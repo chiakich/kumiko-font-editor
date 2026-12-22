@@ -477,6 +477,8 @@ export interface AutoFeatureSuggestion {
   confidence: 'high' | 'medium' | 'low'
   reason: string
   status: 'pending' | 'accepted' | 'ignored'
+  // Set when the lookup is only for one language.
+  languageSystem?: Pick<FeatureEntry, 'script' | 'language'>
 }
 
 export interface AutoFeatureConfig {
