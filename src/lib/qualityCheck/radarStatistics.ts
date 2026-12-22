@@ -43,7 +43,14 @@ const oneSidedScale = (
     return fallback
   }
   const sideMad = quantileOf(deviations, 0.5)
-  return sideMad > 0 ? sideMad * MAD_TO_SIGMA : fallback
+  if (sideMad > 0) {
+    return sideMad * MAD_TO_SIGMA
+  }
+  // Most peers share one value (no gap at all); ask the ones that differ.
+  const distinct = deviations.filter((deviation) => deviation > 0)
+  return distinct.length < MIN_SIDE_SAMPLES
+    ? fallback
+    : quantileOf(distinct, 0.5) * MAD_TO_SIGMA
 }
 
 export const buildRobustStat = (values: number[]): RadarRobustStat | null => {

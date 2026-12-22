@@ -650,6 +650,48 @@ describe('projection gap detection', () => {
   })
 })
 
+describe('gaps when most glyphs have none', () => {
+  const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+  const withGap = (id: string, gapRatio: number): GlyphGeometrySample => {
+    const sample = makeStratumSample(id, 700, 100000, 0)
+    return { ...sample, ink: { ...sample.ink, gapX: 700 * gapRatio } }
+  }
+  const peers = Array.from({ length: 60 }, (_, index) =>
+    withGap(`peer${index}`, index % 6 ? 0 : 0.06 + index * 0.001)
+  )
+  const gapReason = (
+    radar: ReturnType<typeof computeRadarFromSamples>,
+    id: string
+  ) =>
+    radar!.evaluationByGlyphId
+      .get(id)!
+      .reasons.find((reason) => reason.key === 'gap:x')
+
+  it('accepts an ordinary gap and still flags a wide one', () => {
+    const radar = computeRadarFromSamples(
+      [...peers, withGap('ordinary', 0.1), withGap('wide', 0.45)],
+      bodyBox
+    )
+    expect(gapReason(radar, 'ordinary')).toBeUndefined()
+    expect(gapReason(radar, 'wide')?.zScore).toBeGreaterThan(3)
+  })
+
+  it('does not call overlapping parts too tight', () => {
+    const radar = computeRadarFromSamples(
+      [...peers, withGap('touching', 0)],
+      bodyBox,
+      undefined,
+      {
+        source: 'Synthetic residuals',
+        residualsByCharacter: {
+          touching: { 'gap:x': { value: 0.3, confidence: 1 } },
+        },
+      }
+    )
+    expect(gapReason(radar, 'touching')).toBeUndefined()
+  })
+})
+
 describe('semantic part-interface gap detection', () => {
   it('uses the same leading-part cohort, then falls back to the axis cohort', () => {
     const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }

@@ -269,7 +269,8 @@ const evaluateFeatures = (
     if (statKey.endsWith(`@${ANY_COHORT}`)) {
       zScore *= COARSE_COHORT_SHRINK
     }
-    if (feature.key.startsWith('part-gap:') && zScore < 0) {
+    // A gap of 0 cannot tell how tight the parts are.
+    if (/^(part-)?gap:/.test(feature.key) && zScore < 0) {
       zScore = 0
     } else if (feature.key.startsWith('part-gap:')) {
       zScore = Math.max(0, zScore - PART_GAP_PEER_Z_OFFSET)
