@@ -187,7 +187,8 @@
   "fontExport": {
     "close": "關閉",
     "export": "匯出",
-    "exportFont": "匯出字型"
+    "exportFont": "匯出字型",
+    "exportWithoutFeatures": "匯出（字型不含特性）"
   },
   "qualityCheck": {
     "title": "品質檢查",
@@ -772,7 +773,7 @@
         "title": "有些匯入的規則不會收進字型"
       },
       "validation-errors": {
-        "message": "有規則或類別有錯，要先修正才能匯出。特性工作區裡會標出是哪些。",
+        "message": "有規則或類別有錯，特性工作區裡會標出是哪些。工作檔仍可照常匯出；字型檔在修好之前，只能匯出不含 OpenType 特性的版本，專案的 kerning 會保留。",
         "title": "特性有錯誤"
       },
       "missing-glyphs": {

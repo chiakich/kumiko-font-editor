@@ -153,8 +153,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     fontData &&
     projectId &&
     !isExporting &&
-    persistenceStatus !== 'error' &&
-    !hasBlockingOpenTypeWarnings
+    persistenceStatus !== 'error'
   )
   const hasVariableDefaultSource = useMemo(() => {
     const axes = fontData?.axes?.axes ?? []
@@ -192,8 +191,10 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       !projectId ||
       isExporting ||
       persistenceStatus === 'error' ||
-      hasBlockingOpenTypeWarnings ||
-      selectedFormats.length === 0
+      selectedFormats.length === 0 ||
+      (hasBlockingOpenTypeWarnings &&
+        !options.withoutFeatures &&
+        selectedFormats.some(needsFeatureCompileRuntime))
     ) {
       return
     }
@@ -206,8 +207,11 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       const sourceFormat = getProjectArchiveSourceFormat()
       const usesSourceBackedUfoZipExport =
         canUseCanonicalUfoZipExport(sourceFormat)
-      const shouldMarkProjectExportClean = selectedFormats.some(
-        (format) => format !== 'zip' || !usesSourceBackedUfoZipExport
+      const { withoutFeatures = false } = options
+      const shouldMarkProjectExportClean = selectedFormats.some((format) =>
+        needsFeatureCompileRuntime(format)
+          ? !withoutFeatures
+          : format !== 'zip' || !usesSourceBackedUfoZipExport
       )
       const selectedGlyphs3Formats = selectedFormats.filter(
         (format) => format === 'glyphs3' || format === 'glyphspackage'
@@ -217,6 +221,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       )
       if (
         fontData.openTypeFeatures &&
+        !withoutFeatures &&
         selectedFeatureCompiledFormats.length > 0 &&
         needsOpenTypeFeatureCompilationForBinaryExport(
           fontData.openTypeFeatures,
@@ -287,7 +292,11 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
           const assets: ExportAsset[] = []
           if (includeDefaultBinary) {
             assets.push({
-              blob: await exportCanonicalProjectAsBinary({ projectId, format }),
+              blob: await exportCanonicalProjectAsBinary({
+                projectId,
+                format,
+                withoutFeatures,
+              }),
               fileName: `${baseFileName}.${format}`,
               label: format.toUpperCase(),
               totalGlyphs: null,
@@ -304,6 +313,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
                 projectId,
                 format,
                 instanceId,
+                withoutFeatures,
               }),
               fileName: getInstanceFileName(baseFileName, instance, format),
               label: `${format.toUpperCase()} ${instance.styleName || instance.name}`,
@@ -317,7 +327,10 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         if (format === 'variable-otf') {
           return [
             {
-              blob: await exportCanonicalProjectAsVariableOtf({ projectId }),
+              blob: await exportCanonicalProjectAsVariableOtf({
+                projectId,
+                withoutFeatures,
+              }),
               fileName: `${baseFileName}-Variable.otf`,
               label: 'Variable OTF',
               totalGlyphs: null,
@@ -409,7 +422,11 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         closable: true,
       })
     } catch (error) {
-      const report = createFontExportErrorReport(error, selectedFormats)
+      const report = createFontExportErrorReport(
+        error,
+        selectedFormats,
+        options
+      )
       setExportErrorReport(report)
       toaster.create({
         title: '匯出失敗',
@@ -435,6 +452,14 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     canExportVariableFont,
     exportErrorReport,
     closeExportErrorReport: () => setExportErrorReport(null),
+    retryExportWithoutFeatures: () => {
+      if (exportErrorReport) {
+        void exportFont(exportErrorReport.formats, {
+          ...exportErrorReport.options,
+          withoutFeatures: true,
+        })
+      }
+    },
     isExporting,
     loadingText,
     ufoExportProgress,

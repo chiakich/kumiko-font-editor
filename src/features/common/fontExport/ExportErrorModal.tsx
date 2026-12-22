@@ -13,8 +13,10 @@ import {
 } from '@chakra-ui/react'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
 import { Copy } from 'iconoir-react'
+import { useTranslation } from 'react-i18next'
 import { useMemo, type WheelEvent } from 'react'
 import {
+  canRetryWithoutFeatures,
   formatFontExportErrorReport,
   type FontExportErrorReport,
 } from '@/features/common/fontExport/exportErrorReport'
@@ -23,6 +25,7 @@ import type { FeatureDiagnostic } from '@/lib/openTypeFeatures'
 interface ExportErrorModalProps {
   report: FontExportErrorReport | null
   onClose: () => void
+  onRetryWithoutFeatures: () => void
 }
 
 const formatLabels: Record<string, string> = {
@@ -128,7 +131,12 @@ function DetailBlock({ label, text }: { label: string; text: string }) {
   )
 }
 
-export function ExportErrorModal({ report, onClose }: ExportErrorModalProps) {
+export function ExportErrorModal({
+  report,
+  onClose,
+  onRetryWithoutFeatures,
+}: ExportErrorModalProps) {
+  const { t } = useTranslation()
   const detailsText = useMemo(
     () => (report ? formatFontExportErrorReport(report) : ''),
     [report]
@@ -255,6 +263,15 @@ export function ExportErrorModal({ report, onClose }: ExportErrorModalProps) {
                 <Copy width={18} height={18} strokeWidth={1.9} aria-hidden />
                 複製詳情
               </Button>
+              {canRetryWithoutFeatures(report) ? (
+                <Button
+                  ml={3}
+                  variant="outline"
+                  onClick={onRetryWithoutFeatures}
+                >
+                  {t('fontExport.exportWithoutFeatures')}
+                </Button>
+              ) : null}
               <Button ml={3} onClick={onClose}>
                 關閉
               </Button>

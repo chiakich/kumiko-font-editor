@@ -187,7 +187,8 @@
   "fontExport": {
     "close": "Close",
     "export": "Export",
-    "exportFont": "Export font"
+    "exportFont": "Export font",
+    "exportWithoutFeatures": "Export without features"
   },
   "qualityCheck": {
     "title": "Quality check",
@@ -772,7 +773,7 @@
         "title": "Some imported rules are left out"
       },
       "validation-errors": {
-        "message": "Some rules or classes have errors. Fix them before exporting; the feature workspace marks them.",
+        "message": "Some rules or classes have errors; the feature workspace marks them. Source files can still be exported. Until the errors are fixed, font files can only be exported without OpenType features. The kerning of the project is kept.",
         "title": "Features have errors"
       },
       "missing-glyphs": {

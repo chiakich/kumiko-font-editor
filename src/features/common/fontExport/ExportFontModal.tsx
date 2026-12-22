@@ -38,6 +38,7 @@ export type FontExportFormat =
 export interface FontExportOptions {
   includeDefaultBinary?: boolean
   instanceIds?: string[]
+  withoutFeatures?: boolean
 }
 
 interface ExportFontModalProps {
@@ -335,13 +336,14 @@ export function ExportFontModal({
       ? `${group.label} (${selectedFormatCount})`
       : group.label
   })
-  // Nothing can be selected while an error blocks the export.
   const blockingWarnings = openTypeWarnings.filter(
     ({ severity }) => severity === 'error'
   )
   const otherWarnings = openTypeWarnings.filter(
     ({ severity }) => severity !== 'error'
   )
+  const leavesFeaturesOut =
+    hasSelectedFontOutputFormat && blockingWarnings.length > 0
   const canSubmit =
     canExport && selectedFormats.length > 0 && !isExporting && hasBinaryTarget
 
@@ -569,10 +571,15 @@ export function ExportFontModal({
                     onExport(selectedFormats, {
                       includeDefaultBinary,
                       instanceIds: selectedInstanceIds,
+                      withoutFeatures: leavesFeaturesOut,
                     })
                   }
                 >
-                  {t('fontExport.export')}
+                  {t(
+                    leavesFeaturesOut
+                      ? 'fontExport.exportWithoutFeatures'
+                      : 'fontExport.export'
+                  )}
                 </Button>
               </Dialog.Footer>
             </SlidingTabsRoot>
