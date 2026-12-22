@@ -47,6 +47,7 @@ import {
 } from '@/lib/fontFormats/cidKeyedFont'
 import {
   getExportStyleName,
+  getPostScriptStyleName,
   makeInfoTables,
   type ExportStyle,
 } from '@/lib/fontFormats/fontInfoTables'
@@ -1007,7 +1008,10 @@ export const buildExportSfntBuffer = (
   const familyName =
     input.familyName || input.fontData.fontInfo?.familyName || 'KumikoExport'
   const styleName = getExportStyleName(input.fontData.fontInfo, input)
-  const postScriptName = toPostScriptFontName(familyName, styleName)
+  const postScriptName = toPostScriptFontName(
+    familyName,
+    getPostScriptStyleName(input.fontData.fontInfo, input)
+  )
   const font = new opentype.Font({
     familyName,
     styleName,

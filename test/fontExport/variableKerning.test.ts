@@ -2,7 +2,11 @@ import 'fake-indexeddb/auto'
 
 import { expect, it, vi } from 'vitest'
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
-import { exportCanonicalProjectAsVariableOtf } from '@/lib/fontFormats/canonicalBinaryExport'
+import {
+  exportCanonicalProjectAsBinary,
+  exportCanonicalProjectAsVariableOtf,
+  exportCanonicalProjectInstanceAsBinary,
+} from '@/lib/fontFormats/canonicalBinaryExport'
 import {
   buildVariableFontWithFontToolsRuntime,
   compileWithFontToolsRuntime,
@@ -318,4 +322,114 @@ json.dumps({
     win: [1200, 200],
     mvar: false,
   })
+})
+
+const readStyle = async (blob?: Blob) => {
+  const { pyodide } = await getFontToolsRuntime()
+  if (blob) {
+    pyodide.FS.writeFile(
+      '/tmp/vf.otf',
+      new Uint8Array(await blob.arrayBuffer())
+    )
+  }
+  return JSON.parse(
+    pyodide.runPython(`
+import json
+font = TTFont("/tmp/vf.otf")
+json.dumps([
+  *[font["name"].getDebugName(id) for id in (1, 2, 4)],
+  font["OS/2"].usWeightClass,
+  font["OS/2"].achVendID,
+])
+`) as string
+  )
+}
+
+it.each([
+  ['Test Bold', 700, {}, ['Test', 'Bold', 'Test Bold', 700]],
+  ['Master 1', 300, {}, ['Test Light', 'Regular', 'Test Light', 300]],
+  ['Default', 0, {}, ['Test', 'Regular', 'Test Regular', 400]],
+  [
+    'Light',
+    0,
+    { openTypeOS2WeightClass: 250 },
+    ['Test Light', 'Regular', 'Test Light', 250],
+  ],
+])(
+  'names a variable font after its default master %s',
+  async (name, defaultValue, customData, style) => {
+    const fontData = makeFontData()
+    fontData.fontInfo!.customData = customData
+    fontData.axes!.axes[0].minValue = defaultValue
+    fontData.axes!.axes[0].defaultValue = defaultValue
+    fontData.axes!.axes[0].maxValue = 900
+    fontData.sources!.Light = {
+      id: 'Light',
+      name,
+      location: { Weight: defaultValue },
+    }
+    fontData.sources!.Bold.location = { Weight: 900 }
+    await exportFont(`default-${name}`, fontData)
+    expect((await readStyle()).slice(0, 4)).toEqual(style)
+  }
+)
+
+it.each([false, true])(
+  'lets the feature file replace the font info (compiled per master: %s)',
+  async (isPerMaster) => {
+    const fontData = makeFontData()
+    const text = `table name { nameid 4 "Own name"; } name;
+table OS/2 { Vendor "OWN "; WeightClass 850; } OS/2;`
+    fontData.openTypeFeatures = importFea(text)
+    if (isPerMaster) {
+      fontData.kerningPairs = pairs('a x -10')
+      fontData.kerningPairsByMaster = { Bold: pairs('a x -90') }
+    }
+    await exportFont(`tables-${isPerMaster}`, fontData)
+    const [, , fullName, weight, vendor] = await readStyle()
+    expect([fullName, weight, vendor]).toEqual(['Own name', 850, 'OWN '])
+  }
+)
+
+it('reads weights through the mapping of the axis', async () => {
+  const fontData = makeFontData()
+  fontData.axes!.axes[0] = {
+    ...fontData.axes!.axes[0],
+    minValue: 300,
+    defaultValue: 300,
+    maxValue: 700,
+    mapping: [
+      [300, 50],
+      [700, 150],
+    ],
+  }
+  fontData.sources!.Light = {
+    id: 'Light',
+    name: 'Master 1',
+    location: { Weight: 50 },
+  }
+  fontData.sources!.Bold.location = { Weight: 150 }
+  fontData.exportInstances = [
+    {
+      id: 'text',
+      name: 'Text',
+      styleName: 'Text',
+      location: { Weight: 100 },
+      export: true,
+    },
+  ]
+  await saveProjectDraft({
+    id: 'mapped',
+    title: 'mapped',
+    lastModified: 1,
+    fontData,
+  })
+  const input = { projectId: 'mapped', format: 'otf' } as const
+  const instance = await exportCanonicalProjectInstanceAsBinary({
+    ...input,
+    instanceId: 'text',
+  })
+  expect((await readStyle(instance))[3]).toBe(500)
+  const regular = await exportCanonicalProjectAsBinary(input)
+  expect((await readStyle(regular)).slice(2, 4)).toEqual(['Test Light', 300])
 })

@@ -32,7 +32,7 @@ const makeGlyph = (character: string) =>
 const exportFont = async (
   fontInfo: Partial<FontInfo>,
   style: ExportStyle = {},
-  characters = 'A這'
+  characters = 'A們'
 ) => {
   const blob = await exportGlyphListAsBinary({
     ...style,
@@ -138,6 +138,9 @@ it.each([
   ['Light Italic', {}, 'Round Light', 'Italic', 300, 2, 1],
   ['Heavy', { isBold: true }, 'Round Heavy', 'Bold', 900, 1, 1 << 5],
   ['W3', { weightClass: 350 }, 'Round W3', 'Regular', 350, 0, 1 << 6],
+  ['粗體', {}, 'Round', 'Bold', 700, 1, 1 << 5],
+  ['標準', {}, 'Round', 'Regular', 400, 0, 1 << 6],
+  ['中黑', { weightClass: 500 }, 'Round 中黑', 'Regular', 500, 0, 1 << 6],
 ])(
   'links the style %s',
   async (styleName, extra, family, linked, weight, macStyle, selection) => {
@@ -183,4 +186,47 @@ it('reads back what it wrote', async () => {
 it('leaves other names out when an instance has a family of its own', async () => {
   const { names } = await exportFont(INFO, { familyName: 'Other' })
   expect(names.windows.fontFamily).toEqual({ en: 'Other' })
+})
+
+it('leaves texts out that were emptied after the import', async () => {
+  const texts = {
+    description: { en: 'Former text', 'zh-TW': '舊的說明' },
+    trademark: { en: 'Former mark' },
+    copyright: { en: 'Former owner' },
+  }
+  const fontInfo: Partial<FontInfo> = {
+    familyName: 'Round',
+    openTypeNameRecords: { windows: texts },
+    localizedNames: {
+      ...texts,
+      copyright: { en: 'Former owner', 'zh-TW': '新的權利人' },
+    },
+  }
+  const { names } = await exportFont(fontInfo)
+  expect(names.windows.description).toBeUndefined()
+  expect(names.windows.trademark).toBeUndefined()
+  expect(names.windows.copyright).toEqual({ 'zh-TW': '新的權利人' })
+})
+
+it('gives weights with Chinese names PostScript names of their own', async () => {
+  const getName = async (styleName: string, weightClass: number) =>
+    (await exportFont({ familyName: 'Round' }, { styleName, weightClass }))
+      .names.windows.postScriptName.en
+  expect(await getName('細體', 300)).toBe('Round-Light')
+  expect(await getName('中黑', 500)).toBe('Round-Medium')
+  expect(await getName('特黑', 950)).toBe('Round-W950')
+})
+
+it('keeps settings in the range of the font tables', async () => {
+  const { tables } = await exportFont({
+    versionMajor: 20261223,
+    vendorID: '字體',
+    customData: { openTypeOS2WinDescent: -120, openTypeOS2WeightClass: 0 },
+  })
+  expect(tables.os2).toMatchObject({
+    usWinDescent: 120,
+    usWeightClass: 400,
+    achVendID: 'NONE',
+  })
+  expect(tables.head.fontRevision).toBeGreaterThan(32767)
 })

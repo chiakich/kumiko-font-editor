@@ -1,6 +1,6 @@
 import type { FontData, FontInfo, GlyphData } from '@/domain'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
-import { readFontTables } from '@/lib/fontFormats/cmapTable'
+import { readFontTables, replaceFontTables } from '@/lib/fontFormats/cmapTable'
 import { WEIGHT_CLASSES } from '@/lib/fontFormats/glyphsMasters'
 import { makeNameTable, type FontNames } from '@/lib/fontFormats/nameTable'
 
@@ -31,6 +31,14 @@ const TEXT_FIELDS = {
   licenseURL: 'licenseInfoURL',
   sampleText: 'sampleText',
 } as const satisfies Record<string, keyof FontInfo>
+
+// The language editor of the font settings does not show these.
+const HIDDEN_TEXTS = [
+  'description',
+  'designerURL',
+  'manufacturerURL',
+  'sampleText',
+]
 
 // Languages of Mac names that Windows calls something else.
 const WINDOWS_LANGUAGES: Record<string, string> = {
@@ -70,9 +78,29 @@ const readLocalized = (
       ])
   )
 
+const WEIGHT_NAMES = [
+  'Thin',
+  'ExtraLight',
+  'Light',
+  'Regular',
+  'Medium',
+  'SemiBold',
+  'Bold',
+  'ExtraBold',
+  'Black',
+]
+
+export const getWeightName = (weightClass: number) =>
+  WEIGHT_NAMES[weightClass / 100 - 1]
+
+const BOLD_NAME = /^(粗體|粗体|ボールド)$/
+const REGULAR_NAME = /^(regular|標準體?|标准体?|常規體?|常规体?|レギュラー)$/i
+
 export const getWeightClassByName = (styleName: string) => {
   const name = styleName.replace(/[\s-]|italic|oblique/gi, '').toLowerCase()
   const step = /^w([1-9])$/.exec(name)
+  if (BOLD_NAME.test(name)) return 700
+  if (REGULAR_NAME.test(name)) return 400
   return step
     ? Number(step[1]) * 100
     : Object.entries(WEIGHT_CLASSES).find(
@@ -92,7 +120,9 @@ const resolveStyle = (fontInfo: FontInfo | undefined, input: ExportStyle) => {
     Boolean(input.isItalic || italicAngle) ||
     /(italic|oblique)$/i.test(styleName)
   const isBold =
-    Boolean(input.isBold) || /^bold\s*(italic|oblique)?$/i.test(styleName)
+    Boolean(input.isBold) ||
+    /^bold\s*(italic|oblique)?$/i.test(styleName) ||
+    BOLD_NAME.test(styleName)
   const upright = styleName.replace(/\s*(italic|oblique)$/i, '')
   return {
     styleName,
@@ -103,15 +133,16 @@ const resolveStyle = (fontInfo: FontInfo | undefined, input: ExportStyle) => {
     // to the family there.
     linkedStyle:
       joinWords(isBold ? 'Bold' : '', isItalic ? 'Italic' : '') || 'Regular',
-    familyPart: (isBold ? upright.replace(/\s*\bbold$/i, '') : upright).replace(
-      /^regular$/i,
-      ''
+    familyPart: (isBold ? upright.replace(/\s*\bbold$/i, '') : upright)
+      .replace(REGULAR_NAME, '')
+      .replace(BOLD_NAME, ''),
+    weightClass: Math.min(
+      input.weightClass ||
+        readNumber(fontInfo, 'openTypeOS2WeightClass') ||
+        getWeightClassByName(styleName) ||
+        400,
+      1000
     ),
-    weightClass:
-      input.weightClass ??
-      readNumber(fontInfo, 'openTypeOS2WeightClass') ??
-      getWeightClassByName(styleName) ??
-      400,
     widthClass:
       input.widthClass ?? readNumber(fontInfo, 'openTypeOS2WidthClass') ?? 5,
   }
@@ -172,14 +203,24 @@ const buildNames = (
   const wwsFamily = readText(fontInfo, 'openTypeNameWWSFamilyName')
   const version = getVersion(fontInfo).text
 
+  const importedTexts = (key: string) =>
+    Object.values(fontInfo?.openTypeNameRecords ?? {}).flatMap((platform) =>
+      Object.values(platform?.[key] ?? {})
+    )
   const texts = Object.entries(TEXT_FIELDS).map(([key, field]) => {
     const values = readLocalized(fontInfo, key)
     const own = fontInfo?.[field]?.trim()
+    if (!own) {
+      // An import fills the field in, so it was emptied since.
+      const imported = importedTexts(key)
+      const added = Object.entries(values).filter(
+        ([, value]) => !HIDDEN_TEXTS.includes(key) && !imported.includes(value)
+      )
+      return [key, Object.fromEntries(added)] as const
+    }
     return [
       key,
-      own && !Object.values(values).includes(own)
-        ? { ...values, en: own }
-        : values,
+      !Object.values(values).includes(own) ? { ...values, en: own } : values,
     ] as const
   })
   return {
@@ -223,7 +264,7 @@ const CODE_PAGE_SAMPLES: Array<[bit: number, characters: string]> = [
   [17, 'あア'],
   [18, '这们说'],
   [19, '가'],
-  [20, '這們說ㄅ'],
+  [20, '們說ㄅ'],
 ]
 
 const listCodePageBits = (glyphs: GlyphData[]) => {
@@ -298,7 +339,9 @@ export const makeInfoTables = (
       os2.view.setUint32(42 + index * 4, word)
     )
   }
-  const vendor = (fontInfo?.vendorID?.trim() || 'NONE').padEnd(4)
+  const vendor = (
+    fontInfo?.vendorID?.replace(/[^\x20-\x7e]/g, '').trim() || 'NONE'
+  ).padEnd(4)
   for (let index = 0; index < 4; index += 1) {
     os2.view.setUint8(58 + index, vendor.charCodeAt(index))
   }
@@ -322,7 +365,8 @@ export const makeInfoTables = (
   )
   os2.view.setUint16(
     76,
-    number('openTypeOS2WinDescent') ?? os2.view.getUint16(76)
+    // Some take this for a position.
+    Math.abs(number('openTypeOS2WinDescent') ?? os2.view.getUint16(76))
   )
   const codePages = readNumbers(fontInfo, 'openTypeOS2CodePageRanges')
   toBitWords(
@@ -334,7 +378,10 @@ export const makeInfoTables = (
   os2.view.setInt16(88, lines?.capHeight?.value ?? os2.view.getInt16(88))
 
   const head = edit('head')
-  head.view.setInt32(4, Math.round(getVersion(fontInfo).revision * 0x10000))
+  head.view.setInt32(
+    4,
+    Math.min(Math.round(getVersion(fontInfo).revision * 0x10000), 0x7fffffff)
+  )
   head.view.setUint16(44, (style.isBold ? 1 : 0) | (style.isItalic ? 2 : 0))
 
   const hhea = edit('hhea')
@@ -368,3 +415,26 @@ export const getExportStyleName = (
   fontInfo: FontInfo | undefined,
   input: ExportStyle
 ) => resolveStyle(fontInfo, input).styleName
+
+// A name in ASCII, so that weights with Chinese names stay apart.
+export const getPostScriptStyleName = (
+  fontInfo: FontInfo | undefined,
+  input: ExportStyle
+) => {
+  const { styleName, weightClass } = resolveStyle(fontInfo, input)
+  return /[a-z0-9]/i.test(styleName)
+    ? styleName
+    : (getWeightName(weightClass) ?? `W${weightClass}`)
+}
+
+// varLib takes these from the axes, which may have units of their own.
+export const copyStyleClasses = (from: ArrayBuffer, font: ArrayBuffer) => {
+  const source = readFontTables(from)
+  const tables = readFontTables(font)
+  const copy = (tag: string) => {
+    const bytes = tables.get(tag)!.slice()
+    bytes.set(source.get(tag)!.subarray(4, 8), 4)
+    return bytes
+  }
+  return replaceFontTables(font, { 'OS/2': copy('OS/2'), post: copy('post') })
+}
