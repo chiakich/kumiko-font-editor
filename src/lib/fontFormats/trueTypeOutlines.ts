@@ -216,15 +216,23 @@ const POST_HEADER_SIZE = 32
 const MAC_GLYPH_COUNT = 258
 const MAX_POST_NAMES = 0x10000 - MAC_GLYPH_COUNT
 
+const toPostNames = (names: string[]) => {
+  const used = new Set(names)
+  return names.map((name, index) => {
+    if (/^[!-~]{1,255}$/.test(name)) return name
+    let plain = `glyph${String(index).padStart(5, '0')}`
+    while (used.has(plain)) plain += '_'
+    used.add(plain)
+    return plain
+  })
+}
+
 const makePostTable = (post: Uint8Array, names: string[]) => {
-  const canHoldNames =
-    names.length <= MAX_POST_NAMES &&
-    names.every((name) => /^[!-~]{1,255}$/.test(name))
-  if (!canHoldNames) return post
+  if (names.length > MAX_POST_NAMES) return post
   const bytes = [...post.subarray(0, POST_HEADER_SIZE), ...uint16(names.length)]
   bytes.splice(0, 4, 0, 2, 0, 0)
   names.forEach((_, index) => bytes.push(...uint16(MAC_GLYPH_COUNT + index)))
-  for (const name of names) {
+  for (const name of toPostNames(names)) {
     bytes.push(name.length)
     for (let at = 0; at < name.length; at += 1) bytes.push(name.charCodeAt(at))
   }

@@ -112,6 +112,17 @@ const getArea = (commands: opentype.PathCommand[]) => {
   return area
 }
 
+const getPointCount = (font: ArrayBuffer, glyphId: number) => {
+  const tables = readFontTables(font)
+  const view = (tag: string) => {
+    const bytes = tables.get(tag)!
+    return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  }
+  const at = view('loca').getUint32(glyphId * 4)
+  const contours = view('glyf').getInt16(at)
+  return view('glyf').getUint16(at + 10 + (contours - 1) * 2) + 1
+}
+
 it.each([
   [
     [500, 0, 776, 0, 1000, 224, 1000, 500],
@@ -183,6 +194,33 @@ it('keeps quadratic curves as they are', async () => {
   )
 })
 
+it('leaves out points that TrueType implies', async () => {
+  const wave = makeGlyph('wave', 'w', [
+    [
+      [0, 0, 'quadratic'],
+      [100, 200],
+      [200, 200, 'quadratic'],
+      [300, 200],
+      [400, 0, 'quadratic'],
+    ],
+  ])
+  expect(getPointCount(await exportAs('ttf', [wave]), 1)).toBe(4)
+})
+
+it('replaces only the names that the font cannot hold', async () => {
+  const names = ['a.alt', '_part.亻', 'glyph00002', 'my part']
+  const glyphs = names.map((name, at) =>
+    makeGlyph(name, String.fromCharCode(97 + at), [])
+  )
+  const font = opentype.parse(await exportAs('ttf', glyphs))
+  expect([1, 2, 3, 4].map((index) => font.glyphs.get(index).name)).toEqual([
+    'a.alt',
+    'glyph00002_',
+    'glyph00002',
+    'glyph00004',
+  ])
+})
+
 it('shapes with features and leaves glyphs in place in vertical text', async () => {
   const glyphs = [
     RING,
@@ -205,6 +243,8 @@ it('shapes with features and leaves glyphs in place in vertical text', async () 
     glyphs,
     hasTrueTypeOutlines: true,
   })
+  expect(readFontTables(sfnt).has('vmtx')).toBe(true)
+  expect(readFontTables(sfnt).has('VORG')).toBe(false)
   const pyodide = await loadPyodide()
   await pyodide.loadPackage('fonttools')
   pyodide.runPython(FONTTOOLS_COMPILER_PYTHON)
