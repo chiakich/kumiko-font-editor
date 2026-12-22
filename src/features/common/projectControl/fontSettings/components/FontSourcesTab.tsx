@@ -9,10 +9,12 @@ import {
   Text,
   Field,
 } from '@chakra-ui/react'
-import type { FontAxis, FontData, FontSource } from '@/domain'
+import type { FontAxis } from '@/domain'
+import { AxisLocationFields } from '@/features/common/projectControl/fontSettings/components/AxisLocationFields'
 import { NumberField } from '@/features/common/projectControl/fontSettings/components/fields'
 import { AddMasterModal } from '@/features/common/projectControl/fontSettings/components/AddMasterModal'
 import {
+  parseLocation,
   parseNumber,
   stringifyJson,
   type SourceDraft,
@@ -20,15 +22,18 @@ import {
 import { useTranslation } from 'react-i18next'
 
 interface FontSourcesTabProps {
-  fontData: FontData | null
   axes: FontAxis[]
   sources: SourceDraft[]
+  onApply: () => Promise<boolean>
+  onClose: () => void
   onSourcesChange: (sources: SourceDraft[]) => void
 }
 
 export function FontSourcesTab({
   axes,
   sources,
+  onApply,
+  onClose,
   onSourcesChange,
 }: FontSourcesTabProps) {
   const { t } = useTranslation()
@@ -42,13 +47,6 @@ export function FontSourcesTab({
     )
   }
 
-  const onMasterAdded = (source: FontSource) => {
-    onSourcesChange([
-      ...sources,
-      { ...source, locationText: stringifyJson(source.location) },
-    ])
-  }
-
   return (
     <Stack gap={3}>
       <HStack justify="space-between">
@@ -58,17 +56,19 @@ export function FontSourcesTab({
         </Button>
       </HStack>
 
-      <AddMasterModal
-        isOpen={isAddOpen}
-        axes={axes}
-        sources={sources}
-        onClose={() => setIsAddOpen(false)}
-        onMasterAdded={onMasterAdded}
-      />
+      {isAddOpen ? (
+        <AddMasterModal
+          axes={axes}
+          sources={sources}
+          onApply={onApply}
+          onClose={() => setIsAddOpen(false)}
+          onSettled={onClose}
+        />
+      ) : null}
 
       {sources.map((source, index) => (
         <Box key={source.id} borderWidth="1px" p={3}>
-          <SimpleGrid columns={{ base: 1, lg: 3 }} gap={3}>
+          <SimpleGrid columns={{ base: 1, lg: 2 }} gap={3}>
             <Field.Root>
               <Field.Label textStyle="label">
                 {t('projectControl.name')}
@@ -89,19 +89,21 @@ export function FontSourcesTab({
                 })
               }
             />
-            <Field.Root>
-              <Field.Label textStyle="label">
-                {t('projectControl.locationJson')}
-              </Field.Label>
-              <Input
-                fontFamily="mono"
-                value={source.locationText}
-                onChange={(event) =>
-                  updateSource(index, { locationText: event.target.value })
+          </SimpleGrid>
+          {axes.length > 0 ? (
+            <Box mt={3}>
+              <AxisLocationFields
+                axes={axes}
+                location={parseLocation(source.locationText)}
+                onChange={(location) =>
+                  updateSource(index, {
+                    location,
+                    locationText: stringifyJson(location),
+                  })
                 }
               />
-            </Field.Root>
-          </SimpleGrid>
+            </Box>
+          ) : null}
           <SimpleGrid columns={{ base: 1, lg: 4 }} gap={3} mt={3}>
             {(['ascender', 'descender', 'xHeight', 'capHeight'] as const).map(
               (metric) => (

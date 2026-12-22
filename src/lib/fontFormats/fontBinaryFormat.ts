@@ -1,3 +1,5 @@
+// A path that does not exist fails the build.
+import woff2WasmUrl from '../../../node_modules/fonteditor-core/woff2/woff2.wasm?url'
 import opentype from 'opentype.js'
 import {
   compileManagedFontFeatures,
@@ -57,11 +59,6 @@ import {
 } from '@/lib/fontFormats/trueTypeOutlines'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
-const WOFF2_WASM_URL = new URL(
-  '../../node_modules/fonteditor-core/woff2/woff2.wasm',
-  import.meta.url
-).href
-
 export type BinaryFontExportFormat = 'ttf' | 'otf' | 'woff' | 'woff2'
 
 const loadFontEditorCore = async () => (await import('fonteditor-core')).default
@@ -79,7 +76,19 @@ const toExactArrayBuffer = (buffer: ArrayBuffer | Uint8Array) => {
 const ensureWoff2Ready = async () => {
   const fonteditorCore = await loadFontEditorCore()
   if (!fonteditorCore.woff2.isInited()) {
-    await fonteditorCore.woff2.init(WOFF2_WASM_URL)
+    // init() never settles without a real wasm file, and the host answers with
+    // its start page for a file that is missing.
+    const wasm = await fetch(woff2WasmUrl)
+      .then((response) => response.arrayBuffer())
+      .catch(() => null)
+    if (!wasm || !WebAssembly.validate(wasm)) {
+      throw new Error('無法載入 WOFF2 轉換程式，請確認網路連線後再試一次。')
+    }
+    const url = URL.createObjectURL(
+      new Blob([wasm], { type: 'application/wasm' })
+    )
+    await fonteditorCore.woff2.init(url)
+    URL.revokeObjectURL(url)
   }
   return fonteditorCore
 }

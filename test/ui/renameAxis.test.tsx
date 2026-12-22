@@ -247,6 +247,7 @@ it('keeps the masters on their axis when a new one of the same name is renamed',
   await apply()
   reopen()
   await userEvent.click(screen.getAllByRole('button', { name: '新增' }).at(-1)!)
+  await rename('slant', 'weight')
   await apply()
   reopen()
   const user = userEvent.setup()
@@ -275,6 +276,7 @@ it.each([
     const add = screen.getAllByRole('button', { name: '新增' }).at(-1)!
     if (isEditedBetween) {
       await userEvent.click(add)
+      await rename('slant', 'weight')
       await openTab(1)
       await rename('Bold', 'Fett')
       await openTab(0)
@@ -282,6 +284,7 @@ it.each([
     } else {
       await rename('weight', 'Grade')
       await userEvent.click(add)
+      await rename('slant', 'weight')
       await openTab(1)
       await rename('Bold', 'Fett')
       await openTab(0)
