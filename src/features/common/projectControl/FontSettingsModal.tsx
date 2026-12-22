@@ -86,6 +86,7 @@ export function FontSettingsModal({
     String(fontData?.unitsPerEm ?? '')
   )
   const [axes, setAxes] = useState(() => toAxisDrafts(initialAxes.axes))
+  const [initialAxisDrafts] = useState(axes)
   const [initialAxisNames] = useState(() => listAxisNames(axes))
   const renamedAxes = listRenamedAxes(initialAxisNames, axes)
   const [mappingsText, setMappingsText] = useAxisNamingDraft(
@@ -145,7 +146,7 @@ export function FontSettingsModal({
       ),
       unitsPerEm: parseInteger(unitsPerEm),
       axes: {
-        axes: toFontAxes(axes),
+        axes: toFontAxes(axes, initialAxisDrafts),
         mappings: parseJsonArray<CrossAxisMapping>(mappingsText),
       },
       sources: Object.fromEntries(

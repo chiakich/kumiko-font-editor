@@ -1,3 +1,4 @@
+import { withMapEnds } from '@/font/designspaceLocation'
 import { nameFirstMaster } from '@/font/firstMaster'
 import { renameAxisKeys, type RenamedAxes } from '@/font/renameAxes'
 import {
@@ -124,11 +125,19 @@ export const toExportDrafts = (fontData: FontData | null): ExportDraft[] =>
 export const toAxisDrafts = (axes: FontAxis[]): AxisDraft[] =>
   axes.map((axis, index) => ({ ...axis, draftId: `axis-${index}` }))
 
-export const toFontAxes = (drafts: AxisDraft[]): FontAxis[] =>
+const RANGE_KEYS = ['minValue', 'defaultValue', 'maxValue'] as const
+
+export const toFontAxes = (
+  drafts: AxisDraft[],
+  initial: AxisDraft[]
+): FontAxis[] =>
   drafts.map((draft) => {
-    const axis: Partial<AxisDraft> = { ...draft }
-    delete axis.draftId
-    return axis as FontAxis
+    const { draftId, ...axis } = draft
+    const before = initial.find((item) => item.draftId === draftId)
+    // Any other edit must not touch the map, or it would count as one of it.
+    return before && RANGE_KEYS.some((key) => axis[key] !== before[key])
+      ? withMapEnds(axis)
+      : axis
   })
 
 const axisPresets = [

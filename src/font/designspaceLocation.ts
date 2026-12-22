@@ -20,6 +20,19 @@ export const toDesignAxes = (axes: FontAxis[]): FontAxis[] =>
       })
     : axes
 
+// fontTools wants an entry in the map for the ends and the default of an axis.
+export const withMapEnds = (axis: FontAxis): FontAxis => {
+  if (!axis.mapping?.length || axis.values?.length) return axis
+  const designAxis = mapAxesFromUserSpaceToSourceSpace([axis])[0]
+  const mapping = new Map([
+    ...(['minValue', 'defaultValue', 'maxValue'] as const).map(
+      (key): [number, number] => [axis[key], designAxis[key]]
+    ),
+    ...axis.mapping,
+  ])
+  return { ...axis, mapping: [...mapping].sort(([a], [b]) => a - b) }
+}
+
 export const getDefaultLocation = (axes: FontAxis[]): Record<string, number> =>
   Object.fromEntries(
     toDesignAxes(axes).map(({ name, defaultValue }) => [name, defaultValue])
