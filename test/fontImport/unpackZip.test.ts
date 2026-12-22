@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import { expect, it } from 'vitest'
+import { importUfoWorkspace } from '@/lib/fontFormats/adapters/ufo'
 import { unpackZip } from '@/lib/fontFormats/unpackZip'
 
 const makeZip = (name: string, paths: string[]) =>
@@ -28,6 +29,93 @@ it('gives the files of a folder in a ZIP the paths of a chosen folder', async ()
     'A.ufo/metainfo.plist',
     'A.ufo/glyphs/a.glif',
   ])
+})
+
+it('does not take the folder it adds for a UFO', async () => {
+  const paths = ['Fam.designspace', 'Light.ufo/metainfo.plist']
+  expect(await list('Fam.ufo.zip', paths)).toEqual([
+    'Fam/Fam.designspace',
+    'Fam/Light.ufo/metainfo.plist',
+  ])
+  expect(
+    await list('F.glyphspackage.zip', ['fontinfo.plist', 'glyphs/A_.glyph'])
+  ).toEqual([
+    'F.glyphspackage/fontinfo.plist',
+    'F.glyphspackage/glyphs/A_.glyph',
+  ])
+})
+
+it('keeps glyphs whose names start with a dot', async () => {
+  const paths = [
+    'A.ufo/glyphs/.notdef.glif',
+    'A.ufo/glyphs/._.notdef.glif',
+    'A.ufo/.git/x.plist',
+    '__MACOSX/A.ufo/glyphs/._a.glif',
+  ]
+  expect(await list('A.zip', paths)).toEqual(['A.ufo/glyphs/.notdef.glif'])
+})
+
+// Changes the directory of a ZIP in the way that other tools write it.
+const editDirectory = async (
+  zip: File,
+  edit: (view: DataView, bytes: Uint8Array, entry: number, end: number) => void
+) => {
+  const bytes = new Uint8Array(await zip.arrayBuffer())
+  const view = new DataView(bytes.buffer)
+  const end = bytes.length - 22
+  edit(view, bytes, view.getUint32(end + 16, true), end)
+  return new File([bytes], zip.name)
+}
+
+it.each([
+  ['macOS', [0xe6, 0x98, 0x8e], '明'],
+  ['an older Windows tool', [0xa9, 0xfa, 0x61], '明a'],
+])('reads names that %s wrote', async (_, name, expected) => {
+  const zip = await editDirectory(
+    makeZip('A.zip', ['xxx.ttf']),
+    (__, bytes, entry) => bytes.set(name, entry + 46)
+  )
+  const [file] = await unpackZip([zip])
+  expect(file.name).toBe(`${expected}.ttf`)
+})
+
+it('reads every file when the ZIP states fewer', async () => {
+  const zip = await editDirectory(
+    makeZip('A.zip', ['A.ufo/a.plist', 'A.ufo/b.plist']),
+    (view, _, __, end) => {
+      view.setUint16(end + 8, 1, true)
+      view.setUint16(end + 10, 1, true)
+    }
+  )
+  expect(await unpackZip([zip])).toHaveLength(2)
+})
+
+it('says that a ZIP has a password', async () => {
+  const zip = await editDirectory(
+    makeZip('A.zip', ['A.ttf']),
+    (view, _, entry) => view.setUint16(entry + 8, 1, true)
+  )
+  await expect(unpackZip([zip])).rejects.toThrow('有密碼')
+})
+
+it('says which UFOs of a designspace are missing', async () => {
+  const text = (body: string) => strToU8(`<?xml version="1.0"?>${body}`)
+  const zip = zipSync({
+    'F.designspace': text(
+      '<designspace format="4.1"><axes><axis tag="wght" name="Weight" minimum="1" maximum="2" default="1"/></axes><sources><source filename="Gone.ufo"><location><dimension name="Weight" xvalue="1"/></location></source></sources></designspace>'
+    ),
+    'A.ufo/metainfo.plist': text(
+      '<plist><dict><key>formatVersion</key><integer>3</integer></dict></plist>'
+    ),
+    'A.ufo/glyphs/contents.plist': text(
+      '<plist><dict><key>a</key><string>a.glif</string></dict></plist>'
+    ),
+    'A.ufo/glyphs/a.glif': text('<glyph name="a" format="2"/>'),
+  })
+  const files = await unpackZip([
+    new File([zip as Uint8Array<ArrayBuffer>], 'F.zip'),
+  ])
+  await expect(importUfoWorkspace(files)).rejects.toThrow('Gone.ufo')
 })
 
 it('takes the only font out of a ZIP', async () => {
