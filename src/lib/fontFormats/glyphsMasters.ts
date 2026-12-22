@@ -252,9 +252,18 @@ const readRawMetric = (raw: Raw | undefined, metrics: Raw[], type: string) => {
   return typeof value === 'number' ? value : undefined
 }
 
+const toAxisLocation = (axes: FontAxis[], user: Record<string, number>) => ({
+  name: 'Axis Location',
+  value: axes.map(({ name }) => ({
+    Axis: name,
+    Location: Math.round(user[name] * 100) / 100,
+  })),
+})
+
 const buildInstances = (
   { fontData, metadata, formatVersion, source }: MasterInput,
   {
+    userAxes,
     axes,
     defaults,
     rawVersion,
@@ -306,11 +315,18 @@ const buildInstances = (
       }
     })
   }
+  const hasMapping = userAxes.some(({ mapping }) => mapping?.length)
   return (fontData.exportInstances ?? []).map((instance) => {
+    const location = { ...defaults, ...instance.location }
     const toClass = (value: number | undefined, classes: ClassNames) =>
       formatVersion === 3 ? value : convertClass(value, classes)
     return {
-      ...placeAt({ ...defaults, ...instance.location }),
+      ...placeAt(location),
+      ...(hasMapping && {
+        customParameters: [
+          toAxisLocation(axes, mapBackward(location, userAxes)),
+        ],
+      }),
       exports: instance.export ? undefined : 0,
       isBold: instance.isBold ? 1 : undefined,
       isItalic: instance.isItalic ? 1 : undefined,
@@ -487,13 +503,7 @@ export const buildGlyphsMasterFields = (
             piecewiseLinearMap(location[name], rawLocations[name]),
           ])
         )
-    return {
-      name: 'Axis Location',
-      value: axes.map(({ name }) => ({
-        Axis: name,
-        Location: Math.round(user[name] * 100) / 100,
-      })),
-    }
+    return toAxisLocation(axes, user)
   }
 
   const needsAxisList = formatVersion === 2 && info.g2.needsAxisList

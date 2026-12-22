@@ -2,8 +2,10 @@ import {
   G2_AXIS_FIELDS,
   findCustomParameter,
   readGlyphsLayerPlace,
+  toG2InstanceField,
   type G2AxisField,
 } from '@/lib/fontFormats/glyphsAxes'
+import { mapGlyphsAxes } from '@/lib/fontFormats/glyphsAxisMapping'
 import { readGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import { readGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
 import {
@@ -168,6 +170,22 @@ const masterLocation = (
   return location
 }
 
+const readInstanceLocations = (document: GlyphsDocument, axisDefs: AxisDef[]) =>
+  asArray((document as Raw).instances)
+    .map(asRecord)
+    .filter(({ type, exports }) => type !== 'variable' && exports !== 0)
+    .map((raw) => ({
+      raw,
+      location: Object.fromEntries(
+        axisDefs.map(({ name, axesValueIndex, g2Field }) => [
+          name,
+          g2Field
+            ? asNumber(raw[toG2InstanceField(g2Field)], g2Field.empty)
+            : asNumber(asArray(raw.axesValues)[axesValueIndex], 0),
+        ])
+      ),
+    }))
+
 const buildFontAxes = (
   axisDefs: AxisDef[],
   masterLocations: Array<Record<string, number>>
@@ -217,6 +235,7 @@ export const readGlyphsDesignspace = (document: GlyphsDocument) => {
       entries.map(({ location }) => location)
     ),
     masters: entries,
+    instances: readInstanceLocations(document, axisDefs),
   }
 }
 
@@ -1119,9 +1138,21 @@ export const buildFontDataFromGlyphsDocument = (
   const formatVersion = getGlyphsFormatVersion(document)
   const {
     axisNames,
-    axes,
+    axes: designAxes,
     masters: masterEntries,
+    instances,
   } = readGlyphsDesignspace(document)
+  const axes: FontAxes = {
+    ...designAxes,
+    axes: mapGlyphsAxes(designAxes.axes, {
+      document: document as Raw,
+      masters: masterEntries.map(({ master, location }) => ({
+        raw: master,
+        location,
+      })),
+      instances,
+    }),
+  }
   const masterIdSet = new Set(masterEntries.map((entry) => entry.id))
   const defaultMasterId = masterEntries[0]?.id ?? null
 

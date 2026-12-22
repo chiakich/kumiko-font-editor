@@ -61,6 +61,7 @@ import {
   compileManagedFontFeatures,
   needsOpenTypeFeatureCompilationForBinaryExport,
 } from '@/lib/openTypeFeatures'
+import { mapAxesFromUserSpaceToSourceSpace } from '@/font/fontra-ported/var-model'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import { activeLayer } from '@/domain/glyphLayer'
 import type {
@@ -329,12 +330,22 @@ export const exportCanonicalProjectInstanceAsBinary = async (
 
 const blobToArrayBuffer = (blob: Blob) => blob.arrayBuffer()
 
-// Pass axes through unchanged: discrete `values` are now serialized as a
-// designspaceLib-compatible `values` attribute so varLib treats the axis as
-// discrete instead of interpolating undesigned in-between locations.
-const getVariableBuildAxes = (
-  axes: ReturnType<typeof kumikoRecordsToFontData>['axes']
-) => axes
+// fontTools wants a map that begins and ends with the axis.
+const fitMapToAxis = (axis: FontAxis): FontAxis => {
+  const { mapping, minValue, defaultValue, maxValue, values } = axis
+  if (!mapping?.length || values?.length) return axis
+  const fitted = new Map(
+    mapping.filter(([user]) => user > minValue && user < maxValue)
+  )
+  const designAxis = mapAxesFromUserSpaceToSourceSpace([axis])[0]
+  fitted.set(minValue, designAxis.minValue)
+  fitted.set(defaultValue, designAxis.defaultValue)
+  fitted.set(maxValue, designAxis.maxValue)
+  return { ...axis, mapping: [...fitted].sort(([a], [b]) => a - b) }
+}
+
+const getVariableBuildAxes = (axes: FontAxes | undefined) =>
+  axes && { ...axes, axes: axes.axes.map(fitMapToAxis) }
 
 interface VariableMasterSource {
   id: string

@@ -505,16 +505,41 @@ it.each([2, 3] as const)(
         ],
       },
     ])
+    const customParameters = [
+      {
+        name: 'Axis Location',
+        value: [
+          { Axis: 'Weight', Location: 733.33 },
+          { Axis: 'Slant', Location: 0 },
+        ],
+      },
+    ]
     expect(document.instances).toEqual([
       version === 3
-        ? { axesValues: [160, 0], name: 'Bold', weightClass: 700 }
+        ? {
+            axesValues: [160, 0],
+            customParameters,
+            name: 'Bold',
+            weightClass: 700,
+          }
         : {
+            customParameters,
             interpolationWeight: 160,
             interpolationWidth: 0,
             name: 'Bold',
             weightClass: 'Bold',
           },
     ])
+    expect(fontData.axes!.axes[0]).toMatchObject({
+      minValue: 100,
+      defaultValue: 400,
+      maxValue: 400,
+      mapping: [
+        [100, 20],
+        [400, 80],
+        [733.33, 160],
+      ],
+    })
   }
 )
 
@@ -1384,6 +1409,93 @@ it('gives an added master a place for the user like the others', async () => {
   expect(fontMaster![2].customParameters).toEqual([
     { name: 'Axis Location', value: [{ Axis: 'Weight', Location: 500 }] },
   ])
+})
+
+const at = (value: number) =>
+  `customParameters = ( { name = "Axis Location"; value = ( { Axis = Weight; Location = ${value}; } ); } );`
+const readWeight = async (
+  masters: string[],
+  { version = 2, fields = '' }: { version?: 2 | 3; fields?: string } = {}
+) => {
+  const values = [20, 100, 180]
+  const text = small(
+    masters
+      .map((parameters, index) =>
+        version === 2
+          ? `{ ${parameters} id = m${index}; weightValue = ${values[index]}; }`
+          : `{ ${parameters} id = m${index}; axesValues = ( ${values[index]} ); }`
+      )
+      .join(', '),
+    masters.map((_, index) => plain(`m${index}`)).join(', '),
+    version === 2
+      ? fields
+      : `.formatVersion = 3; axes = ( { name = Weight; tag = wght; } ); ${fields}`
+  )
+  const { fontData } = await read(text)
+  expect(
+    Object.values(fontData.sources!).map(({ location }) => location.Weight)
+  ).toEqual(values.slice(0, masters.length))
+  const { minValue, defaultValue, maxValue, mapping } = fontData.axes!.axes[0]
+  return { range: [minValue, defaultValue, maxValue], mapping }
+}
+
+it.each([2, 3] as const)(
+  'reads where the axes of a Glyphs %i file are for the user',
+  async (version) => {
+    const place = version === 2 ? 'interpolationWeight = ' : 'axesValues = '
+    const instance = (design: number, user: number, more = '') =>
+      `{ ${place}${version === 2 ? design : `( ${design} )`}; name = I; ${at(user)} ${more} }`
+    expect(
+      await readWeight([at(300), at(700)], {
+        version,
+        fields: `instances = ( ${instance(40, 400)}, ${instance(60, 650, 'exports = 0;')} );`,
+      })
+    ).toEqual({
+      range: [300, 300, 700],
+      mapping: [
+        [300, 20],
+        [400, 40],
+        [700, 100],
+      ],
+    })
+  }
+)
+
+it('prefers the map of the whole font and completes its ends', async () => {
+  const fields =
+    'customParameters = ( { name = "Axis Mappings"; value = { wght = { 100 = 0; 400 = 60; 900 = 200; }; }; } );'
+  expect(await readWeight([at(1), at(2)], { version: 3, fields })).toEqual({
+    range: [200, 200, 542.8571],
+    mapping: [
+      [100, 0],
+      [200, 20],
+      [400, 60],
+      [542.8571, 100],
+      [900, 200],
+    ],
+  })
+})
+
+it('keeps places with many decimals as one entry', async () => {
+  expect(await readWeight([at(333.33333), at(700)])).toEqual({
+    range: [333.33333, 333.33333, 700],
+    mapping: [
+      [333.33333, 20],
+      [700, 100],
+    ],
+  })
+})
+
+it('keeps the values of the design when a file gives no usable place', async () => {
+  const unmapped = { range: [20, 20, 100], mapping: undefined }
+  expect(await readWeight([at(300), ''])).toEqual(unmapped)
+  expect(await readWeight([at(400), at(400)])).toEqual(unmapped)
+  expect(await readWeight([at(20), at(100)])).toEqual(unmapped)
+  expect(await readWeight([at(0), at(-10)])).toEqual(unmapped)
+  expect(await readWeight([at(300), at(700), at(500)])).toEqual({
+    range: [20, 20, 180],
+    mapping: undefined,
+  })
 })
 
 it('writes a designspace source that is only a layer as an intermediate layer', async () => {
