@@ -692,6 +692,9 @@ export const classifyRawFeatureTextSource = (
               parsedMarkClassCount: parsed.markClasses.length,
               parsedGdef: Boolean(parsed.gdef),
               parsedLanguageSystemCount: parsed.languageSystems.length,
+              unclassifiedSnippetIds: (baseState.rawFeatureSnippets ?? [])
+                .filter((snippet) => snippet.disabled)
+                .map((snippet) => snippet.id),
             },
           }
         : section

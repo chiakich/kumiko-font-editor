@@ -1,10 +1,13 @@
-import { makeLanguageSystemId } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import { toStableIdPart } from '@/lib/openTypeFeatures/ids'
+import { makeLanguageSystemId } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import type {
   FeatureEntry,
+  FeatureRecord,
+  LookupRecord,
   OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures/types'
 
+type LayoutTable = LookupRecord['table']
 export type LanguageSystemTags = Pick<FeatureEntry, 'script' | 'language'>
 
 const DEFAULT_SYSTEM: LanguageSystemTags = { script: 'DFLT', language: 'dflt' }
@@ -16,95 +19,138 @@ export const isSameLanguageSystem = (
   left.script.trim() === right.script.trim() &&
   left.language.trim() === right.language.trim()
 
-// Text in a script the font has a table for never falls back to DFLT, so a new
-// feature has to be listed under every one of these to have an effect.
-export const listLanguageSystems = (
-  state: OpenTypeFeaturesState
-): LanguageSystemTags[] => {
-  const systems = [DEFAULT_SYSTEM]
-  for (const { script, language } of [
-    ...state.languagesystems,
-    ...state.features.flatMap((feature) => feature.entries),
-  ]) {
+const getTableLookupIds = (state: OpenTypeFeaturesState, table: LayoutTable) =>
+  new Set(
+    state.lookups
+      .filter((lookup) => lookup.table === table)
+      .map((lookup) => lookup.id)
+  )
+
+const listSystems = (
+  features: readonly FeatureRecord[],
+  tableLookupIds: ReadonlySet<string>
+) => {
+  const systems: LanguageSystemTags[] = []
+  for (const { script, language, lookupIds } of features.flatMap(
+    (feature) => feature.entries
+  )) {
     const system = { script, language }
-    if (!systems.some((known) => isSameLanguageSystem(known, system))) {
+    if (
+      lookupIds.some((id) => tableLookupIds.has(id)) &&
+      !systems.some((known) => isSameLanguageSystem(known, system))
+    ) {
       systems.push(system)
     }
   }
   return systems
 }
 
-export const addLookupToEntries = (
-  entries: FeatureEntry[],
-  systems: readonly LanguageSystemTags[],
-  lookupId: string | null,
-  featureTag: string
-): FeatureEntry[] => {
-  const lookupIds = lookupId ? [lookupId] : []
-  const isTarget = (entry: FeatureEntry) =>
-    systems.some((system) => isSameLanguageSystem(system, entry))
-  return [
-    ...entries.map((entry) =>
-      isTarget(entry)
-        ? {
-            ...entry,
-            lookupIds: [...new Set([...entry.lookupIds, ...lookupIds])],
-          }
-        : entry
-    ),
-    ...systems
-      .filter(
-        (system) =>
-          !entries.some((entry) => isSameLanguageSystem(system, entry))
-      )
-      .map(({ script, language }) => ({
-        id: `entry_${featureTag}_${toStableIdPart(script)}_${toStableIdPart(language)}`,
-        script,
-        language,
-        lookupIds,
-      })),
-  ]
+const addLookups = (
+  feature: FeatureRecord,
+  system: LanguageSystemTags,
+  lookupIds: readonly string[]
+): FeatureRecord => {
+  const { script, language } = system
+  const hasEntry = feature.entries.some((entry) =>
+    isSameLanguageSystem(entry, system)
+  )
+  return {
+    ...feature,
+    entries: hasEntry
+      ? feature.entries.map((entry) =>
+          isSameLanguageSystem(entry, system)
+            ? {
+                ...entry,
+                lookupIds: [...new Set([...entry.lookupIds, ...lookupIds])],
+              }
+            : entry
+        )
+      : [
+          ...feature.entries,
+          {
+            id: `entry_${feature.tag}_${toStableIdPart(script)}_${toStableIdPart(language)}`,
+            script,
+            language,
+            lookupIds: [...lookupIds],
+          },
+        ],
+  }
 }
+
+// Registers a new lookup wherever text can reach the feature. Text in a script
+// the table knows never falls back to DFLT, so a feature that is new to the
+// table needs every script the table has. It must not bring in any other: that
+// script would then lose the features it still gets from DFLT. GSUB and GPOS
+// have separate script lists.
+export const registerLookup = (
+  state: OpenTypeFeaturesState,
+  feature: FeatureRecord,
+  lookup: Pick<LookupRecord, 'id' | 'table'>
+): FeatureRecord => {
+  const tableLookupIds = getTableLookupIds(state, lookup.table)
+  const own = listSystems([feature], tableLookupIds)
+  const systems =
+    own.length > 0
+      ? own
+      : listSystems(
+          state.features.filter((item) => item.isActive),
+          tableLookupIds
+        )
+  return [DEFAULT_SYSTEM, ...systems].reduce(
+    (result, system) => addLookups(result, system, [lookup.id]),
+    feature
+  )
+}
+
+export const registerLookupForLanguage = (
+  feature: FeatureRecord,
+  system: LanguageSystemTags,
+  lookupId: string
+) => addLookups(feature, system, [lookupId])
 
 // Text in the new language system stops using the more general one, so every
 // feature that worked there has to be listed again.
 export const addLanguageSystem = (
   state: OpenTypeFeaturesState,
-  system: LanguageSystemTags
+  system: LanguageSystemTags,
+  table: LayoutTable
 ): OpenTypeFeaturesState => {
+  const tableLookupIds = getTableLookupIds(state, table)
+  const activeFeatures = state.features.filter((feature) => feature.isActive)
+  const isDeclared = state.languagesystems.some((known) =>
+    isSameLanguageSystem(known, system)
+  )
+  const languagesystems = isDeclared
+    ? state.languagesystems
+    : [
+        ...state.languagesystems,
+        { id: makeLanguageSystemId(system.script, system.language), ...system },
+      ]
   if (
-    listLanguageSystems(state).some((known) =>
+    listSystems(activeFeatures, tableLookupIds).some((known) =>
       isSameLanguageSystem(known, system)
     )
   ) {
-    return state
+    return { ...state, languagesystems }
   }
+
+  const general = { ...system, language: 'dflt' }
+  // A script the table already has does not use DFLT either.
+  const source = listSystems(activeFeatures, tableLookupIds).some((known) =>
+    isSameLanguageSystem(known, general)
+  )
+    ? general
+    : DEFAULT_SYSTEM
   return {
     ...state,
-    languagesystems: [
-      ...state.languagesystems,
-      { id: makeLanguageSystemId(system.script, system.language), ...system },
-    ],
+    languagesystems,
     features: state.features.map((feature) => {
-      const inherited =
-        feature.entries.find((entry) =>
-          isSameLanguageSystem(entry, { ...system, language: 'dflt' })
-        ) ??
-        feature.entries.find((entry) =>
-          isSameLanguageSystem(entry, DEFAULT_SYSTEM)
-        )
-      return inherited
-        ? {
-            ...feature,
-            entries: [
-              ...feature.entries,
-              {
-                ...inherited,
-                ...system,
-                id: `entry_${feature.tag}_${toStableIdPart(system.script)}_${toStableIdPart(system.language)}`,
-              },
-            ],
-          }
+      const lookupIds =
+        feature.entries
+          .find((entry) => isSameLanguageSystem(entry, source))
+          ?.lookupIds.filter((id) => tableLookupIds.has(id)) ?? []
+      return lookupIds.length > 0
+        ? addLookups(feature, system, lookupIds)
         : feature
     }),
   }

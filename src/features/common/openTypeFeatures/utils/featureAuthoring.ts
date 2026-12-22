@@ -7,10 +7,7 @@ import {
   type OpenTypeFeaturesState,
   type Rule,
 } from '@/lib/openTypeFeatures'
-import {
-  addLookupToEntries,
-  listLanguageSystems,
-} from '@/lib/openTypeFeatures/languageSystems'
+import { registerLookup } from '@/lib/openTypeFeatures/languageSystems'
 
 // The rule kinds the visual editor can author from scratch. Everything else
 // still enters through FEA code or import.
@@ -94,8 +91,7 @@ const collectRuleIds = (state: OpenTypeFeaturesState) =>
   new Set(state.lookups.flatMap((lookup) => lookup.rules.map((r) => r.id)))
 
 // Adds a blank rule of the given kind to the feature: reuses the feature's
-// last editable lookup of the matching type, or creates one and references it
-// from every entry of the feature.
+// last editable lookup of the matching type, or creates one.
 export function addRuleToFeature(
   state: OpenTypeFeaturesState,
   feature: FeatureRecord,
@@ -153,13 +149,7 @@ export function addRuleToFeature(
       lookups: [...state.lookups, lookup],
       features: state.features.map((candidate) =>
         candidate.id === feature.id
-          ? {
-              ...candidate,
-              entries: candidate.entries.map((entry) => ({
-                ...entry,
-                lookupIds: [...entry.lookupIds, lookupId],
-              })),
-            }
+          ? registerLookup(state, candidate, lookup)
           : candidate
       ),
     },
@@ -212,12 +202,7 @@ export function createFeature(
           tag,
           isActive: true,
           origin: 'manual',
-          entries: addLookupToEntries(
-            [],
-            listLanguageSystems(state),
-            null,
-            tag
-          ),
+          entries: [],
         },
       ],
     },
@@ -228,8 +213,13 @@ export function deleteFeature(
   state: OpenTypeFeaturesState,
   featureId: string
 ): OpenTypeFeaturesState {
+  const tag = state.features.find((feature) => feature.id === featureId)?.tag
   return {
     ...state,
     features: state.features.filter((feature) => feature.id !== featureId),
+    // Its source text would otherwise bring the feature back as raw text.
+    rawFeatureSnippets: state.rawFeatureSnippets?.filter(
+      (snippet) => snippet.kind !== 'feature' || snippet.tag !== tag
+    ),
   }
 }

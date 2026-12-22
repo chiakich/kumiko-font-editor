@@ -37,10 +37,9 @@ const makeState = (
     ],
     features: state.features.map((feature) => ({
       ...feature,
-      entries: feature.entries.map((entry) => ({
-        ...entry,
-        lookupIds: ['l1'],
-      })),
+      entries: [
+        { id: 'e1', script: 'DFLT', language: 'dflt', lookupIds: ['l1'] },
+      ],
     })),
     lookups: [
       {
