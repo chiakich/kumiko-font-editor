@@ -68,12 +68,13 @@ function FeatureSection({
     () => ({
       advanceField: getAdvanceField(feature.tag),
       classById: new Map(state.glyphClasses.map((item) => [item.id, item])),
+      focusGlyphId: glyphId,
       fontData,
       state,
       onStateChange,
       isIncomplete: createIncompleteRuleCheck(state),
     }),
-    [feature.tag, fontData, onStateChange, state]
+    [feature.tag, fontData, glyphId, onStateChange, state]
   )
   const isAdded = ({ rule }: RuleRow) => addedRuleIds.includes(rule.id)
   const ordered = [
@@ -179,10 +180,18 @@ export function GlyphFeatureRules(props: GlyphFeatureRulesProps) {
   const { glyphId, state, onStateChange } = props
   const { t } = useTranslation()
   const [addedRuleIds, setAddedRuleIds] = useState<readonly string[]>([])
-  const features = useMemo(
-    () => listGlyphFeatures(state, glyphId),
-    [glyphId, state]
-  )
+  const features = useMemo(() => {
+    const rank = ({ rows }: GlyphFeature) =>
+      rows.some(({ rule }) => addedRuleIds.includes(rule.id))
+        ? 0
+        : // Kerning alone can fill the panel.
+          rows[0]!.lookup.table === 'GSUB'
+          ? 1
+          : 2
+    return listGlyphFeatures(state, glyphId).sort(
+      (left, right) => rank(left) - rank(right)
+    )
+  }, [addedRuleIds, glyphId, state])
   const tags = useMemo(() => listTagsForGlyph(state, glyphId), [glyphId, state])
   const unsearchableTags = useMemo(() => listUnsearchableTags(state), [state])
   const rememberAdded = (ruleId: string) =>
