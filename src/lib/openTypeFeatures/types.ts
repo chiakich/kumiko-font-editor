@@ -14,11 +14,6 @@ export type LookupOrigin =
   | 'unsupported'
   | 'generated'
 
-export type ExportPolicy =
-  | 'rebuild-managed-layout-tables'
-  | 'preserve-compiled-layout-tables'
-  | 'drop-unsupported-and-rebuild'
-
 export interface FontFingerprint {
   glyphOrderHash: string
   cmapHash: string
@@ -555,7 +550,6 @@ export interface OpenTypeFeaturesState {
   sourceSections: FeatureSourceSection[]
   autoFeatureConfig: AutoFeatureConfig
   ignoredSuggestionIds: string[]
-  exportPolicy: ExportPolicy
   // Read-only summaries of imported FeatureVariations tables (rvrn and
   // friends). Not reconstructed into editable rules; kept for display and
   // preservation awareness.

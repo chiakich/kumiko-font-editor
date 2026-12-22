@@ -8,11 +8,8 @@ import {
 } from '@/lib/fontFormats/canonicalBinaryExport'
 import { exportUfoAsZipBlob } from '@/lib/fontFormats/ufoZipExportWorkerClient'
 import {
-  createEmptyOpenTypeFeaturesState,
   createCompilerRuntimeStatus,
-  createFontFingerprint,
   deriveOpenTypeExportWarnings,
-  type ExportPolicy,
   hasBlockingExportWarnings,
   hasManagedFeatureEdits,
   mergeFeatureDiagnostics,
@@ -126,7 +123,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
   const projectId = useStore((state) => state.projectId)
   const projectTitle = useStore((state) => state.projectTitle)
   const persistenceStatus = useStore((state) => state.persistenceStatus)
-  const updateFontSettings = useStore((state) => state.updateFontSettings)
   const compilerRuntimeStatus = useMemo(() => createCompilerRuntimeStatus(), [])
   const openTypeExportWarnings = useMemo(
     () =>
@@ -186,24 +182,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       ? `壓縮中 ${ufoExportProgress.completed}/${ufoExportProgress.total}`
       : `匯出中 ${ufoExportProgress.completed}/${ufoExportProgress.total}`
     : (exportStageLabel ?? '匯出中...')
-  const exportPolicy =
-    fontData?.openTypeFeatures?.exportPolicy ?? 'rebuild-managed-layout-tables'
-
-  const setExportPolicy = (policy: ExportPolicy) => {
-    if (!fontData) {
-      return
-    }
-    const openTypeFeatures =
-      fontData.openTypeFeatures ??
-      createEmptyOpenTypeFeaturesState(createFontFingerprint(fontData))
-    updateFontSettings({
-      openTypeFeatures: {
-        ...openTypeFeatures,
-        exportPolicy: policy,
-      },
-    })
-  }
-
   const exportFont = async (
     formats: FontExportFormat[],
     options: FontExportOptions = {}
@@ -455,8 +433,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     glyphsExportWarnings,
     exportInstances: fontData?.exportInstances ?? [],
     canExportVariableFont,
-    exportPolicy,
-    setExportPolicy,
     exportErrorReport,
     closeExportErrorReport: () => setExportErrorReport(null),
     isExporting,

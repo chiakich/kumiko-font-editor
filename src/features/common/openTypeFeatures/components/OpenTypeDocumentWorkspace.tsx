@@ -1,6 +1,5 @@
 import { Stack, Text, Separator } from '@chakra-ui/react'
 import { AutoFeatureSuggestions } from '@/features/common/openTypeFeatures/components/AutoFeatureSuggestions'
-import { ExportPolicyControl } from '@/features/common/openTypeFeatures/components/ExportPolicyControl'
 import { FeatureDiagnosticsList } from '@/features/common/openTypeFeatures/components/FeatureDiagnosticsList'
 import { GeneratedFeaPreview } from '@/features/common/openTypeFeatures/components/GeneratedFeaPreview'
 import { ImportExportOverview } from '@/features/common/openTypeFeatures/components/ImportExportOverview'
@@ -22,7 +21,6 @@ import { UnsupportedLookupList } from '@/features/common/openTypeFeatures/compon
 import type {
   AutoFeatureSuggestion,
   CompilerErrorLocation,
-  ExportPolicy,
   FeatureDiagnostic,
   FeatureRecord,
   GeneratedFeaSourceMap,
@@ -48,7 +46,6 @@ interface OpenTypeDocumentWorkspaceProps {
   state: OpenTypeFeaturesState
   suggestions: AutoFeatureSuggestion[]
   onAcceptSuggestion: (suggestion: AutoFeatureSuggestion) => void
-  onExportPolicyChange: (exportPolicy: ExportPolicy) => void
   onIgnoreSuggestion: (suggestion: AutoFeatureSuggestion) => void
   onRawFeatureTextChange: (value: string) => void
   onScanSuggestions: () => void
@@ -65,7 +62,6 @@ export function OpenTypeDocumentWorkspace({
   state,
   suggestions,
   onAcceptSuggestion,
-  onExportPolicyChange,
   onIgnoreSuggestion,
   onRawFeatureTextChange,
   onScanSuggestions,
@@ -92,7 +88,6 @@ export function OpenTypeDocumentWorkspace({
         state={state}
         suggestions={suggestions}
         onAcceptSuggestion={onAcceptSuggestion}
-        onExportPolicyChange={onExportPolicyChange}
         onIgnoreSuggestion={onIgnoreSuggestion}
         onRawFeatureTextChange={onRawFeatureTextChange}
         onScanSuggestions={onScanSuggestions}
@@ -113,7 +108,6 @@ function SelectionView({
   state,
   suggestions,
   onAcceptSuggestion,
-  onExportPolicyChange,
   onIgnoreSuggestion,
   onRawFeatureTextChange,
   onScanSuggestions,
@@ -175,15 +169,9 @@ function SelectionView({
           sourceMap={generatedFea.sourceMap}
         />
       ),
-      'export-policy': (
+      overview: (
         <Stack gap={5}>
           <ImportExportOverview state={state} />
-          <Separator />
-          <ExportPolicyControl
-            diagnostics={diagnostics}
-            state={state}
-            onChange={onExportPolicyChange}
-          />
           <Separator />
           <UnsupportedLookupList
             unsupportedLookups={state.unsupportedLookups}
@@ -243,7 +231,7 @@ function getSelectionTitle(
 
   return {
     'generated-fea': t('projectControl.generatedFea'),
-    'export-policy': t('projectControl.exportPolicy'),
+    overview: t('projectControl.featureOverview'),
     diagnostics: t('projectControl.diagnostics'),
     suggestions: t('projectControl.suggestions'),
   }[selection.view]
@@ -278,7 +266,7 @@ function getSelectionDescription(
 
   return {
     'generated-fea': t('projectControl.openTypeDescriptionGeneratedFea'),
-    'export-policy': t('projectControl.openTypeDescriptionExportPolicy'),
+    overview: t('projectControl.importedTablesAreTreatedAsPreserved'),
     diagnostics: t('projectControl.openTypeDescriptionDiagnostics'),
     suggestions: t('projectControl.openTypeDescriptionSuggestions'),
   }[selection.view]

@@ -1,5 +1,5 @@
 import { compileFontWithFeatures } from '@/lib/openTypeFeatures/openTypeFeatureCompilerWorkerClient'
-import { needsOpenTypeFeatureCompilationForBinaryExport } from '@/lib/openTypeFeatures/exportPolicy'
+import { needsOpenTypeFeatureCompilationForBinaryExport } from '@/lib/openTypeFeatures/exportWarnings'
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
 import { generateFea } from '@/lib/openTypeFeatures/generateFea'
 import {
@@ -24,14 +24,9 @@ export const compileManagedFontFeatures = async (
   kerning?: Omit<SynthesizeKerningInput, 'state'>,
   options: Pick<CompileOptions, 'keepOutlines'> = {}
 ) => {
-  // preserve-compiled-layout-tables means exactly that: no rebuild, so no
-  // kern injection either — the imported GPOS stays byte-identical.
-  const preservesCompiledTables =
-    openTypeFeatures?.exportPolicy === 'preserve-compiled-layout-tables'
-  const syntheticKern =
-    kerning && !preservesCompiledTables
-      ? synthesizeKerningFea({ ...kerning, state: openTypeFeatures })
-      : null
+  const syntheticKern = kerning
+    ? synthesizeKerningFea({ ...kerning, state: openTypeFeatures })
+    : null
   const needsFeatureCompile = Boolean(
     openTypeFeatures &&
     needsOpenTypeFeatureCompilationForBinaryExport(openTypeFeatures)

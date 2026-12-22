@@ -18,8 +18,6 @@ export interface OpenTypeImportExportSummary {
   compiledSourceSections: number
   classifiedSourceSections: number
   sourceRecordRefs: number
-  exportModeLabel: string
-  exportModeDescription: string
 }
 
 export function deriveOpenTypeImportExportSummary(
@@ -86,32 +84,5 @@ export function deriveOpenTypeImportExportSummary(
     ).length,
     sourceRecordRefs: sourceSections.flatMap((section) => section.recordRefs)
       .length,
-    ...describeExportMode(state.exportPolicy),
-  }
-}
-
-function describeExportMode(
-  exportPolicy: OpenTypeFeaturesState['exportPolicy']
-) {
-  switch (exportPolicy) {
-    case 'preserve-compiled-layout-tables':
-      return {
-        exportModeLabel: 'Preserve',
-        exportModeDescription:
-          'Keep imported compiled layout tables. Kumiko behavior edits are not compiled into binary export in this mode.',
-      }
-    case 'drop-unsupported-and-rebuild':
-      return {
-        exportModeLabel: 'Drop unsupported + rebuild',
-        exportModeDescription:
-          'Compile the managed feature model and intentionally omit unsupported imported lookups.',
-      }
-    case 'rebuild-managed-layout-tables':
-    default:
-      return {
-        exportModeLabel: 'Rebuild managed',
-        exportModeDescription:
-          'Compile editable Kumiko OpenType behaviors into managed layout tables.',
-      }
   }
 }

@@ -176,6 +176,5 @@ function makeState(): OpenTypeFeaturesState {
       mkmk: true,
     },
     ignoredSuggestionIds: [],
-    exportPolicy: 'rebuild-managed-layout-tables',
   }
 }

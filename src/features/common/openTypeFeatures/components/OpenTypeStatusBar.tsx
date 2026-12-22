@@ -48,7 +48,6 @@ export function OpenTypeStatusBar({
       <Badge colorPalette={warningCount ? 'yellow' : 'gray'}>
         {warningCount} {t('projectControl.warnings')}
       </Badge>
-      <Badge variant="outline">{state.exportPolicy}</Badge>
     </HStack>
   )
 }

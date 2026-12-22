@@ -187,8 +187,7 @@
   "fontExport": {
     "close": "Close",
     "export": "Export",
-    "exportFont": "Export font",
-    "iUnderstandUnsupportedImportedOpentypeLookups": "I understand unsupported imported OpenType lookups will be removed from rebuilt layout tables."
+    "exportFont": "Export font"
   },
   "qualityCheck": {
     "title": "Quality check",
@@ -758,80 +757,23 @@
     "editableLookups": "Editable lookups",
     "errors": "errors",
     "export": "Export",
-    "exportBehaviorIsExplicitBecauseCompiling": "Export behavior is explicit because compiling generated FEA may replace existing compiled GSUB, GPOS, or GDEF tables.",
-    "exportImpact": "Export impact",
-    "exportImpactSource": {
-      "drop": "This source is not rebuilt by the selected policy.",
-      "preserve": "Imported compiled source is preserved with the existing layout tables.",
-      "raw": "Raw feature source remains in generated FEA.",
-      "rebuild": "Classified source is rebuilt from the Kumiko feature model.",
-      "review": "Compiled source needs preservation review before rebuild."
-    },
-    "exportImpactStatus": {
-      "drop": "Drop",
-      "preserve": "Preserve",
-      "raw": "Raw FEA",
-      "rebuild": "Rebuild",
-      "review": "Review"
-    },
-    "exportImpactUnsupported": {
-      "drop": "Unsupported lookup is intentionally dropped on rebuild.",
-      "preserve": "Unsupported lookup is preserved with compiled layout tables.",
-      "raw": "Unsupported lookup remains raw source material.",
-      "rebuild": "Unsupported lookup cannot be rebuilt by the managed model.",
-      "review": "Choose preserve or explicit drop before binary export."
-    },
     "exportInstances": "Export instances",
-    "exportMode": {
-      "drop-unsupported-and-rebuild": {
-        "description": "Compile the managed feature model and intentionally omit unsupported imported lookups.",
-        "label": "Drop unsupported + rebuild"
-      },
-      "preserve-compiled-layout-tables": {
-        "description": "Keep imported compiled layout tables. Kumiko behavior edits are not compiled into binary export in this mode.",
-        "label": "Preserve"
-      },
-      "rebuild-managed-layout-tables": {
-        "description": "Compile editable Kumiko OpenType behaviors into managed layout tables.",
-        "label": "Rebuild managed"
-      }
-    },
-    "exportPolicy": "Export policy",
-    "exportPolicyDropUnsupported": "Drop unsupported and rebuild",
-    "exportPolicyPreserveCompiled": "Preserve compiled layout tables",
-    "exportPolicyRebuildManaged": "Rebuild managed layout tables",
     "exportWarning": {
       "compiler-runtime-not-configured": {
-        "message": "Binary font export cannot include current Kumiko OpenType feature edits until an offline feature compiler runtime is configured. Export UFO ZIP or preserve compiled tables to continue without compiling generated FEA.",
-        "title": "Feature compilation is not configured"
-      },
-      "drop-unsupported-requires-confirmation": {
-        "message": "Unsupported lookups will be removed when layout tables are rebuilt. This should require explicit user confirmation before compiler integration is enabled.",
-        "title": "Unsupported lookups will be dropped"
-      },
-      "extension-wrapper-rebuild": {
-        "message": "Imported extension lookups were unwrapped into editable rules. Rebuilding layout tables can preserve behavior, but generated FEA does not guarantee the original ExtensionSubst/ExtensionPos wrapper shape.",
-        "title": "Extension lookup wrappers may change"
+        "message": "The feature compiler is not set up, so the exported font has no features. Export UFO ZIP to keep them.",
+        "title": "Features cannot be compiled"
       },
       "feature-variations": {
-        "message": "Imported FeatureVariations table data is preserved as compiled source material but is not reconstructed into editable rules. Rebuilding layout tables may omit it.",
-        "title": "FeatureVariations require preservation"
-      },
-      "preserve-ignores-edits": {
-        "message": "Compiled OpenType layout tables will be preserved, so current Kumiko feature edits are not included in the exported font.",
-        "title": "Feature edits will not be exported"
-      },
-      "rebuild-replaces-tables": {
-        "message": "OpenType layout tables will be rebuilt from Kumiko's feature model. Existing compiled layout data may be replaced.",
-        "title": "Layout tables may be rebuilt"
+        "message": "The imported font swaps glyphs at some weights or widths (FeatureVariations). The exported font does not.",
+        "title": "Glyph changes along an axis are left out"
       },
       "unsupported-lookups": {
-        "message": "Some imported OpenType lookups are not editable or not representable. Rebuilding layout tables may remove them.",
-        "title": "Unsupported OpenType lookups exist"
+        "message": "Kumiko cannot read these lookups of the imported font, so the exported font does not have them.",
+        "title": "Some imported rules are left out"
       },
       "validation-errors": {
-        "message": "Validation errors must be fixed before feature compilation or export can run.",
-        "title": "OpenType feature state has errors"
+        "message": "Some rules or classes have errors. Fix them before exporting; the feature workspace marks them.",
+        "title": "Features have errors"
       },
       "unfinished-rules": {
         "message": "These rules are left out of the font. The feature workspace marks them.",
@@ -861,7 +803,7 @@
     "ignore": "Skip",
     "importedFrom": "Imported from",
     "importedTables": "Imported tables",
-    "importedTablesAreTreatedAsPreserved": "Imported tables are treated as preserved source material. Kumiko behavior edits are tracked separately and compiled according to the selected export policy.",
+    "importedTablesAreTreatedAsPreserved": "Rules Kumiko can read from the imported font are editable. The ones it cannot read are listed below and are not in the exported font.",
     "inactive": "inactive",
     "italicAngle": "Italic angle",
     "label": "Label",
@@ -906,10 +848,8 @@
     "openFontSettings": "Open Font Settings",
     "openGitHubCommit": "Open GitHub commit modal",
     "openSettings": "Open Settings",
-    "opentypeExportPolicy": "OpenType export policy",
     "opentypeSettings": "OpenType settings",
     "openTypeDescriptionDiagnostics": "Review import, classification, validation, and export warnings for the OpenType layout data.",
-    "openTypeDescriptionExportPolicy": "Choose whether binary export preserves existing compiled tables or rebuilds layout tables from Kumiko records.",
     "openTypeDescriptionFeature": "Inspect the generated feature block and source references for this feature tag.",
     "openTypeDescriptionGdef": "Inspect GDEF classes, mark glyph sets, ligature carets, and their source records.",
     "openTypeDescriptionGeneratedFea": "Read-only build output used by the feature compiler when layout tables are rebuilt.",
@@ -1041,7 +981,8 @@
     "suggestionReason": "{{count}} rules found from glyph names.",
     "addRuleSinglePos": "+ Spacing rule",
     "addRuleContextual": "+ Contextual rule",
-    "glyphPickerVariantFailed": "Unable to create this glyph"
+    "glyphPickerVariantFailed": "Unable to create this glyph",
+    "featureOverview": "Overview"
   },
   "settings": {
     "appearance": "Appearance",

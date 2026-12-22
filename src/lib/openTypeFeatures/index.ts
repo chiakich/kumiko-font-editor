@@ -103,12 +103,11 @@ export {
   upsertAnchorBehavior,
 } from '@/lib/openTypeFeatures/behaviors/anchorBehaviors'
 export {
-  deriveOpenTypeExportImpactItems,
   deriveOpenTypeExportWarnings,
   hasBlockingExportWarnings,
   hasManagedFeatureEdits,
   needsOpenTypeFeatureCompilationForBinaryExport,
-} from '@/lib/openTypeFeatures/exportPolicy'
+} from '@/lib/openTypeFeatures/exportWarnings'
 export { deriveOpenTypeImportExportSummary } from '@/lib/openTypeFeatures/importExportSummary'
 export {
   deriveOpenTypeSourceSectionRecords,
@@ -117,7 +116,7 @@ export {
 export type * from '@/lib/openTypeFeatures/feaAst'
 export type * from '@/lib/openTypeFeatures/harfbuzzTypes'
 export type * from '@/lib/openTypeFeatures/compilerTypes'
-export type * from '@/lib/openTypeFeatures/exportPolicy'
+export type * from '@/lib/openTypeFeatures/exportWarnings'
 export type * from '@/lib/openTypeFeatures/importExportSummary'
 export type * from '@/lib/openTypeFeatures/sourceSectionRecords'
 export type * from '@/lib/openTypeFeatures/behaviorTypes'

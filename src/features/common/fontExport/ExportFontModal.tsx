@@ -6,13 +6,11 @@ import {
   Tabs,
   Text,
   Separator,
-  Field,
   Dialog,
   Portal,
 } from '@chakra-ui/react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
-import { NativeSelect } from '@/components/ui/native-select'
 import { useMemo, useState } from 'react'
 import {
   SlidingTabList,
@@ -20,11 +18,7 @@ import {
   SlidingTabsRoot,
 } from '@/features/common/SlidingTabList'
 import type { GlyphsExportWarning } from '@/lib/fontFormats/glyphsExport'
-import type {
-  ExportPolicy,
-  OpenTypeExportWarning,
-} from '@/lib/openTypeFeatures'
-import { requiresDropUnsupportedConfirmation } from '@/lib/openTypeFeatures/exportPolicy'
+import type { OpenTypeExportWarning } from '@/lib/openTypeFeatures'
 import type { ProjectSourceFormat } from '@/lib/project/projectFormats'
 import type { FontExportInstance } from '@/domain'
 import type { TFunction } from 'i18next'
@@ -55,12 +49,10 @@ interface ExportFontModalProps {
   glyphsWarnings?: GlyphsExportWarning[]
   exportInstances?: FontExportInstance[]
   canExportVariableFont?: boolean
-  exportPolicy?: ExportPolicy | null
   // Source format of the open project; gates the .glyphspackage round-trip option.
   sourceFormat?: ProjectSourceFormat | null
   onClose: () => void
   onExport: (formats: FontExportFormat[], options?: FontExportOptions) => void
-  onExportPolicyChange?: (policy: ExportPolicy) => void
 }
 
 const exportOptions: Array<{
@@ -161,31 +153,6 @@ const isBinaryFormat = (format: FontExportFormat) => binaryFormats.has(format)
 const isFontOutputFormat = (format: FontExportFormat) =>
   fontOutputFormats.has(format)
 
-const exportPolicies: Array<{
-  value: ExportPolicy
-  label: string
-  description: string
-}> = [
-  {
-    value: 'rebuild-managed-layout-tables',
-    label: '套用目前編輯',
-    description:
-      '用 Kumiko 目前的 OpenType feature 編輯重建輸出字型；匯入但無法表示的 lookup 可能不會保留。',
-  },
-  {
-    value: 'preserve-compiled-layout-tables',
-    label: '沿用原始表',
-    description:
-      '保留匯入字型原本已編譯的 GSUB/GPOS/GDEF；目前在 Kumiko 裡的 feature 編輯不會輸出。',
-  },
-  {
-    value: 'drop-unsupported-and-rebuild',
-    label: '捨棄不支援項目後套用',
-    description:
-      '先移除 Kumiko 無法編輯或無法表示的 imported lookups，再輸出目前可重建的 feature 編輯。',
-  },
-]
-
 type ExportWarningSeverity = OpenTypeExportWarning['severity']
 
 const getAlertStatus = (severity: ExportWarningSeverity) => {
@@ -277,11 +244,16 @@ function OpenTypeExportWarnings({
               </Alert.Description>
               {warning.details && warning.details.length > 0 && (
                 <Stack as="ul" gap={1} mt={2} pl={4}>
-                  {warning.details.map((detail) => (
+                  {warning.details.slice(0, 8).map((detail) => (
                     <Text key={detail} as="li" fontSize="sm">
                       {detail}
                     </Text>
                   ))}
+                  {warning.details.length > 8 && (
+                    <Text as="li" fontSize="sm">
+                      +{warning.details.length - 8} {t('projectControl.more')}
+                    </Text>
+                  )}
                 </Stack>
               )}
             </Stack>
@@ -304,28 +276,6 @@ function translateExportWarning(warning: OpenTypeExportWarning, t: TFunction) {
   }
 }
 
-function DropUnsupportedConfirmation({
-  isChecked,
-  onChange,
-}: {
-  isChecked: boolean
-  onChange: (isChecked: boolean) => void
-}) {
-  const { t } = useTranslation()
-
-  return (
-    <Checkbox
-      colorPalette="red"
-      onCheckedChange={(details) => onChange(details.checked === true)}
-      checked={isChecked}
-    >
-      <Text as="span" fontSize="sm">
-        {t('fontExport.iUnderstandUnsupportedImportedOpentypeLookups')}
-      </Text>
-    </Checkbox>
-  )
-}
-
 export function ExportFontModal({
   isOpen,
   canExport,
@@ -335,11 +285,9 @@ export function ExportFontModal({
   glyphsWarnings = [],
   exportInstances = [],
   canExportVariableFont = false,
-  exportPolicy = null,
   sourceFormat = null,
   onClose,
   onExport,
-  onExportPolicyChange,
 }: ExportFontModalProps) {
   const { t } = useTranslation()
 
@@ -364,15 +312,9 @@ export function ExportFontModal({
   ])
   const [includeDefaultBinary, setIncludeDefaultBinary] = useState(true)
   const [excludedInstanceIds, setExcludedInstanceIds] = useState<string[]>([])
-  const [confirmedDropUnsupported, setConfirmedDropUnsupported] =
-    useState(false)
   const [activeExportTabIndex, setActiveExportTabIndex] = useState(0)
-  const needsDropUnsupportedConfirmation =
-    requiresDropUnsupportedConfirmation(openTypeWarnings)
   const hasSelectedBinaryFormat = selectedFormats.some(isBinaryFormat)
   const hasSelectedFontOutputFormat = selectedFormats.some(isFontOutputFormat)
-  const needsVisibleDropUnsupportedConfirmation =
-    hasSelectedFontOutputFormat && needsDropUnsupportedConfirmation
   const selectedInstanceIds = exportableInstances
     .map((instance) => instance.id)
     .filter((instanceId) => !excludedInstanceIds.includes(instanceId))
@@ -384,9 +326,6 @@ export function ExportFontModal({
     selectedFormats.includes('glyphs3') ||
     selectedFormats.includes('glyphspackage')
   const visibleGlyphsWarnings = showsGlyphs3Warnings ? glyphsWarnings : []
-  const selectedExportPolicy = exportPolicies.find(
-    (policy) => policy.value === exportPolicy
-  )
   const exportTabLabels = visibleOptionGroups.map((group) => {
     const selectedFormatCount = group.options.filter((option) =>
       selectedFormats.includes(option.format)
@@ -397,14 +336,9 @@ export function ExportFontModal({
       : group.label
   })
   const canSubmit =
-    canExport &&
-    selectedFormats.length > 0 &&
-    !isExporting &&
-    hasBinaryTarget &&
-    (!needsVisibleDropUnsupportedConfirmation || confirmedDropUnsupported)
+    canExport && selectedFormats.length > 0 && !isExporting && hasBinaryTarget
 
   const closeModal = () => {
-    setConfirmedDropUnsupported(false)
     setIncludeDefaultBinary(true)
     setExcludedInstanceIds([])
     setActiveExportTabIndex(0)
@@ -490,47 +424,11 @@ export function ExportFontModal({
 
   const renderFontOutputSettings = () => (
     <>
-      {hasSelectedFontOutputFormat && exportPolicy ? (
+      {hasSelectedFontOutputFormat && openTypeWarnings.length > 0 ? (
         <>
           <Separator />
-          <Stack gap={3}>
-            <Field.Root>
-              <Field.Label textStyle="label">
-                OpenType features 輸出方式
-              </Field.Label>
-              <NativeSelect
-                size="sm"
-                disabled={!canExport || isExporting || !onExportPolicyChange}
-                fieldProps={{
-                  value: exportPolicy,
-                  onChange: (event) =>
-                    onExportPolicyChange?.(event.target.value as ExportPolicy),
-                }}
-              >
-                {exportPolicies.map((policy) => (
-                  <option key={policy.value} value={policy.value}>
-                    {policy.label}
-                  </option>
-                ))}
-              </NativeSelect>
-              <Text mt={1.5} fontSize="xs" color="mutedForeground">
-                {selectedExportPolicy?.description ??
-                  '選擇字型檔匯出時，決定 OpenType features 要如何寫進輸出字型。'}
-              </Text>
-            </Field.Root>
-            <OpenTypeExportWarnings warnings={openTypeWarnings} />
-            {needsVisibleDropUnsupportedConfirmation && (
-              <DropUnsupportedConfirmation
-                isChecked={confirmedDropUnsupported}
-                onChange={setConfirmedDropUnsupported}
-              />
-            )}
-          </Stack>
+          <OpenTypeExportWarnings warnings={openTypeWarnings} />
         </>
-      ) : !hasSelectedFontOutputFormat ? (
-        <Text fontSize="sm" color="mutedForeground">
-          選擇字型檔後，可設定 OpenType features 的輸出方式與靜態 instance。
-        </Text>
       ) : null}
 
       {hasSelectedBinaryFormat && exportableInstances.length > 0 ? (
