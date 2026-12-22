@@ -5,7 +5,8 @@ import {
   buildProjectSyncReport,
   type SyncConflictResolution,
 } from '@/lib/github/sync'
-import { reloadProjectFromPersistence } from '@/features/common/glyphInspector/utils/reloadProject'
+import { replaceOpenProject } from '@/features/common/glyphInspector/utils/reloadProject'
+import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 
 export const githubSyncReportQueryKey = (projectId: string | null) => [
   'githubSyncReport',
@@ -19,6 +20,7 @@ export const useGitHubSyncStatus = (input: {
   enabled: boolean
 }) => {
   const queryClient = useQueryClient()
+  const flushCurrentDraft = useFlushCurrentDraft({ allowErrorRetry: true })
   const [resolutions, setResolutions] = useState<
     Record<string, SyncConflictResolution>
   >({})
@@ -44,8 +46,10 @@ export const useGitHubSyncStatus = (input: {
         throw new Error('目前沒有可套用的遠端更新')
       }
       const { projectId } = input
-      return applyRemoteSnapshot({ projectId, report, resolutions }).finally(
-        () => reloadProjectFromPersistence(projectId)
+      // The reload drops anything that was not saved.
+      await flushCurrentDraft()
+      return replaceOpenProject(projectId, () =>
+        applyRemoteSnapshot({ projectId, report, resolutions })
       )
     },
     onSuccess: () => setResolutions({}),

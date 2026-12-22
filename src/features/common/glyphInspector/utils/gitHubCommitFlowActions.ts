@@ -14,7 +14,7 @@ import {
 } from '@/lib/github/githubQueries'
 import type { GlobalState } from '@/store/types'
 import { loadKumikoProjectRecord } from '@/lib/project/kumikoProjectPersistence'
-import { reloadProjectFromPersistence } from '@/features/common/glyphInspector/utils/reloadProject'
+import { replaceOpenProject } from '@/features/common/glyphInspector/utils/reloadProject'
 import {
   getErrorMessage,
   isExistingGitHubBranch,
@@ -156,11 +156,13 @@ export const switchGitBranch = async (
     await input.flushDraft()
     const { switchGitProjectBranchInWorker } =
       await import('@/lib/git/gitSyncWorkerClient')
-    await switchGitProjectBranchInWorker({
-      projectId,
-      repo: target.repo,
-      branch: target.branch.trim(),
-    }).finally(() => reloadProjectFromPersistence(projectId))
+    await replaceOpenProject(projectId, () =>
+      switchGitProjectBranchInWorker({
+        projectId,
+        repo: target.repo,
+        branch: target.branch.trim(),
+      })
+    )
     await refreshGitCollaboration(ctx, projectId)
     ctx.updateGitHubCommitDraft({
       branchName: target.branch.trim(),
@@ -570,13 +572,15 @@ export const mergeGitHubUpstream = async (
       await import('@/lib/git/gitSyncWorkerClient')
     // The updates are stored before the push, so they are shown even when it
     // fails.
-    const { isPushed } = await updateGitDraftFromUpstreamInWorker({
-      projectId,
-      upstreamRepo: githubForkStatus.sourceRepo.fullName,
-      upstreamBranch: githubForkStatus.sourceRepo.defaultBranch,
-      pushRepo: targetRepo.fullName,
-      pushBranch,
-    }).finally(() => reloadProjectFromPersistence(projectId))
+    const { isPushed } = await replaceOpenProject(projectId, () =>
+      updateGitDraftFromUpstreamInWorker({
+        projectId,
+        upstreamRepo: githubForkStatus.sourceRepo.fullName,
+        upstreamBranch: githubForkStatus.sourceRepo.defaultBranch,
+        pushRepo: targetRepo.fullName,
+        pushBranch,
+      })
+    )
     if (isPushed) {
       // The draft is updated either way; only its displayed distance is stale.
       await refreshGitHubCompareStatus(ctx, pushBranch).catch(() => undefined)
