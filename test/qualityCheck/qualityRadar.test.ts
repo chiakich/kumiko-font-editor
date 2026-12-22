@@ -275,6 +275,22 @@ describe('buildRadarAnalysis', () => {
     )
   })
 
+  it('leaves side forms such as 艹 out of the comparison', () => {
+    const glyphs = Array.from({ length: 25 }, (_, index) =>
+      makeHanGlyph(index, makeSquarePath(60 + (index % 5), -60, 940, 820))
+    )
+    glyphs.push(
+      normalizeGlyphToLayers({
+        ...makeHanGlyph(25, makeSquarePath(60, 600, 940, 820)),
+        id: 'grass',
+        unicodes: ['8279'],
+      })
+    )
+    const radar = analyzeFontPopulation(makeFontData(glyphs)).radar!
+    expect(radar.sampleCount).toBe(25)
+    expect(radar.evaluationByGlyphId.has('grass')).toBe(false)
+  })
+
   it('returns null when there are not enough Han samples', () => {
     const glyphs = [makeHanGlyph(0, makeSquarePath(50, -50, 950, 820))]
     expect(analyzeFontPopulation(makeFontData(glyphs)).radar).toBeNull()

@@ -67,7 +67,7 @@ export function GlyphInsightCard() {
         <Heading size="sm" textTransform="uppercase" color="foreground">
           品質提示
         </Heading>
-        {insight.status === 'ready' ? (
+        {insight.status === 'ready' && insight.evaluation ? (
           <Badge colorPalette={isSuspect ? 'orange' : 'green'}>
             {isSuspect ? `${advices.length} 項建議` : '良好'}
           </Badge>
@@ -86,7 +86,11 @@ export function GlyphInsightCard() {
         </Text>
       ) : (
         <Stack gap={3}>
-          {advices.length === 0 ? (
+          {!insight.evaluation ? (
+            <Text fontSize="xs" color="mutedForeground">
+              部件字形天生偏向一側，不跟完整的字比較。
+            </Text>
+          ) : advices.length === 0 ? (
             <Text fontSize="xs" color="mutedForeground">
               這個字的邊界、比例、墨量與重心都落在這套字的常見範圍內。
             </Text>

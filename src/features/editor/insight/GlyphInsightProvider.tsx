@@ -4,6 +4,7 @@ import {
   getGlyphCharacter,
   getStructureBodyBox,
   isHanGlyph,
+  isPartFormCharacter,
 } from '@/lib/qualityCheck/hanClassification'
 import {
   buildGlyphGeometrySample,
@@ -100,7 +101,12 @@ export function GlyphInsightProvider({ children }: { children: ReactNode }) {
   }
 
   const evaluation = useMemo(() => {
-    if (!sample || !radar || !liveFontData) {
+    if (
+      !sample ||
+      !radar ||
+      !liveFontData ||
+      isPartFormCharacter(sample.character)
+    ) {
       return null
     }
     return evaluateSampleAgainstRadar(
