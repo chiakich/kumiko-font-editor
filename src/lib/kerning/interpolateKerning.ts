@@ -12,7 +12,7 @@ import {
   type KerningOrientation,
   type OrientedKerningSource,
 } from '@/lib/kerning/resolveKerning'
-import type { FontData, KerningPair } from '@/domain'
+import type { FontData, KerningGroup, KerningPair } from '@/domain'
 import type { GlyphSelector } from '@/lib/openTypeFeatures'
 
 // Group references arrive as id, name, or '@name' depending on the import
@@ -26,84 +26,107 @@ const selectorKey = (selector: GlyphSelector, maps: KerningGroupMaps) =>
 const pairKey = (pair: KerningPair, maps: KerningGroupMaps) =>
   `${selectorKey(pair.left, maps)} ${selectorKey(pair.right, maps)}`
 
-// Kerning value for a static instance location, mirroring how varLib merges
-// per-master GPOS kerning: the union of pairs across masters, with a pair
-// missing from a master contributing 0 there. Falls back to the canonical
-// pairs when the project has no per-master kerning to interpolate.
-export const interpolateKerningPairsAtLocation = (
-  input: Pick<FontData, 'axes' | 'sources' | 'kerningGroups'> &
-    OrientedKerningSource,
-  location: Record<string, number>,
+type KerningProject = Pick<FontData, 'axes' | 'sources' | 'kerningGroups'> &
+  OrientedKerningSource
+
+// What a master uses for a pair it does not list: the kerning of the groups.
+const createValueReader = (pairs: KerningPair[], maps: KerningGroupMaps) => {
+  const values = new Map<string, number>()
+  for (const pair of pairs) {
+    const key = pairKey(pair, maps)
+    // First wins on duplicates, matching findKerningPairIndex.
+    if (!values.has(key)) {
+      values.set(key, pair.value)
+    }
+  }
+  const listKeys = (
+    selector: GlyphSelector,
+    groupByGlyph: Map<string, KerningGroup>
+  ) => {
+    const key = selectorKey(selector, maps)
+    const group =
+      selector.kind === 'glyph' ? groupByGlyph.get(selector.glyph) : undefined
+    return group ? [key, `c:${group.id}`] : [key]
+  }
+  return ({ left, right }: KerningPair) => {
+    for (const leftKey of listKeys(left, maps.leftGroupByGlyph)) {
+      for (const rightKey of listKeys(right, maps.rightGroupByGlyph)) {
+        const value = values.get(`${leftKey} ${rightKey}`)
+        if (value !== undefined) return value
+      }
+    }
+    return 0
+  }
+}
+
+// Every pair of any master, with the values for a location. Null when there is
+// no kerning per master to interpolate.
+export const createKerningInterpolation = (
+  input: KerningProject,
   orientation: KerningOrientation = 'horizontal'
-): KerningPair[] => {
-  const fontData = {
-    ...input,
-    ...orientedKerning(input, orientation),
-  }
-  const byMaster = fontData.kerningPairsByMaster
-  if (!byMaster || Object.keys(byMaster).length === 0) {
-    return fontData.kerningPairs ?? []
-  }
+): ((location: Record<string, number>) => KerningPair[]) | null => {
+  const fontData = { ...input, ...orientedKerning(input, orientation) }
   const axes = fontData.axes?.axes ?? []
   const sources = Object.values(fontData.sources ?? {})
-  if (axes.length === 0 || sources.length < 2) {
-    return fontData.kerningPairs ?? []
-  }
-
-  const exactSource = sources.find((source) =>
-    locationsMatch(source.location, location, axes)
-  )
-  if (exactSource) {
-    return getMasterKerningPairs(fontData, exactSource.id)
+  if (
+    Object.keys(fontData.kerningPairsByMaster ?? {}).length === 0 ||
+    axes.length === 0 ||
+    sources.length < 2
+  ) {
+    return null
   }
 
   const groupMaps = buildKerningGroupMaps(fontData.kerningGroups)
-  const masterPairMaps = sources.map((source) => {
-    const pairMap = new Map<string, KerningPair>()
-    for (const pair of getMasterKerningPairs(fontData, source.id)) {
-      const key = pairKey(pair, groupMaps)
-      // First wins on duplicates, matching findKerningPairIndex.
-      if (!pairMap.has(key)) {
-        pairMap.set(key, pair)
-      }
-    }
-    return pairMap
-  })
+  const pairsBySource = sources.map((source) =>
+    getMasterKerningPairs(fontData, source.id)
+  )
   const templateByKey = new Map<string, KerningPair>()
-  for (const pairMap of masterPairMaps) {
-    for (const [key, pair] of pairMap) {
-      if (!templateByKey.has(key)) {
-        templateByKey.set(key, pair)
-      }
+  for (const pair of pairsBySource.flat()) {
+    const key = pairKey(pair, groupMaps)
+    if (!templateByKey.has(key)) {
+      templateByKey.set(key, pair)
     }
   }
-  const keys = [...templateByKey.keys()]
-  if (keys.length === 0) {
-    return []
-  }
+  const templates = [...templateByKey.values()]
+  const valuesBySource = pairsBySource.map((pairs) =>
+    templates.map(createValueReader(pairs, groupMaps))
+  )
+  const withValues = (values: number[]) =>
+    templates.map((pair, index) => ({ ...pair, value: values[index] }))
 
-  try {
-    const modelAxes = mapAxesFromUserSpaceToSourceSpace(axes)
-    const model = new DiscreteVariationModel(
-      sources.map((source) => mapForward(source.location, axes)),
-      modelAxes
+  return (location) => {
+    if (templates.length === 0) return []
+    const exactIndex = sources.findIndex((source) =>
+      locationsMatch(source.location, location, axes)
     )
-    const sourceValues = masterPairMaps.map((pairMap) =>
-      keys.map((key) => pairMap.get(key)?.value ?? 0)
-    )
-    const { subModel, subValues } = model.getSubModel(sourceValues)
-    const deltas = subModel.getDeltas(subValues)
-    const result = subModel.interpolateFromDeltas(
-      mapForward(location, axes),
-      deltas
-    )
-    const values = result.instance as number[]
-    return keys.map((key, index) => ({
-      ...templateByKey.get(key)!,
-      value: values[index],
-    }))
-  } catch {
-    // A degenerate designspace must not fail the whole export over kerning.
-    return fontData.kerningPairs ?? []
+    if (exactIndex >= 0) {
+      return withValues(valuesBySource[exactIndex])
+    }
+    try {
+      const model = new DiscreteVariationModel(
+        sources.map((source) => mapForward(source.location, axes)),
+        mapAxesFromUserSpaceToSourceSpace(axes)
+      )
+      const { subModel, subValues } = model.getSubModel(valuesBySource)
+      const result = subModel.interpolateFromDeltas(
+        mapForward(location, axes),
+        subModel.getDeltas(subValues)
+      )
+      return withValues(result.instance as number[])
+    } catch {
+      // A degenerate designspace must not fail the whole export over kerning.
+      return withValues(
+        templates.map(createValueReader(fontData.kerningPairs ?? [], groupMaps))
+      )
+    }
   }
 }
+
+export const interpolateKerningPairsAtLocation = (
+  input: KerningProject,
+  location: Record<string, number>,
+  orientation: KerningOrientation = 'horizontal'
+): KerningPair[] =>
+  createKerningInterpolation(input, orientation)?.(location) ??
+  orientedKerning(input, orientation).kerningPairs ??
+  []

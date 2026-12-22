@@ -84,6 +84,11 @@ const collectIrKernPairKeys = (state: OpenTypeFeaturesState | undefined) => {
   return keysByTag
 }
 
+// UFO lookup order. The first rule for two glyphs wins, and a rule between two
+// classes hides whatever comes after it, so mixed ones are written per glyph.
+const getRank = ({ left, right }: KerningPair) =>
+  (left.kind === 'class' ? 2 : 0) + (right.kind === 'class' ? 1 : 0)
+
 // Projects the project's kerning data (UFO kerning.plist model: groups +
 // pairs) into a FEA kern feature, so kerning reaches every compiled binary —
 // exports and the shaping preview alike — without a manual conversion step.
@@ -145,8 +150,12 @@ export const synthesizeKerningFea = (
   ): string[] => {
     const irPairKeys = irPairKeysByTag.get(tag) ?? new Set<string>()
     const ruleLines: string[] = []
-    for (const pair of pairList) {
-      if (!Number.isFinite(pair.value) || pair.value === 0) {
+    const sorted = pairList.toSorted(
+      (left, right) => getRank(left) - getRank(right)
+    )
+    for (const pair of sorted) {
+      // A zero keeps a glyph out of the kerning of its group.
+      if (!Number.isFinite(pair.value)) {
         skippedPairCount += 1
         continue
       }
@@ -167,10 +176,10 @@ export const synthesizeKerningFea = (
       const value = Math.round(pair.value)
       // vkrn adjusts the y-advance: spell out the value record so the
       // semantics never depend on feaLib's single-value special-casing.
+      const amount = tag === 'vkrn' ? `<0 0 0 ${value}>` : value
+      const isMixed = pair.left.kind !== pair.right.kind
       ruleLines.push(
-        tag === 'vkrn'
-          ? `    pos ${left} ${right} <0 0 0 ${value}>;`
-          : `    pos ${left} ${right} ${value};`
+        `    ${isMixed ? 'enum ' : ''}pos ${left} ${right} ${amount};`
       )
     }
     return ruleLines
