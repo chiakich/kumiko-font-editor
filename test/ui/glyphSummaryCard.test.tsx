@@ -74,3 +74,13 @@ it('shows the outlines of a drawn glyph', () => {
   expect(screen.getAllByText('永')).toHaveLength(1)
   expect(container.querySelector('svg path[fill="currentColor"]')).toBeTruthy()
 })
+
+it('shows the name of a glyph that cannot be seen', () => {
+  show({
+    ...makeGlyph(false),
+    id: 'uni3000',
+    name: 'ideographicspace',
+    unicodes: ['3000'],
+  })
+  expect(screen.getByText('ideographicspace')).toBeTruthy()
+})

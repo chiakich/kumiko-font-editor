@@ -44,6 +44,8 @@ export function GlyphSummaryCard({
   const { t } = useTranslation()
 
   const overviewStats = getGlyphOverviewStats(glyph)
+  const character = getGlyphDisplayCharacter(glyph)
+  const isVisible = character && !/^[\p{Z}\p{C}]$/u.test(character)
   const glyphMap = useStore((state) => state.fontData?.glyphs)
 
   return (
@@ -61,7 +63,7 @@ export function GlyphSummaryCard({
           lineHeight="0.88"
           pt={2}
         >
-          {getGlyphDisplayCharacter(glyph) ?? glyph.name}
+          {isVisible ? character : glyph.name}
         </Text>
         <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
           {glyph.id}

@@ -145,20 +145,18 @@ export const translateGlyphHorizontally = (
   }
 }
 
-// The stored side bearings are from the last edit that moved nodes.
+// The stored side bearings are from the last edit that moved nodes, but only
+// they count components.
 export const getLayerMetrics = (layer: GlyphLayerData): GlyphMetrics => {
   const { metrics } = layer
-  const bounds = getGlyphXBounds(layer)
-  if (bounds) {
-    return {
-      ...metrics,
-      lsb: Math.round(bounds.xMin),
-      rsb: Math.round(metrics.width - bounds.xMax),
-    }
-  }
-  return layer.componentRefs.length > 0
-    ? metrics
-    : { ...metrics, lsb: 0, rsb: metrics.width }
+  const bounds = layer.componentRefs?.length ? null : getGlyphXBounds(layer)
+  return bounds
+    ? {
+        ...metrics,
+        lsb: Math.round(bounds.xMin),
+        rsb: Math.round(metrics.width - bounds.xMax),
+      }
+    : metrics
 }
 
 export const recomputeGlyphSidebearings = (

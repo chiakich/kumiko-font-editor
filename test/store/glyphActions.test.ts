@@ -270,6 +270,63 @@ describe('glyph actions', () => {
     ).toEqual({ width: 630, lsb: 40, rsb: 90 })
   })
 
+  it('counts components and keystrokes when a side bearing is typed', () => {
+    const { createPath, loadProjectState, updateGlyphMetrics } =
+      useStore.getState()
+    const component = {
+      id: 'c',
+      glyphId: 'B',
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+    }
+    loadProjectState('project-a', 'Project A', {
+      glyphOrder: ['space', 'A', 'B'],
+      glyphs: {
+        space: {
+          ...makeGlyph('space', '0020'),
+          metrics: { width: 1000, lsb: 0, rsb: 1000 },
+        },
+        A: { ...makeGlyph('A', '0041'), componentRefs: [component] },
+        B: makeGlyph('B', '0042'),
+      },
+    })
+    const read = (id: string) =>
+      getGlyphLayer(useStore.getState().fontData?.glyphs[id], null)!
+
+    updateGlyphMetrics('space', { lsb: 5 })
+    updateGlyphMetrics('space', { lsb: 50 })
+    expect(getLayerMetrics(read('space'))).toMatchObject({
+      width: 1050,
+      lsb: 50,
+    })
+
+    createPath('A', {
+      closed: true,
+      nodes: [400, 900].map((x, index) => ({
+        id: `n${index}`,
+        x,
+        y: 0,
+        kind: 'oncurve',
+        segmentType: 'line',
+      })),
+    })
+    useStore.setState((state) => {
+      getGlyphLayer(state.fontData!.glyphs.A, null)!.metrics = {
+        width: 1000,
+        lsb: 50,
+        rsb: 100,
+      }
+    })
+    expect(getLayerMetrics(read('A')).lsb).toBe(50)
+    updateGlyphMetrics('A', { lsb: 60 })
+    expect(read('A').metrics).toEqual({ width: 1010, lsb: 60, rsb: 100 })
+    expect(read('A').componentRefs[0].x).toBe(10)
+    expect(read('A').paths[0].nodes.map(({ x }) => x)).toEqual([410, 910])
+  })
+
   it('does not synthesize empty layers for metadata-only glyph geometry edits', () => {
     const fontData: FontData = {
       glyphOrder: ['A', 'B'],
