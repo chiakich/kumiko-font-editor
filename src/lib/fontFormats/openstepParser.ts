@@ -84,6 +84,11 @@ export function parseOpenStep(input: string): OpenStepValue {
           const hex = input.substring(pos + 1, pos + 5)
           res += String.fromCharCode(parseInt(hex, 16) || 0)
           pos += 4
+        } else if (escaped >= '0' && escaped <= '7') {
+          // Glyphs 2 writes a line break as \012
+          const octal = input.substring(pos, pos + 3).match(/^[0-7]+/)![0]
+          res += String.fromCharCode(parseInt(octal, 8))
+          pos += octal.length - 1
         } else res += escaped
         pos++
         start = pos
@@ -105,7 +110,9 @@ export function parseOpenStep(input: string): OpenStepValue {
       const obj: Record<string, OpenStepValue> = {}
       skipSpace()
       while (pos < len && input.charCodeAt(pos) !== 0x7d) {
+        const keyStart = pos
         const key = parseValue()
+        const keyEnd = pos
         if (key === null) {
           // Error tolerance
           pos++
@@ -118,6 +125,8 @@ export function parseOpenStep(input: string): OpenStepValue {
         const val = parseValue()
         if (typeof key === 'string') {
           obj[key] = val
+        } else if (typeof key === 'number') {
+          obj[input.substring(keyStart, keyEnd)] = val
         }
 
         skipSpace()
