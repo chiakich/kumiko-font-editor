@@ -140,8 +140,36 @@ const PEER_MISMATCH_RATE = 0.5
 
 /** 批次同儕檢查較保守；小幅移動由編輯階段的同字 baseline 負責。 */
 const PART_GAP_PEER_Z_OFFSET = 1.5
+// No reference residual covers stroke width, so allow for natural variation.
+const STROKE_Z_OFFSET = 1
 const PART_GAP_DRIFT_FLOOR = 0.004
 const PART_SEPARATION_DRIFT_FLOOR = 0.002
+
+const meanStroke = ({ strokeWidths }: PartSpacingMetrics) =>
+  strokeWidths ? (strokeWidths[0] + strokeWidths[1]) / 2 : 0
+
+// The facing strokes rarely change by exactly the part's mean stroke change.
+const STROKE_CHANGE_SLACK = 0.4
+
+// Changing the weight moves the facing edges although the parts stay put.
+const partGapDrift = (
+  { bounds }: GlyphGeometrySample,
+  current: PartSpacingMetrics,
+  baseline: PartSpacingMetrics
+) => {
+  const faceSize =
+    current.axis === 'horizontal'
+      ? bounds.xMax - bounds.xMin
+      : bounds.yMax - bounds.yMin
+  const strokeChange =
+    (meanStroke(current) - meanStroke(baseline)) / Math.max(1, faceSize)
+  return (
+    current.gapRatio -
+    baseline.gapRatio +
+    strokeChange -
+    STROKE_CHANGE_SLACK * Math.abs(strokeChange)
+  )
+}
 
 const RADAR_DIMENSIONS: RadarDimension[] = [
   'boundary',
@@ -236,6 +264,9 @@ const evaluateFeatures = (
       zScore = 0
     } else if (feature.key.startsWith('part-gap:')) {
       zScore = Math.max(0, zScore - PART_GAP_PEER_Z_OFFSET)
+    } else if (feature.key.includes('stroke')) {
+      zScore =
+        Math.sign(zScore) * Math.max(0, Math.abs(zScore) - STROKE_Z_OFFSET)
     }
     const excess = Math.min(Math.abs(zScore), RADAR_Z_CAP) - RADAR_REASON_Z
     if (excess > 0) {
@@ -318,7 +349,7 @@ export const evaluateSampleAgainstRadar = (
     partSpacing.gapRatio >= 0 &&
     partSpacingBaseline.gapRatio >= 0
   ) {
-    const gapDelta = partSpacing.gapRatio - partSpacingBaseline.gapRatio
+    const gapDelta = partGapDrift(sample, partSpacing, partSpacingBaseline)
     const separationDelta =
       partSpacing.separationRatio !== undefined &&
       partSpacingBaseline.separationRatio !== undefined

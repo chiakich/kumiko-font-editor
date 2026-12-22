@@ -88,11 +88,11 @@ export const radarZScore = (
   return scale > 0 ? (value - stat.median) / scale : 0
 }
 
-/** 複雜度代理值：墨水面積開根號（≈ 筆畫數 × 筆畫尺度），對 UPM 正規化 */
+// Stroke length, not ink: a wrong weight must not move a glyph to other peers.
 export const glyphComplexity = (
-  sample: GlyphGeometrySample,
+  { ink }: GlyphGeometrySample,
   unitsPerEm: number
-) => Math.sqrt(Math.max(0, sample.ink.inkArea)) / unitsPerEm
+) => (ink.strokeWidth ? ink.inkArea / ink.strokeWidth / unitsPerEm : 0)
 
 export interface GlyphFeatureEntry {
   sample: GlyphGeometrySample

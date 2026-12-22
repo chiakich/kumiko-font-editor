@@ -13,6 +13,8 @@ const PERCENT_FLOOR = 0.01
 const ASPECT_FLOOR = 0.02
 const GAP_FLOOR = 0.02
 const PART_GAP_FLOOR = 0.01
+const STROKE_FLOOR = 0.001
+const PART_STROKE_FLOOR = 0.03
 
 export const featureStatKey = (feature: RadarFeatureValue) =>
   feature.cohort ? `${feature.key}@${feature.cohort}` : feature.key
@@ -146,6 +148,19 @@ export const collectGlyphFeatures = (
       fallbackCohorts: [horizontal ? 'h' : 'v'],
       scaleFloor: PART_GAP_FLOOR,
     })
+    if (partSpacing.strokeWidths) {
+      const [first, second] = partSpacing.strokeWidths
+      features.push({
+        key: horizontal ? 'part-stroke:x' : 'part-stroke:y',
+        label: horizontal ? '左右部件粗細比' : '上下部件粗細比',
+        dimension: 'ink',
+        format: 'ratio',
+        value: first / second,
+        cohort: `${horizontal ? 'h' : 'v'}:${partSpacing.firstCharacter}`,
+        fallbackCohorts: [horizontal ? 'h' : 'v'],
+        scaleFloor: PART_STROKE_FLOOR,
+      })
+    }
   }
 
   if (ink.inkToFaceRatio !== null) {
@@ -169,24 +184,14 @@ export const collectGlyphFeatures = (
       scaleFloor: PERCENT_FLOOR,
     })
   }
-  if (ink.spreadX !== null && ink.spreadY !== null) {
+  if (ink.strokeWidth) {
     features.push({
-      key: 'ink:spreadX',
-      label: '水平密度分布',
+      key: 'ink:stroke',
+      label: '平均筆畫粗細',
       dimension: 'ink',
       format: 'percent',
-      value: ink.spreadX / advance,
-      cohort: hCohort,
-      scaleFloor: PERCENT_FLOOR,
-    })
-    features.push({
-      key: 'ink:spreadY',
-      label: '垂直密度分布',
-      dimension: 'ink',
-      format: 'percent',
-      value: ink.spreadY / unitsPerEm,
-      cohort: vCohort,
-      scaleFloor: PERCENT_FLOOR,
+      value: ink.strokeWidth / unitsPerEm,
+      scaleFloor: STROKE_FLOOR,
     })
   }
 

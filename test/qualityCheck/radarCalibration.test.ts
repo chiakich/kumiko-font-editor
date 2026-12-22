@@ -280,6 +280,10 @@ const scaleSampleFace = (
     ink: {
       ...sample.ink,
       inkArea: sample.ink.inkArea * factor * factor,
+      strokeWidth:
+        sample.ink.strokeWidth === null
+          ? null
+          : sample.ink.strokeWidth * factor,
       spreadX: sample.ink.spreadX === null ? null : sample.ink.spreadX * factor,
       spreadY: sample.ink.spreadY === null ? null : sample.ink.spreadY * factor,
     },

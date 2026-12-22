@@ -83,6 +83,51 @@ describe('computeInkMoments', () => {
   })
 })
 
+describe('stroke width estimate', () => {
+  it('recovers the width of a bar and of a closed ring', () => {
+    const bar = computeInkMoments([squarePolygon(0, 0, 600, 80)])!
+    const ring = computeInkMoments([
+      squarePolygon(0, 0, 600, 600),
+      squarePolygon(80, 80, 520, 520),
+    ])!
+    expect(bar.strokeWidth).toBeCloseTo(80)
+    expect(ring.strokeWidth).toBeCloseTo(80)
+  })
+
+  it('does not depend on how many separate strokes there are', () => {
+    const bars = computeInkMoments([
+      squarePolygon(0, 0, 600, 80),
+      squarePolygon(0, 200, 600, 280),
+      squarePolygon(0, 400, 600, 480),
+    ])!
+    expect(bars.strokeWidth).toBeCloseTo(80)
+  })
+})
+
+describe('messy outlines', () => {
+  it('counts a contour pasted twice once', () => {
+    const bar = squarePolygon(0, 0, 600, 80)
+    expect(computeInkArea([bar, bar.map((point) => ({ ...point }))])).toBe(
+      48000
+    )
+  })
+
+  it('keeps a part solid when it pokes slightly past its counter', () => {
+    const frame = [
+      squarePolygon(0, 0, 1000, 1000),
+      squarePolygon(100, 100, 900, 900),
+    ]
+    const part = [
+      { x: 300, y: 300 },
+      { x: 500, y: 90 },
+      { x: 700, y: 300 },
+      { x: 700, y: 700 },
+      { x: 300, y: 700 },
+    ]
+    expect(computeInkArea([...frame, part])).toBe(360000 + 202000)
+  })
+})
+
 describe('buildRobustStat / radarZScore', () => {
   it('computes median and robust scale', () => {
     const stat = buildRobustStat([10, 12, 11, 9, 10, 50])!
@@ -287,6 +332,7 @@ const makeStratumSample = (
       spreadY: 100,
       gapX: null,
       gapY: null,
+      strokeWidth: 70,
     },
   }
 }
@@ -655,6 +701,113 @@ describe('semantic part-interface gap detection', () => {
       evaluation.reasons.find((reason) => reason.key === 'part-gap:x')?.basis
     ).toBe('baseline')
     expect(evaluation.score).toBeGreaterThanOrEqual(RADAR_SUSPECT_SCORE)
+  })
+})
+
+describe('stroke weight detection', () => {
+  const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+  const withWeight = (
+    sample: GlyphGeometrySample,
+    strokeWidth: number
+  ): GlyphGeometrySample => ({
+    ...sample,
+    ink: { ...sample.ink, strokeWidth },
+  })
+  const peers = (count: number) =>
+    Array.from({ length: count }, (_, index) => {
+      const strokeWidth = 70 + ((index % 5) - 2)
+      return withWeight(
+        makeStratumSample(
+          `peer${index}`,
+          700,
+          strokeWidth * 2000,
+          ((index % 7) - 3) * 4
+        ),
+        strokeWidth
+      )
+    })
+
+  it.each([
+    ['thin', 52, -1],
+    ['heavy', 90, 1],
+  ])('flags a %s glyph', (id, strokeWidth, sign) => {
+    const radar = computeRadarFromSamples(
+      [
+        ...peers(60),
+        withWeight(
+          makeStratumSample(id, 700, strokeWidth * 2000, 0),
+          strokeWidth
+        ),
+      ],
+      bodyBox
+    )!
+    expect(radar.suspects.map((suspect) => suspect.glyphId)).toEqual([id])
+    const reason = radar.suspects[0].reasons.find(
+      (entry) => entry.key === 'ink:stroke'
+    )
+    expect(Math.sign(reason?.zScore ?? 0)).toBe(sign)
+  })
+
+  it('flags two parts drawn at different weights', () => {
+    const withParts = (
+      sample: GlyphGeometrySample,
+      strokeWidths: [number, number]
+    ): GlyphGeometrySample => ({
+      ...sample,
+      partSpacing: {
+        axis: 'horizontal',
+        firstCharacter: '訁',
+        secondCharacter: 'X',
+        splitRatio: 0.45,
+        gapRatio: 0.05,
+        overlapRatio: 0,
+        sampleCount: 64,
+        strokeWidths,
+      },
+    })
+    const radar = computeRadarFromSamples(
+      [
+        ...peers(60).map((sample, index) =>
+          withParts(sample, [70 + (index % 3), 70])
+        ),
+        withParts(peers(1)[0], [50, 70]),
+      ].map((sample, index) => ({ ...sample, glyphId: `g${index}` })),
+      bodyBox
+    )!
+    expect(
+      radar.evaluationByGlyphId.get('g60')!.reasons.map((reason) => reason.key)
+    ).toContain('part-stroke:x')
+  })
+
+  it('does not call a lighter glyph drifted apart while it is edited', () => {
+    const radar = computeRadarFromSamples(peers(40), bodyBox)!
+    const baseline = {
+      axis: 'horizontal' as const,
+      firstCharacter: '訁',
+      secondCharacter: '吾',
+      splitRatio: 0.45,
+      gapRatio: 0.05,
+      overlapRatio: 0,
+      sampleCount: 64,
+      strokeWidths: [70, 70] as [number, number],
+    }
+    const evaluate = (gapRatio: number, stroke: number) =>
+      evaluateSampleAgainstRadar(
+        {
+          ...peers(1)[0],
+          partSpacing: {
+            ...baseline,
+            gapRatio,
+            strokeWidths: [stroke, stroke],
+          },
+        },
+        radar,
+        bodyBox,
+        baseline
+      ).reasons.map((reason) => reason.key)
+    // 14 units lighter on a 700-unit face opens the gap by 0.02.
+    expect(evaluate(0.07, 56)).not.toContain('part-gap:x')
+    expect(evaluate(0.07, 70)).toContain('part-gap:x')
   })
 })
 

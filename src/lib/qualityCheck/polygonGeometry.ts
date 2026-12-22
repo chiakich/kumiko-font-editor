@@ -22,6 +22,7 @@ export interface InkMoments {
   /** 墨水分布的軸向標準差 */
   spreadX: number
   spreadY: number
+  strokeWidth: number
 }
 
 const CURVE_FLATTEN_STEPS = 8
@@ -322,6 +323,14 @@ export const computeInkArea = (polygons: GeometryPoint[][]) =>
     0
   )
 
+// Strip model: area = w * L and perimeter = 2L + 2w * (solids - counters).
+const solveStrokeWidth = (area: number, perimeter: number, euler: number) =>
+  euler === 0
+    ? (2 * area) / perimeter
+    : (perimeter -
+        Math.sqrt(Math.max(0, perimeter * perimeter - 16 * euler * area))) /
+      (4 * euler)
+
 /**
  * 墨水的一階/二階矩（閉式多邊形積分，挖空區帶負號），
  * 得到視覺重心與軸向分布寬度，免去點陣取樣。
@@ -334,6 +343,8 @@ export const computeInkMoments = (
   let sumY = 0
   let sumXX = 0
   let sumYY = 0
+  let perimeter = 0
+  let euler = 0
 
   for (const contour of classifyInkContours(polygons)) {
     const polygon = contour.polygon
@@ -346,6 +357,7 @@ export const computeInkMoments = (
       const current = polygon[index]
       const next = polygon[(index + 1) % polygon.length]
       const cross = current.x * next.y - next.x * current.y
+      perimeter += Math.hypot(next.x - current.x, next.y - current.y)
       signedArea += cross
       momentX += (current.x + next.x) * cross
       momentY += (current.y + next.y) * cross
@@ -360,6 +372,7 @@ export const computeInkMoments = (
     }
     // 除以 signedArea 後與輪廓繞向無關；再乘 |面積| 與挖空正負號。
     const weight = contour.sign * Math.abs(signedArea)
+    euler += contour.sign
     sumX += weight * (momentX / (6 * signedArea))
     sumY += weight * (momentY / (6 * signedArea))
     sumXX += weight * (momentXX / (12 * signedArea))
@@ -379,6 +392,7 @@ export const computeInkMoments = (
     centroidY,
     spreadX: Math.sqrt(Math.max(0, sumXX / totalArea - centroidX * centroidX)),
     spreadY: Math.sqrt(Math.max(0, sumYY / totalArea - centroidY * centroidY)),
+    strokeWidth: solveStrokeWidth(totalArea, perimeter, euler),
   }
 }
 
