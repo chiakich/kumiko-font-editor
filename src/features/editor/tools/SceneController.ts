@@ -356,8 +356,12 @@ export class SceneController {
   }
 
   private tapTargetAt(event: PointerEvent) {
+    const point = this.localPoint(event)
     const hit = this.hitTestAtPoint(
-      this.localPoint(event),
+      {
+        x: point.x - (this.sceneModel.glyph?.x ?? 0),
+        y: point.y - (this.sceneModel.glyph?.y ?? 0),
+      },
       this.mouseClickMargin
     )
     const target =

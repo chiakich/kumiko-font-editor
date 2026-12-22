@@ -23,10 +23,12 @@ const POINTS = [
   { x: 108, y: 100, index: 1, type: 'onCurve' },
 ]
 
-const modelOf = (glyphId: string) =>
+const modelOf = (glyphId: string, x = 0) =>
   ({
     glyph: {
       glyphId,
+      x,
+      y: 0,
       glyph: { path: { numContours: 0, iterPoints: () => POINTS.values() } },
     },
   }) as unknown as SceneModel
@@ -168,6 +170,23 @@ describe('SceneController pointers', () => {
     time += 100
     click(108, 100)
     expect(tapCounts()).toEqual([1, 1, 1, 1])
+  })
+
+  it('tells points apart in a glyph further along the line', () => {
+    model.glyph = modelOf('B', 1000).glyph
+    click(1103, 100)
+    time += 100
+    click(1106, 100)
+    expect(tapCounts()).toEqual([1, 1])
+  })
+
+  it('does not count a cancelled touch', async () => {
+    send('pointerdown', 'touch', 1, 100, 100)
+    await vi.advanceTimersByTimeAsync(200)
+    send('pointercancel', 'touch', 1, 100, 100)
+    send('pointerdown', 'touch', 2, 100, 100)
+    send('pointerup', 'touch', 2, 100, 100)
+    expect(tapCounts()).toEqual([1, 1])
   })
 
   it('does not count a click that landed on another glyph', () => {

@@ -82,7 +82,7 @@ export class TouchGesture<Event extends TouchPoint> {
     }
   }
 
-  up(event: Event) {
+  up(event: Event, isCancelled = false) {
     if (!this.touches.delete(event.id)) {
       return
     }
@@ -91,7 +91,7 @@ export class TouchGesture<Event extends TouchPoint> {
     }
     const start = this.held[0]
     if (this.phase === 'drag' && start && event.id === start.id) {
-      this.handlers.onDragEnd(this.hasMoved ? event : start)
+      this.handlers.onDragEnd(this.hasMoved || isCancelled ? event : start)
       this.phase = 'done'
     } else if (this.phase === 'pinch') {
       // The finger left behind must not pan or draw.
@@ -108,7 +108,7 @@ export class TouchGesture<Event extends TouchPoint> {
       this.stopTimer()
       this.phase = 'done'
     }
-    this.up(event)
+    this.up(event, true)
   }
 
   reset() {
