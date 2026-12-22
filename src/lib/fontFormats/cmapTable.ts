@@ -15,11 +15,12 @@ interface Segment {
   runs: Run[]
 }
 
+// The table ends with an entry for 0xffff, which is not a character.
 const MAX_BMP = 0xfffe
 const MAX_FORMAT_4_LENGTH = 0xffff
 const FORMAT_4_HEADER = 16
 const SEGMENT_SIZE = 8
-// Small enough that a table that is too long loses little.
+// The segment that no longer fits is left out whole, so none may be large.
 const MAX_JOINED_SIZE = 0x1000
 
 const listRuns = (glyphByCodePoint: ReadonlyMap<number, number>) => {

@@ -168,3 +168,52 @@ it('reads every code point back, the main one first', async () => {
     ['uni2F40', ['2F40', '652F']],
   ])
 })
+
+const withHeight = (glyph: GlyphData, height: number): GlyphData => ({
+  ...glyph,
+  layers: {
+    m: {
+      ...glyph.layers.m,
+      paths: [
+        {
+          id: 'p',
+          closed: true,
+          nodes: [
+            [0, 0],
+            [400, 0],
+            [400, height],
+          ].map(([x, y], index) => ({
+            id: `n${index}`,
+            x,
+            y,
+            kind: 'oncurve',
+            segmentType: 'line',
+          })),
+        },
+      ],
+    },
+  },
+})
+
+it('takes the heights of letters and the word space from their glyphs', () => {
+  const { font } = build([
+    makeGlyph('space', ['0020', '00A0'], 200),
+    withHeight(makeGlyph('x', ['0078'], 500), 480),
+    withHeight(makeGlyph('H', ['0048'], 700), 690),
+    withHeight(makeGlyph('tall', ['4E00'], 1000), 900),
+  ])
+  const { sxHeight, sCapHeight, usBreakChar } = font.tables.os2
+  expect({ sxHeight, sCapHeight, usBreakChar }).toEqual({
+    sxHeight: 480,
+    sCapHeight: 690,
+    usBreakChar: 0x20,
+  })
+})
+
+it('keeps the glyph 0 of a font imported without glyph names', () => {
+  const { names } = build([
+    makeGlyph('glyph-0', [], 600),
+    makeGlyph('A', ['0041'], 500),
+  ])
+  expect(names).toHaveLength(2)
+})

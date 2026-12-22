@@ -87,8 +87,13 @@ const createOnCurveNode = (
   segmentType,
 })
 
+const NOTDEF = '.notdef'
+// What earlier versions called it on import when a font has no glyph names.
+const UNNAMED_NOTDEF = 'glyph-0'
+
 const toGlyphId = (glyph: opentype.Glyph, idx: number) => {
   if (glyph.name) return glyph.name
+  if (idx === 0) return NOTDEF
   if (glyph.unicode !== undefined)
     return `uni${glyph.unicode.toString(16).toUpperCase().padStart(4, '0')}`
   return `glyph-${idx}`
@@ -425,9 +430,11 @@ const listImportedUnicodes = (glyph: opentype.Glyph) => {
   const rank = (codePoint: number) =>
     named && codePoint === Number.parseInt(named, 16)
       ? 0
-      : isRadical(codePoint)
-        ? 2
-        : 1
+      : isControlCodePoint(codePoint)
+        ? 3
+        : isRadical(codePoint)
+          ? 2
+          : 1
   return [...new Set(glyph.unicodes)]
     .sort((left, right) => rank(left) - rank(right) || left - right)
     .flatMap((codePoint) => toUnicodeString(codePoint) ?? [])
@@ -752,8 +759,6 @@ interface ExportGlyphListInput {
   fsSelection?: number
 }
 
-const NOTDEF = '.notdef'
-
 const makeNotdefGlyph = (unitsPerEm: number) => {
   const width = Math.round(unitsPerEm / 2)
   const height = Math.round(unitsPerEm * 0.7)
@@ -819,16 +824,17 @@ export const buildExportSfntBuffer = (
       // Glyph identity must match the working name the FEA pipeline references;
       // production names reach the post table via UFO public.postscriptNames.
       name: glyph.id,
-      // Only the OS/2 ranges come from this; the cmap is written below.
+      // Only the OS/2 values come from this; the cmap is written below.
       unicode: listCodePoints(glyph)[0],
-      unicodes: [],
       advanceWidth: activeLayer(glyph).metrics.width,
       path,
     })
   })
 
   // Glyph 0 stands for characters the font lacks, so no other can be there.
-  const notdefIndex = glyphs.findIndex(({ name }) => name === NOTDEF)
+  const indexOf = (id: string) => glyphs.findIndex(({ name }) => name === id)
+  const notdefIndex =
+    indexOf(NOTDEF) < 0 ? indexOf(UNNAMED_NOTDEF) : indexOf(NOTDEF)
   glyphs.unshift(
     notdefIndex < 0
       ? makeNotdefGlyph(input.fontData.unitsPerEm ?? 1000)
