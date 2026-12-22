@@ -250,3 +250,13 @@ json.dumps([font["vmtx"]["a"][0], font["vmtx"]["b"][0], font["VORG"]["a"], font[
     )
   expect(read('/tmp/vf.otf')).toEqual([1000, 500, 880, 700])
 })
+
+it('merges masters of which only one has vertical metrics', async () => {
+  const fontData = makeFontData()
+  fontData.glyphs.b!.layers!.Light.verticalMetrics = { height: 700 }
+  await exportFont('one-vertical', fontData)
+  const { pyodide } = await getFontToolsRuntime()
+  expect(
+    pyodide.runPython('TTFont("/tmp/vf.otf")["vmtx"]["b"][0]') as number
+  ).toBe(700)
+})

@@ -1,5 +1,6 @@
 import { offsetGlyphPaths } from '@/lib/outlineOffset'
 import type { FontSource, GlyphLayerData } from '@/domain'
+import { copyVerticalMetrics } from '@/lib/fontFormats/verticalMetrics'
 
 const masterLayerBase = (source: FontSource) => ({
   id: source.id,
@@ -20,6 +21,7 @@ export const buildEmptyMasterLayer = (
   anchors: [],
   guidelines: [],
   metrics: base ? { ...base.metrics } : { lsb: 0, rsb: 0, width: 0 },
+  ...copyVerticalMetrics(base),
 })
 
 // A copy of a base master's layer with the outline offset by `distance` font
@@ -40,5 +42,6 @@ export const buildCopiedMasterLayer = (
     anchors: structuredClone(base.anchors ?? []),
     guidelines: [],
     metrics: { ...base.metrics },
+    ...copyVerticalMetrics(base),
   }
 }
