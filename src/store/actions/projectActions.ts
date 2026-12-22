@@ -121,6 +121,7 @@ export const buildProjectActions = (
       state.isDirty = false
       state.persistenceStatus = 'idle'
       state.persistenceError = null
+      state.hasSaveConflict = false
       state.persistenceQueue = createEmptyPersistenceQueue()
       state.dirtyGlyphIds = []
       state.deletedGlyphIds = []
@@ -466,11 +467,23 @@ export const buildProjectActions = (
       }
     }),
 
+  setSaveConflict: (message: string) =>
+    set((state) => {
+      state.hasSaveConflict = true
+      state.persistenceStatus = 'error'
+      state.persistenceError = message
+      state.persistenceQueue.status = 'error'
+      state.persistenceQueue.lastError = message
+    }),
+
   setPersistenceStatus: (
     status: GlobalState['persistenceStatus'],
     error: string | null = null
   ) =>
     set((state) => {
+      if (status === 'saving') {
+        state.hasSaveConflict = false
+      }
       if (status === 'saved' && hasQueuedPersistence(state)) {
         state.persistenceStatus = 'queued'
         state.persistenceError = null

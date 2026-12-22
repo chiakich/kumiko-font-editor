@@ -13,11 +13,15 @@ import {
   sanitizeGlyphEditTimes,
   UFO_GLYPH_EDIT_TIMES_KEY,
 } from '@/lib/glyph/glyphEditTimes'
+import { hasBlockingDraftChanges } from '@/hooks/useAutoDraftSave'
 import { useStore } from '@/store'
 
 // Shows what a sync wrote to the database. Everything is read first, so the
 // project on screen is checked right before it is replaced.
-export const reloadProjectFromPersistence = async (projectId: string) => {
+export const reloadProjectFromPersistence = async (
+  projectId: string,
+  options: { keepUnsavedChanges?: boolean } = {}
+) => {
   const before = useStore.getState()
   const openGlyphIds = [
     ...new Set(
@@ -37,7 +41,13 @@ export const reloadProjectFromPersistence = async (projectId: string) => {
     ])
   const store = useStore.getState()
   if (!project || store.projectId !== projectId) {
-    return
+    return true
+  }
+  if (
+    options.keepUnsavedChanges &&
+    hasBlockingDraftChanges(store.persistenceQueue)
+  ) {
+    return false
   }
   store.loadProjectState(
     project.id,
@@ -73,6 +83,7 @@ export const reloadProjectFromPersistence = async (projectId: string) => {
       selectedSegment: null,
     })
   }
+  return true
 }
 
 // Keeps draft saves from putting the previous version back.

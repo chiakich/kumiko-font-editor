@@ -40,6 +40,7 @@ const initialState = {
   isDirty: false,
   persistenceStatus: 'idle' as const,
   persistenceError: null,
+  hasSaveConflict: false,
   persistenceQueue: {
     projectQueued: false,
     uiStateQueued: false,

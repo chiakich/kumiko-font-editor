@@ -3,7 +3,7 @@ import { preloadEditorLayout } from '@/features/common/viewTransition/preloadEdi
 import { preloadFontOverview } from '@/features/common/viewTransition/preloadFontOverview'
 import { OverviewReturnHeroOverlay } from '@/features/common/viewTransition/OverviewReturnHeroOverlay'
 import { useAutoDraftSave } from '@/hooks/useAutoDraftSave'
-import { useProjectBroadcastSync } from '@/hooks/useProjectBroadcastSync'
+import { useProjectBroadcastSync } from '@/features/common/projectUpdates/useProjectBroadcastSync'
 import { useApplyColorMode } from '@/lib/preferences/colorMode'
 import { useStore } from '@/store'
 

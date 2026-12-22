@@ -29,62 +29,63 @@ export const canFlushCurrentDraft = (
   Boolean(state.fontData) &&
   (state.persistenceStatus !== 'error' || options.allowErrorRetry === true)
 
-export const useFlushCurrentDraft = (
-  options: FlushCurrentDraftOptions = {}
-) => {
-  const markDraftSaved = useStore((state) => state.markDraftSaved)
-  const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
-  const allowErrorRetry = options.allowErrorRetry === true
+export const flushCurrentDraft = async ({
+  allowErrorRetry = false,
+}: FlushCurrentDraftOptions = {}) => {
+  const {
+    projectId,
+    projectTitle,
+    fontData,
+    persistenceStatus,
+    persistenceQueue,
+    dirtyGlyphIds,
+    deletedGlyphIds,
+    glyphEditTimes,
+    selectedLayerId,
+    selectedGlyphId,
+    activeMasterId,
+    editLocation,
+    overviewSectionId,
+    overviewTopGlyphId,
+    overviewGridState,
+    markDraftSaved,
+    setPersistenceStatus,
+  } = useStore.getState()
 
-  return useCallback(async () => {
-    const {
-      projectId,
-      projectTitle,
-      fontData,
-      persistenceStatus,
-      persistenceQueue,
-      dirtyGlyphIds,
-      deletedGlyphIds,
-      glyphEditTimes,
-      selectedLayerId,
-      selectedGlyphId,
+  const currentDraft = {
+    projectId,
+    projectTitle,
+    fontData,
+    persistenceStatus,
+  }
+
+  if (!canFlushCurrentDraft(currentDraft, { allowErrorRetry })) {
+    return false
+  }
+
+  return flushPendingDraft(
+    buildCurrentDraftFlushInput({
       activeMasterId,
+      deletedGlyphIds,
+      dirtyGlyphIds,
       editLocation,
+      fontData: currentDraft.fontData,
+      glyphEditTimes,
+      markDraftSaved,
+      overviewGridState,
       overviewSectionId,
       overviewTopGlyphId,
-      overviewGridState,
-    } = useStore.getState()
-
-    const currentDraft = {
-      projectId,
-      projectTitle,
-      fontData,
-      persistenceStatus,
-    }
-
-    if (!canFlushCurrentDraft(currentDraft, { allowErrorRetry })) {
-      return false
-    }
-
-    return flushPendingDraft(
-      buildCurrentDraftFlushInput({
-        activeMasterId,
-        deletedGlyphIds,
-        dirtyGlyphIds,
-        editLocation,
-        fontData: currentDraft.fontData,
-        glyphEditTimes,
-        markDraftSaved,
-        overviewGridState,
-        overviewSectionId,
-        overviewTopGlyphId,
-        persistenceQueue,
-        projectId: currentDraft.projectId,
-        projectTitle: currentDraft.projectTitle,
-        selectedGlyphId,
-        selectedLayerId,
-        setPersistenceStatus,
-      })
-    )
-  }, [allowErrorRetry, markDraftSaved, setPersistenceStatus])
+      persistenceQueue,
+      projectId: currentDraft.projectId,
+      projectTitle: currentDraft.projectTitle,
+      selectedGlyphId,
+      selectedLayerId,
+      setPersistenceStatus,
+    })
+  )
 }
+
+export const useFlushCurrentDraft = ({
+  allowErrorRetry = false,
+}: FlushCurrentDraftOptions = {}) =>
+  useCallback(() => flushCurrentDraft({ allowErrorRetry }), [allowErrorRetry])

@@ -1182,5 +1182,9 @@
     "editorCenter": "Canvas",
     "editorRight": "Properties",
     "openEditor": "Edit {{glyph}}"
+  },
+  "projectUpdates": {
+    "conflictTitle": "Another window changed this project too",
+    "conflictDescription": "Autosave is paused. Retry saving to keep the version in this window, or reload the page to use the version from the other window."
   }
 }

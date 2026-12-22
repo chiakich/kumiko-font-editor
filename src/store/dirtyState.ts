@@ -2,6 +2,9 @@ import type { GlobalState } from '@/store/types'
 
 const markPersistenceQueued = (state: GlobalState) => {
   state.isDirty = true
+  if (state.hasSaveConflict) {
+    return
+  }
   state.persistenceStatus = 'queued'
   state.persistenceError = null
   state.persistenceQueue.status = 'queued'

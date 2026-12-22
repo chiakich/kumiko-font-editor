@@ -23,12 +23,11 @@ import {
   withProjectGlyphEditTimes,
 } from '@/lib/glyph/glyphEditTimes'
 
-const getGlyphOrder = (fontData: FontData) =>
-  fontData.glyphOrder ?? Object.keys(fontData.glyphs)
-
-const hasSameGlyphOrder = (left: readonly string[], right: readonly string[]) =>
-  left.length === right.length &&
-  left.every((glyphId, index) => glyphId === right[index])
+const withMissingGlyphs = (glyphOrder: string[], glyphIds: string[]) => {
+  const known = new Set(glyphOrder)
+  const missing = glyphIds.filter((id) => !known.has(id))
+  return missing.length > 0 ? [...glyphOrder, ...missing] : glyphOrder
+}
 
 const toGlyphMetadataPatch = (glyph: GlyphData) => ({
   displayName: glyph.displayName ?? null,
@@ -70,29 +69,39 @@ export const saveDraftSnapshot = async (input: SaveDraftSnapshotInput) => {
     )) ?? getProjectArchiveMetadata()
   const now = Date.now()
 
-  const nextGlyphOrder = getGlyphOrder(input.fontData)
   const projectChanged =
-    input.projectQueued ||
     !persistedProject ||
-    persistedProject.title !== input.projectTitle ||
-    input.deletedGlyphIds.length > 0 ||
-    !hasSameGlyphOrder(persistedProject.glyphOrder, nextGlyphOrder)
-  const project = fontDataToKumikoProjectRecord({
-    projectId: input.projectId,
-    title: input.projectTitle,
-    fontData: input.fontData,
-    createdAt: persistedProject?.createdAt ?? now,
-    updatedAt: now,
-    sourceName: persistedProject?.sourceName ?? null,
-    sourceType: persistedProject?.sourceType ?? 'local',
-    sourceFormat: projectSourceFormat,
-    githubSource: persistedProject?.githubSource ?? null,
-    sourceData: persistedProject?.sourceData,
-    exportDirty: Boolean(persistedProject?.exportDirty) || projectChanged,
-    syncDirty: Boolean(persistedProject?.syncDirty) || projectChanged,
-  })
-  project.exportedDigest = persistedProject?.exportedDigest ?? null
-  project.syncedDigest = persistedProject?.syncedDigest ?? null
+    Boolean(input.projectQueued) ||
+    input.deletedGlyphIds.length > 0
+  // Another tab may have stored newer settings, so only a tab that changed
+  // some writes them.
+  const project = projectChanged
+    ? {
+        ...fontDataToKumikoProjectRecord({
+          projectId: input.projectId,
+          title: input.projectTitle,
+          fontData: input.fontData,
+          createdAt: persistedProject?.createdAt ?? now,
+          updatedAt: now,
+          sourceName: persistedProject?.sourceName ?? null,
+          sourceType: persistedProject?.sourceType ?? 'local',
+          sourceFormat: projectSourceFormat,
+          githubSource: persistedProject?.githubSource ?? null,
+          sourceData: persistedProject?.sourceData,
+          exportDirty: true,
+          syncDirty: true,
+        }),
+        exportedDigest: persistedProject?.exportedDigest ?? null,
+        syncedDigest: persistedProject?.syncedDigest ?? null,
+      }
+    : {
+        ...persistedProject,
+        updatedAt: now,
+        glyphOrder: withMissingGlyphs(
+          persistedProject.glyphOrder,
+          input.dirtyGlyphIds.filter((id) => input.fontData.glyphs[id])
+        ),
+      }
 
   const dirtyGlyphs = [...new Set(input.dirtyGlyphIds)]
     .map((glyphId) => input.fontData.glyphs[glyphId])

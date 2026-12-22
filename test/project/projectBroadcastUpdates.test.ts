@@ -1,0 +1,175 @@
+import 'fake-indexeddb/auto'
+
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { GlyphData } from '@/domain'
+import { applyProjectBroadcast } from '@/features/common/projectUpdates/projectBroadcastUpdates'
+import { flushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
+import { saveDraftSnapshot } from '@/lib/project/draftSave'
+import type { ProjectDraftSavedMessage } from '@/lib/project/projectBroadcast'
+import {
+  loadProjectDraftMetadata,
+  loadProjectGlyphGeometryClosure,
+  saveProjectDraft,
+} from '@/lib/project/projectRepository'
+import { useStore } from '@/store'
+
+vi.mock('paper/dist/paper-core', () => ({ default: {} }))
+vi.mock('@/lib/project/draftSaveWorkerClient', async () => {
+  const { saveDraftSnapshot: save } = await import('@/lib/project/draftSave')
+  return {
+    saveDraftSnapshotInWorker: save,
+    saveProjectUiStateInWorker: async () => {},
+    prepareDraftSaveWorker: () => {},
+  }
+})
+
+const LAYER = 'public.default'
+const makeGlyph = (id: string, width = 500, component?: string): GlyphData => ({
+  id,
+  name: id,
+  unicodes: [],
+  activeLayerId: LAYER,
+  layerOrder: [LAYER],
+  layers: {
+    [LAYER]: {
+      id: LAYER,
+      name: LAYER,
+      type: 'master',
+      associatedMasterId: LAYER,
+      paths: [],
+      componentRefs: component
+        ? [
+            {
+              id: 'ref',
+              glyphId: component,
+              x: 0,
+              y: 0,
+              scaleX: 1,
+              scaleY: 1,
+              rotation: 0,
+            },
+          ]
+        : [],
+      anchors: [],
+      guidelines: [],
+      metrics: { width, lsb: 0, rsb: 0 },
+    },
+  },
+})
+const store = () => useStore.getState()
+const widthOf = (id: string) =>
+  store().fontData!.glyphs[id]?.layers?.[LAYER]?.metrics.width
+const savedWidth = async (id: string) =>
+  (await loadProjectGlyphGeometryClosure('p', [id])).find(
+    (glyph) => glyph.id === id
+  )?.layers![LAYER]!.metrics.width
+const savedUnitsPerEm = async () =>
+  (await loadProjectDraftMetadata('p'))!.fontData!.unitsPerEm
+
+const message = (
+  update: Partial<ProjectDraftSavedMessage>
+): ProjectDraftSavedMessage => ({
+  type: 'project-draft-saved',
+  originId: 'other',
+  projectId: 'p',
+  revision: 1,
+  projectChanged: false,
+  uiStateChanged: false,
+  glyphIds: [],
+  deletedGlyphIds: [],
+  savedAt: 1,
+  ...update,
+})
+
+const saveInOtherTab = async (
+  glyphs: GlyphData[],
+  settings: { unitsPerEm?: number } = {}
+) => {
+  const draft = await loadProjectDraftMetadata('p')
+  await saveDraftSnapshot({
+    projectId: 'p',
+    projectTitle: 'P',
+    fontData: {
+      ...draft!.fontData!,
+      ...settings,
+      glyphs: {
+        ...draft!.fontData!.glyphs,
+        ...Object.fromEntries(glyphs.map((glyph) => [glyph.id, glyph])),
+      },
+    },
+    dirtyGlyphIds: glyphs.map((glyph) => glyph.id),
+    deletedGlyphIds: [],
+    projectQueued: settings.unitsPerEm !== undefined,
+    glyphEditTimes: {},
+    selectedLayerId: null,
+  })
+}
+
+beforeEach(async () => {
+  const glyphs = [makeGlyph('A'), makeGlyph('B'), makeGlyph('C', 500, 'A')]
+  const fontData = {
+    unitsPerEm: 1000,
+    glyphOrder: ['A', 'B', 'C'],
+    glyphs: Object.fromEntries(glyphs.map((glyph) => [glyph.id, glyph])),
+  }
+  await saveProjectDraft({ id: 'p', title: 'P', lastModified: 1, fontData })
+  const draft = await loadProjectDraftMetadata('p')
+  store().loadProjectState('p', 'P', draft!.fontData!)
+  store().hydrateGlyphGeometry(glyphs)
+  store().setSelectedGlyphId('A')
+  store().setWorkspaceView('editor')
+  await flushCurrentDraft()
+})
+afterEach(() => store().closeProjectState())
+
+it('keeps settings another tab saved when only a glyph is saved here', async () => {
+  await saveInOtherTab([], { unitsPerEm: 2048 })
+  store().updateGlyphMetrics('A', { width: 700 })
+  await flushCurrentDraft()
+  expect(await savedUnitsPerEm()).toBe(2048)
+  expect(await savedWidth('A')).toBe(700)
+})
+
+it('does not reload for what another tab is looking at', async () => {
+  const before = store().fontData
+  await applyProjectBroadcast(message({ uiStateChanged: true }))
+  expect(store().fontData).toBe(before)
+  expect(store().workspaceView).toBe('editor')
+})
+
+it('merges glyphs without touching unsaved ones they are built from', async () => {
+  store().updateGlyphMetrics('A', { width: 700 })
+  await saveInOtherTab([makeGlyph('C', 640, 'A')])
+  await applyProjectBroadcast(message({ glyphIds: ['C'] }))
+  expect([widthOf('A'), widthOf('C')]).toEqual([700, 640])
+  expect(store().dirtyGlyphIds).toEqual(['A'])
+  expect(store().workspaceView).toBe('editor')
+})
+
+it('saves glyph edits before it loads new settings', async () => {
+  store().updateGlyphMetrics('A', { width: 700 })
+  await saveInOtherTab([], { unitsPerEm: 2048 })
+  await applyProjectBroadcast(message({ projectChanged: true }))
+  expect(store().fontData!.unitsPerEm).toBe(2048)
+  expect(widthOf('A')).toBe(700)
+  expect(await savedWidth('A')).toBe(700)
+  expect(store().workspaceView).toBe('editor')
+})
+
+it('holds saving after a conflict until the user decides', async () => {
+  store().updateGlyphMetrics('A', { width: 700 })
+  await saveInOtherTab([makeGlyph('A', 640)])
+  await applyProjectBroadcast(message({ glyphIds: ['A'] }))
+  expect(store().persistenceStatus).toBe('error')
+
+  store().updateGlyphMetrics('A', { width: 710 })
+  expect(store().persistenceStatus).toBe('error')
+  expect(await flushCurrentDraft()).toBe(false)
+  expect(await savedWidth('A')).toBe(640)
+
+  await flushCurrentDraft({ allowErrorRetry: true })
+  expect(await savedWidth('A')).toBe(710)
+  expect(store().persistenceStatus).toBe('saved')
+  store().updateGlyphMetrics('A', { width: 720 })
+  expect(store().persistenceStatus).toBe('queued')
+})

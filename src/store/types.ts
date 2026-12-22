@@ -97,6 +97,7 @@ export interface GlobalState {
   isDirty: boolean
   persistenceStatus: PersistenceStatus
   persistenceError: string | null
+  hasSaveConflict: boolean
   persistenceQueue: PersistenceQueueState
   dirtyGlyphIds: string[]
   deletedGlyphIds: string[]
@@ -430,6 +431,8 @@ export interface GlobalState {
     savedDeletedIds?: string[],
     savedRevision?: number
   ) => void
+  // Stops autosave until the user saves on purpose or reloads.
+  setSaveConflict: (message: string) => void
   setPersistenceStatus: (
     status: PersistenceStatus,
     error?: string | null
