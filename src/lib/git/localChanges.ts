@@ -209,6 +209,29 @@ export const withBackgroundNames = async <
   }
 }
 
+// Masters are compared by what their files said last, and a send does not
+// record that.
+export const withFontInfoOfHead = async (
+  worktree: GitWorktree,
+  project: KumikoProjectRecord,
+  headOids: ReadonlyMap<string, string>
+): Promise<KumikoProjectRecord> => {
+  const ufo = project.sourceData?.ufo
+  if (!ufo?.ufos) return project
+  const ufos = await Promise.all(
+    ufo.ufos.map(async (source) => {
+      const oid = headOids.get(`${source.relativePath}/fontinfo.plist`)
+      return oid
+        ? { ...source, fontinfoExtra: await readPlistDict(worktree, oid) }
+        : source
+    })
+  )
+  return {
+    ...project,
+    sourceData: { ...project.sourceData, ufo: { ...ufo, ufos } },
+  }
+}
+
 // Rules are taken from HEAD, so a send changes only those of edited glyphs.
 // Older versions also took the file of a substitute for that of its glyph.
 export const refreshSubstitutes = async (
