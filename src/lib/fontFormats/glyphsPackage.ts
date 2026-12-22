@@ -6,11 +6,12 @@ import {
   createBaseGlyphsDocument,
   createGlyphsDocumentFromFontData,
   createGlyphsRecordFromFontDataGlyph,
+  makeGlyphsRecordContext,
   getGlyphExportWarnings,
   type GlyphsExportWarning,
   serializeOpenStepValue,
 } from '@/lib/fontFormats/glyphsExport'
-import { makeGlyphsKerningGroupFields } from '@/lib/fontFormats/glyphsKerning'
+import type { GlyphsSourceDocument } from '@/lib/fontFormats/glyphsMasters'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import type { FontData, GlyphData } from '@/domain'
 
@@ -256,14 +257,19 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
   projectMetadata: Record<string, unknown> | null
   glyphBatches: AsyncIterable<GlyphData[]>
   packageName?: string | null
-  sourceFields?: Record<string, unknown>
+  source?: GlyphsSourceDocument
 }): Promise<GlyphsPackageBatchResult> => {
+  const options = { formatVersion: 3, source: input.source } as const
   const document = createBaseGlyphsDocument(
     input.baseFontData,
     input.projectMetadata,
-    { formatVersion: 3, sourceFields: input.sourceFields }
+    options
   )
-  const groupFields = makeGlyphsKerningGroupFields(input.baseFontData, 3)
+  const context = makeGlyphsRecordContext(
+    input.baseFontData,
+    input.projectMetadata,
+    options
+  )
 
   const fontInfoDocument = { ...document }
   delete fontInfoDocument.glyphs
@@ -282,7 +288,7 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
         undefined,
         glyph,
         3,
-        groupFields
+        context
       )
       const glyphName =
         typeof glyphRecord.glyphname === 'string' &&

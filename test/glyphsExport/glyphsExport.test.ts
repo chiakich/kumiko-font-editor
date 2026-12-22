@@ -11,6 +11,7 @@ import {
 } from '@/lib/fontFormats/glyphsExport'
 import { createGlyphsPackageDataFromFontData } from '@/lib/fontFormats/glyphsPackage'
 import type { GlyphsDocument } from '@/lib/fontFormats/glyphsDocument'
+import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import { saveProjectDraft } from '@/lib/project/projectRepository'
 import type { FontData, GlyphData } from '@/domain'
 import { GLYPHS_LABEL_COLORS } from '@/lib/color/kumikoColor'
@@ -273,7 +274,15 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
   })
 
   it('emits brace and bracket layer attributes from canonical layer metadata', async () => {
+    const axis = { minValue: 0, defaultValue: 100, maxValue: 900 }
     const fontData = {
+      axes: {
+        axes: [
+          { ...axis, name: 'Weight', label: 'Weight', tag: 'wght' },
+          { ...axis, name: 'Width', label: 'Width', tag: 'wdth' },
+        ],
+        mappings: [],
+      },
       glyphs: {
         A: {
           ...glyph('A', 'A', '0041'),
@@ -320,13 +329,22 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
       },
     } as unknown as FontData
 
-    const text = await serializeGlyphsFileToBlob(fontData, null, null, 3).text()
+    const layersOf = async (version: 2 | 3) => {
+      const blob = serializeGlyphsFileToBlob(fontData, null, null, version)
+      const document = parseOpenStep(await blob.text()) as GlyphsDocument
+      return document.glyphs![0].layers as Record<string, unknown>[]
+    }
 
-    expect(text).toContain('coordinates = {')
-    expect(text).toContain('Weight = 150')
-    expect(text).toContain('axisRules = {')
-    expect(text).toContain('min = 150')
-    expect(text).toContain('max = 200')
+    expect((await layersOf(3)).map((layer) => layer.attributes)).toEqual([
+      undefined,
+      { coordinates: [150, 100] },
+      { axisRules: [{ min: 150, max: 200 }, {}] },
+    ])
+    expect((await layersOf(2)).map((layer) => layer.name)).toEqual([
+      'Regular',
+      'Brace {150, 100}',
+      'Bracket [150]',
+    ])
   })
 
   it('emits canonical and preserved Glyphs metadata fields', async () => {
