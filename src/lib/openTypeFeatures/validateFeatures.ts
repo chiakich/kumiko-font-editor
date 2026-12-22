@@ -11,7 +11,6 @@ import {
 import {
   getNestedLookupReferences,
   getRuleClassReferences,
-  getRuleGlyphReferences,
   getRuleValueRecords,
   hasValueRecordValue,
 } from '@/lib/openTypeFeatures/ruleReferences'
@@ -25,7 +24,6 @@ import {
   isFourCharTag,
   isPaddedTag,
   isValidGlyphClassName,
-  isValidGlyphName,
   isValidLookupName,
 } from '@/lib/openTypeFeatures/validationNames'
 import type { FontData } from '@/domain'
@@ -128,14 +126,14 @@ const validateRuleShape = (
   if (
     rule.kind === 'markToLigature' &&
     (rule.componentAnchors.length === 0 ||
-      rule.componentAnchors.some(
+      rule.componentAnchors.every(
         (componentAnchors) => Object.keys(componentAnchors).length === 0
       ))
   ) {
     diagnostics.push(
       makeDiagnostic(
         'error',
-        'Mark-to-ligature rules need mark class anchors for every serialized component.',
+        'Mark-to-ligature rules need at least one mark class anchor.',
         { kind: 'rule', ruleId: rule.id },
         [rule.id, 'missing-ligature-mark-anchors']
       )
@@ -179,7 +177,7 @@ const validateMarkAnchorMap = (
     if (!markClassIds.has(markClassId)) {
       diagnostics.push(
         makeDiagnostic(
-          'error',
+          'warning',
           `Rule references missing mark class "${markClassId}".`,
           { kind: 'rule', ruleId: rule.id },
           [rule.id, markClassId, 'missing-mark-class']
@@ -382,19 +380,6 @@ export const validateFeatures = (
       validateRuleShape(rule, lookup, diagnostics)
       validateRuleMarkAnchors(rule, markClassIds, diagnostics)
 
-      for (const glyphName of getRuleGlyphReferences(rule)) {
-        if (glyphIds.has(glyphName) && !isValidGlyphName(glyphName)) {
-          diagnostics.push(
-            makeDiagnostic(
-              'error',
-              `Rule references invalid glyph "${glyphName}".`,
-              { kind: 'rule', ruleId: rule.id },
-              [rule.id, glyphName, 'invalid-glyph']
-            )
-          )
-        }
-      }
-
       for (const classId of getRuleClassReferences(rule)) {
         if (!classIds.has(classId)) {
           diagnostics.push(
@@ -412,7 +397,7 @@ export const validateFeatures = (
         if (!lookupIds.has(nestedLookupId)) {
           diagnostics.push(
             makeDiagnostic(
-              'error',
+              'warning',
               `Contextual rule references missing lookup "${nestedLookupId}".`,
               { kind: 'rule', ruleId: rule.id },
               [rule.id, nestedLookupId, 'missing-nested-lookup']
@@ -421,7 +406,7 @@ export const validateFeatures = (
         } else if (unwrittenLookupIds.has(nestedLookupId)) {
           diagnostics.push(
             makeDiagnostic(
-              'error',
+              'warning',
               `Contextual rule uses lookup "${nestedLookupId}", which has no finished rules.`,
               { kind: 'rule', ruleId: rule.id },
               [rule.id, nestedLookupId, 'empty-nested-lookup']
