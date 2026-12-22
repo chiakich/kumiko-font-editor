@@ -27,7 +27,8 @@ import {
 } from '@/domain/componentTransform'
 import type { ProjectSourceFormat } from '@/lib/project/projectFormats'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
-import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
+import { makeCmapTable, replaceFontTable } from '@/lib/fontFormats/cmapTable'
+import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
 const WOFF2_WASM_URL = new URL(
   '../../node_modules/fonteditor-core/woff2/woff2.wasm',
@@ -86,8 +87,13 @@ const createOnCurveNode = (
   segmentType,
 })
 
+const NOTDEF = '.notdef'
+// What earlier versions called it on import when a font has no glyph names.
+const UNNAMED_NOTDEF = 'glyph-0'
+
 const toGlyphId = (glyph: opentype.Glyph, idx: number) => {
   if (glyph.name) return glyph.name
+  if (idx === 0) return NOTDEF
   if (glyph.unicode !== undefined)
     return `uni${glyph.unicode.toString(16).toUpperCase().padStart(4, '0')}`
   return `glyph-${idx}`
@@ -414,6 +420,26 @@ const buildGlyphPaths = (
   return buildGlyphPathsFromCommands(glyph.path.commands)
 }
 
+const isRadical = (codePoint: number) =>
+  codePoint >= 0x2e80 && codePoint <= 0x2fdf
+
+// The first one is what the glyph is looked up by: the one in its name, or else
+// the character rather than the radical of the same shape.
+const listImportedUnicodes = (glyph: opentype.Glyph) => {
+  const named = /^u(?:ni)?([0-9A-F]{4,6})$/.exec(glyph.name ?? '')?.[1]
+  const rank = (codePoint: number) =>
+    named && codePoint === Number.parseInt(named, 16)
+      ? 0
+      : isControlCodePoint(codePoint)
+        ? 3
+        : isRadical(codePoint)
+          ? 2
+          : 1
+  return [...new Set(glyph.unicodes)]
+    .sort((left, right) => rank(left) - rank(right) || left - right)
+    .flatMap((codePoint) => toUnicodeString(codePoint) ?? [])
+}
+
 export const importBinaryFontFile = async (file: File) => {
   const ext = file.name.split('.').pop()?.toLowerCase()
   const rawBuffer = await file.arrayBuffer()
@@ -435,12 +461,12 @@ export const importBinaryFontFile = async (file: File) => {
     const width = glyph.advanceWidth ?? font.unitsPerEm
     const metrics = buildGlyphMetrics(glyph, width)
     const glyphId = toGlyphId(glyph, idx)
-    const unicode = toUnicodeString(glyph.unicode)
     glyphOrder.push(glyphId)
     glyphs[glyphId] = {
       id: glyphId,
       name: glyphId,
-      unicodes: unicode ? [unicode] : [],
+      // The cmap of many fonts maps unused code points to glyph 0.
+      unicodes: idx === 0 ? [] : listImportedUnicodes(glyph),
       activeLayerId: 'public.default',
       layerOrder: ['public.default'],
       layers: {
@@ -614,8 +640,6 @@ export const getBinaryExportGlyphList = (fontData: FontData) => {
   return glyphList
 }
 
-// C0 control characters (U+0000–U+001F) and DEL (U+007F) should never be
-// encoded in the cmap (SIL FDBP / fontbakery guidance).
 const isControlCodePoint = (codePoint: number) =>
   codePoint <= 0x1f || codePoint === 0x7f
 
@@ -735,6 +759,51 @@ interface ExportGlyphListInput {
   fsSelection?: number
 }
 
+const makeNotdefGlyph = (unitsPerEm: number) => {
+  const width = Math.round(unitsPerEm / 2)
+  const height = Math.round(unitsPerEm * 0.7)
+  const stroke = Math.round(unitsPerEm / 20)
+  const path = new opentype.Path()
+  path.moveTo(0, 0)
+  path.lineTo(width, 0)
+  path.lineTo(width, height)
+  path.lineTo(0, height)
+  path.close()
+  path.moveTo(stroke, stroke)
+  path.lineTo(stroke, height - stroke)
+  path.lineTo(width - stroke, height - stroke)
+  path.lineTo(width - stroke, stroke)
+  path.close()
+  return new opentype.Glyph({ name: NOTDEF, advanceWidth: width, path })
+}
+
+// Every code point goes to one glyph, first of all to the one it is the main
+// code point of. C0 controls (< U+0020) and U+007F stay out of the cmap, though
+// the glyph may exist (SIL FDBP, fontbakery).
+const listCodePoints = (glyph: GlyphData) =>
+  getGlyphUnicodes(glyph)
+    .map((unicode) => Number.parseInt(unicode, 16))
+    .filter((codePoint) => !isControlCodePoint(codePoint))
+
+const mapCodePoints = (glyphs: GlyphData[], names: string[]) => {
+  const indexByName = new Map(names.map((name, index) => [name, index]))
+  const glyphByCodePoint = new Map<number, number>()
+  const codePoints = glyphs.map(listCodePoints)
+  const assign = (codePoint: number, glyph: GlyphData) => {
+    const index = indexByName.get(glyph.id)
+    if (index && !glyphByCodePoint.has(codePoint)) {
+      glyphByCodePoint.set(codePoint, index)
+    }
+  }
+  glyphs.forEach((glyph, index) =>
+    codePoints[index].slice(0, 1).forEach((item) => assign(item, glyph))
+  )
+  glyphs.forEach((glyph, index) =>
+    codePoints[index].slice(1).forEach((item) => assign(item, glyph))
+  )
+  return glyphByCodePoint
+}
+
 // The pre-feature sfnt exactly as the binary export builds it, exposed so the
 // compile-runtime regression tests can feed fontTools the real thing.
 export const buildExportSfntBuffer = (
@@ -751,27 +820,26 @@ export const buildExportSfntBuffer = (
     ).forEach((shape) => {
       appendShapeToPath(path, shape)
     })
-    const normalizedUnicode = getPrimaryGlyphUnicode(glyph)
-    const codePoint = normalizedUnicode
-      ? Number.parseInt(normalizedUnicode, 16)
-      : undefined
-    // Per OpenType best practice (SIL FDBP, fontbakery), C0 controls (< U+0020)
-    // and U+007F must not be encoded in the cmap; the glyph may still exist
-    // unencoded. This also avoids polluting OS/2.usFirstCharIndex and sidesteps
-    // the opentype.js U+0000/.null reservation.
-    const unicode =
-      codePoint !== undefined && !isControlCodePoint(codePoint)
-        ? codePoint
-        : undefined
     return new opentype.Glyph({
       // Glyph identity must match the working name the FEA pipeline references;
       // production names reach the post table via UFO public.postscriptNames.
       name: glyph.id,
-      unicode,
+      // Only the OS/2 values come from this; the cmap is written below.
+      unicode: listCodePoints(glyph)[0],
       advanceWidth: activeLayer(glyph).metrics.width,
       path,
     })
   })
+
+  // Glyph 0 stands for characters the font lacks, so no other can be there.
+  const indexOf = (id: string) => glyphs.findIndex(({ name }) => name === id)
+  const notdefIndex =
+    indexOf(NOTDEF) < 0 ? indexOf(UNNAMED_NOTDEF) : indexOf(NOTDEF)
+  glyphs.unshift(
+    notdefIndex < 0
+      ? makeNotdefGlyph(input.fontData.unitsPerEm ?? 1000)
+      : glyphs.splice(notdefIndex, 1)[0]
+  )
 
   const familyName =
     input.familyName || input.fontData.fontInfo?.familyName || 'KumikoExport'
@@ -799,7 +867,16 @@ export const buildExportSfntBuffer = (
       ? { fsSelection: input.fsSelection as unknown as string }
       : {}),
   })
-  return font.toArrayBuffer()
+  return replaceFontTable(
+    font.toArrayBuffer(),
+    'cmap',
+    makeCmapTable(
+      mapCodePoints(
+        input.glyphs,
+        glyphs.map(({ name }) => name ?? '')
+      )
+    )
+  )
 }
 
 export const exportGlyphListAsBinary = (

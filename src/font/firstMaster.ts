@@ -20,6 +20,9 @@ const UNNAMED_LAYER_ID = 'public.default'
 export const OLD_FIRST_SOURCE_ID = 'default'
 const ADDED_SOURCE_PREFIX = 'source-'
 
+export const isAddedSourceId = (id: string) =>
+  id.startsWith(ADDED_SOURCE_PREFIX)
+
 const findFirstLayerId = (glyphs: Iterable<GlyphLayers>) => {
   const counts = new Map<string, number>()
   for (const { layerOrder } of glyphs) {
@@ -65,7 +68,7 @@ export const mayMissFirstMaster = (fontData: MasterRecords) => {
   return (
     ids.includes(OLD_FIRST_SOURCE_ID) ||
     (ids.length > 0 &&
-      ids.every((id) => id.startsWith(ADDED_SOURCE_PREFIX)) &&
+      ids.every(isAddedSourceId) &&
       // A master added next to a named one has kerning of its own, so the
       // named one was deleted.
       ids.some((id) => !fontData.kerningPairsByMaster?.[id]))

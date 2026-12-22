@@ -7,12 +7,18 @@ import type {
   KumikoProjectRecord,
 } from '@/lib/project/kumikoProjectTypes'
 import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
+import { isAddedSourceId } from '@/font/firstMaster'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
 import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
-import { dirname } from '@/lib/fontFormats/ufoWorkspace'
+import { isUfoBackgroundLayer } from '@/lib/fontFormats/ufoFontData'
+import {
+  basename,
+  dirname,
+  joinRelativePath,
+} from '@/lib/fontFormats/ufoWorkspace'
 import type { UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { kumikoGlyphRecordToGlyphMetadata } from '@/lib/project/kumikoFontDataAdapter'
 import type { FontData, FontSource } from '@/domain'
@@ -195,15 +201,170 @@ export const listDesignspaceMasters = (
   if (!designspace || !ufos?.length) return []
   return matchDesignspaceSources(designspace, ufos, designspacePath).map(
     (match) => {
-      const master = project.sources?.[match.sourceId]
+      const master =
+        project.sources?.[match.sourceId] ??
+        // Written by Kumiko, so its id is not made from its name.
+        (match.isDefaultLayer
+          ? Object.values(project.sources ?? {}).find(
+              (source) => getSourceUfoId(source) === match.ufo.ufoId
+            )
+          : undefined)
       return {
         ...match,
+        sourceId: master?.id ?? match.sourceId,
         master,
         // Older versions could import another folder of the same name.
         ufo: ufos.find(({ ufoId }) => ufoId === master?.ufoId) ?? match.ufo,
       }
     }
   )
+}
+
+const isImportedSource = (
+  project: KumikoProjectRecord,
+  { id, ufoId }: FontSource
+) =>
+  !isAddedSourceId(id) ||
+  Boolean(ufoId) ||
+  listDesignspaceMasters(project).some(({ sourceId }) => sourceId === id)
+
+// A master added in Kumiko to a project that came from UFO files. Its UFO has
+// the id of the master.
+export const findAddedMaster = (
+  project: KumikoProjectRecord,
+  ufoId: string
+) => {
+  const source = project.sources?.[ufoId]
+  if (!source) return undefined
+  const ufo = project.sourceData?.ufo?.ufos?.find(
+    (item) => item.ufoId === ufoId
+  )
+  const isAdded = ufo ? ufo.isAddedMaster : !isImportedSource(project, source)
+  return isAdded ? source : undefined
+}
+
+// The file such a master will be written to, until a commit records it.
+export const listNewMasterUfos = (
+  project: KumikoProjectRecord
+): KumikoProjectUfoSource[] => {
+  const ufos = project.sourceData?.ufo?.ufos ?? []
+  const [first] = ufos
+  if (!first) return []
+  const defaultLayer =
+    first.layers.find(({ layerId }) => layerId === first.defaultLayerId) ??
+    first.layers[0]
+  const usedNames = new Set(
+    [
+      ...ufos.map(({ relativePath }) => basename(relativePath)),
+      ...listDesignspaceMasters(project).map(({ name }) => `${name}.ufo`),
+    ].map((name) => name.toLowerCase())
+  )
+  return Object.values(project.sources ?? {})
+    .filter(
+      ({ id }) =>
+        findAddedMaster(project, id) && !ufos.some(({ ufoId }) => ufoId === id)
+    )
+    .map((source) => ({
+      ufoId: source.id,
+      isAddedMaster: true,
+      relativePath: joinRelativePath(
+        dirname(first.relativePath),
+        makeUniqueUfoDir(source.name || source.id, usedNames)
+      ),
+      defaultLayerId: first.defaultLayerId,
+      layers: first.layers.filter(
+        (layer) =>
+          layer === defaultLayer || isUfoBackgroundLayer(layer, defaultLayer)
+      ),
+      contents: {},
+      backgroundContents: {},
+      glyphOrder: project.glyphOrder,
+      metainfo: first.metainfo,
+      fontinfoExtra: { styleName: source.name || source.id },
+      libExtra: null,
+      groupsExtra: null,
+      kerningExtra: null,
+      textStyle: first.textStyle,
+    }))
+}
+
+// Masters deleted since their UFO was sent. Kumiko made it, so it goes too.
+export const listDeletedMasterUfos = (project: KumikoProjectRecord) =>
+  (project.sourceData?.ufo?.ufos ?? []).filter(
+    ({ ufoId, isAddedMaster }) => isAddedMaster && !project.sources?.[ufoId]
+  )
+
+export interface SentMasters {
+  // Added masters, and others the designspace did not list before.
+  ufos: Array<{
+    source: KumikoProjectUfoSource
+    designspaceSource?: DesignspaceSourceOut
+  }>
+  removedUfoIds: string[]
+  designspacePath?: string
+}
+
+// What the project knows about its files once a commit holds the added masters
+// and no longer holds the deleted ones. The project may have changed
+// while the commit was sent, so names come from what was sent.
+export const withAddedMastersRecorded = (
+  project: KumikoProjectRecord,
+  sent: SentMasters,
+  writtenPaths: readonly string[]
+): KumikoProjectRecord => {
+  const ufo = project.sourceData?.ufo
+  if (!ufo?.ufos?.length) return project
+  const removed = new Set(sent.removedUfoIds)
+  const known = new Set(ufo.ufos.map(({ ufoId }) => ufoId))
+  const written = sent.ufos
+    .map(({ source }) => source)
+    .filter(
+      ({ ufoId, isAddedMaster, relativePath }) =>
+        isAddedMaster &&
+        !known.has(ufoId) &&
+        writtenPaths.some((path) => path.startsWith(`${relativePath}/`))
+    )
+  const ufos = [...ufo.ufos, ...written].filter(
+    ({ ufoId }) => !removed.has(ufoId)
+  )
+  const record = (
+    changes: Partial<NonNullable<typeof ufo>>
+  ): KumikoProjectRecord => ({
+    ...project,
+    sourceData: { ...project.sourceData, ufo: { ...ufo, ufos, ...changes } },
+  })
+  const { designspacePath } = sent
+  const recorded = new Set(ufos.map(({ ufoId }) => ufoId))
+  const deleted = new Set(
+    listDesignspaceMasters(project)
+      .filter((master) => removed.has(master.ufo.ufoId))
+      .map(({ source }) => source)
+  )
+  const added = sent.ufos.flatMap(({ source, designspaceSource }) =>
+    designspaceSource && recorded.has(source.ufoId) ? [designspaceSource] : []
+  )
+  const isAdded =
+    writtenPaths.includes(designspacePath ?? '') &&
+    sent.ufos.some(
+      ({ source, designspaceSource }) =>
+        designspaceSource && source.isAddedMaster && recorded.has(source.ufoId)
+    )
+  if (deleted.size === 0 && !isAdded) {
+    return record({})
+  }
+  return record({
+    designspacePath,
+    designspace: {
+      axes: [],
+      ...ufo.designspace,
+      sources: [
+        ...(ufo.designspace?.sources ?? []).filter(
+          (source) => !deleted.has(source)
+        ),
+        ...(isAdded ? added : []),
+      ],
+    },
+  })
 }
 
 const findOwnMaster = (project: KumikoProjectRecord, ufoId: string) =>
@@ -215,7 +376,7 @@ export const toDesignspaceFilename = (
   project: KumikoProjectRecord,
   path: string
 ) => {
-  const from = dirname(project.sourceData?.ufo?.designspacePath ?? '')
+  const from = dirname(resolveDesignspacePath(project) ?? '')
     .split('/')
     .filter(Boolean)
   const to = path.split('/')
@@ -229,7 +390,20 @@ export const getProjectDesignspaceSource = (
   source: KumikoProjectUfoSource,
   index: number
 ): DesignspaceSourceOut | undefined => {
-  const projectSource = Object.values(project.sources ?? {})[index]
+  const added = findAddedMaster(project, source.ufoId)
+  if (added) {
+    return {
+      filename: toDesignspaceFilename(project, source.relativePath),
+      // The name becomes the id when this is imported, so it has to be unique.
+      name: basename(source.relativePath).replace(/\.ufo$/i, ''),
+      styleName: added.name || added.id,
+      location: added.location,
+    }
+  }
+
+  const projectSource = Object.values(project.sources ?? {}).filter(
+    ({ id }) => !findAddedMaster(project, id)
+  )[index]
   if (!projectSource) {
     return undefined
   }
@@ -246,7 +420,11 @@ export const getCanonicalLayerIdForUfo = (
   project: KumikoProjectRecord,
   source: KumikoProjectUfoSource
 ) => {
-  return findOwnMaster(project, source.ufoId)?.sourceId ?? source.defaultLayerId
+  return (
+    findAddedMaster(project, source.ufoId)?.id ??
+    findOwnMaster(project, source.ufoId)?.sourceId ??
+    source.defaultLayerId
+  )
 }
 
 export const getUfoSource = (
@@ -259,6 +437,7 @@ export const getUfoSource = (
     project.sourceData?.ufo?.ufos?.find(
       (candidate) => candidate.ufoId === activeUfoId
     ) ??
+    listNewMasterUfos(project).find(({ ufoId }) => ufoId === activeUfoId) ??
     getGenericExportSources(project).find(
       (candidate) => candidate.source.ufoId === activeUfoId
     )?.source
@@ -304,12 +483,25 @@ export const listProjectUfoSources = (
   project: KumikoProjectRecord
 ): KumikoProjectUfoSource[] => {
   const sources = project.sourceData?.ufo?.ufos
-  // A UFO that the designspace does not list was never read.
+  // Without a master here, a UFO would get the outlines of another one.
   const listed = new Set(
-    listDesignspaceMasters(project).map(({ ufo }) => ufo.ufoId)
+    listDesignspaceMasters(project)
+      .filter(
+        ({ isDefaultLayer, master, ufo }) =>
+          // Its outlines are layers of the glyphs, not a master.
+          isDefaultLayer && (master || /\.brace\.ufo$/i.test(ufo.relativePath))
+      )
+      .map(({ ufo }) => ufo.ufoId)
   )
   return sources?.length
-    ? sources.filter(({ ufoId }) => listed.size === 0 || listed.has(ufoId))
+    ? [
+        ...sources.filter(({ ufoId, isAddedMaster }) =>
+          isAddedMaster
+            ? project.sources?.[ufoId]
+            : listed.size === 0 || listed.has(ufoId)
+        ),
+        ...listNewMasterUfos(project),
+      ]
     : getGenericExportSources(project).map((entry) => entry.source)
 }
 
@@ -331,15 +523,22 @@ export const readGlyphBaselineFor = (
 export const resolveDesignspacePath = (
   project: KumikoProjectRecord
 ): string | null => {
-  const hasDesignspace =
-    project.sourceFormat === 'designspace' ||
-    Boolean(project.sourceData?.ufo?.designspacePath)
-  if (!hasDesignspace) {
+  const { designspacePath, ufos } = project.sourceData?.ufo ?? {}
+  if (designspacePath) {
+    return designspacePath
+  }
+  const hasAddedMaster =
+    Boolean(ufos?.length) &&
+    Object.keys(project.sources ?? {}).some((id) =>
+      findAddedMaster(project, id)
+    )
+  if (project.sourceFormat !== 'designspace' && !hasAddedMaster) {
     return null
   }
-  return (
-    project.sourceData?.ufo?.designspacePath ??
-    `${project.title || project.projectId}.designspace`
+  const name = (project.title || project.projectId).replace(/[\\/]/g, '_')
+  return joinRelativePath(
+    dirname(ufos?.[0]?.relativePath ?? ''),
+    `${name}.designspace`
   )
 }
 
