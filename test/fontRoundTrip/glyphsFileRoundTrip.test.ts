@@ -1476,24 +1476,25 @@ it('prefers the map of the whole font and completes its ends', async () => {
   })
 })
 
+it('keeps places with many decimals as one entry', async () => {
+  expect(await readWeight([at(333.33333), at(700)])).toEqual({
+    range: [333.33333, 333.33333, 700],
+    mapping: [
+      [333.33333, 20],
+      [700, 100],
+    ],
+  })
+})
+
 it('keeps the values of the design when a file gives no usable place', async () => {
   const unmapped = { range: [20, 20, 100], mapping: undefined }
   expect(await readWeight([at(300), ''])).toEqual(unmapped)
   expect(await readWeight([at(400), at(400)])).toEqual(unmapped)
   expect(await readWeight([at(20), at(100)])).toEqual(unmapped)
+  expect(await readWeight([at(0), at(-10)])).toEqual(unmapped)
   expect(await readWeight([at(300), at(700), at(500)])).toEqual({
     range: [20, 20, 180],
     mapping: undefined,
-  })
-})
-
-it('reads an axis that runs backwards for the user', async () => {
-  expect(await readWeight([at(0), at(-10)])).toEqual({
-    range: [-10, 0, 0],
-    mapping: [
-      [-10, 100],
-      [0, 20],
-    ],
   })
 })
 

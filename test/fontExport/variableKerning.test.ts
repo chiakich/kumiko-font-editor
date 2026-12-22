@@ -544,3 +544,54 @@ it('interpolates kerning where a source has only a layer', async () => {
   expect(await shape(50, 'ax')).toEqual(['a -40', 'x 0'])
   expect(await shape(100, 'ax')).toEqual(['a -60', 'x 0'])
 }, 180000)
+
+it.each([
+  [
+    'reaches further than the axis',
+    [300, 300, 700],
+    [
+      [100, 10],
+      [500, 90],
+      [900, 270],
+    ],
+    [50, 180],
+  ],
+  [
+    'does not reach the ends of the axis',
+    [290, 300, 710],
+    [
+      [300, 60],
+      [500, 90],
+      [700, 180],
+    ],
+    [60, 190],
+  ],
+] as const)(
+  'builds an axis with a map that %s',
+  async (_, [minValue, defaultValue, maxValue], mapping, [light, bold]) => {
+    const fontData = makeFontData()
+    fontData.axes!.axes[0] = {
+      ...fontData.axes!.axes[0],
+      minValue,
+      defaultValue,
+      maxValue,
+      mapping: mapping.map(([user, design]) => [user, design]),
+    }
+    fontData.sources!.Light.location = { Weight: light }
+    fontData.sources!.Bold.location = { Weight: bold }
+    const at500 = -20 - (40 * (90 - light)) / (bold - light)
+    fontData.kerningPairs = pairs('a x -20')
+    fontData.kerningPairsByMaster = { Bold: pairs('a x -60') }
+    const shape = await exportFont(`fitted-${minValue}`, fontData)
+    expect(await shape(300, 'ax')).toEqual(['a -20', 'x 0'])
+    expect(await shape(500, 'ax')).toEqual([`a ${Math.round(at500)}`, 'x 0'])
+    expect(await shape(maxValue, 'ax')).toEqual(['a -60', 'x 0'])
+    const { pyodide } = await getFontToolsRuntime()
+    expect(
+      pyodide.runPython(`
+axis = TTFont("/tmp/vf.otf")["fvar"].axes[0]
+"%g %g %g" % (axis.minValue, axis.defaultValue, axis.maxValue)
+`)
+    ).toBe(`${minValue} ${defaultValue} ${maxValue}`)
+  }
+)

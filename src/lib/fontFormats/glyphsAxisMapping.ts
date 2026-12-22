@@ -38,12 +38,11 @@ const sortPlaces = (places: Place[]): Place[] | null => {
     if (!byDesign.has(design)) byDesign.set(design, user)
   }
   const sorted = [...byDesign].sort(([a], [b]) => a - b)
-  const steps = sorted
+  // fontTools cannot build an axis that runs backwards for the user.
+  const isRising = sorted
     .slice(1)
-    .map(([, user], index) => user - sorted[index][1])
-  const isOneWay =
-    steps.every((step) => step > 0) || steps.every((step) => step < 0)
-  return sorted.length > 0 && isOneWay ? sorted : null
+    .every(([, user], index) => user > sorted[index][1])
+  return sorted.length > 0 && isRising ? sorted : null
 }
 
 const readPlaces = (
@@ -81,22 +80,25 @@ export const mapGlyphsAxes = (
     if (!places || places.every(([design, user]) => design === user)) {
       return axis
     }
+    const placeOf = Object.fromEntries(places)
     const toUser = (value: number) =>
-      Math.round(piecewiseLinearMap(value, Object.fromEntries(places)) * 1e4) /
-      1e4
-    const { minValue, defaultValue, maxValue } = axis
-    const ends = [toUser(minValue), toUser(maxValue)]
-    // fontTools needs an entry for each end and for the default.
-    const mapping = new Map(
-      [...places, ...[minValue, defaultValue, maxValue].map((value) => [value])]
-        .map(([design, user]) => [user ?? toUser(design), design] as const)
-        .sort(([a], [b]) => a - b)
-    )
+      placeOf[value] ??
+      Math.round(piecewiseLinearMap(value, placeOf) * 1e4) / 1e4
+    const range = {
+      minValue: toUser(axis.minValue),
+      defaultValue: toUser(axis.defaultValue),
+      maxValue: toUser(axis.maxValue),
+    }
+    // An entry for each end and the default, so that they stay exact.
+    const mapping = new Map([
+      ...places.map(([design, user]) => [user, design] as const),
+      [range.minValue, axis.minValue],
+      [range.defaultValue, axis.defaultValue],
+      [range.maxValue, axis.maxValue],
+    ])
     return {
       ...axis,
-      minValue: Math.min(...ends),
-      defaultValue: toUser(defaultValue),
-      maxValue: Math.max(...ends),
-      mapping: [...mapping],
+      ...range,
+      mapping: [...mapping].sort(([a], [b]) => a - b),
     }
   })
