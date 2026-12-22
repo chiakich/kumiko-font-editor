@@ -70,10 +70,14 @@ export const makeNameTable = (names: FontNames, former?: Uint8Array) => {
     ascender: 800,
     descender: -200,
     glyphs: [
-      new opentype.Glyph({ name: '.notdef', path: new opentype.Path() }),
+      new opentype.Glyph({
+        name: '.notdef',
+        advanceWidth: 0,
+        path: new opentype.Path(),
+      }),
     ],
   })
-  Object.assign(font, { names: { windows: names } })
+  Object.assign(font, { names: { windows: { ...names } } })
   const made = readNameRecords(
     readFontTables(font.toArrayBuffer()).get('name')!
   ).filter(

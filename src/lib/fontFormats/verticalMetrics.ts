@@ -1,5 +1,6 @@
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 import { activeLayer } from '@/domain/glyphLayer'
+import { readFontTables } from '@/lib/fontFormats/cmapTable'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
 const UFO_ORIGIN_KEY = 'public.verticalOrigin'
@@ -30,6 +31,19 @@ const getOwnOrigin = ({ verticalMetrics, sourceData }: GlyphLayerData) => {
   )
 }
 
+// For a layer of another master, which has no UFO file yet.
+export const copyVerticalMetrics = (layer: GlyphLayerData | undefined) => {
+  const origin = layer && getOwnOrigin(layer)
+  return layer?.verticalMetrics || origin !== undefined
+    ? {
+        verticalMetrics: {
+          ...layer?.verticalMetrics,
+          ...(origin !== undefined && { origin }),
+        },
+      }
+    : {}
+}
+
 export const withUfoVerticalOrigin = (
   lib: Record<string, unknown> | null,
   origin: number | null | undefined
@@ -56,6 +70,9 @@ export interface GlyphVerticalPlace {
   origin: number
 }
 
+const clamp = (value: number, least: number, most: number) =>
+  Math.min(most, Math.max(least, Math.round(value)))
+
 export const getVerticalPlace = (
   glyph: GlyphData,
   defaultOrigin: number,
@@ -63,8 +80,9 @@ export const getVerticalPlace = (
 ): GlyphVerticalPlace => {
   const layer = activeLayer(glyph)
   return {
-    advance: Math.round(layer.verticalMetrics?.height ?? unitsPerEm),
-    origin: Math.round(getOwnOrigin(layer) ?? defaultOrigin),
+    // UFO files say 0 where nothing was set.
+    advance: clamp(layer.verticalMetrics?.height || unitsPerEm, 0, 0xffff),
+    origin: clamp(getOwnOrigin(layer) ?? defaultOrigin, -0x8000, 0x7fff),
   }
 }
 
@@ -133,8 +151,7 @@ export const makeVerticalTables = (
 const viewOf = (bytes: Uint8Array) =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
 
-// Tells the vertical metrics of a glyph that differ from the usual ones.
-export const readVerticalMetrics = (
+const makeVerticalMetricsReader = (
   tables: ReadonlyMap<string, Uint8Array>,
   lineMetrics: LineMetrics,
   unitsPerEm: number
@@ -155,6 +172,7 @@ export const readVerticalMetrics = (
         vorg.getInt16(VORG_HEADER_SIZE + 2 + at * 4),
       ])
   )
+  const sharedOrigin = vorg?.getInt16(4)
   const usualOrigin = getDefaultVerticalOrigin(lineMetrics, unitsPerEm)
 
   return (index: number, yMax: number | undefined) => {
@@ -165,11 +183,12 @@ export const readVerticalMetrics = (
       : longCount * 4 + (index - longCount) * 2
     if (longCount === 0 || bearingAt + 2 > vmtx.byteLength) return undefined
     const height = vmtx.getUint16(advanceAt)
-    const origin = vorg
-      ? (moved.get(index) ?? vorg.getInt16(4))
-      : yMax === undefined
-        ? undefined
-        : Math.round(vmtx.getInt16(bearingAt) + yMax)
+    const origin =
+      sharedOrigin !== undefined
+        ? (moved.get(index) ?? sharedOrigin)
+        : yMax === undefined
+          ? undefined
+          : Math.round(vmtx.getInt16(bearingAt) + yMax)
     const verticalMetrics = {
       ...(height === unitsPerEm ? {} : { height }),
       // Bounds are rounded.
@@ -178,5 +197,28 @@ export const readVerticalMetrics = (
         : { origin }),
     }
     return Object.keys(verticalMetrics).length > 0 ? verticalMetrics : undefined
+  }
+}
+
+type VerticalMetricsReader = (
+  index: number,
+  yMax: number | undefined
+) => { height?: number; origin?: number } | undefined
+
+// Tells the vertical metrics of a glyph that differ from the usual ones.
+export const readVerticalMetrics = (
+  font: ArrayBuffer,
+  lineMetrics: LineMetrics,
+  unitsPerEm: number
+): VerticalMetricsReader => {
+  try {
+    return makeVerticalMetricsReader(
+      readFontTables(font),
+      lineMetrics,
+      unitsPerEm
+    )
+  } catch {
+    // The rest of a font with damaged tables can still be of use.
+    return () => undefined
   }
 }

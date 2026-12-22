@@ -163,7 +163,7 @@ describe('exported OS/2 classification', () => {
     expect(os2.usWidthClass).toBe(5)
   })
 
-  it('writes explicit fsSelection bits for style linking', async () => {
+  it('writes fsSelection bits for style linking', async () => {
     const blob = await exportGlyphListAsBinary({
       fontData: { unitsPerEm: 1000 },
       glyphs: [
@@ -175,7 +175,8 @@ describe('exported OS/2 classification', () => {
       ],
       format: 'otf',
       styleName: 'Bold Italic',
-      fsSelection: 0x01 | 0x20, // ITALIC | BOLD
+      isBold: true,
+      isItalic: true,
     })
     const font = opentype.parse(await blob.arrayBuffer())
     const os2 = (font as unknown as { tables: { os2: Record<string, number> } })

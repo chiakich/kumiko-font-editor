@@ -250,3 +250,72 @@ json.dumps([font["vmtx"]["a"][0], font["vmtx"]["b"][0], font["VORG"]["a"], font[
     )
   expect(read('/tmp/vf.otf')).toEqual([1000, 500, 880, 700])
 })
+
+it('merges masters of which only one has vertical metrics', async () => {
+  const fontData = makeFontData()
+  fontData.glyphs.b!.layers!.Light.verticalMetrics = { height: 700 }
+  await exportFont('one-vertical', fontData)
+  const { pyodide } = await getFontToolsRuntime()
+  expect(
+    pyodide.runPython('TTFont("/tmp/vf.otf")["vmtx"]["b"][0]') as number
+  ).toBe(700)
+})
+
+it('names variable fonts and keeps the names of instances', async () => {
+  const fontData = makeFontData()
+  fontData.fontInfo = {
+    familyName: '粉圓',
+    copyright: 'Someone',
+    localizedNames: { fontFamily: { 'zh-TW': '粉圓', en: '粉圓' } },
+    customData: { openTypeOS2WinAscent: 1200, openTypeOS2WinDescent: 200 },
+  }
+  fontData.axes!.axes[0].minValue = 300
+  fontData.axes!.axes[0].defaultValue = 300
+  fontData.axes!.axes[0].maxValue = 700
+  fontData.sources!.Light.location = { Weight: 300 }
+  fontData.sources!.Bold.location = { Weight: 700 }
+  fontData.exportInstances = [
+    ['Light', 300],
+    ['Regular', 400],
+    ['Bold', 700],
+  ].map(([styleName, Weight]) => ({
+    id: String(styleName),
+    name: String(styleName),
+    styleName: String(styleName),
+    location: { Weight: Number(Weight) },
+    export: true,
+  }))
+  await exportFont('names', fontData)
+  const { pyodide } = await getFontToolsRuntime()
+  const info = JSON.parse(
+    pyodide.runPython(`
+import json
+font = TTFont("/tmp/vf.otf")
+name = lambda id: font["name"].getDebugName(id)
+json.dumps({
+  "names": [name(id) for id in (0, 1, 2, 4, 6, 16, 17)],
+  "instances": [name(i.subfamilyNameID) for i in font["fvar"].instances],
+  "axis": name(font["fvar"].axes[0].axisNameID),
+  "weight": font["OS/2"].usWeightClass,
+  "win": [font["OS/2"].usWinAscent, font["OS/2"].usWinDescent],
+  "mvar": "MVAR" in font,
+})
+`) as string
+  )
+  expect(info).toEqual({
+    names: [
+      'Someone',
+      '粉圓 Light',
+      'Regular',
+      '粉圓 Light',
+      'KumikoExport-Light',
+      '粉圓',
+      'Light',
+    ],
+    instances: ['Light', 'Regular', 'Bold'],
+    axis: 'Weight',
+    weight: 300,
+    win: [1200, 200],
+    mvar: false,
+  })
+})

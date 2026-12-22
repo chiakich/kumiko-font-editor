@@ -15,8 +15,17 @@ import {
 } from '@/lib/kerning/alternateKerning'
 import {
   exportGlyphListAsBinary,
+  toPostScriptFontName,
   type BinaryFontExportFormat,
 } from '@/lib/fontFormats/fontBinaryFormat'
+import { replaceFontTables } from '@/lib/fontFormats/cmapTable'
+import {
+  getExportStyleName,
+  getWeightClassByName,
+  makeInfoTables,
+  type ExportStyle,
+} from '@/lib/fontFormats/fontInfoTables'
+import { isSetVertically } from '@/lib/fontFormats/verticalMetrics'
 import { buildVariableFontWithFontTools } from '@/lib/fontFormats/variableFontExportWorkerClient'
 import {
   serializeDesignspace,
@@ -130,6 +139,40 @@ const loadExportFontData = (
     : fontData
 }
 
+const getInstanceStyle = (
+  { axes }: Pick<FontData, 'axes'>,
+  instance: FontExportInstance
+): ExportStyle => {
+  const styleName = instance.styleName || instance.name
+  const axis = axes?.axes.find(({ tag }) => tag === 'wght')
+  const weight = axis && (instance.location[axis.name] ?? axis.defaultValue)
+  return {
+    familyName: instance.familyName,
+    styleName,
+    weightClass:
+      instance.weightClass ??
+      getWeightClassByName(styleName) ??
+      // Some fonts measure this axis in units of their own.
+      (weight && weight >= 100 && weight <= 1000
+        ? Math.round(weight)
+        : undefined),
+    widthClass: instance.widthClass,
+    italicAngle: instance.italicAngle,
+    isBold: instance.isBold,
+    isItalic: instance.isItalic,
+  }
+}
+
+const getDefaultStyle = (
+  fontData: Pick<FontData, 'axes' | 'exportInstances'>
+): ExportStyle => {
+  const axes = fontData.axes?.axes ?? []
+  const instance = fontData.exportInstances?.find(({ location }) =>
+    locationsMatch(location, {}, axes)
+  )
+  return axes.length > 0 && instance ? getInstanceStyle(fontData, instance) : {}
+}
+
 export const exportCanonicalProjectAsBinary = async (
   input: {
     projectId: string
@@ -156,6 +199,7 @@ export const exportCanonicalProjectAsBinary = async (
   const defaultMasterId = getDefaultMasterId(fontData, glyphs)
 
   return exportGlyphListAsBinary({
+    ...getDefaultStyle(fontData),
     fontData: {
       ...fontData,
       kerningPairs: getMasterKerningPairs(fontData, defaultMasterId),
@@ -232,13 +276,7 @@ export const exportCanonicalProjectInstanceAsBinary = async (
     },
     glyphs: baked.glyphs,
     format: input.format,
-    familyName: instance.familyName,
-    styleName: instance.styleName || instance.name,
-    weightClass: instance.weightClass,
-    widthClass: instance.widthClass,
-    italicAngle: instance.italicAngle,
-    isBold: instance.isBold,
-    isItalic: instance.isItalic,
+    ...getInstanceStyle(fontData, instance),
   })
 }
 
@@ -691,6 +729,9 @@ export const exportCanonicalProjectAsVariableOtf = async (
     throw new Error(formatIncompatibleMasterError(incompatibleGlyphs))
   }
 
+  const hasVerticalMetrics = bakedMasters.some((master) =>
+    isSetVertically(master.glyphs)
+  )
   const masters = await Promise.all(
     bakedMasters.map(async (master, index) => {
       const blob = await exportGlyphListAsBinary({
@@ -705,6 +746,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
         format: 'otf',
         familyName: master.buildNames.familyName,
         styleName: master.buildNames.styleName,
+        isSetVertically: hasVerticalMetrics,
       })
       return {
         fileName: master.fileName,
@@ -749,5 +791,19 @@ export const exportCanonicalProjectAsVariableOtf = async (
           availableGlyphIds: new Set(glyphs.map((glyph) => glyph.id)),
         }
       )
-  return new Blob([compiledBuffer], { type: 'font/otf' })
+  // The masters had names for the build only.
+  const style = { ...getDefaultStyle(fontData), familyName }
+  const named = replaceFontTables(
+    compiledBuffer,
+    makeInfoTables(compiledBuffer, {
+      ...style,
+      fontData,
+      glyphs,
+      postScriptName: toPostScriptFontName(
+        familyName,
+        getExportStyleName(fontData.fontInfo, style)
+      ),
+    })
+  )
+  return new Blob([named], { type: 'font/otf' })
 }
