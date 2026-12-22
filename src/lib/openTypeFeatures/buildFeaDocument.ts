@@ -1,4 +1,5 @@
 import type { FeaNode, MarkAttachment } from '@/lib/openTypeFeatures/feaAst'
+import { withoutShadowedRules } from '@/lib/openTypeFeatures/appliedRules'
 import { stripComments } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import { escapeFeaNameString } from '@/lib/openTypeFeatures/feaFormat'
 import {
@@ -258,7 +259,7 @@ const lookupToBlock = (
   }
   const ruleNodes: FeaNode[] = []
   let startsSubtable = false
-  for (const rule of lookup.rules) {
+  for (const rule of withoutShadowedRules(lookup.rules)) {
     startsSubtable ||= Boolean(rule.meta.startsSubtable)
     const node = ruleToNode(
       rule,

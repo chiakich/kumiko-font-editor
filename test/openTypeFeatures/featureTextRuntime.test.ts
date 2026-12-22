@@ -666,3 +666,44 @@ it.each([
     await place(generateFea(appendRawFeatureText(state, file, 'file')).text)
   ).toEqual(await place(file))
 })
+
+it.each([
+  ['single', 'sub a by a.alt;', 'sub a by b.alt;'],
+  ['multiple', 'sub a by a.alt b;', 'sub a by b.alt b;'],
+  ['alternate', 'sub a from [a.alt b];', 'sub a from [b.alt b];'],
+  ['ligature', 'sub f i by f_i;', 'sub f i by f_l;'],
+  ['positioning', 'pos a <0 0 50 0>;', 'pos a <0 0 90 0>;'],
+])(
+  'leaves out a %s rule that a font repeats in a later subtable',
+  async (_, first, second) => {
+    const read = (rule: string) =>
+      importFea(`feature salt { ${rule} } salt;`).lookups[0]
+    const state = importFea(`feature salt { ${first} } salt;`)
+    const repeat = (origin: 'imported' | 'manual') =>
+      generateFea({
+        ...state,
+        lookups: [
+          {
+            ...state.lookups[0],
+            rules: [
+              ...state.lookups[0].rules,
+              ...read(second).rules.map((rule) => ({
+                ...rule,
+                id: `${rule.id}-2`,
+                meta: { ...rule.meta, origin },
+              })),
+            ],
+          },
+        ],
+      }).text
+    const shape = async (fea: string) =>
+      (await run(fea, 'afi', { features: ['+salt'] })).map(
+        ({ name, xAdvance }) => `${name}:${xAdvance}`
+      )
+    expect(await shape(repeat('imported'))).toEqual(
+      await shape(generateFea(state).text)
+    )
+    // A rule the user adds is not dropped without a word.
+    expect(repeat('manual')).not.toBe(repeat('imported'))
+  }
+)
