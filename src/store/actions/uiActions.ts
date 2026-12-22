@@ -79,6 +79,7 @@ export const buildUiActions = (set: ImmerSet) => ({
         normalizedFilter,
       ])
       state.overviewSectionId = customOverviewFilterIdToNodeId(filterId)
+      syncFilteredGlyphList(state)
     })
     return filterId
   },
@@ -100,6 +101,7 @@ export const buildUiActions = (set: ImmerSet) => ({
           currentIndex === index ? normalizedFilter : currentFilter
         )
       )
+      syncFilteredGlyphList(state)
     }),
 
   deleteOverviewCustomFilter: (filterId: string) =>
@@ -339,6 +341,10 @@ export const buildUiActions = (set: ImmerSet) => ({
 
   setWorkspaceView: (view: GlobalState['workspaceView']) =>
     set((state) => {
+      // Edits and undo in the editor do not rebuild the overview list.
+      if (view === 'overview' && state.workspaceView !== view) {
+        syncFilteredGlyphList(state)
+      }
       state.workspaceView = view
       state.selectedNodeIds = []
       state.selectedSegment = null

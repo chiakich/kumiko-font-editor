@@ -25,8 +25,11 @@ describe('glyph transfer', () => {
     const transfer = createGlyphTransfer()
     const held: Record<string, ResolvedGlyph> = {}
     const sync = (glyphs: Record<string, ResolvedGlyph>) => {
-      const chunks = transfer.takeChanges(glyphs)
-      chunks.forEach((chunk) => applyGlyphTransfer(held, chunk))
+      const chunks = []
+      for (const chunk of transfer.takeChanges(glyphs)) {
+        applyGlyphTransfer(held, chunk)
+        chunks.push(chunk)
+      }
       return chunks
     }
 
@@ -48,6 +51,17 @@ describe('glyph transfer', () => {
     expect(chunks.flatMap((chunk) => chunk.glyphs)).toEqual([next.g3])
     expect(chunks.flatMap((chunk) => chunk.removedIds)).toEqual(['g5'])
     expect(held).toEqual(next)
+  })
+
+  it('sends a glyph again when the worker never took it', () => {
+    const transfer = createGlyphTransfer()
+    const glyphs = byId([glyph('a')])
+    expect(() => {
+      for (const chunk of transfer.takeChanges(glyphs)) {
+        throw new Error(`cannot copy ${chunk.glyphs.length}`)
+      }
+    }).toThrow('cannot copy 1')
+    expect([...transfer.takeChanges(glyphs)]).toHaveLength(1)
   })
 
   it('reuses the snapshot of a glyph that did not change', () => {

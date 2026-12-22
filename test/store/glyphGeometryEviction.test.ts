@@ -144,4 +144,38 @@ describe('glyph geometry eviction', () => {
     )
     useStore.setState({ overviewCustomFilters: [] })
   })
+
+  it('keeps unsaved edits when a lazy load brings the saved glyph', () => {
+    loadFont()
+    const color = { kind: 'glyphs', index: 1 } as never
+    useStore.getState().setGlyphColor('D', color)
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([{ ...makeGlyph('D'), note: 'saved' }], {
+        geometryOnly: true,
+      })
+    const loaded = useStore.getState().fontData!.glyphs.D!
+    expect(isGlyphGeometryLoaded(loaded)).toBe(true)
+    expect(loaded.color).toEqual(color)
+    expect(loaded.note).toBe('saved')
+
+    const edited = useStore.getState().fontData!.glyphs.A!.layers
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([makeGlyph('A')], { geometryOnly: true })
+    expect(useStore.getState().fontData!.glyphs.A!.layers).toEqual(edited)
+  })
+
+  it('rebuilds the overview list when leaving the editor', () => {
+    loadFont()
+    useStore.getState().setWorkspaceView('editor')
+    useStore.temporal.getState().clear()
+    useStore.getState().deleteGlyph('B')
+    const listed = () =>
+      useStore.getState().filteredGlyphList.map((glyph) => glyph.id)
+    expect(listed()).not.toContain('B')
+    useStore.temporal.getState().undo()
+    useStore.getState().setWorkspaceView('overview')
+    expect(listed()).toContain('B')
+  })
 })

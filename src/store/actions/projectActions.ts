@@ -72,6 +72,26 @@ const syncDirtyListsFromQueue = (state: GlobalState) => {
   state.isDirty = hasQueuedPersistence(state)
 }
 
+// A lazy load reads the saved glyph, and unsaved edits here are ahead of it.
+const withLoadedGeometry = (
+  existing: GlyphData,
+  loaded: GlyphData
+): GlyphData => {
+  if (isGlyphGeometryLoaded(existing)) {
+    return existing
+  }
+  const known = Object.entries(existing).filter(
+    ([, value]) => value !== undefined
+  )
+  return {
+    ...loaded,
+    ...Object.fromEntries(known),
+    layers: loaded.layers,
+    componentGlyphIds: loaded.componentGlyphIds,
+    hasDrawableContent: loaded.hasDrawableContent,
+  }
+}
+
 export const buildProjectActions = (
   set: ImmerSet,
   clearTemporal: () => void,
@@ -216,15 +236,14 @@ export const buildProjectActions = (
           if (!existing) {
             continue
           }
+          const merged = options?.geometryOnly
+            ? withLoadedGeometry(existing, glyph)
+            : { ...existing, ...glyph }
           const activeLayerId =
-            existing.activeLayerId && glyph.layers?.[existing.activeLayerId]
+            existing.activeLayerId && merged.layers?.[existing.activeLayerId]
               ? existing.activeLayerId
               : glyph.activeLayerId
-          state.fontData.glyphs[glyph.id] = {
-            ...existing,
-            ...glyph,
-            activeLayerId,
-          }
+          state.fontData.glyphs[glyph.id] = { ...merged, activeLayerId }
           state.glyphGeometryAccessCounter += 1
           state.glyphGeometryAccess[glyph.id] = state.glyphGeometryAccessCounter
         }

@@ -25,7 +25,7 @@ interface AnalysisErrorMessage {
 type WorkerResponse = AnalysisSuccessMessage | AnalysisErrorMessage
 
 let workerInstance: Worker | null = null
-const glyphTransfer = createGlyphTransfer()
+let glyphTransfer = createGlyphTransfer()
 
 const getWorker = () => {
   if (!workerInstance) {
@@ -35,6 +35,12 @@ const getWorker = () => {
     )
   }
   return workerInstance
+}
+
+const discardWorker = () => {
+  workerInstance?.terminate()
+  workerInstance = null
+  glyphTransfer = createGlyphTransfer()
 }
 
 // requestId 必須跨 hook 實例唯一：worker 是單例，多個 hook（編輯頁
@@ -136,11 +142,17 @@ const analyzeInWorker = async (
   return new Promise<PopulationAnalysis>((resolve, reject) => {
     nextRequestId += 1
     const requestId = nextRequestId
+    const handleFailure = () => {
+      discardWorker()
+      reject(new Error('The quality analysis worker stopped.'))
+    }
     const handleMessage = (event: MessageEvent<WorkerResponse>) => {
       if (event.data.payload.requestId !== requestId) {
         return
       }
       worker.removeEventListener('message', handleMessage)
+      worker.removeEventListener('error', handleFailure)
+      worker.removeEventListener('messageerror', handleFailure)
       if (event.data.type === 'analysis-success') {
         resolve(event.data.payload.analysis)
       } else {
@@ -148,6 +160,8 @@ const analyzeInWorker = async (
       }
     }
     worker.addEventListener('message', handleMessage)
+    worker.addEventListener('error', handleFailure)
+    worker.addEventListener('messageerror', handleFailure)
     worker.postMessage({
       type: 'analyze',
       payload: { requestId, bodyBox: resolvedFont.bodyBox, referenceData },

@@ -11,26 +11,27 @@ const GLYPHS_PER_CHUNK = 500
 export const createGlyphTransfer = () => {
   const sent = new Map<string, ResolvedGlyph>()
   return {
-    takeChanges: (
+    // A chunk counts as held once the caller asks for the next one.
+    *takeChanges(
       glyphs: Record<string, ResolvedGlyph>
-    ): GlyphTransferChunk[] => {
+    ): Generator<GlyphTransferChunk> {
       const removedIds = [...sent.keys()].filter((id) => !glyphs[id])
-      for (const id of removedIds) {
-        sent.delete(id)
+      if (removedIds.length > 0) {
+        yield { glyphs: [], removedIds }
+        for (const id of removedIds) {
+          sent.delete(id)
+        }
       }
       const changed = Object.values(glyphs).filter(
         (glyph) => sent.get(glyph.id) !== glyph
       )
-      const chunks: GlyphTransferChunk[] =
-        removedIds.length > 0 ? [{ glyphs: [], removedIds }] : []
       for (let index = 0; index < changed.length; index += GLYPHS_PER_CHUNK) {
         const chunk = changed.slice(index, index + GLYPHS_PER_CHUNK)
-        chunks.push({ glyphs: chunk, removedIds: [] })
+        yield { glyphs: chunk, removedIds: [] }
         for (const glyph of chunk) {
           sent.set(glyph.id, glyph)
         }
       }
-      return chunks
     },
   }
 }

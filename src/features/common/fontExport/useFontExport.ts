@@ -167,6 +167,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
   )
 
   const canExport = Boolean(
+    isModalOpen &&
     fontData &&
     projectId &&
     !isExporting &&
