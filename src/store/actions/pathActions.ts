@@ -13,7 +13,7 @@ import {
   type OutlineOffsetOptions,
 } from '@/lib/outlineOffset'
 import type { PathData, PathNode } from '@/domain'
-import type { GlobalState } from '@/store/types'
+import type { GlobalState, GlyphPathReplacement } from '@/store/types'
 import {
   findPath,
   generateId,
@@ -26,7 +26,7 @@ import {
 import { ensureLoadedActiveLayer } from '@/domain/glyphLayer'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
-import { markGlyphDirty } from '@/store/dirtyState'
+import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
 
 type ImmerSet = Parameters<
   StateCreator<GlobalState, [['zustand/immer', never]], []>
@@ -83,6 +83,29 @@ const expandSelectionWithAttachedHandles = (
   return expandedSelection
 }
 
+// Imported outlines have ids like p0 and p1, so ids alone show no change.
+const hasSameOutlines = (left: PathData[], right: PathData[]) =>
+  left.length === right.length &&
+  left.every((path, index) => {
+    const other = right[index]!
+    return (
+      path.id === other.id &&
+      path.closed === other.closed &&
+      path.nodes.length === other.nodes.length &&
+      path.nodes.every((node, nodeIndex) => {
+        const { x, y, kind } = other.nodes[nodeIndex]!
+        return node.x === x && node.y === y && node.kind === kind
+      })
+    )
+  })
+
+const withNewIds = (paths: PathData[]) =>
+  paths.map((path) => ({
+    ...path,
+    id: generateId('path'),
+    nodes: path.nodes.map((node) => ({ ...node, id: generateId('node') })),
+  }))
+
 export const buildPathActions = (set: ImmerSet) => ({
   createPath: (glyphId: string, path: Omit<PathData, 'id'> & { id?: string }) =>
     set((state) => {
@@ -103,16 +126,37 @@ export const buildPathActions = (set: ImmerSet) => ({
       markGlyphDirty(state, glyphId)
     }),
 
+  replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => {
+    const changedGlyphIds: string[] = []
+    set((state) => {
+      for (const replacement of replacements) {
+        const { glyphId } = replacement
+        const layer =
+          state.fontData?.glyphs[glyphId]?.layers?.[replacement.layerId]
+        if (
+          !layer ||
+          !hasSameOutlines(layer.paths, replacement.expectedPaths)
+        ) {
+          continue
+        }
+        const removed = new Set(replacement.removedPathIds)
+        layer.paths = [
+          ...layer.paths.filter((path) => !removed.has(path.id)),
+          ...withNewIds(replacement.paths),
+        ]
+        changedGlyphIds.push(glyphId)
+      }
+      markGlyphsDirty(state, changedGlyphIds)
+    })
+    return changedGlyphIds
+  },
+
   replacePaths: (
     glyphId: string,
     removedPathIds: string[],
     paths: PathData[]
   ) => {
-    const added = paths.map((path) => ({
-      ...path,
-      id: generateId('path'),
-      nodes: path.nodes.map((node) => ({ ...node, id: generateId('node') })),
-    }))
+    const added = withNewIds(paths)
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
       const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined

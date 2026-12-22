@@ -1,0 +1,40 @@
+import { activeLayer, type FontData, type GlyphData } from '@/domain'
+import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
+import { getFontVerticalBox } from '@/lib/components/componentAssembly'
+import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
+import { useStore } from '@/store'
+
+export const frameOf = (
+  fontData: Pick<FontData, 'unitsPerEm' | 'lineMetricsHorizontalLayout'>,
+  advanceWidth: number
+) => ({
+  advanceWidth: advanceWidth || (fontData.unitsPerEm ?? 1000),
+  verticalBox: getFontVerticalBox(fontData),
+})
+
+export const loadGlyphs = async (projectId: string, glyphIds: string[]) => {
+  const inMemory = useStore.getState().fontData?.glyphs ?? {}
+  const missing = glyphIds.filter(
+    (id) => inMemory[id] && !isGlyphGeometryLoaded(inMemory[id])
+  )
+  const loaded = new Map(
+    (missing.length > 0
+      ? await loadProjectGlyphGeometryClosure(projectId, missing)
+      : []
+    ).map((glyph) => [glyph.id, glyph])
+  )
+  return glyphIds.map((id) => loaded.get(id) ?? inMemory[id])
+}
+
+// With several masters, another master's outline would have the wrong weight.
+export const donorLayerOf = (
+  glyph: GlyphData | undefined,
+  layerId: string,
+  fontData: FontData
+) => {
+  if (!glyph || !isGlyphGeometryLoaded(glyph)) {
+    return null
+  }
+  const isMultiMaster = Object.keys(fontData.sources ?? {}).length > 1
+  return glyph.layers?.[layerId] ?? (isMultiMaster ? null : activeLayer(glyph))
+}
