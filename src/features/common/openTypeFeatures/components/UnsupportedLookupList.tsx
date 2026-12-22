@@ -44,7 +44,6 @@ export function UnsupportedLookupList({
                 {t('projectControl.type')}
                 {lookup.lookupType}
               </Badge>
-              <Badge colorPalette="orange">{lookup.preserveMode}</Badge>
             </HStack>
             <Text fontSize="xs" color="mutedForeground">
               {t('projectControl.lookup')}

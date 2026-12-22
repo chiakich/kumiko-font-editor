@@ -9,7 +9,6 @@ describe('OpenType import/export summary', () => {
   it('counts imported, manual, generated, and unsupported layout state', () => {
     const state: OpenTypeFeaturesState = {
       ...createEmptyOpenTypeFeaturesState(),
-      exportPolicy: 'rebuild-managed-layout-tables',
       features: [
         {
           id: 'feature_liga',
@@ -162,7 +161,6 @@ describe('OpenType import/export summary', () => {
       compiledSourceSections: 1,
       classifiedSourceSections: 1,
       sourceRecordRefs: 3,
-      exportModeLabel: 'Rebuild managed',
     })
   })
 })

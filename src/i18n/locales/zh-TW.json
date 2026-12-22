@@ -187,8 +187,7 @@
   "fontExport": {
     "close": "關閉",
     "export": "匯出",
-    "exportFont": "匯出字型",
-    "iUnderstandUnsupportedImportedOpentypeLookups": "I understand unsupported imported OpenType lookups will be removed from rebuilt layout tables."
+    "exportFont": "匯出字型"
   },
   "qualityCheck": {
     "title": "品質檢查",
@@ -758,80 +757,23 @@
     "editableLookups": "Editable lookups",
     "errors": "errors",
     "export": "匯出",
-    "exportBehaviorIsExplicitBecauseCompiling": "匯出行為需要明確選擇，因為編譯 generated FEA 可能會取代既有的 GSUB、GPOS 或 GDEF compiled tables。",
-    "exportImpact": "匯出影響",
-    "exportImpactSource": {
-      "drop": "這段來源不會由目前策略重建。",
-      "preserve": "匯入的 compiled source 會隨既有 layout tables 一起保留。",
-      "raw": "Raw feature source 會保留在 generated FEA 中。",
-      "rebuild": "已分類來源會從 Kumiko feature model 重建。",
-      "review": "Compiled source 在 rebuild 前需要保留策略審查。"
-    },
-    "exportImpactStatus": {
-      "drop": "丟棄",
-      "preserve": "保留",
-      "raw": "Raw FEA",
-      "rebuild": "重建",
-      "review": "審查"
-    },
-    "exportImpactUnsupported": {
-      "drop": "不支援的 lookup 會在 rebuild 時明確丟棄。",
-      "preserve": "不支援的 lookup 會隨 compiled layout tables 一起保留。",
-      "raw": "不支援的 lookup 仍保留為 raw source material。",
-      "rebuild": "不支援的 lookup 無法由 managed model 重建。",
-      "review": "Binary export 前需要選擇保留或明確丟棄。"
-    },
     "exportInstances": "Export instances",
-    "exportMode": {
-      "drop-unsupported-and-rebuild": {
-        "description": "編譯 managed feature model，並明確省略不支援的 imported lookups。",
-        "label": "丟棄不支援項目並重建"
-      },
-      "preserve-compiled-layout-tables": {
-        "description": "保留匯入的 compiled layout tables。這個模式不會把 Kumiko 行為編輯編譯進 binary export。",
-        "label": "保留"
-      },
-      "rebuild-managed-layout-tables": {
-        "description": "將可編輯的 Kumiko OpenType behaviors 編譯成 managed layout tables。",
-        "label": "重建 managed tables"
-      }
-    },
-    "exportPolicy": "匯出策略",
-    "exportPolicyDropUnsupported": "丟棄不支援項目並重建",
-    "exportPolicyPreserveCompiled": "保留 compiled layout tables",
-    "exportPolicyRebuildManaged": "重建 managed layout tables",
     "exportWarning": {
       "compiler-runtime-not-configured": {
-        "message": "尚未設定離線 feature compiler runtime，因此 binary font export 目前無法包含 Kumiko OpenType feature edits。可先匯出 UFO ZIP，或選擇保留 compiled tables。",
-        "title": "Feature 編譯尚未設定"
-      },
-      "drop-unsupported-requires-confirmation": {
-        "message": "重建 layout tables 時會移除不支援的 lookups。啟用 compiler integration 前應要求使用者明確確認。",
-        "title": "不支援的 lookups 會被丟棄"
-      },
-      "extension-wrapper-rebuild": {
-        "message": "匯入的 extension lookups 已展開成可編輯 rules。Rebuild 可以保留行為，但 generated FEA 不保證維持原本的 ExtensionSubst/ExtensionPos wrapper 形狀。",
-        "title": "Extension lookup wrappers 可能改變"
+        "message": "還沒設定特性編譯器，所以匯出的字型不會有特性。可以先匯出 UFO ZIP 保留它們。",
+        "title": "特性沒辦法編譯"
       },
       "feature-variations": {
-        "message": "匯入的 FeatureVariations table data 會作為 compiled source material 保留，但目前不會重建成可編輯 rules。Rebuild layout tables 可能會省略這些資料。",
-        "title": "FeatureVariations 需要保留"
-      },
-      "preserve-ignores-edits": {
-        "message": "Compiled OpenType layout tables 會被保留，因此目前的 Kumiko feature edits 不會包含在匯出的字型中。",
-        "title": "Feature edits 不會被匯出"
-      },
-      "rebuild-replaces-tables": {
-        "message": "OpenType 排版表會從 Kumiko 的 feature model 重建，既有已編譯的排版資料可能會被取代。",
-        "title": "OpenType 排版表可能被重建"
+        "message": "匯入的字型有些特性在某些粗細或寬度會改變（FeatureVariations），匯出的字型不會。",
+        "title": "隨軸變化的特性不會收進字型"
       },
       "unsupported-lookups": {
-        "message": "部分匯入的 OpenType lookups 目前不可編輯或無法表示。Rebuild layout tables 可能會移除它們。",
-        "title": "存在不支援的 OpenType lookups"
+        "message": "匯入的字型有這些 lookup 讀不懂，所以匯出的字型不會有。",
+        "title": "有些匯入的規則不會收進字型"
       },
       "validation-errors": {
-        "message": "必須先修正驗證錯誤，才能執行 feature compilation 或 export。",
-        "title": "OpenType feature state 有錯誤"
+        "message": "有規則或類別有錯，要先修正才能匯出。特性工作區裡會標出是哪些。",
+        "title": "特性有錯誤"
       },
       "unfinished-rules": {
         "message": "這些規則不會收進字型。特性工作區裡會標出是哪幾條。",
@@ -861,7 +803,7 @@
     "ignore": "略過",
     "importedFrom": "Imported from",
     "importedTables": "匯入 tables",
-    "importedTablesAreTreatedAsPreserved": "匯入的 tables 會被視為需要保留的 source material。Kumiko behavior edits 會分開追蹤，並依選定匯出策略編譯。",
+    "importedTablesAreTreatedAsPreserved": "匯入的字型裡讀得懂的規則都可以編輯，讀不懂的列在下面，不會收進匯出的字型。",
     "inactive": "inactive",
     "italicAngle": "Italic angle",
     "label": "Label",
@@ -906,10 +848,8 @@
     "openFontSettings": "開啟 Font Settings",
     "openGitHubCommit": "開啟 GitHub commit modal",
     "openSettings": "開啟設定",
-    "opentypeExportPolicy": "OpenType 匯出策略",
     "opentypeSettings": "OpenType settings",
     "openTypeDescriptionDiagnostics": "檢視 OpenType layout data 在匯入、分類、驗證與匯出審查時產生的 warnings 和 errors。",
-    "openTypeDescriptionExportPolicy": "選擇 binary export 要保留既有 compiled tables，或從 Kumiko records 重建 layout tables。",
     "openTypeDescriptionFeature": "檢視這個 feature tag 的 generated feature block 與來源 references。",
     "openTypeDescriptionGdef": "檢視 GDEF classes、mark glyph sets、ligature carets 與來源 records。",
     "openTypeDescriptionGeneratedFea": "Feature compiler rebuild layout tables 時使用的唯讀 build output。",
@@ -1041,7 +981,8 @@
     "suggestionReason": "依字符名稱找到 {{count}} 條規則。",
     "addRuleSinglePos": "＋ 間距規則",
     "addRuleContextual": "＋ 看前後文規則",
-    "glyphPickerVariantFailed": "沒辦法建立這個字形"
+    "glyphPickerVariantFailed": "沒辦法建立這個字形",
+    "featureOverview": "總覽"
   },
   "settings": {
     "appearance": "外觀主題",
@@ -1108,7 +1049,7 @@
     "attachFeaFile": "掛載 .fea 檔案",
     "featureVariationsTitle": "特性變體(FeatureVariations)",
     "featureVariationsReadOnly": "唯讀",
-    "featureVariationsHint": "可變字型的軸區間特性替換。Kumiko 會保留原始資料但尚未支援編輯;重建版面表時請使用保留原編譯表的匯出政策。",
+    "featureVariationsHint": "匯入的字型隨軸變化的特性。這裡只能看，不能編輯，也不會收進匯出的字型。",
     "featureVariationsAlways": "(無條件)",
     "kernMaster": "Master:{{master}}",
     "kernVerticalChipHint": "此專案有直排字距。HarfBuzz 不會自動套用 vkrn,請在右上開啟 vkrn 特性才看得到效果。",

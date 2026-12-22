@@ -143,10 +143,10 @@ export function OpenTypeOutline({
           onClick={() => onSelect({ kind: 'build', view: 'generated-fea' })}
         />
         <OutlineButton
-          isSelected={isBuildSelected(selected, 'export-policy')}
-          label={t('projectControl.exportPolicy')}
-          detail={state.exportPolicy}
-          onClick={() => onSelect({ kind: 'build', view: 'export-policy' })}
+          isSelected={isBuildSelected(selected, 'overview')}
+          label={t('projectControl.featureOverview')}
+          detail={`${state.lookups.length} ${t('projectControl.lookups')}`}
+          onClick={() => onSelect({ kind: 'build', view: 'overview' })}
         />
         <OutlineButton
           isSelected={isBuildSelected(selected, 'diagnostics')}

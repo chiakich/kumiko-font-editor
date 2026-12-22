@@ -20,7 +20,6 @@ import {
   setRawFeatureTextSource,
   validateFeatures,
   type AutoFeatureSuggestion,
-  type ExportPolicy,
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
 import type { FontData } from '@/domain'
@@ -69,10 +68,6 @@ export function FontFeaturesTab({
     onOpenTypeFeaturesChange(
       ignoreAutoFeatureSuggestion(openTypeFeatures, suggestion)
     )
-  }
-
-  const updateExportPolicy = (exportPolicy: ExportPolicy) => {
-    onOpenTypeFeaturesChange({ ...openTypeFeatures, exportPolicy })
   }
 
   const updateRawFeatureText = (rawFeatureText: string) => {
@@ -126,7 +121,6 @@ export function FontFeaturesTab({
               state={openTypeFeatures}
               suggestions={suggestions}
               onAcceptSuggestion={acceptSuggestion}
-              onExportPolicyChange={updateExportPolicy}
               onIgnoreSuggestion={ignoreSuggestion}
               onRawFeatureTextChange={updateRawFeatureText}
               onScanSuggestions={() =>
