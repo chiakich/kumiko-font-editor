@@ -1,5 +1,6 @@
 import { original } from 'immer'
 import { nameFirstMaster } from '@/font/firstMaster'
+import { buildEmptyMasterLayer } from '@/font/masterLayerBuilders'
 import {
   renameAxisKeys,
   renameLayerAxes,
@@ -28,6 +29,7 @@ import type {
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import { findSourceIdAtLocation } from '@/font/designspaceLocation'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
+import { isLayerOfMaster, isMasterLayer } from '@/lib/glyph/masterLayers'
 import { getProjectGlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
@@ -629,12 +631,33 @@ export const buildProjectActions = (
         }
         if (removed.length > 0 || renamed.length > 0) {
           const removedSet = new Set(removed)
+          const [heir] = Object.values(nextSources)
+          const changedGlyphIds: string[] = []
           for (const glyph of Object.values(state.fontData.glyphs)) {
             if (!glyph.layers) {
               continue
             }
-            for (const id of removed) {
-              delete glyph.layers[id]
+            const removedLayers = Object.entries(glyph.layers).filter(
+              ([, layer]) => removed.some((id) => isLayerOfMaster(layer, id))
+            )
+            for (const [id, layer] of removedLayers) {
+              // Imports file these under the default master, wherever they are.
+              if (layer.type === 'brace' && heir) {
+                layer.associatedMasterId = heir.id
+              } else {
+                delete glyph.layers[id]
+              }
+            }
+            if (removedLayers.length > 0) {
+              changedGlyphIds.push(glyph.id)
+              // Without one, sync takes any other layer for the master's.
+              if (heir && !Object.values(glyph.layers).some(isMasterLayer)) {
+                const [, base] =
+                  removedLayers.find(([, layer]) => isMasterLayer(layer)) ??
+                  removedLayers[0]
+                glyph.layers[heir.id] = buildEmptyMasterLayer(heir, base)
+                glyph.layerOrder = [heir.id, ...(glyph.layerOrder ?? [])]
+              }
             }
             for (const id of renamed) {
               if (glyph.layers[id]) {
@@ -642,21 +665,32 @@ export const buildProjectActions = (
               }
             }
             if (glyph.layerOrder) {
-              glyph.layerOrder = glyph.layerOrder.filter(
-                (id) => !removedSet.has(id)
-              )
+              const { layers } = glyph
+              glyph.layerOrder = glyph.layerOrder.filter((id) => layers[id])
             }
-            if (glyph.activeLayerId && removedSet.has(glyph.activeLayerId)) {
+            if (glyph.activeLayerId && !glyph.layers[glyph.activeLayerId]) {
               glyph.activeLayerId =
                 glyph.layerOrder?.[0] ?? Object.keys(glyph.layers)[0] ?? null
             }
           }
+          markGlyphsDirty(state, changedGlyphIds)
           if (state.activeMasterId && removedSet.has(state.activeMasterId)) {
             state.activeMasterId = Object.keys(nextSources)[0] ?? null
             state.selectedLayerId = state.activeMasterId
             state.editLocation = state.activeMasterId
               ? { ...nextSources[state.activeMasterId].location }
               : {}
+          }
+          const selected =
+            state.selectedGlyphId &&
+            state.fontData.glyphs[state.selectedGlyphId]
+          if (
+            selected &&
+            selected.layers &&
+            state.selectedLayerId &&
+            !selected.layers[state.selectedLayerId]
+          ) {
+            state.selectedLayerId = state.activeMasterId
           }
         }
       }

@@ -1,6 +1,7 @@
 import { toaster } from '@/components/ui/toaster'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { hasBlockingDraftChanges } from '@/hooks/useAutoDraftSave'
 import { requireSavedDraft } from '@/hooks/useFlushCurrentDraft'
 import { useStore } from '@/store'
 
@@ -45,8 +46,14 @@ export function useCloseProjectWithDraftSave() {
 
     setIsClosingProject(true)
     try {
-      await requireSavedDraft()
-      closeProjectState()
+      // Edits made during a save need another one.
+      do {
+        await requireSavedDraft()
+      } while (
+        useStore.getState().projectId === projectId &&
+        hasBlockingDraftChanges(useStore.getState().persistenceQueue)
+      )
+      if (useStore.getState().projectId === projectId) closeProjectState()
     } catch (error) {
       console.warn('Save before closing project failed.', error)
       toaster.create({
