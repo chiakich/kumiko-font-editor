@@ -89,13 +89,13 @@ export const writeGlyphsFontInfo = (
   fontInfo: FontInfo | undefined,
   source: Raw,
   formatVersion: GlyphsVersion,
-  hasFontInfo = false
+  isFullyRead = false
 ): Raw => {
   const fields: Raw = {}
   const before = readGlyphsFontInfo(target)
   const fromFile = readGlyphsFontInfo(source)
   // Older projects do not know the texts of their file.
-  const unread = hasFontInfo ? {} : fromFile
+  const unread = isFullyRead ? {} : fromFile
   let properties = asArray(target.properties)
   let customParameters = asArray(target.customParameters)
   for (const entry of TEXTS) {

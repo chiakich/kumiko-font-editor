@@ -42,7 +42,7 @@ const glyphsSourceData = (input: {
     formatVersion: getGlyphsFormatVersion(input.document),
     packageName: input.packageName,
     repoPath: input.repoPath,
-    hasFontInfo: true,
+    isFullyRead: true,
     documentFields: extractGlyphsDocumentFields(input.document),
     fontMasterFields: extractGlyphsFontMasterFields(input.document),
   },

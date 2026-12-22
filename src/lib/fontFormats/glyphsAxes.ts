@@ -43,6 +43,9 @@ export const getG2AxisNames = (
       needsAxisList: false,
     }
   }
+  // The file's list no longer fits, so the project's axes take its place.
+  if (listed)
+    return { names: axes.map(({ name }) => name), needsAxisList: true }
   const positions = axes.map(({ tag }) =>
     G2_AXIS_FIELDS.findIndex((field) => field.tag === tag)
   )

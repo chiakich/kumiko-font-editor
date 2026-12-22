@@ -645,7 +645,7 @@ export const createBaseGlyphsDocument = (
       fontData.fontInfo,
       metadata,
       formatVersion,
-      source?.hasFontInfo
+      source?.isFullyRead
     ) as GlyphsDocument),
     // Projects from before kerning was read keep what the file had.
     ...(fontData.kerningPairs && {

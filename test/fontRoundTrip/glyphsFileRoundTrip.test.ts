@@ -92,7 +92,7 @@ const save = async (
   text: string,
   id: string,
   edit = (fontData: FontData) => fontData,
-  hasFontInfo = true
+  isFullyRead = true
 ) => {
   const project = await read(text)
   const { glyphs } = project.projectSourceData
@@ -101,10 +101,16 @@ const save = async (
     title: id,
     lastModified: 1,
     ...project,
-    projectSourceData: { glyphs: { ...glyphs, hasFontInfo } },
+    projectSourceData: { glyphs: { ...glyphs, isFullyRead } },
     fontData: edit(project.fontData),
   })
 }
+// As a project from before the importer read all of the file.
+const saveOld = (
+  text: string,
+  id: string,
+  edit?: (fontData: FontData) => FontData
+) => save(text, id, edit, false)
 const exportAs = async (projectId: string, formatVersion: 2 | 3) =>
   (
     await serializeCanonicalGlyphsProjectToBlob({ projectId, formatVersion })
@@ -611,20 +617,15 @@ it.each([2, 3] as const)(
 )
 
 it('keeps font info of the file that an older project did not read', async () => {
-  const saveOld = (id: string, version = {}) =>
-    save(
-      withInfo(2),
-      id,
-      (fontData) => ({
-        ...fontData,
-        fontInfo: { familyName: 'Test Sans', customData: {}, ...version },
-      }),
-      false
-    )
-  await saveOld('info-old')
+  const saveInfo = (id: string, version = {}) =>
+    saveOld(withInfo(2), id, (fontData) => ({
+      ...fontData,
+      fontInfo: { familyName: 'Test Sans', customData: {}, ...version },
+    }))
+  await saveInfo('info-old')
   const document = parse(await exportAs('info-old', 2))
   expect(document).toMatchObject({ copyright: '(c) Test', versionMinor: 5 })
-  await saveOld('info-old-version', { versionMajor: 3 })
+  await saveInfo('info-old-version', { versionMajor: 3 })
   expect(parse(await exportAs('info-old-version', 2))).toMatchObject({
     copyright: '(c) Test',
     versionMajor: 3,
@@ -757,7 +758,7 @@ it('leaves masters of older projects as the file had them', async () => {
     '{ id = a; }, { customValue = 50; id = b; weightValue = 90; }',
     [plain('a'), plain('b')].join(', ')
   )
-  await save(text, 'old-custom', (fontData) => ({
+  await saveOld(text, 'old-custom', (fontData) => ({
     ...fontData,
     sources: Object.fromEntries(
       Object.values(fontData.sources!).map((source) => [
@@ -824,49 +825,133 @@ instances = ( { axesValues = (72,220); name = Bold; } );`
     masters: fontMaster!.map(({ axesValues }) => axesValues),
     instances,
   })
-  await save(text, 'old-g3', read)
+  await saveOld(text, 'old-g3', read)
   expect(pick(parse(await exportAs('old-g3', 3)))).toEqual(pick(parse(text)))
 
-  // One that was moved since then says where it is.
-  await save(text, 'old-g3-moved', (fontData) => {
+  // Only the axis that was moved since then says where it is.
+  await saveOld(text, 'old-g3-moved', (fontData) => {
     const old = read(fontData)
     old.sources!.b.location = { Weight: 700 }
     return old
   })
   expect(pick(parse(await exportAs('old-g3-moved', 3))).masters).toEqual([
-    [100],
-    [700],
+    [14, 17],
+    [72, 700],
   ])
 })
 
+const WIDTH_FIRST = small(
+  '{ id = a; weightValue = 75; widthValue = 100; }, { id = b; weightValue = 50; widthValue = 900; }',
+  [plain('a'), plain('b'), special('x', 'a', '{75, 500}')].join(', '),
+  `customParameters = ( { name = Axes; value = ( { Name = Width; Tag = wdth; }, { Name = Weight; Tag = wght; } ); } );
+instances = ( { interpolationWeight = 60; interpolationWidth = 300; name = Mid; } );`
+)
+const pickG2 = ({ fontMaster, instances }: GlyphsDocument) => [
+  fontMaster!.map(({ weightValue, widthValue }) => [weightValue, widthValue]),
+  instances,
+]
+
 it('keeps the order of axes that an older project called by position', async () => {
-  const text = small(
-    '{ id = a; weightValue = 75; widthValue = 100; }, { id = b; weightValue = 50; widthValue = 900; }',
-    [plain('a'), plain('b')].join(', '),
-    'customParameters = ( { name = Axes; value = ( { Name = Width; Tag = wdth; }, { Name = Weight; Tag = wght; } ); } );'
+  const text = WIDTH_FIRST
+  const read = readAsBefore(
+    [
+      ['Weight', 'wght'],
+      ['Width', 'wdth'],
+    ],
+    [
+      { Weight: 75, Width: 100 },
+      { Weight: 50, Width: 900 },
+    ]
   )
-  await save(
-    text,
-    'old-order',
-    readAsBefore(
-      [
-        ['Weight', 'wght'],
-        ['Width', 'wdth'],
-      ],
-      [
-        { Weight: 75, Width: 100 },
-        { Weight: 50, Width: 900 },
-      ]
-    )
-  )
-  expect(parse(await exportAs('old-order', 2)).fontMaster).toEqual(
-    parse(text).fontMaster
+  await saveOld(text, 'old-order', read)
+  expect(pickG2(parse(await exportAs('old-order', 2)))).toEqual(
+    pickG2(parse(text))
   )
   const converted = parse(await exportAs('old-order', 3))
   expect(converted.axes).toMatchObject([{ name: 'Width' }, { name: 'Weight' }])
   expect(converted.fontMaster).toMatchObject([
     { axesValues: [75, 100] },
     { axesValues: [50, 900] },
+  ])
+
+  await saveOld(text, 'old-order-moved', (fontData) => {
+    const old = read(fontData)
+    old.sources!.b.location = { Weight: 55, Width: 900 }
+    return old
+  })
+  expect(pickG2(parse(await exportAs('old-order-moved', 2)))[0]).toEqual([
+    [75, 100],
+    [55, 900],
+  ])
+})
+
+it('writes the axes in a new order when the list of the file no longer fits', async () => {
+  await save(WIDTH_FIRST, 'renamed-axis', (fontData) => ({
+    ...fontData,
+    axes: {
+      mappings: [],
+      axes: fontData.axes!.axes.map((axis) =>
+        axis.name === 'Weight' ? { ...axis, name: 'Wt' } : axis
+      ),
+    },
+    sources: Object.fromEntries(
+      Object.values(fontData.sources!).map((source) => [
+        source.id,
+        {
+          ...source,
+          location: {
+            Width: source.location.Width,
+            Wt: source.location.Weight,
+          },
+        },
+      ])
+    ),
+  }))
+  const document = parse(await exportAs('renamed-axis', 2))
+  expect(pickG2(document)).toEqual(pickG2(parse(WIDTH_FIRST)))
+  expect(document.customParameters).toEqual([
+    {
+      name: 'Axes',
+      value: [
+        { Name: 'Width', Tag: 'wdth' },
+        { Name: 'Wt', Tag: 'wght' },
+      ],
+    },
+  ])
+})
+
+it('keeps edits that make a new project look like an older one', async () => {
+  const text = small(
+    '{ axesValues = (400); id = a; }, { axesValues = (100); id = b; }',
+    [plain('a'), plain('b')].join(', '),
+    '.formatVersion = 3; axes = ( { name = Weight; tag = wght; } );'
+  )
+  await save(text, 'moved-to-100', (fontData) => ({
+    ...fontData,
+    sources: Object.fromEntries(
+      Object.values(fontData.sources!).map((source) => [
+        source.id,
+        { ...source, location: { Weight: 100 } },
+      ])
+    ),
+  }))
+  expect(parse(await exportAs('moved-to-100', 3)).fontMaster).toMatchObject([
+    { axesValues: [100] },
+    { axesValues: [100] },
+  ])
+})
+
+it('reads instances of files that Kumiko converted before', async () => {
+  const text = small(
+    '{ id = a; weightValue = 20; }, { id = b; weightValue = 90; }',
+    [plain('a'), plain('b')].join(', '),
+    '.formatVersion = 3; instances = ( { interpolationWeight = 90; name = Bold; } );'
+  )
+  const document = parse(await convert(text, 'old-conversion', 3))
+  expect(document.instances).toEqual([{ axesValues: [90], name: 'Bold' }])
+  expect(document.fontMaster!.map(({ axesValues }) => axesValues)).toEqual([
+    [20],
+    [90],
   ])
 })
 

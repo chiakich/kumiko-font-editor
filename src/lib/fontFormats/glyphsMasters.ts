@@ -25,7 +25,7 @@ type Raw = Record<string, unknown>
 export interface GlyphsSourceDocument {
   formatVersion: GlyphsVersion
   fields: Raw
-  hasFontInfo?: boolean
+  isFullyRead?: boolean
 }
 
 export interface MasterInput {
@@ -45,10 +45,11 @@ const LINE_METRICS = [
   { type: 'baseline', key: 'baseline', part: 0 },
   { type: 'descender', key: 'descender', part: -0.2 },
 ]
+const G2_FIELD_NAMES = G2_AXIS_FIELDS.map(({ field }) => field)
 const FIELDS_OF_VERSION = {
   2: [
     ...LINE_METRICS.map(({ key }) => key),
-    ...G2_AXIS_FIELDS.map(({ field }) => field),
+    ...G2_FIELD_NAMES,
     'weight',
     'width',
     'custom',
@@ -132,33 +133,55 @@ const listSources = (fontData: FontData): FontSource[] => {
 const isGlyphs3Master = (raw: Raw) =>
   Boolean(raw.axesValues || raw.metricValues)
 
-// The axis of the project at each position of the file it came from. An axis
-// that was renamed is known by its position.
-const nameFileAxes = (axes: FontAxis[], names: AxisNames): AxisNames => {
-  const own = axes.map(({ name }) => name)
-  return names.map((name, index) =>
-    name === null || own.includes(name)
-      ? name
-      : names.length === own.length && !names.includes(own[index])
-        ? own[index]
-        : null
-  )
-}
+// The axis of the project at each position of the file it came from. One that
+// was renamed is known by its tag.
+const nameFileAxes = (
+  axes: FontAxis[],
+  fileAxes: { name: string; tag: string }[]
+): AxisNames =>
+  fileAxes.map(({ name, tag }) => {
+    const axis =
+      axes.find((item) => item.name === name) ??
+      axes.find(
+        (item) =>
+          item.tag === tag &&
+          !fileAxes.some((other) => other.name === item.name)
+      )
+    return axis?.name ?? null
+  })
+
+const renameAxisLocations = (raw: Raw, renamed: Record<string, string>): Raw =>
+  findCustomParameter(raw, 'Axis Location') && Object.keys(renamed).length > 0
+    ? {
+        ...raw,
+        customParameters: asArray(raw.customParameters).map((parameter) =>
+          parameter.name === 'Axis Location'
+            ? {
+                ...parameter,
+                value: asArray(parameter.value).map((entry) => ({
+                  ...entry,
+                  Axis: renamed[String(entry.Axis)] ?? entry.Axis,
+                })),
+              }
+            : parameter
+        ),
+      }
+    : raw
 
 // How a file of this font counts its axes, and what it says about them already.
 export const describeGlyphsAxes = (input: MasterInput) => {
   const { metadata, formatVersion, source } = input
-  const raws = asArray(metadata.fontMasters)
+  const fileMasters = asArray(metadata.fontMasters)
   const { fontData, renamed } = readAxesOfOldProject({
     fontData: input.fontData,
-    raws,
+    raws: fileMasters,
     customParameters: metadata.customParameters,
     source,
   })
   const listed = listGlyphsAxes(fontData)
   const rawVersion =
-    source?.formatVersion ?? (raws.some(isGlyphs3Master) ? 3 : 2)
-  const isFromG2 = raws.length > 0 && rawVersion === 2
+    source?.formatVersion ?? (fileMasters.some(isGlyphs3Master) ? 3 : 2)
+  const isFromG2 = fileMasters.length > 0 && rawVersion === 2
   const axisList = findCustomParameter(metadata, 'Axes')?.value
   const g2 = getG2AxisNames(
     listed.axes,
@@ -170,22 +193,37 @@ export const describeGlyphsAxes = (input: MasterInput) => {
       `Glyphs 2 檔案最多只能有 ${G2_AXIS_FIELDS.length} 個軸，請改用 Glyphs 3 格式匯出。`
     )
   }
+  // Kumiko used to write the fields of Glyphs 2 into Glyphs 3 files too.
+  const hasG2Fields =
+    rawVersion === 2 ||
+    fileMasters.every(
+      ({ axesValues, weightValue }) => !axesValues && weightValue !== undefined
+    )
+  const listedInFile = hasG2Fields
+    ? Array.isArray(axisList)
+      ? (axisList as Raw[]).map(({ Name, Tag }) => [Name, Tag])
+      : G2_AXIS_FIELDS.map(({ name, tag }) => [name, tag])
+    : source
+      ? asArray(source.fields.axes).map(({ name, tag }) => [name, tag])
+      : listed.axes.map(({ name, tag }) => [name, tag])
+  const fileAxes = listedInFile.map(([name, tag]) => ({
+    name: String(name),
+    tag: String(tag),
+  }))
+  const fileNames = nameFileAxes(listed.axes, fileAxes)
+  const newNames = Object.fromEntries(
+    fileAxes.flatMap(({ name }, index) => {
+      const own = fileNames[index]
+      return own && own !== name ? [[name, own]] : []
+    })
+  )
+  const raws = fileMasters.map((raw) => renameAxisLocations(raw, newNames))
   return {
     ...listed,
     fontData,
     renamed,
-    fileNames: nameFileAxes(
-      listed.axes,
-      rawVersion === 3
-        ? asArray(source?.fields.axes).map(({ name }) => String(name))
-        : Array.isArray(axisList)
-          ? (axisList as Raw[]).map(({ Name }) => String(Name))
-          : G2_AXIS_FIELDS.map(
-              ({ tag }) =>
-                (tag && listed.axes.find((axis) => axis.tag === tag)?.name) ||
-                null
-            )
-    ),
+    fileNames,
+    hasG2Fields,
     raws,
     rawVersion,
     isFromG2,
@@ -209,7 +247,15 @@ const readRawMetric = (raw: Raw | undefined, metrics: Raw[], type: string) => {
 
 const buildInstances = (
   { fontData, metadata, formatVersion, source }: MasterInput,
-  { axes, defaults, rawVersion, g2, fileNames, axisNames }: GlyphsAxesInfo
+  {
+    axes,
+    defaults,
+    rawVersion,
+    g2,
+    fileNames,
+    axisNames,
+    hasG2Fields,
+  }: GlyphsAxesInfo
 ): Raw[] => {
   const placeAt = (location: Record<string, number>) => {
     if (formatVersion === 3) {
@@ -235,10 +281,9 @@ const buildInstances = (
         axes.map(({ name }) => {
           const position = fileNames.indexOf(name)
           const field = G2_AXIS_FIELDS[position]
-          const value =
-            rawVersion === 3
-              ? asArray(raw.axesValues)[position]
-              : field && (raw[toG2InstanceField(field)] ?? field.empty)
+          const value = !hasG2Fields
+            ? asArray(raw.axesValues)[position]
+            : field && (raw[toG2InstanceField(field)] ?? field.empty)
           return [name, Number(value ?? defaults[name])]
         })
       )
@@ -308,16 +353,15 @@ const readAxisLocations = (raws: Raw[], info: GlyphsAxesInfo) =>
 
 const readRawLocation = (
   raw: Raw,
-  { axes, fileNames, rawVersion }: GlyphsAxesInfo
+  { axes, fileNames, hasG2Fields }: GlyphsAxesInfo
 ) =>
   Object.fromEntries(
     axes.map(({ name }) => {
       const index = fileNames.indexOf(name)
       const field = G2_AXIS_FIELDS[index]
-      const value =
-        rawVersion === 3
-          ? (raw.axesValues as unknown[] | undefined)?.[index]
-          : (raw[field?.field] ?? field?.empty)
+      const value = !hasG2Fields
+        ? (raw.axesValues as unknown[] | undefined)?.[index]
+        : (raw[field?.field] ?? field?.empty)
       return [name, value === undefined ? undefined : Number(value)]
     })
   )
@@ -449,12 +493,18 @@ export const buildGlyphsMasterFields = (
     }
   }
 
+  const needsAxisList = formatVersion === 2 && info.g2.needsAxisList
   const buildMaster = (item: FontSource): Raw => {
     const raw = rawById.get(item.id)
-    const place = placeMaster(item, isSameVersion ? raw : undefined)
+    const place = placeMaster(
+      item,
+      isSameVersion && !needsAxisList ? raw : undefined
+    )
     if (raw && isSameVersion) {
       return {
-        ...raw,
+        ...(needsAxisList || (info.hasG2Fields && formatVersion === 3)
+          ? omit(raw, G2_FIELD_NAMES)
+          : raw),
         ...place,
         ...editMetrics(item, raw),
         ...(isRenamed(item.name, raw, axes) && { name: item.name }),
@@ -479,7 +529,6 @@ export const buildGlyphsMasterFields = (
   }
 
   const rawAxes = isSameVersion ? asArray(source?.fields.axes) : []
-  const needsAxisList = formatVersion === 2 && info.g2.needsAxisList
   return {
     masterIds: sources.map(({ id }) => id),
     fields: {
