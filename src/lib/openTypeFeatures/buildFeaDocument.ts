@@ -259,7 +259,11 @@ const lookupToBlock = (
   }
   const ruleNodes: FeaNode[] = []
   let startsSubtable = false
-  for (const rule of withoutShadowedRules(lookup.rules)) {
+  const hasContent = createContentCheck(populatedClassIds)
+  const rules = withoutShadowedRules(lookup.rules, (rule) =>
+    isRuleIncomplete(rule, hasContent)
+  )
+  for (const rule of rules) {
     startsSubtable ||= Boolean(rule.meta.startsSubtable)
     const node = ruleToNode(
       rule,

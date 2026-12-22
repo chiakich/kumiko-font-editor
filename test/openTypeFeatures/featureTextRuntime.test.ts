@@ -667,6 +667,42 @@ it.each([
   ).toEqual(await place(file))
 })
 
+const withRepeat = (
+  first: string,
+  second: string,
+  origin: 'imported' | 'manual' = 'imported'
+) => {
+  const read = (rule: string) => importFea(`feature salt { ${rule} } salt;`)
+  const state = read(first)
+  const [lookup] = state.lookups
+  const [{ rules }] = read(second).lookups
+  return {
+    ...state,
+    lookups: [
+      {
+        ...lookup,
+        rules: [
+          ...lookup.rules,
+          ...rules.map((rule) => ({
+            ...rule,
+            id: `${rule.id}-2`,
+            meta: {
+              ...rule.meta,
+              origin,
+              provenance: { table: lookup.table, subtableIndex: 1 },
+            },
+          })),
+        ],
+      },
+    ],
+  }
+}
+
+const shapeAlternates = async (state: OpenTypeFeaturesState) =>
+  (await run(generateFea(state).text, 'afi', { features: ['+salt'] })).map(
+    ({ name, xAdvance }) => `${name}:${xAdvance}`
+  )
+
 it.each([
   ['single', 'sub a by a.alt;', 'sub a by b.alt;'],
   ['multiple', 'sub a by a.alt b;', 'sub a by b.alt b;'],
@@ -676,34 +712,38 @@ it.each([
 ])(
   'leaves out a %s rule that a font repeats in a later subtable',
   async (_, first, second) => {
-    const read = (rule: string) =>
-      importFea(`feature salt { ${rule} } salt;`).lookups[0]
-    const state = importFea(`feature salt { ${first} } salt;`)
-    const repeat = (origin: 'imported' | 'manual') =>
-      generateFea({
-        ...state,
-        lookups: [
-          {
-            ...state.lookups[0],
-            rules: [
-              ...state.lookups[0].rules,
-              ...read(second).rules.map((rule) => ({
-                ...rule,
-                id: `${rule.id}-2`,
-                meta: { ...rule.meta, origin },
-              })),
-            ],
-          },
-        ],
-      }).text
-    const shape = async (fea: string) =>
-      (await run(fea, 'afi', { features: ['+salt'] })).map(
-        ({ name, xAdvance }) => `${name}:${xAdvance}`
-      )
-    expect(await shape(repeat('imported'))).toEqual(
-      await shape(generateFea(state).text)
+    expect(await shapeAlternates(withRepeat(first, second))).toEqual(
+      await shapeAlternates(importFea(`feature salt { ${first} } salt;`))
     )
     // A rule the user adds is not dropped without a word.
-    expect(repeat('manual')).not.toBe(repeat('imported'))
+    expect(generateFea(withRepeat(first, second, 'manual')).text).not.toBe(
+      generateFea(withRepeat(first, second)).text
+    )
   }
 )
+
+it('writes the later rule when the first one is unfinished', async () => {
+  const state = withRepeat('sub a by a.alt;', 'sub a by b.alt;')
+  const [lookup] = state.lookups
+  const [first, ...rest] = lookup.rules
+  const unfinished = { ...first, replacement: '' } as SingleSubstitutionRule
+  const shaped = await shapeAlternates({
+    ...state,
+    lookups: [{ ...lookup, rules: [unfinished, ...rest] }],
+  })
+  expect(shaped[0]).toMatch(/^b\.alt:/)
+})
+
+it.each([
+  'sub a by a.alt; sub a by a.alt;',
+  'sub f i by f_i; sub f i by f_l;',
+  'sub f i by f_i; subtable; sub f i by f_l;',
+])('keeps the text of a features.fea with a repeated rule: %s', (rules) => {
+  const text = `# mine\nfeature salt { ${rules} } salt;`
+  const options = { origin: 'ufo-import' } as const
+  const openTypeFeatures = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text, options),
+    options
+  )
+  expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures })).toBe(text)
+})
