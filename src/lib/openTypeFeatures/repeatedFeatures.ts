@@ -7,9 +7,12 @@ import type {
 // Writes features out with everything they point at, so two can be compared
 // whatever their classes and lookups are called.
 const makeDescriber = (state: OpenTypeFeaturesState) => {
-  const classByName = new Map(
-    state.glyphClasses.map(({ name, glyphs }) => [name, glyphs])
-  )
+  const classByName = new Map([
+    ...state.glyphClasses.map(({ name, glyphs }) => [name, glyphs] as const),
+    ...state.markClasses.map(
+      ({ name, marks }) => [name, marks.map(({ glyph }) => glyph)] as const
+    ),
+  ])
   const expand = (glyphs: string[], inside: string[] = []): string[] =>
     glyphs.flatMap((glyph) => {
       if (glyph.startsWith('[')) {

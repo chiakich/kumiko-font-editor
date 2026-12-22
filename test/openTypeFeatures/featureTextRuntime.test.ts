@@ -580,3 +580,32 @@ it.each([
     await place(add('both'))
   }
 })
+
+it.each([
+  ['a class that holds a mark class', `${TOP} @MARKS = [@TOP];`],
+  [
+    'a mark class that holds a class',
+    '@M = [x]; markClass @M <anchor 100 500> @TOP; @MARKS = [@TOP];',
+  ],
+])('writes %s in an order that compiles', async (_, classes) => {
+  const fea = `${SYSTEMS} ${classes} feature mark { ${BASE} } mark; lookup K { pos b -10; } K; feature kern { pos b' lookup K @MARKS; } kern;`
+  const state = importFea(fea)
+  expect(isRawFeatureTextClassified(state)).toBe(true)
+  const place = async (text: string) =>
+    (await run(text, 'axbxb')).map(({ xAdvance, xOffset }) => [
+      xAdvance,
+      xOffset,
+    ])
+  const written = generateFea({
+    ...state,
+    rawFeatureSnippets: undefined,
+    sourceSections: [],
+  }).text
+  expect(await place(written)).toEqual(await place(fea))
+
+  const file = fea.replace('100 500', '150 500').replace('[@TOP]', '[@TOP c]')
+  expect(listConflictingFeatures(state, file)).toEqual(['mark', 'kern'])
+  expect(
+    await place(generateFea(appendRawFeatureText(state, file, 'file')).text)
+  ).toEqual(await place(file))
+})

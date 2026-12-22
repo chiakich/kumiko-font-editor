@@ -15,9 +15,11 @@ import type {
   FeatureParamName,
   FeatureParams,
   FeatureRecord,
+  GlyphClass,
   GlyphSelector,
   LookupFlagIR,
   LookupRecord,
+  MarkClass,
   OpenTypeFeaturesState,
   Rule,
 } from '@/lib/openTypeFeatures/types'
@@ -554,6 +556,57 @@ const sortLanguageSystems = (systems: LanguageSystemTags[]) => {
 const COMMENT_OR_LANGUAGE_SYSTEM =
   /#.*|\blanguagesystem\s+(\S+)\s+([^\s;]+)\s*;/g
 
+// A class can only name classes that are already defined, of either kind.
+const buildClassStatements = (
+  glyphClasses: GlyphClass[],
+  markClasses: MarkClass[]
+): FeaNode[] => {
+  const definitions = [
+    // `@name = [];` is invalid FEA — a still-empty class (just created in the
+    // class manager) stays out of the document until it has members.
+    ...glyphClasses
+      .filter(({ glyphs }) => glyphs.length > 0)
+      .map(({ id, name, glyphs }) => ({
+        name: toClassName(name),
+        members: glyphs,
+        nodes: [
+          {
+            kind: 'GlyphClass' as const,
+            name: toClassName(name),
+            glyphs,
+            classId: id,
+          },
+        ],
+      })),
+    ...markClasses.map(({ name, marks }) => ({
+      name: toClassName(name),
+      members: marks.map(({ glyph }) => glyph),
+      nodes: marks.map(({ glyph, anchor }) => ({
+        kind: 'MarkClass' as const,
+        glyph,
+        anchor,
+        className: name,
+      })),
+    })),
+  ]
+  const byName = new Map(definitions.map((item) => [item.name, item]))
+  const seen = new Set<(typeof definitions)[number]>()
+  const statements: FeaNode[] = []
+  const write = (item: (typeof definitions)[number]) => {
+    if (seen.has(item)) return
+    seen.add(item)
+    for (const member of item.members) {
+      for (const name of member.match(/@[\w.-]+/g) ?? []) {
+        const inner = byName.get(name)
+        if (inner) write(inner)
+      }
+    }
+    statements.push(...item.nodes)
+  }
+  definitions.forEach(write)
+  return statements
+}
+
 export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
   const languageSystems: LanguageSystemTags[] = [...state.languagesystems]
   // Each of these may only be declared once, and before any feature.
@@ -672,31 +725,9 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
       language,
     })),
     ...(rawUsesProject ? [] : rawStatements),
-    // `@name = [];` is invalid FEA — a still-empty class (just created in the
-    // class manager) stays out of the document until it has members.
-    ...state.glyphClasses
-      .filter((glyphClass) => glyphClass.glyphs.length > 0)
-      .map((glyphClass) => ({
-        kind: 'GlyphClass' as const,
-        name: toClassName(glyphClass.name),
-        glyphs: glyphClass.glyphs,
-        classId: glyphClass.id,
-      })),
-    ...referencedGdefGlyphClasses
-      .filter((glyphClass) => glyphClass.glyphs.length > 0)
-      .map((glyphClass) => ({
-        kind: 'GlyphClass' as const,
-        name: toClassName(glyphClass.name),
-        glyphs: glyphClass.glyphs,
-        classId: glyphClass.id,
-      })),
-    ...state.markClasses.flatMap((markClass) =>
-      markClass.marks.map((mark) => ({
-        kind: 'MarkClass' as const,
-        glyph: mark.glyph,
-        anchor: mark.anchor,
-        className: markClass.name,
-      }))
+    ...buildClassStatements(
+      [...state.glyphClasses, ...referencedGdefGlyphClasses],
+      state.markClasses
     ),
     ...(state.gdef
       ? [

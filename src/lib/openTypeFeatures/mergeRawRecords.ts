@@ -123,9 +123,11 @@ const renameTaken = (
         : { ...item, name: nextFree(item.name, usedNames) }
     )
   const glyphClasses = rename(renamed.glyphClasses)
+  const markClasses = rename(renamed.markClasses)
+  const oldClasses = [...renamed.glyphClasses, ...renamed.markClasses]
   const newNames = new Map(
-    glyphClasses.map(({ name }, index) => [
-      renamed.glyphClasses[index].name,
+    [...glyphClasses, ...markClasses].map(({ name }, index) => [
+      oldClasses[index].name,
       name,
     ])
   )
@@ -135,7 +137,7 @@ const renameTaken = (
       ...item,
       glyphs: item.glyphs.map((glyph) => newNames.get(glyph) ?? glyph),
     })),
-    markClasses: rename(renamed.markClasses),
+    markClasses,
     lookups: renameInside(rename(renamed.lookups), newNames).map(
       (lookup, index) => {
         const oldId = records.lookups[index].id
