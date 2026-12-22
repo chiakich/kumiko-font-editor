@@ -2,10 +2,10 @@ import {
   Badge,
   Box,
   Button,
+  Grid,
   HStack,
   Spinner,
   Stack,
-  Switch,
   Text,
 } from '@chakra-ui/react'
 import { useRef } from 'react'
@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import {
   classifyRawFeatureTextSource,
   getRawFeatureText,
+  groupByFeature,
   setRawFeatureTextSource,
   type AutoFeatureSuggestion,
   type FeatureDiagnostic,
@@ -23,9 +24,20 @@ import { useStore } from '@/store'
 import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
 import { AutoFeatureSuggestions } from '@/features/common/openTypeFeatures/components/AutoFeatureSuggestions'
 import { ShapedRunSvg } from '@/features/common/openTypeFeatures/components/ShapedRunSvg'
-import { setFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
-import { listWorkspaceFeatures } from '@/features/featureWorkspace/workspaceFeatureModel'
-import { useFeatureSpecimens } from '@/features/featureWorkspace/useFeatureSpecimens'
+import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
+import {
+  listWorkspaceFeatures,
+  type WorkspaceFeatureRow,
+} from '@/features/featureWorkspace/workspaceFeatureModel'
+import {
+  useFeatureSpecimens,
+  type FeatureSpecimen,
+} from '@/features/featureWorkspace/useFeatureSpecimens'
+import {
+  SidePanelCard,
+  WorkspaceCenter,
+  WorkspaceSidePanel,
+} from '@/features/featureWorkspace/WorkspaceFrame'
 
 interface FeatureIndexViewProps {
   state: OpenTypeFeaturesState
@@ -33,13 +45,12 @@ interface FeatureIndexViewProps {
   diagnostics: FeatureDiagnostic[]
   suggestions: AutoFeatureSuggestion[]
   onStateChange: (next: OpenTypeFeaturesState) => void
-  onOpenFeature: (featureId: string) => void
-  onOpenKern: (orientation: 'horizontal' | 'vertical') => void
+  onOpenRow: (row: WorkspaceFeatureRow) => void
   onAcceptSuggestion: (suggestion: AutoFeatureSuggestion) => void
   onIgnoreSuggestion: (suggestion: AutoFeatureSuggestion) => void
 }
 
-const SPECIMEN_SIZE = 34
+const SPECIMEN_SIZE = 44
 
 // The specimen sheet: every feature demonstrates itself with a sample shaped
 // from its own rules, so scanning the page answers "what does each feature do".
@@ -49,8 +60,7 @@ export function FeatureIndexView({
   diagnostics,
   suggestions,
   onStateChange,
-  onOpenFeature,
-  onOpenKern,
+  onOpenRow,
   onAcceptSuggestion,
   onIgnoreSuggestion,
 }: FeatureIndexViewProps) {
@@ -93,211 +103,208 @@ export function FeatureIndexView({
   })
 
   return (
-    <Stack
-      flex={1}
-      minH={0}
-      overflow="auto"
-      p={{ base: 3, lg: 5 }}
-      gap={2.5}
-      maxW="1080px"
-    >
-      <HStack gap={2} color="mutedForeground">
-        <Text fontSize="xs">{t('featureWorkspace.indexHint')}</Text>
-        {specimens.isLoading ? <Spinner size="xs" /> : null}
-        <Box flex={1} />
-        <input
-          ref={feaFileInputRef}
-          type="file"
-          accept=".fea,text/plain"
-          style={{ display: 'none' }}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) {
-              void attachFeaFile(file)
-            }
-          }}
-        />
-        <Button
-          size="2xs"
-          variant="outline"
-          onClick={() => feaFileInputRef.current?.click()}
-        >
-          {t('featureWorkspace.attachFeaFile')}
-        </Button>
-      </HStack>
-      {rows.length === 0 ? (
-        <Text fontSize="sm" color="mutedForeground">
-          {t('featureWorkspace.indexEmpty')}
-        </Text>
-      ) : null}
-      {rows.map((row) => {
-        const specimen = specimens.byTag?.get(row.tag) ?? null
-        return (
-          <HStack
-            key={row.tag}
-            gap={4}
-            wrap={{ base: 'wrap', lg: 'nowrap' }}
-            px={4}
-            py={3}
-            borderWidth="1px"
-            borderColor="controlBorder"
-            borderRadius="lg"
-            bg="card"
-            opacity={row.enabled ? 1 : 0.55}
-            cursor={
-              row.featureId || row.isProjectKerning ? 'pointer' : 'default'
-            }
-            onClick={() =>
-              row.isProjectKerning
-                ? onOpenKern(row.tag === 'vkrn' ? 'vertical' : 'horizontal')
-                : row.featureId && onOpenFeature(row.featureId)
-            }
-            _hover={
-              row.featureId || row.isProjectKerning
-                ? { borderColor: 'controlBorderHover' }
-                : {}
-            }
-          >
-            <Switch.Root
-              size="sm"
-              checked={row.enabled}
-              disabled={row.isProjectKerning}
-              onCheckedChange={(event) =>
-                onStateChange(
-                  setFeatureTagEnabled(state, row.tag, event.checked)
-                )
-              }
-              onClick={(event) => event.stopPropagation()}
-            >
-              <Switch.HiddenInput />
-              <Switch.Control />
-            </Switch.Root>
-            <Stack gap={0} width="130px" flexShrink={0}>
-              <Text fontFamily="mono" fontWeight={700} fontSize="14px">
-                {row.tag}
-              </Text>
-              <Text fontSize="10px" color="mutedForeground">
-                {t('featureWorkspace.ruleCount', { count: row.ruleCount })}
-              </Text>
-            </Stack>
-            <HStack gap={1} flexShrink={0}>
-              {row.origins.map((origin) => (
-                <Badge key={origin} size="sm" variant="outline">
-                  {origin}
-                </Badge>
-              ))}
-              {row.diagnosticsCount > 0 ? (
-                <Badge size="sm" colorPalette="yellow">
-                  {row.diagnosticsCount}
-                </Badge>
-              ) : null}
-            </HStack>
-            <Box flex={1} />
-            {specimen ? (
-              <HStack gap={3} flexShrink={0}>
-                <Box opacity={0.4}>
-                  <ShapedRunSvg
-                    glyphs={specimen.before.glyphs}
-                    unitsPerEm={specimen.before.unitsPerEm}
-                    size={SPECIMEN_SIZE}
-                  />
-                </Box>
-                <Text color="mutedForeground">→</Text>
-                <Box
-                  color={specimen.changed ? 'foreground' : 'mutedForeground'}
-                >
-                  <ShapedRunSvg
-                    glyphs={specimen.after.glyphs}
-                    unitsPerEm={specimen.after.unitsPerEm}
-                    size={SPECIMEN_SIZE}
-                  />
-                </Box>
-                {!specimen.changed ? (
-                  <Text fontSize="10px" color="mutedForeground">
-                    {t('featureWorkspace.specimenNoChange')}
-                  </Text>
-                ) : null}
-              </HStack>
-            ) : (
-              <Text fontSize="10px" color="mutedForeground" flexShrink={0}>
-                {t('featureWorkspace.specimenUnavailable')}
-              </Text>
-            )}
-            <Text color="mutedForeground" flexShrink={0}>
-              ›
+    <>
+      <WorkspaceCenter
+        title={t('featureWorkspace.allFeatures')}
+        hint={t(
+          rows.length > 0
+            ? 'featureWorkspace.indexIntro'
+            : 'featureWorkspace.indexEmpty'
+        )}
+      >
+        {groupByFeature(rows, (row) => row.tag).map(({ group, items }) => (
+          <Stack key={group} gap={2}>
+            <Text fontSize="sm" fontWeight="900">
+              {t(`featureNames.groups.${group}`)}
             </Text>
-          </HStack>
-        )
-      })}
-      {suggestions.length > 0 ? (
-        <Box pt={2}>
-          {(state.featureVariations ?? []).length > 0 ? (
-            <Stack
+            <Grid
+              templateColumns="repeat(auto-fill, minmax(240px, 1fr))"
               gap={2}
-              p={3}
-              borderWidth="1px"
-              borderColor="controlBorder"
-              borderRadius="md"
-              bg="card"
             >
-              <HStack gap={2}>
-                <Text fontSize="xs" fontWeight={700}>
-                  {t('featureWorkspace.featureVariationsTitle')}
-                </Text>
-                <Badge size="sm" colorPalette="orange">
-                  {t('featureWorkspace.featureVariationsReadOnly')}
-                </Badge>
-              </HStack>
-              <Text fontSize="10px" color="mutedForeground">
-                {t('featureWorkspace.featureVariationsHint')}
-              </Text>
-              {(state.featureVariations ?? []).flatMap((summary) =>
-                summary.records.map((record, recordIndex) => (
-                  <HStack
-                    key={`${summary.table}_${recordIndex}`}
-                    gap={2}
-                    wrap="wrap"
-                    fontFamily="mono"
-                    fontSize="11px"
-                  >
-                    <Badge size="sm" variant="outline">
-                      {summary.table}
-                    </Badge>
-                    {record.conditions.length === 0 ? (
-                      <Text color="mutedForeground">
-                        {t('featureWorkspace.featureVariationsAlways')}
-                      </Text>
-                    ) : (
-                      record.conditions.map((condition, conditionIndex) => (
-                        <Text key={conditionIndex}>
-                          {condition.axisTag ?? `axis#${condition.axisIndex}`} [
-                          {condition.min.toFixed(2)} …{' '}
-                          {condition.max.toFixed(2)}]
-                        </Text>
-                      ))
-                    )}
-                    <Text color="mutedForeground">→</Text>
-                    {record.substitutions.map((substitution, subIndex) => (
-                      <Text key={subIndex}>
-                        {substitution.featureTag ??
-                          `feature#${substitution.featureIndex}`}{' '}
-                        ({substitution.alternateLookupCount} lookups)
-                      </Text>
-                    ))}
-                  </HStack>
-                ))
-              )}
-            </Stack>
-          ) : null}
+              {items.map((row) => (
+                <FeatureCard
+                  key={row.tag}
+                  row={row}
+                  specimen={specimens.byTag?.get(row.tag) ?? null}
+                  isLoading={specimens.isLoading}
+                  onOpen={() => onOpenRow(row)}
+                />
+              ))}
+            </Grid>
+          </Stack>
+        ))}
+      </WorkspaceCenter>
 
+      <WorkspaceSidePanel>
+        <SidePanelCard isPrimary title={t('featureWorkspace.moreTools')}>
+          <Text fontSize="xs" color="mutedForeground">
+            {t('featureWorkspace.attachFeaHint')}
+          </Text>
+          <input
+            ref={feaFileInputRef}
+            type="file"
+            accept=".fea,text/plain"
+            style={{ display: 'none' }}
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) {
+                void attachFeaFile(file)
+              }
+            }}
+          />
+          <Button size="sm" onClick={() => feaFileInputRef.current?.click()}>
+            {t('featureWorkspace.attachFeaFile')}
+          </Button>
           <AutoFeatureSuggestions
             suggestions={suggestions}
             onAccept={onAcceptSuggestion}
             onIgnore={onIgnoreSuggestion}
           />
-        </Box>
-      ) : null}
-    </Stack>
+        </SidePanelCard>
+        {(state.featureVariations ?? []).length > 0 ? (
+          <Stack
+            gap={2}
+            p={3}
+            borderWidth="1px"
+            borderColor="controlBorder"
+            borderRadius="md"
+            bg="card"
+          >
+            <HStack gap={2}>
+              <Text fontSize="xs" fontWeight={700}>
+                {t('featureWorkspace.featureVariationsTitle')}
+              </Text>
+              <Badge size="sm" colorPalette="orange">
+                {t('featureWorkspace.featureVariationsReadOnly')}
+              </Badge>
+            </HStack>
+            <Text fontSize="10px" color="mutedForeground">
+              {t('featureWorkspace.featureVariationsHint')}
+            </Text>
+            {(state.featureVariations ?? []).flatMap((summary) =>
+              summary.records.map((record, recordIndex) => (
+                <HStack
+                  key={`${summary.table}_${recordIndex}`}
+                  gap={2}
+                  wrap="wrap"
+                  fontFamily="mono"
+                  fontSize="11px"
+                >
+                  <Badge size="sm" variant="outline">
+                    {summary.table}
+                  </Badge>
+                  {record.conditions.length === 0 ? (
+                    <Text color="mutedForeground">
+                      {t('featureWorkspace.featureVariationsAlways')}
+                    </Text>
+                  ) : (
+                    record.conditions.map((condition, conditionIndex) => (
+                      <Text key={conditionIndex}>
+                        {condition.axisTag ?? `axis#${condition.axisIndex}`} [
+                        {condition.min.toFixed(2)} … {condition.max.toFixed(2)}]
+                      </Text>
+                    ))
+                  )}
+                  <Text color="mutedForeground">→</Text>
+                  {record.substitutions.map((substitution, subIndex) => (
+                    <Text key={subIndex}>
+                      {substitution.featureTag ??
+                        `feature#${substitution.featureIndex}`}{' '}
+                      ({substitution.alternateLookupCount} lookups)
+                    </Text>
+                  ))}
+                </HStack>
+              ))
+            )}
+          </Stack>
+        ) : null}
+      </WorkspaceSidePanel>
+    </>
+  )
+}
+
+function FeatureCard({
+  row,
+  specimen,
+  isLoading,
+  onOpen,
+}: {
+  row: WorkspaceFeatureRow
+  specimen: FeatureSpecimen | null
+  isLoading: boolean
+  onOpen: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Button
+      variant="ghost"
+      h="auto"
+      p={4}
+      bg="card"
+      borderRadius="sm"
+      flexDirection="column"
+      alignItems="stretch"
+      gap={3}
+      opacity={row.enabled ? 1 : 0.6}
+      onClick={onOpen}
+    >
+      <HStack gap={2}>
+        <Text flex={1} minW={0} textAlign="left" lineClamp={1} fontWeight="900">
+          {getFeatureName(t, row.tag)}
+        </Text>
+        {row.diagnosticsCount > 0 ? (
+          <Badge size="sm" colorPalette="yellow">
+            {row.diagnosticsCount}
+          </Badge>
+        ) : null}
+        <Text fontFamily="mono" fontSize="xs" color="mutedForeground">
+          {row.tag}
+        </Text>
+      </HStack>
+      <HStack gap={3} h={`${SPECIMEN_SIZE}px`} overflow="hidden" minW={0}>
+        {specimen ? (
+          <>
+            <Box opacity={0.45} minW={0}>
+              <ShapedRunSvg
+                glyphs={specimen.before.glyphs}
+                unitsPerEm={specimen.before.unitsPerEm}
+                size={SPECIMEN_SIZE}
+                fitWidth
+              />
+            </Box>
+            {specimen.changed ? (
+              <>
+                <Text color="mutedForeground" aria-hidden>
+                  →
+                </Text>
+                <Box minW={0}>
+                  <ShapedRunSvg
+                    glyphs={specimen.after.glyphs}
+                    unitsPerEm={specimen.after.unitsPerEm}
+                    size={SPECIMEN_SIZE}
+                    fitWidth
+                  />
+                </Box>
+              </>
+            ) : null}
+          </>
+        ) : isLoading ? (
+          <Spinner size="xs" color="mutedForeground" />
+        ) : (
+          <Text fontSize="xs" color="mutedForeground">
+            {t('featureWorkspace.noSpecimen')}
+          </Text>
+        )}
+      </HStack>
+      <Text fontSize="xs" color="mutedForeground" textAlign="left">
+        {row.enabled
+          ? t('featureWorkspace.ruleCount', { count: row.ruleCount })
+          : t('featureWorkspace.notExported')}
+        {specimen && !specimen.changed
+          ? ` · ${t('featureWorkspace.specimenNoChange')}`
+          : null}
+      </Text>
+    </Button>
   )
 }

@@ -19,8 +19,9 @@ describe('OpenType FEA generation', () => {
     })
 
     expect(generated.text).toContain('@Code = [hyphen greater];')
-    expect(generated.text.indexOf('@Code = [hyphen greater];')).toBeLessThan(
-      generated.text.indexOf('languagesystem DFLT dflt;')
+    // The compiler rejects a language system declared after a feature.
+    expect(generated.text.indexOf('languagesystem DFLT dflt;')).toBeLessThan(
+      generated.text.indexOf('@Code = [hyphen greater];')
     )
   })
 

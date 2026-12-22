@@ -12,6 +12,8 @@ export interface ShapedRunSvgProps {
   selectedIndex?: number | null
   onSelectGlyph?: (index: number) => void
   highlightIndices?: ReadonlySet<number>
+  // Shrinks a run that is wider than its container.
+  fitWidth?: boolean
 }
 
 // Walks the pen across the run: each glyph sits at pen + its offsets, then the
@@ -43,6 +45,7 @@ export function ShapedRunSvg({
   selectedIndex = null,
   onSelectGlyph,
   highlightIndices,
+  fitWidth = false,
 }: ShapedRunSvgProps) {
   const { placed, advanceX, advanceY } = placeRun(glyphs)
   const isVertical = direction === 'ttb'
@@ -81,8 +84,9 @@ export function ShapedRunSvg({
       as="svg"
       display="block"
       width={`${pixelWidth}px`}
-      height={`${pixelHeight}px`}
-      flexShrink={0}
+      height={fitWidth ? 'auto' : `${pixelHeight}px`}
+      maxW={fitWidth ? '100%' : undefined}
+      flexShrink={fitWidth ? 1 : 0}
       // @ts-expect-error chakra Box does not type svg attributes
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"

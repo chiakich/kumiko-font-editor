@@ -34,7 +34,13 @@ const client = createWorkerRpcClient<WorkerResponse, string>({
 })
 
 // Fetched early: once the site is updated, an open tab can no longer get it.
-export const prepareDraftSaveWorker = () => client.post({ type: 'prepare' })
+export const prepareDraftSaveWorker = () => {
+  try {
+    client.post({ type: 'prepare' })
+  } catch (error) {
+    console.warn('Starting the draft save worker failed.', error)
+  }
+}
 
 export const saveDraftSnapshotInWorker = (input: SaveDraftSnapshotInput) =>
   client.request<void>((requestId) => ({

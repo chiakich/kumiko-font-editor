@@ -190,7 +190,9 @@ export const replaceKumikoProjectDataInBatches = async (
 }
 
 export const patchKumikoProjectData = async (input: {
-  project: KumikoProjectRecord
+  projectId: string
+  // Gets the record from the same transaction, so no other save fits between.
+  updateProject: (current: KumikoProjectRecord | null) => KumikoProjectRecord
   glyphsToSave?: KumikoGlyphRecord[]
   glyphKeysToDelete?: KumikoGlyphPrimaryKey[]
   glyphMetadataPatches?: KumikoGlyphMetadataPatchInput[]
@@ -205,7 +207,10 @@ export const patchKumikoProjectData = async (input: {
   const glyphStore = transaction.objectStore(KUMIKO_GLYPHS_STORE)
   const uiStore = transaction.objectStore(KUMIKO_UI_STATE_STORE)
 
-  projectStore.put(input.project)
+  const current = (await requestToPromise(
+    projectStore.get(input.projectId)
+  )) as KumikoProjectRecord | undefined
+  projectStore.put(input.updateProject(current ?? null))
   for (const glyph of input.glyphsToSave ?? []) {
     putKumikoGlyphRecord(glyphStore, glyph)
   }

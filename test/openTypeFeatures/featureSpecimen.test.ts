@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildFeatureSpecimenGlyphs } from '@/features/common/openTypeFeatures/utils/featureSpecimen'
+import { buildFeatureSample } from '@/features/common/openTypeFeatures/utils/featureSpecimen'
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import { makeFontData } from './openTypeFeatureTestHelpers'
 
 const state = {
   features: [
@@ -54,13 +55,49 @@ const state = {
   glyphClasses: [{ id: 'c1', name: 'punct', glyphs: ['comma', 'period'] }],
 } as unknown as OpenTypeFeaturesState
 
-describe('feature specimen glyphs', () => {
-  it('samples the first rule of each lookup, resolving classes', () => {
-    expect(buildFeatureSpecimenGlyphs(state, 'vert')).toEqual(['comma'])
-    expect(buildFeatureSpecimenGlyphs(state, 'liga')).toEqual(['f', 'i'])
+const fontData = makeFontData([
+  { name: 'comma', unicode: '002C' },
+  { name: 'colon', unicode: '003A' },
+  { name: 'f', unicode: '0066' },
+  { name: 'i', unicode: '0069' },
+  'comma.vert',
+  'colon.vert',
+  'fi',
+])
+const sampleOf = (tag: string, overrides = {}) =>
+  buildFeatureSample(fontData, { ...state, ...overrides }, tag)
+
+describe('feature sample', () => {
+  it('uses text the rules act on, resolving classes', () => {
+    expect(sampleOf('vert').text).toBe(',:')
+    expect(sampleOf('liga').text).toBe('fi')
   })
 
-  it('returns nothing for a tag with no IR rules', () => {
-    expect(buildFeatureSpecimenGlyphs(state, 'salt')).toEqual([])
+  it('names glyphs that have no character', () => {
+    const withoutCharacters = makeFontData(['comma', 'colon'])
+    expect(buildFeatureSample(withoutCharacters, state, 'vert').text).toBe(
+      '/comma /colon '
+    )
+  })
+
+  it('shows a localized feature in the language it is made for', () => {
+    const features = [
+      {
+        id: 'f-locl',
+        tag: 'locl',
+        entries: [
+          { id: 'a', script: 'latn', language: 'dflt', lookupIds: ['l2'] },
+          { id: 'b', script: 'latn', language: 'TRK ', lookupIds: ['l1'] },
+        ],
+      },
+    ]
+    expect(sampleOf('locl', { features })).toEqual({
+      text: ',:',
+      language: { script: 'latn', language: 'TRK ' },
+    })
+  })
+
+  it('has no text for a feature without rules', () => {
+    expect(sampleOf('salt').text).toBe('')
   })
 })

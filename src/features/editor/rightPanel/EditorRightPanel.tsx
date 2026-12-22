@@ -95,7 +95,19 @@ export function EditorRightPanel() {
           >
             <SlidingTabList
               activeIndex={activeTabIndex}
-              labels={rightPanelTabLabels}
+              labels={TAB_KEYS.map((key) => (
+                <Text
+                  key={key}
+                  as="span"
+                  display="inline-flex"
+                  alignItems="center"
+                  fontSize="xs"
+                  fontWeight="800"
+                  lineHeight={1}
+                >
+                  {t(`editor.rightPanelTabs.${key}`)}
+                </Text>
+              ))}
               layoutGroupId="editor-right-panel-tabs"
               w="100%"
             />
@@ -164,7 +176,12 @@ export function EditorRightPanel() {
                 </Stack>
               </Tabs.Content>
               <Tabs.Content value="2" px={0} pb={0}>
-                <BehaviorsPanel fontData={panel.fontData} glyph={panel.glyph} />
+                {panel.fontData ? (
+                  <BehaviorsPanel
+                    fontData={panel.fontData}
+                    glyph={panel.glyph}
+                  />
+                ) : null}
               </Tabs.Content>
               <Tabs.Content value="3" px={0} pb={0}>
                 <KerningPanel fontData={panel.fontData} />
@@ -216,49 +233,4 @@ export function EditorRightPanel() {
   )
 }
 
-const rightPanelTabLabels = [
-  <Text
-    key="inspect"
-    as="span"
-    display="inline-flex"
-    alignItems="center"
-    fontSize="xs"
-    fontWeight="800"
-    lineHeight={1}
-  >
-    Inspect
-  </Text>,
-  <Text
-    key="transform"
-    as="span"
-    display="inline-flex"
-    alignItems="center"
-    fontSize="xs"
-    fontWeight="800"
-    lineHeight={1}
-  >
-    Transform
-  </Text>,
-  <Text
-    key="behaviors"
-    as="span"
-    display="inline-flex"
-    alignItems="center"
-    fontSize="xs"
-    fontWeight="800"
-    lineHeight={1}
-  >
-    Behaviors
-  </Text>,
-  <Text
-    key="kerning"
-    as="span"
-    display="inline-flex"
-    alignItems="center"
-    fontSize="xs"
-    fontWeight="800"
-    lineHeight={1}
-  >
-    Kerning
-  </Text>,
-]
+const TAB_KEYS = ['inspect', 'transform', 'features', 'kerning'] as const

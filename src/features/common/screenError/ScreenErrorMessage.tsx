@@ -1,7 +1,8 @@
 import { Button, Center, Heading, HStack, Text, VStack } from '@chakra-ui/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
+import { flushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
+import { useStore } from '@/store'
 
 const SAVE_TIMEOUT_MS = 10_000
 
@@ -18,13 +19,23 @@ const withTimeout = (work: Promise<unknown>) =>
 
 export function ScreenErrorMessage({ error }: { error: unknown }) {
   const { t } = useTranslation()
-  const flushCurrentDraft = useFlushCurrentDraft({ allowErrorRetry: true })
+  const hasSaveConflict = useStore((state) => state.hasSaveConflict)
   const [status, setStatus] = useState<'idle' | 'saving' | 'failed'>('idle')
 
+  const hasSaveFailed = status === 'failed'
   const saveAndReload = async () => {
+    if (hasSaveConflict && !hasSaveFailed) {
+      setStatus('failed')
+      return
+    }
     setStatus('saving')
     try {
-      await withTimeout(flushCurrentDraft())
+      await withTimeout(
+        flushCurrentDraft({
+          allowErrorRetry: true,
+          overwriteConflict: hasSaveFailed,
+        })
+      )
     } catch (saveError) {
       console.warn('Saving before the reload failed.', saveError)
       setStatus('failed')
@@ -34,7 +45,6 @@ export function ScreenErrorMessage({ error }: { error: unknown }) {
     setStatus('idle')
   }
 
-  const hasSaveFailed = status === 'failed'
   return (
     <Center minH="100dvh" p={6}>
       <VStack role="alert" align="flex-start" gap={4} maxW="420px">
@@ -45,9 +55,11 @@ export function ScreenErrorMessage({ error }: { error: unknown }) {
         </Heading>
         <Text>
           {t(
-            hasSaveFailed
-              ? 'screenError.saveFailedDescription'
-              : 'screenError.description'
+            hasSaveFailed && hasSaveConflict
+              ? 'projectUpdates.conflictDescription'
+              : hasSaveFailed
+                ? 'screenError.saveFailedDescription'
+                : 'screenError.description'
           )}
         </Text>
         <HStack gap={3} flexWrap="wrap">

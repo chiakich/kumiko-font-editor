@@ -2,6 +2,7 @@ import type {
   FeatureDiagnostic,
   OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
+import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
 import { listPreviewFeatureToggles } from '@/features/common/openTypeFeatures/utils/shapingPreviewModel'
 import { isFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
 
@@ -33,9 +34,19 @@ export const listWorkspaceFeatures = (
   const projectPairCount = options.projectKerningPairCount ?? 0
   const projectVerticalPairCount = options.projectVerticalKerningPairCount ?? 0
   const lookupById = new Map(state.lookups.map((lookup) => [lookup.id, lookup]))
+  const isIncomplete = createIncompleteRuleCheck(state)
+  const brokenRuleIds = new Set(
+    diagnostics.flatMap(({ severity, target }) =>
+      severity === 'error' && target.kind === 'rule' ? [target.ruleId] : []
+    )
+  )
   const rows = listPreviewFeatureToggles(state, 'ltr', [
     ...(projectPairCount > 0 ? ['kern'] : []),
     ...(projectVerticalPairCount > 0 ? ['vkrn'] : []),
+    // Left out of the export, but still here to be put back.
+    ...(state.rawFeatureSnippets ?? []).flatMap((snippet) =>
+      snippet.kind === 'feature' && snippet.tag ? [snippet.tag] : []
+    ),
   ]).map(({ tag }) => {
     const features = state.features.filter((feature) => feature.tag === tag)
     const featureIds = new Set(features.map((feature) => feature.id))
@@ -44,9 +55,8 @@ export const listWorkspaceFeatures = (
         feature.entries.flatMap((entry) => entry.lookupIds)
       )
     )
-    const ruleCount = [...lookupIds].reduce(
-      (sum, lookupId) => sum + (lookupById.get(lookupId)?.rules.length ?? 0),
-      0
+    const rules = [...lookupIds].flatMap(
+      (lookupId) => lookupById.get(lookupId)?.rules ?? []
     )
     const origins = [...new Set(features.map((feature) => feature.origin))]
     const projectCount =
@@ -62,12 +72,15 @@ export const listWorkspaceFeatures = (
       featureId: features[0]?.id ?? null,
       origins:
         origins.length > 0 ? origins : isProjectKerning ? ['project'] : ['raw'],
-      ruleCount: ruleCount + projectCount,
-      diagnosticsCount: diagnostics.filter(
-        (diagnostic) =>
-          diagnostic.target.kind === 'feature' &&
-          featureIds.has(diagnostic.target.featureId)
-      ).length,
+      ruleCount: rules.length + projectCount,
+      diagnosticsCount:
+        diagnostics.filter(
+          (diagnostic) =>
+            diagnostic.target.kind === 'feature' &&
+            featureIds.has(diagnostic.target.featureId)
+        ).length +
+        rules.filter((rule) => brokenRuleIds.has(rule.id) || isIncomplete(rule))
+          .length,
       ...(isProjectKerning ? { isProjectKerning } : {}),
     }
   })

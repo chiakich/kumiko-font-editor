@@ -11,7 +11,12 @@ import {
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GlyphPickerPopover } from '@/features/common/openTypeFeatures/components/GlyphPickerPopover'
-import { GlyphPreview } from '@/features/common/glyphPreview/GlyphPreview'
+import {
+  SidePanelCard,
+  WorkspaceCenter,
+  WorkspaceSidePanel,
+} from '@/features/featureWorkspace/WorkspaceFrame'
+import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
 import {
   countGlyphClassReferences,
   createGlyphClass,
@@ -27,7 +32,7 @@ interface GlyphClassesViewProps {
   onStateChange: (next: OpenTypeFeaturesState) => void
 }
 
-const MEMBER_PREVIEW_LIMIT = 12
+const MEMBER_PREVIEW_LIMIT = 14
 
 function GlyphClassCard({
   glyphClass,
@@ -157,15 +162,15 @@ function GlyphClassCard({
               return (
                 <Box
                   key={`${glyphId}_${index}`}
-                  width="36px"
-                  height="36px"
+                  width="44px"
+                  height="44px"
                   borderWidth="1px"
                   borderColor="controlBorder"
                   borderRadius="sm"
                   title={glyphId}
                 >
                   {glyph ? (
-                    <GlyphPreview glyph={glyph} glyphMap={fontData.glyphs} />
+                    <GlyphArtwork glyph={glyph} glyphMap={fontData.glyphs} />
                   ) : (
                     <Text
                       fontSize="9px"
@@ -236,62 +241,48 @@ export function GlyphClassesView({
   }
 
   return (
-    <Stack
-      flex={1}
-      minH={0}
-      overflow="auto"
-      p={{ base: 3, lg: 5 }}
-      gap={3}
-      maxW="1080px"
-    >
-      <HStack gap={3} wrap="wrap">
-        <Text fontSize="sm" fontWeight={800}>
-          {t('featureWorkspace.classesTitle')}
-        </Text>
-        <Badge size="sm" variant="outline">
-          {state.glyphClasses.length}
-        </Badge>
-        <Box flex={1} />
-        <Input
-          size="xs"
-          maxW="220px"
-          fontFamily="mono"
-          value={newName}
-          placeholder={t('featureWorkspace.classNewPlaceholder')}
-          aria-label={t('featureWorkspace.classNew')}
-          onChange={(event) => setNewName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              commitNewClass()
-            }
-          }}
-        />
-        <Button
-          size="2xs"
-          variant="outline"
-          disabled={!newName.trim()}
-          onClick={commitNewClass}
-        >
-          {t('featureWorkspace.classNew')}
-        </Button>
-      </HStack>
-
-      {state.glyphClasses.length === 0 ? (
-        <Text fontSize="xs" color="mutedForeground">
-          {t('featureWorkspace.classesEmpty')}
-        </Text>
-      ) : (
-        state.glyphClasses.map((glyphClass) => (
-          <GlyphClassCard
-            key={glyphClass.id}
-            glyphClass={glyphClass}
-            fontData={fontData}
-            state={state}
-            referenceCount={referenceCounts.get(glyphClass.id) ?? 0}
-            onStateChange={onStateChange}
+    <>
+      <WorkspaceCenter
+        title={t('featureWorkspace.classesTitle')}
+        hint={t('featureWorkspace.classesHint')}
+      >
+        {state.glyphClasses.length === 0 ? (
+          <Text fontSize="xs" color="mutedForeground">
+            {t('featureWorkspace.classesEmpty')}
+          </Text>
+        ) : (
+          state.glyphClasses.map((glyphClass) => (
+            <GlyphClassCard
+              key={glyphClass.id}
+              glyphClass={glyphClass}
+              fontData={fontData}
+              state={state}
+              referenceCount={referenceCounts.get(glyphClass.id) ?? 0}
+              onStateChange={onStateChange}
+            />
+          ))
+        )}
+      </WorkspaceCenter>
+      <WorkspaceSidePanel>
+        <SidePanelCard isPrimary title={t('featureWorkspace.classNew')}>
+          <Input
+            size="sm"
+            fontFamily="mono"
+            value={newName}
+            placeholder={t('featureWorkspace.classNewPlaceholder')}
+            aria-label={t('featureWorkspace.className')}
+            onChange={(event) => setNewName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                commitNewClass()
+              }
+            }}
           />
-        ))
-      )}
-    </Stack>
+          <Button size="sm" disabled={!newName.trim()} onClick={commitNewClass}>
+            {t('featureWorkspace.classNew')}
+          </Button>
+        </SidePanelCard>
+      </WorkspaceSidePanel>
+    </>
   )
 }

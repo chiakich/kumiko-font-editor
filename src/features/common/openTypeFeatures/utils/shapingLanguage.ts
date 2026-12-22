@@ -80,3 +80,15 @@ export const listShapingLanguageOptions = (
   }
   return options
 }
+
+export const findShapingLanguage = (
+  state: OpenTypeFeaturesState | undefined,
+  system: Pick<ShapingLanguageOption, 'script' | 'language'> | null
+): ShapingLanguageOption | null =>
+  system
+    ? (listShapingLanguageOptions(state).find(
+        (option) =>
+          option.script.trim() === system.script.trim() &&
+          option.language.trim() === system.language.trim()
+      ) ?? null)
+    : null

@@ -13,13 +13,9 @@ import type {
   OverviewSearchField,
 } from '@/lib/glyph/glyphOverview'
 import type {
-  AlternateBehaviorDraft,
-  CombinationBehaviorDraft,
-  ContextualBehaviorDraft,
   AnchorBehaviorDraft,
   GlyphSelector,
   OpenTypeFeaturesState,
-  SpacingBehaviorDraft,
 } from '@/lib/openTypeFeatures'
 export type { ProjectRoundTripFormat, ProjectSourceFormat }
 export type { OpenTypeFeaturesState }
@@ -98,6 +94,15 @@ export interface GlyphPathReplacement {
   paths: PathData[]
 }
 
+export type FeatureWorkspaceView =
+  | { kind: 'home' }
+  | { kind: 'index' }
+  | { kind: 'feature'; featureId: string }
+  // A feature that is only in FEA text Kumiko keeps as it is.
+  | { kind: 'raw'; tag: string }
+  | { kind: 'kern'; orientation?: 'horizontal' | 'vertical' }
+  | { kind: 'classes' }
+
 export interface GlobalState {
   fontData: FontData | null
   projectId: string | null
@@ -105,6 +110,7 @@ export interface GlobalState {
   isDirty: boolean
   persistenceStatus: PersistenceStatus
   persistenceError: string | null
+  hasSaveConflict: boolean
   persistenceQueue: PersistenceQueueState
   dirtyGlyphIds: string[]
   deletedGlyphIds: string[]
@@ -172,12 +178,7 @@ export interface GlobalState {
   // Last feature-workspace UI state so leaving and returning does not reset
   // the preview text, direction, or open view. Session-only.
   featureWorkspaceSnapshot: {
-    view:
-      | { kind: 'home' }
-      | { kind: 'index' }
-      | { kind: 'feature'; featureId: string }
-      | { kind: 'kern' }
-      | { kind: 'classes' }
+    view: FeatureWorkspaceView
     text: string
     direction: 'ltr' | 'ttb'
     languageOptionId: string | null
@@ -253,25 +254,7 @@ export interface GlobalState {
       width?: number
     }>
   ) => string[]
-  upsertCombinationBehavior: (draft: CombinationBehaviorDraft) => void
-  deleteCombinationBehavior: (lookupId: string, ruleId: string) => void
-  upsertAlternateBehavior: (draft: AlternateBehaviorDraft) => void
-  deleteAlternateBehavior: (
-    lookupId: string,
-    ruleId: string,
-    alternate: string
-  ) => void
-  upsertSpacingBehavior: (draft: SpacingBehaviorDraft) => void
-  deleteSpacingBehavior: (lookupId: string, ruleId: string) => void
-  splitSpacingClassMember: (input: {
-    lookupId: string
-    ruleId: string
-    side: 'left' | 'right'
-    glyphId: string
-    counterpartGlyphId: string
-    value: number
-  }) => void
-  createGlyphVariant: (sourceGlyphId: string, newGlyphId: string) => void
+  insertGlyph: (glyph: GlyphData) => void
   upsertKerningPair: (
     left: GlyphSelector,
     right: GlyphSelector,
@@ -290,8 +273,6 @@ export interface GlobalState {
     glyphs: string[]
   }) => void
   deleteKerningGroup: (groupId: string) => void
-  upsertContextualBehavior: (draft: ContextualBehaviorDraft) => void
-  deleteContextualBehavior: (lookupId: string, ruleId: string) => void
   upsertAnchorBehavior: (draft: AnchorBehaviorDraft) => void
   deleteAnchorBehavior: (glyphId: string, anchorId: string) => void
   setSelectedNodeIds: (ids: string[]) => void
@@ -439,6 +420,14 @@ export interface GlobalState {
     savedDirtyIds?: string[],
     savedDeletedIds?: string[],
     savedRevision?: number
+  ) => void
+  // Stops autosave until the user saves on purpose or reloads.
+  setSaveConflict: (message: string) => void
+  restoreUnsavedGlyphs: (
+    unsaved: Pick<
+      GlobalState,
+      'fontData' | 'glyphEditTimes' | 'persistenceQueue'
+    >
   ) => void
   setPersistenceStatus: (
     status: PersistenceStatus,

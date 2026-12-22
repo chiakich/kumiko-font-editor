@@ -256,6 +256,23 @@ describe('OTF import → export round-trip', () => {
     expect(layerOf(reimported.fontData.glyphs.A).metrics.width).toBe(600)
   })
 
+  it('exports the default master, whichever master a glyph was left on', async () => {
+    const fontData = variableFontData()
+    fontData.glyphs.A = { ...fontData.glyphs.A!, activeLayerId: 'Bold' }
+    await saveProjectDraft({
+      id: 'canonical-default-master',
+      title: 'Canonical Default Master',
+      lastModified: 2,
+      fontData,
+    })
+    const blob = await exportCanonicalProjectAsBinary({
+      projectId: 'canonical-default-master',
+      format: 'otf',
+    })
+    const { fontData: exported } = await reimport(blob, 'default-master.otf')
+    expect(layerOf(exported.glyphs.A).metrics.width).toBe(500)
+  })
+
   it('uses CFF-safe names for variable build masters', () => {
     const names = makeVariableBuildMasterNames('MutatorSans', [
       { name: 'LightCondensed · support.crossbar' },

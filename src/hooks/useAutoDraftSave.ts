@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
-import { buildCurrentDraftFlushInput } from '@/store/currentDraftFlush'
 import { prepareDraftSaveWorker } from '@/lib/project/draftSaveWorkerClient'
-import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
 import {
   useStore,
   type PersistenceQueueState,
@@ -36,20 +34,9 @@ export function useAutoDraftSave() {
   const fontData = useStore((state) => state.fontData)
   const projectId = useStore((state) => state.projectId)
   const projectTitle = useStore((state) => state.projectTitle)
-  const dirtyGlyphIds = useStore((state) => state.dirtyGlyphIds)
-  const deletedGlyphIds = useStore((state) => state.deletedGlyphIds)
   const persistenceQueue = useStore((state) => state.persistenceQueue)
-  const glyphEditTimes = useStore((state) => state.glyphEditTimes)
-  const selectedLayerId = useStore((state) => state.selectedLayerId)
-  const selectedGlyphId = useStore((state) => state.selectedGlyphId)
-  const activeMasterId = useStore((state) => state.activeMasterId)
-  const editLocation = useStore((state) => state.editLocation)
-  const overviewSectionId = useStore((state) => state.overviewSectionId)
-  const overviewTopGlyphId = useStore((state) => state.overviewTopGlyphId)
-  const overviewGridState = useStore((state) => state.overviewGridState)
   const isDirty = useStore((state) => state.isDirty)
   const persistenceStatus = useStore((state) => state.persistenceStatus)
-  const markDraftSaved = useStore((state) => state.markDraftSaved)
   const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
   const flushCurrentDraft = useFlushCurrentDraft()
   const autosaveTimerRef = useRef<number | null>(null)
@@ -80,26 +67,7 @@ export function useAutoDraftSave() {
     }
 
     autosaveTimerRef.current = window.setTimeout(() => {
-      void flushPendingDraft(
-        buildCurrentDraftFlushInput({
-          activeMasterId,
-          deletedGlyphIds,
-          dirtyGlyphIds,
-          editLocation,
-          fontData,
-          glyphEditTimes,
-          markDraftSaved,
-          overviewGridState,
-          overviewSectionId,
-          overviewTopGlyphId,
-          persistenceQueue,
-          projectId,
-          projectTitle,
-          selectedGlyphId,
-          selectedLayerId,
-          setPersistenceStatus,
-        })
-      ).catch((error) => {
+      void flushCurrentDraft().catch((error) => {
         setPersistenceStatus('error', getErrorMessage(error))
         console.warn('Auto draft save failed.', error)
       })
@@ -112,23 +80,13 @@ export function useAutoDraftSave() {
       }
     }
   }, [
-    deletedGlyphIds,
-    dirtyGlyphIds,
-    editLocation,
+    flushCurrentDraft,
     fontData,
-    glyphEditTimes,
     isDirty,
-    markDraftSaved,
-    activeMasterId,
-    overviewGridState,
-    overviewSectionId,
-    overviewTopGlyphId,
     persistenceStatus,
     persistenceQueue,
     projectId,
     projectTitle,
-    selectedGlyphId,
-    selectedLayerId,
     setPersistenceStatus,
   ])
 

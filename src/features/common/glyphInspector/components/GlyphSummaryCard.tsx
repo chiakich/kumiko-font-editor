@@ -1,5 +1,6 @@
 import { Box, Button, Grid, GridItem, Stack, Text } from '@chakra-ui/react'
 import { NativeSelect } from '@/components/ui/native-select'
+import { GlyphFeatureTags } from '@/features/common/openTypeFeatures/components/GlyphFeatureTags'
 import { GlyphColorLabelPicker } from '@/features/common/glyphInspector/components/GlyphColorLabelPicker'
 import {
   getGlyphBlockLabel,
@@ -149,6 +150,7 @@ export function GlyphSummaryCard({
                 </Text>
               </GridItem>
             </Grid>
+            <GlyphFeatureTags glyphId={glyph.id} />
             <Button size="sm" onClick={onEnterEditor}>
               {t('glyphInspector.enterGlyphEditor')}
             </Button>

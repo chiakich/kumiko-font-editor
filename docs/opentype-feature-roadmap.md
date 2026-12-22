@@ -147,6 +147,37 @@ decode`）——`toPostScriptFontName` 在匯出層消毒（`fontBinaryFormat.ts
    直接編輯（selector 支援 `@ClassName`），其餘 rule kind 唯讀降級提示。
    contextual 等複雜 kind 仍待後續。
 
+### 工作區外框與總覽一致（2026-12）
+
+工作區改用與字符總覽相同的 `WorkspaceLayout` 三欄，手機上變成三個分頁：
+
+- 左欄 `FeatureNav`：依用途分組（`featureCatalog.ts`），顯示名稱而不只是 tag
+  （`featureNames`，中英各一份）。取代原本的 rail，也不再放開關。
+- 中欄：全部特性、單一特性、試打、字距表、字符類別。進入工作區先看到「全部特性」。
+- 右欄：各頁透過 `WorkspaceSidePanel` 放進自己的卡片。特性頁固定有即時對照
+  （`FeatureComparison`，範例文字由 `buildFeatureSample` 從規則產生），下面是設定
+  與收合的「技術資訊」（語言系統、lookup、原始段落）。
+
+兩種開關分開：「收進匯出的字型」只在特性頁，「預覽時套用」只在試打頁。
+
+### 規則卡片（2026-12）
+
+特性頁的規則一律用字符卡片（`components/rules/`），取代先前的 `FeatureRuleEditor`、
+`RuleTableView`、`SubstitutionGridView`。同一種 `GlyphTile` 換排法：替換 `a → a.ss01`、
+連字 `f i → fi`、字對 `A V −72`、看前後文時框起會變的字形。
+
+- 點卡片換字形或選類別。看前後文規則可以直接加前後字形、選替換結果；實際替換用的 lookup 由
+  `contextRuleEdit.ts` 代管，刪規則時一起刪。標記規則來自錨點，只能檢視、刪除。
+- `ruleList.ts` 決定分組、搜尋與能新增哪些規則。搜尋一個字就只找那個字，兩個字以上才比對名稱。
+- 卡片的輪廓由 `loadGlyphOutlines` 批次讀取，**不寫進 store**：寫進去會換掉 `fontData`，
+  預覽字型就得重編。
+- 超過 40 條才虛擬化（Public Sans 的 kern 有 1,384 條）。
+- 編輯器側欄「特性」用同一種卡片，列出目前字形參與的規則（`glyphRules.ts`），可以從這個字形
+  開始加規則；總覽的字符資訊列出它用在哪些特性。舊的 Combination / Alternate / Spacing /
+  Contextual 表格與對應的 `behaviors/*` 已移除，只剩錨點。
+- 沒填完的規則不寫進 FEA，也不擋匯出；看前後文規則用到的 lookup 若沒有完成的規則，才會擋。
+- 新特性要登記在字型用到的每個語系（`languageSystems.ts`），否則有 `latn` 表的字型打拉丁字不會套用。
+
 ### 家族化檢視與 kern 資料層（2026-08，UI 討論第二輪）
 
 「不同特性需要不同檢視」以 lookup 家族落地，而非 per-tag 面板：

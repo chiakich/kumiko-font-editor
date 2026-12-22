@@ -1,6 +1,14 @@
 import type { FeaNode, MarkAttachment } from '@/lib/openTypeFeatures/feaAst'
 import { escapeFeaNameString } from '@/lib/openTypeFeatures/feaFormat'
-import { getRawFeatureText } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import {
+  isSameLanguageSystem,
+  type LanguageSystemTags,
+} from '@/lib/openTypeFeatures/languageSystems'
+import {
+  getRawFeatureText,
+  isRawFeatureTextClassified,
+} from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import { isRuleIncomplete } from '@/lib/openTypeFeatures/incompleteRules'
 import type {
   FeatureEntry,
   FeatureParamName,
@@ -63,42 +71,11 @@ const markRuleMissingAnchorsComment = (rule: Rule) => ({
   value: `Cannot serialize rule ${rule.id}: mark positioning rule has no mark anchors`,
 })
 
-const selectorHasContent = (
-  selector: GlyphSelector,
-  populatedClassIds: ReadonlySet<string>
-) =>
-  selector.kind === 'glyph'
-    ? selector.glyph.trim().length > 0
-    : populatedClassIds.has(selector.classId)
-
-// A rule the user is still filling in (blank glyph fields from the visual
-// editor's "add rule", or a reference to a still-empty class) must not reach
-// the compiler as invalid FEA.
-const isRuleIncomplete = (
-  rule: Rule,
-  populatedClassIds: ReadonlySet<string>
-): boolean => {
-  switch (rule.kind) {
-    case 'singleSubstitution':
-      return (
-        !selectorHasContent(rule.target, populatedClassIds) ||
-        !rule.replacement.trim()
-      )
-    case 'ligatureSubstitution':
-      return (
-        rule.components.length < 2 ||
-        rule.components.some((glyph) => !glyph.trim()) ||
-        !rule.replacement.trim()
-      )
-    case 'pairPositioning':
-      return (
-        !selectorHasContent(rule.left, populatedClassIds) ||
-        !selectorHasContent(rule.right, populatedClassIds)
-      )
-    default:
-      return false
-  }
-}
+const createContentCheck =
+  (populatedClassIds: ReadonlySet<string>) => (selector: GlyphSelector) =>
+    selector.kind === 'glyph'
+      ? selector.glyph.trim().length > 0
+      : populatedClassIds.has(selector.classId)
 
 const ruleToNode = (
   rule: Rule,
@@ -106,7 +83,7 @@ const ruleToNode = (
   lookupNameById: Map<string, string>,
   populatedClassIds: ReadonlySet<string>
 ): FeaNode | null => {
-  if (isRuleIncomplete(rule, populatedClassIds)) {
+  if (isRuleIncomplete(rule, createContentCheck(populatedClassIds))) {
     return null
   }
   switch (rule.kind) {
@@ -515,21 +492,31 @@ const orderLookupsForSerialization = (
   return orderedLookups
 }
 
-const getRawFeatureTextForOutput = (state: OpenTypeFeaturesState) => {
-  const rawFeatureText = getRawFeatureText(state, { includeDisabled: false })
-  if (!rawFeatureText) return null
-
-  const isClassifiedIntoModel = (state.sourceSections ?? []).some(
-    (section) =>
-      section.textRef === 'rawFeatureText' &&
-      section.meta?.classifiedIntoModel === true &&
-      section.meta?.preserveRawTextInGeneratedFea === false
-  )
-  return isClassifiedIntoModel ? null : rawFeatureText
-}
+const COMMENT_OR_LANGUAGE_SYSTEM =
+  /#.*|\blanguagesystem\s+(\S+)\s+([^\s;]+)\s*;/g
 
 export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
-  const rawFeatureTextForOutput = getRawFeatureTextForOutput(state)
+  const languageSystems: LanguageSystemTags[] = [...state.languagesystems]
+  // Each of these may only be declared once, and before any feature.
+  const rawSource = (
+    isRawFeatureTextClassified(state)
+      ? undefined
+      : getRawFeatureText(state, { includeDisabled: false })
+  )?.replace(
+    COMMENT_OR_LANGUAGE_SYSTEM,
+    (match, script?: string, language?: string) => {
+      if (!script || !language) {
+        return match
+      }
+      const system = { script, language }
+      if (
+        !languageSystems.some((known) => isSameLanguageSystem(known, system))
+      ) {
+        languageSystems.push(system)
+      }
+      return ''
+    }
+  )
   const lookupById = new Map(state.lookups.map((lookup) => [lookup.id, lookup]))
   const lookupNameById = new Map(
     state.lookups.map((lookup) => [lookup.id, lookup.name])
@@ -606,14 +593,12 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
 
   const statements: FeaNode[] = [
     ...headerComments.map((value) => ({ kind: 'Comment' as const, value })),
-    ...(rawFeatureTextForOutput
-      ? [{ kind: 'Raw' as const, value: rawFeatureTextForOutput }]
-      : []),
-    ...state.languagesystems.map((languageSystem) => ({
+    ...languageSystems.map(({ script, language }) => ({
       kind: 'LanguageSystem' as const,
-      script: languageSystem.script,
-      language: languageSystem.language,
+      script,
+      language,
     })),
+    ...(rawSource?.trim() ? [{ kind: 'Raw' as const, value: rawSource }] : []),
     // `@name = [];` is invalid FEA — a still-empty class (just created in the
     // class manager) stays out of the document until it has members.
     ...state.glyphClasses

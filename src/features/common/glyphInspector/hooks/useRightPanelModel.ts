@@ -46,7 +46,6 @@ export function useRightPanelModel() {
   )
   const projectId = useStore((state) => state.projectId)
   const projectTitle = useStore((state) => state.projectTitle)
-  const glyphEditTimes = useStore((state) => state.glyphEditTimes)
   const hasLocalChanges = useStore((state) => state.hasLocalChanges)
   const localDirtyGlyphIds = useStore((state) => state.localDirtyGlyphIds)
   const localDeletedGlyphIds = useStore((state) => state.localDeletedGlyphIds)
@@ -66,7 +65,6 @@ export function useRightPanelModel() {
   const setSelectedLayerId = useStore((state) => state.setSelectedLayerId)
   const setActiveMasterId = useStore((state) => state.setActiveMasterId)
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
-  const markDraftSaved = useStore((state) => state.markDraftSaved)
   const { t } = useTranslation()
   const flushCurrentDraft = useFlushCurrentDraft()
   const selectedProjectMetadata = getProjectArchiveMetadata() as {
@@ -193,15 +191,12 @@ export function useRightPanelModel() {
     projectId,
     projectTitle,
     fontData,
-    selectedLayerId,
     hasGitHubSource,
     githubRepoFullName,
     canCommitToGitHub,
     hasBlockingQualityIssues: commitQualityReport.summary.hasBlockingIssues,
     localDirtyGlyphIds,
     localDeletedGlyphIds,
-    glyphEditTimes,
-    markDraftSaved,
   })
 
   const handleCoordinateChange = (axis: 'x' | 'y', value: string) => {

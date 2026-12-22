@@ -1,7 +1,5 @@
+import { FeatureRuleList } from '@/features/common/openTypeFeatures/components/rules/FeatureRuleList'
 import { FeaCodeEditor } from '@/features/common/openTypeFeatures/components/FeaCodeEditor'
-import { FeatureRuleEditor } from '@/features/common/openTypeFeatures/components/FeatureRuleEditor'
-import { RuleTableView } from '@/features/common/openTypeFeatures/components/RuleTableView'
-import { SubstitutionGridView } from '@/features/common/openTypeFeatures/components/SubstitutionGridView'
 import {
   Badge,
   Button,
@@ -18,7 +16,6 @@ import {
 } from '@/features/common/openTypeFeatures/components/OpenTypeDocumentPrimitives'
 import {
   deriveOpenTypeSourceSectionRecords,
-  findOpenTypeSourceSectionsForRecord,
   type FeatureRecord,
   type GeneratedFeaSourceMap,
   type OpenTypeFeaturesState,
@@ -45,105 +42,34 @@ export function FeatureDocument({
   onStateChange?: (next: OpenTypeFeaturesState) => void
 }) {
   const { t } = useTranslation()
-  const lookupIds = Array.from(
-    new Set(feature.entries.flatMap((entry) => entry.lookupIds))
-  )
-  const ruleCount = countFeatureRules(feature, state)
-  // One-to-one substitution features read best as a before/after proof sheet.
-  const lookupByIdForKinds = new Map(
-    state.lookups.map((lookup) => [lookup.id, lookup])
-  )
-  const featureRuleKinds = feature.entries
-    .flatMap((entry) => entry.lookupIds)
-    .flatMap((lookupId) =>
-      (lookupByIdForKinds.get(lookupId)?.rules ?? []).map((rule) => rule.kind)
-    )
-  const singleSubCount = featureRuleKinds.filter(
-    (kind) => kind === 'singleSubstitution'
-  ).length
-  const hasGrid = singleSubCount > 0
-  // Four views of the same feature: rule cards, the substitution proof sheet,
-  // a flat virtualized table that survives CJK-scale rule counts, and the
-  // generated FEA block. The default follows the feature's dominant shape.
-  const [mode, setMode] = useState<'visual' | 'grid' | 'table' | 'code'>(() => {
-    if (ruleCount > 100) {
-      return singleSubCount * 2 > ruleCount ? 'grid' : 'table'
-    }
-    return singleSubCount > 0 && singleSubCount === ruleCount
-      ? 'grid'
-      : 'visual'
-  })
-  const sourceSectionRecords = findOpenTypeSourceSectionsForRecord(state, {
-    kind: 'feature',
-    id: feature.id,
-  })
+  const [mode, setMode] = useState<'rules' | 'code'>('rules')
   const featureFea = extractGeneratedFeaForFeature(generatedFea, feature.id)
 
   return (
     <Stack gap={4}>
-      <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
-        <Metric
-          label={t('projectControl.scriptLanguageEntries')}
-          value={feature.entries.length}
-        />
-        <Metric label={t('projectControl.lookups')} value={lookupIds.length} />
-        <Metric
-          label={t('projectControl.rules')}
-          value={countFeatureRules(feature, state)}
-        />
-      </SimpleGrid>
       <HStack gap={1}>
-        <Button
-          size="2xs"
-          variant={mode === 'visual' ? 'solid' : 'outline'}
-          onClick={() => setMode('visual')}
-        >
-          {t('projectControl.featureModeVisual')}
-        </Button>
-        {hasGrid && fontData ? (
+        {(['rules', 'code'] as const).map((option) => (
           <Button
-            size="2xs"
-            variant={mode === 'grid' ? 'solid' : 'outline'}
-            onClick={() => setMode('grid')}
+            key={option}
+            size="xs"
+            variant={mode === option ? 'solid' : 'ghost'}
+            aria-pressed={mode === option}
+            onClick={() => setMode(option)}
           >
-            {t('projectControl.featureModeGrid')}
+            {t(
+              option === 'rules'
+                ? 'featureWorkspace.paneRules'
+                : 'projectControl.featureModeCode'
+            )}
           </Button>
-        ) : null}
-        {ruleCount > 0 ? (
-          <Button
-            size="2xs"
-            variant={mode === 'table' ? 'solid' : 'outline'}
-            onClick={() => setMode('table')}
-          >
-            {t('projectControl.featureModeTable')}
-          </Button>
-        ) : null}
-        <Button
-          size="2xs"
-          variant={mode === 'code' ? 'solid' : 'outline'}
-          onClick={() => setMode('code')}
-        >
-          {t('projectControl.featureModeCode')}
-        </Button>
+        ))}
       </HStack>
-      {mode === 'visual' && onStateChange ? (
-        <FeatureRuleEditor
-          state={state}
-          lookupIds={lookupIds}
-          fontData={fontData ?? null}
+      {mode === 'rules' && onStateChange ? (
+        <FeatureRuleList
+          key={feature.id}
           feature={feature}
-          onStateChange={onStateChange}
-        />
-      ) : mode === 'grid' && fontData ? (
-        <SubstitutionGridView
+          fontData={fontData ?? null}
           state={state}
-          lookupIds={lookupIds}
-          fontData={fontData}
-        />
-      ) : mode === 'table' && onStateChange ? (
-        <RuleTableView
-          state={state}
-          lookupIds={lookupIds}
           onStateChange={onStateChange}
         />
       ) : (
@@ -159,10 +85,6 @@ export function FeatureDocument({
           />
         </Field.Root>
       )}
-      <SourceSectionsDocument
-        emptyText={t('projectControl.noSourceSections')}
-        sourceSectionRecords={sourceSectionRecords}
-      />
     </Stack>
   )
 }
@@ -255,17 +177,4 @@ function extractGeneratedFeaForFeature(
   const lines = generatedFea.text.split('\n')
   const startIndex = Math.max(entry.lineStart - 2, 0)
   return lines.slice(startIndex, entry.lineEnd).join('\n')
-}
-
-function countFeatureRules(
-  feature: FeatureRecord,
-  state: OpenTypeFeaturesState
-) {
-  const lookupById = new Map(state.lookups.map((lookup) => [lookup.id, lookup]))
-  return feature.entries
-    .flatMap((entry) => entry.lookupIds)
-    .reduce((total, lookupId) => {
-      const lookup = lookupById.get(lookupId)
-      return total + (lookup?.rules.length ?? 0)
-    }, 0)
 }

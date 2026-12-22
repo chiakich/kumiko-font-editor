@@ -4,20 +4,26 @@ import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const flush = vi.fn()
+const flush = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useFlushCurrentDraft', () => ({
-  useFlushCurrentDraft: () => flush,
+  flushCurrentDraft: flush,
 }))
 
 import { ScreenErrorBoundary } from '@/features/common/screenError/ScreenErrorBoundary'
+import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
+
+vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 beforeEach(() => {
   flush.mockReset().mockResolvedValue(undefined)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  useStore.setState({ hasSaveConflict: false })
+})
 
 function BrokenScreen(): never {
   throw new Error('chunk is gone')
@@ -81,4 +87,16 @@ it('starts over on the next screen', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'switch' }))
   expect(screen.getByText('overview')).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('asks before it saves over the version of another window', async () => {
+  useStore.getState().setSaveConflict('conflict')
+  const { reload } = renderBroken()
+  await userEvent.click(screen.getByRole('button'))
+  expect(await screen.findByText('沒有存成功')).toBeVisible()
+  expect(flush).not.toHaveBeenCalled()
+
+  await userEvent.click(screen.getByRole('button', { name: '再試一次' }))
+  await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+  expect(flush.mock.calls[0]![0]).toMatchObject({ overwriteConflict: true })
 })

@@ -84,4 +84,32 @@ describe('glyph overview preview', () => {
     expect(preview.shapes).toHaveLength(2)
     expect(preview.shapes[1].transform).toBe('matrix(1 0.25 -0.5 1 10 20)')
   })
+
+  it('draws components from the master being shown', () => {
+    const base = makeGlyph('base')
+    const [layer] = Object.values(base.layers!)
+    base.layers!.bold = {
+      ...layer!,
+      id: 'bold',
+      paths: [...layer!.paths, { ...layer!.paths[0]!, id: 'path-2' }],
+    }
+    const host = makeGlyph('host', [
+      {
+        id: 'component-1',
+        glyphId: 'base',
+        x: 0,
+        y: 0,
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+      },
+    ])
+    const [hostLayer] = Object.values(host.layers!)
+    host.layers!.bold = { ...hostLayer!, id: 'bold' }
+
+    const glyphMap = { base, host }
+    const shapeOf = (layerId: string | null) =>
+      buildGlyphPreviewData(host, glyphMap, 1000, layerId).shapes[1]!.d
+    expect(shapeOf('bold').length).toBeGreaterThan(shapeOf(null).length)
+  })
 })

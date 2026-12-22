@@ -86,6 +86,7 @@ describe('canvas text input commit plan', () => {
           name: 'space',
           unicode: '0020',
           production: null,
+          width: 250,
         },
       ],
       text: 'AB你 ',

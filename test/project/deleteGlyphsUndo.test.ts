@@ -43,6 +43,7 @@ const save = async () => {
     fontData: state.fontData!,
     dirtyGlyphIds: state.dirtyGlyphIds,
     deletedGlyphIds: state.deletedGlyphIds,
+    projectQueued: state.persistenceQueue.projectQueued,
     glyphEditTimes: state.glyphEditTimes,
     selectedLayerId: state.selectedLayerId,
   })
