@@ -21,14 +21,15 @@ export const saveFontSettings = async (
   const { projectId, updateFontSettings } = useStore.getState()
   if (!projectId || Object.keys(renamedAxes).length === 0) {
     updateFontSettings(update)
-    return
+    return true
   }
   try {
     const glyphs = await loadGlyphsNamingAxes(projectId)
     const state = useStore.getState()
-    if (state.projectId !== projectId) return
+    if (state.projectId !== projectId) return false
     state.hydrateGlyphGeometry(glyphs, { geometryOnly: true })
     updateFontSettings(update, renamedAxes)
+    return true
   } catch (error) {
     toaster.create({
       title: i18n.t('projectControl.renameAxisFailed'),
@@ -37,5 +38,6 @@ export const saveFontSettings = async (
       duration: 6000,
       closable: true,
     })
+    return false
   }
 }

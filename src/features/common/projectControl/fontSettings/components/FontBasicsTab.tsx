@@ -18,6 +18,7 @@ import type { FontAxis } from '@/domain'
 import { NumberField } from '@/features/common/projectControl/fontSettings/components/fields'
 import { LocalizedNamesEditor } from '@/features/common/projectControl/fontSettings/components/LocalizedNamesEditor'
 import {
+  getNextAxis,
   makeId,
   parseNumber,
   toArrayDraftValue,
@@ -147,15 +148,7 @@ export function FontBasicsTab({
             onClick={() =>
               onAxesChange([
                 ...axes,
-                {
-                  draftId: makeId('axis'),
-                  name: 'weight',
-                  label: t('projectControl.weight'),
-                  tag: 'wght',
-                  minValue: 100,
-                  defaultValue: 400,
-                  maxValue: 900,
-                },
+                { ...getNextAxis(axes), draftId: makeId('axis') },
               ])
             }
           >

@@ -6,7 +6,6 @@ import {
   HStack,
   Input,
   Portal,
-  SimpleGrid,
   Stack,
   Text,
 } from '@chakra-ui/react'
@@ -32,22 +31,28 @@ import {
   buildCopiedMasterLayer,
   buildEmptyMasterLayer,
 } from '@/font/masterLayerBuilders'
-import { getGlyphMasterLayerForSource } from '@/font/designspaceLocation'
+import {
+  getGlyphMasterLayerForSource,
+  locationsMatch,
+} from '@/font/designspaceLocation'
+import { requireSavedDraft } from '@/hooks/useFlushCurrentDraft'
+import { AxisLocationFields } from '@/features/common/projectControl/fontSettings/components/AxisLocationFields'
 import { copyMasterKerning } from '@/lib/kerning/kerningPairSets'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
   makeId,
+  parseLocation,
   parseNumber,
   type SourceDraft,
 } from '@/features/common/projectControl/fontSettings/utils/model'
 import { useTranslation } from 'react-i18next'
 
 interface AddMasterModalProps {
-  isOpen: boolean
   axes: FontAxis[]
   sources: SourceDraft[]
+  onApply: () => Promise<boolean>
   onClose: () => void
-  onMasterAdded: (source: FontSource) => void
+  onSettled: () => void
 }
 
 // Compute the new master's layer for each in-memory (loaded) glyph, mirroring the
@@ -94,11 +99,11 @@ const buildLoadedGlyphLayers = (
 }
 
 export function AddMasterModal({
-  isOpen,
   axes,
   sources,
+  onApply,
   onClose,
-  onMasterAdded,
+  onSettled,
 }: AddMasterModalProps) {
   const { t } = useTranslation()
   const projectId = useStore((state) => state.projectId)
@@ -162,7 +167,13 @@ export function AddMasterModal({
       return
     }
     setIsBusy(true)
+    // The master is saved at once, so its axes have to be saved before it.
+    if (!(await onApply())) {
+      setIsBusy(false)
+      return
+    }
     try {
+      await requireSavedDraft()
       const source: FontSource = {
         id: makeId('source'),
         name: name || 'Master',
@@ -205,7 +216,6 @@ export function AddMasterModal({
         newGlyphs: result.createdGlyphs,
         kerning,
       })
-      onMasterAdded(source)
       toaster.create({
         title: t('projectControl.masterAdded'),
         description: t('projectControl.masterAddedDetail', {
@@ -216,7 +226,6 @@ export function AddMasterModal({
         duration: 4200,
         closable: true,
       })
-      onClose()
     } catch (error) {
       toaster.create({
         title: t('projectControl.masterImportFailed'),
@@ -226,13 +235,17 @@ export function AddMasterModal({
         closable: true,
       })
     } finally {
-      setIsBusy(false)
+      onSettled()
     }
   }
 
+  const sameLocation = sources.find((source) =>
+    locationsMatch(parseLocation(source.locationText), location, axes)
+  )
+
   return (
     <Dialog.Root
-      open={isOpen}
+      open
       size="lg"
       onOpenChange={(event) => {
         if (!event.open) {
@@ -408,28 +421,20 @@ export function AddMasterModal({
                 </Field.Root>
 
                 {axes.length > 0 ? (
-                  <SimpleGrid columns={{ base: 1, lg: 3 }} gap={3}>
-                    {axes.map((axis) => (
-                      <Field.Root key={axis.name}>
-                        <Field.Label textStyle="label">
-                          {axis.label || axis.name}
-                        </Field.Label>
-                        <Input
-                          value={String(
-                            location[axis.name] ?? axis.defaultValue
-                          )}
-                          onChange={(event) =>
-                            setLocation((current) => ({
-                              ...current,
-                              [axis.name]:
-                                parseNumber(event.target.value) ??
-                                axis.defaultValue,
-                            }))
-                          }
-                        />
-                      </Field.Root>
-                    ))}
-                  </SimpleGrid>
+                  <AxisLocationFields
+                    axes={axes}
+                    location={location}
+                    onChange={setLocation}
+                  />
+                ) : null}
+                {sameLocation ? (
+                  <Text fontSize="xs" color="mutedForeground">
+                    {axes.length > 0
+                      ? t('projectControl.masterLocationTaken', {
+                          name: sameLocation.name,
+                        })
+                      : t('projectControl.masterNeedsAxis')}
+                  </Text>
                 ) : null}
 
                 {method === 'font' ? (

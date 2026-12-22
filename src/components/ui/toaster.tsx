@@ -12,7 +12,8 @@ import {
 } from '@chakra-ui/react'
 
 export const toaster = createToaster({
-  placement: 'bottom-end',
+  // The buttons that finish a dialog are at the other end.
+  placement: 'bottom-start',
   pauseOnPageIdle: true,
 })
 

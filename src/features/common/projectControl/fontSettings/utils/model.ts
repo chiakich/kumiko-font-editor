@@ -131,6 +131,34 @@ export const toFontAxes = (drafts: AxisDraft[]): FontAxis[] =>
     return axis as FontAxis
   })
 
+const axisPresets = [
+  ['weight', 'wght', 'Weight', 100, 400, 900],
+  ['width', 'wdth', 'Width', 50, 100, 200],
+  ['slant', 'slnt', 'Slant', -15, 0, 0],
+  ['optical size', 'opsz', 'Optical Size', 8, 14, 144],
+  ['italic', 'ital', 'Italic', 0, 0, 1],
+] as const
+
+const makeCustomAxisPreset = (axes: FontAxis[]) => {
+  let number = 1
+  while (axes.some(({ tag }) => tag === `AX${String(number).padStart(2, '0')}`))
+    number += 1
+  const tag = `AX${String(number).padStart(2, '0')}`
+  return [`axis ${number}`, tag, `Axis ${number}`, 0, 0, 100] as const
+}
+
+export const getNextAxis = (axes: FontAxis[]): FontAxis => {
+  const [name, tag, label, minValue, defaultValue, maxValue] =
+    axisPresets.find(
+      (preset) =>
+        !axes.some(
+          (axis) =>
+            axis.tag === preset[1] || axis.name.toLowerCase() === preset[0]
+        )
+    ) ?? makeCustomAxisPreset(axes)
+  return { name, tag, label, minValue, defaultValue, maxValue }
+}
+
 export const listAxisNames = (axes: AxisDraft[]): AxisNames =>
   Object.fromEntries(axes.map(({ draftId, name }) => [draftId, name]))
 
