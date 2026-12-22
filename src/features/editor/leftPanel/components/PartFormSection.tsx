@@ -1,9 +1,11 @@
 import { Button, chakra, HStack, Spinner, Text, VStack } from '@chakra-ui/react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, PathData } from '@/domain'
+import { PartBatchDialog } from '@/features/editor/leftPanel/components/PartBatchDialog'
 import {
   usePartForms,
+  type PartBatchSource,
   type PartSource,
 } from '@/features/editor/leftPanel/hooks/usePartForms'
 import { buildPathSvg } from '@/lib/glyph/glyphPreviewData'
@@ -45,6 +47,7 @@ interface PartFormSectionProps {
 export function PartFormSection({ component, glyph }: PartFormSectionProps) {
   const { t } = useTranslation()
   const part = usePartForms(glyph, component)
+  const [batchSource, setBatchSource] = useState<PartBatchSource | null>(null)
   const glyphMap = useStore((state) => state.fontData?.glyphs)
 
   if (part.slots.length === 0 || !part.isEditable) {
@@ -160,6 +163,22 @@ export function PartFormSection({ component, glyph }: PartFormSectionProps) {
         <Text fontSize="xs" color="mutedForeground">
           {t('editor.partSourcesHint')}
         </Text>
+      ) : null}
+      {part.batchSource ? (
+        <Button
+          size="xs"
+          variant="outline"
+          alignSelf="flex-start"
+          onClick={() => setBatchSource(part.batchSource)}
+        >
+          {t('partBatch.open')}
+        </Button>
+      ) : null}
+      {batchSource ? (
+        <PartBatchDialog
+          source={batchSource}
+          onClose={() => setBatchSource(null)}
+        />
       ) : null}
     </VStack>
   )

@@ -7,6 +7,7 @@ import {
   findReplaceablePart,
   keepConsistentCuts,
   placePart,
+  planPartCopy,
   rankPartDonors,
   splitOutPart,
 } from '@/lib/components/partReplacement'
@@ -215,6 +216,62 @@ describe('cutting and placing a part', () => {
     const quadratic = [rect('q', 0, 0, 1, 1, 'quadratic')]
     expect(canShareLayer(cubic, quadratic)).toBe(false)
     expect(canShareLayer(cubic, [left])).toBe(true)
+  })
+})
+
+describe('copying a part to another glyph', () => {
+  const [slot] = findPartSlots(compositions, '休', matching('亻'))
+  const [targetSlot] = findPartSlots(compositions, '仕', matching('亻'))
+  const part = {
+    paths: [rect('ren', 60, -50, 350, 800)],
+    slot: slot!,
+    frame,
+  }
+  const planFor = (paths: PathData[]) =>
+    planPartCopy(part, { paths, slot: targetSlot!, frame })
+  const shi = rect('shi', 305, 15, 935, 785)
+
+  it('puts a missing part where the character needs it', () => {
+    const plan = planFor([shi])!
+    expect(plan.removed).toEqual([])
+    expect(plan.kept).toEqual([shi])
+    expect(getPathsBounds(plan.added)).toMatchObject({ yMin: -50, yMax: 800 })
+  })
+
+  it('keeps the position of the part it replaces', () => {
+    const plan = planFor([rect('ren2', 45, -40, 325, 790), shi])!
+    expect(plan.removed.map((path) => path.id)).toEqual(['ren2'])
+    const bounds = getPathsBounds(plan.added)!
+    expect((bounds.xMin + bounds.xMax) / 2).toBe(185)
+    expect((bounds.yMin + bounds.yMax) / 2).toBe(375)
+  })
+
+  it('tells glyphs that already have the same shape', () => {
+    const plan = planFor([rect('ren2', 45, -40, 335, 810), shi])!
+    expect(plan.isUnchanged).toBe(true)
+    expect(planFor([shi])!.isUnchanged).toBe(false)
+  })
+
+  it('trusts only parts of about the same size', () => {
+    const similar = planFor([rect('ren2', 45, -40, 325, 790), shi])!
+    expect(similar.isClear).toBe(true)
+    const wide = { ...part, paths: [rect('ren', 60, -50, 600, 800)] }
+    const target = [rect('ren2', 45, -40, 325, 790), shi]
+    expect(
+      planPartCopy(wide, { paths: target, slot: targetSlot!, frame })!.isClear
+    ).toBe(false)
+  })
+
+  it('does not trust a gap in an unfinished glyph', () => {
+    expect(planFor([shi])!.isClear).toBe(true)
+    expect(planFor([])!.isClear).toBe(false)
+    expect(planFor([rect('centred', 320, -50, 640, 800)])?.isClear).not.toBe(
+      true
+    )
+  })
+
+  it('leaves out glyphs whose strokes are merged', () => {
+    expect(planFor([rect('merged', 60, -50, 935, 805)])).toBeNull()
   })
 })
 
