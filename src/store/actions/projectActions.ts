@@ -81,11 +81,12 @@ const withLoadedGeometry = (
   if (isGlyphGeometryLoaded(existing)) {
     return existing
   }
-  const known = Object.fromEntries(
-    Object.entries(existing).filter(([, value]) => value !== undefined)
+  const known = Object.entries(existing).filter(
+    ([, value]) => isUnsaved || value !== undefined
   )
   return {
-    ...(isUnsaved ? existing : { ...loaded, ...known }),
+    ...loaded,
+    ...Object.fromEntries(known),
     layers: loaded.layers,
     layerOrder: loaded.layerOrder,
     sourceData: loaded.sourceData,

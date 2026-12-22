@@ -46,7 +46,7 @@ beforeEach(() => {
     glyphs: {
       A: makeGlyph('A'),
       B: makeGlyph('B'),
-      C: shellOf(makeGlyph('C')),
+      C: { ...shellOf(makeGlyph('C')), color: undefined },
     },
   }
   store().loadProjectState('project-a', 'Project A', fontData)
