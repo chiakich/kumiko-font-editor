@@ -6,7 +6,7 @@ import {
 } from '@/lib/openTypeFeatures/languageSystems'
 import {
   getRawFeatureText,
-  joinRawFeatureSnippets,
+  isRawFeatureTextClassified,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import type {
   FeatureEntry,
@@ -539,45 +539,22 @@ const orderLookupsForSerialization = (
   return orderedLookups
 }
 
-const getRawFeatureTextForOutput = (state: OpenTypeFeaturesState) => {
-  const classifiedSection = (state.sourceSections ?? []).find(
-    (section) =>
-      section.textRef === 'rawFeatureText' &&
-      section.meta?.classifiedIntoModel === true &&
-      section.meta?.preserveRawTextInGeneratedFea === false
-  )
-  if (!classifiedSection) {
-    return {
-      source: getRawFeatureText(state, { includeDisabled: false }),
-      addition: null,
-    }
-  }
-  // Snippets that were off while the rest became rules exist only as text. They
-  // may use classes and lookups of those rules, so they come last.
-  const unclassifiedIds = classifiedSection.meta?.unclassifiedSnippetIds
-  return {
-    source: null,
-    addition: Array.isArray(unclassifiedIds)
-      ? joinRawFeatureSnippets(
-          (state.rawFeatureSnippets ?? []).filter((snippet) =>
-            unclassifiedIds.includes(snippet.id)
-          ),
-          { includeDisabled: false }
-        )
-      : null,
-  }
-}
-
-const LANGUAGE_SYSTEM_STATEMENT =
-  /^[ \t]*languagesystem\s+(\S+)\s+([^\s;]+)\s*;[ \t]*\n?/gm
+const COMMENT_OR_LANGUAGE_SYSTEM =
+  /#.*|\blanguagesystem\s+(\S+)\s+([^\s;]+)\s*;/g
 
 export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
-  const rawOutput = getRawFeatureTextForOutput(state)
   const languageSystems: LanguageSystemTags[] = [...state.languagesystems]
   // Each of these may only be declared once, and before any feature.
-  const rawSource = rawOutput.source?.replace(
-    LANGUAGE_SYSTEM_STATEMENT,
-    (_, script: string, language: string) => {
+  const rawSource = (
+    isRawFeatureTextClassified(state)
+      ? undefined
+      : getRawFeatureText(state, { includeDisabled: false })
+  )?.replace(
+    COMMENT_OR_LANGUAGE_SYSTEM,
+    (match, script?: string, language?: string) => {
+      if (!script || !language) {
+        return match
+      }
       const system = { script, language }
       if (
         !languageSystems.some((known) => isSameLanguageSystem(known, system))
@@ -725,9 +702,6 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
           },
         ]
       }),
-    ...(rawOutput.addition
-      ? [{ kind: 'Raw' as const, value: rawOutput.addition }]
-      : []),
   ]
 
   return {

@@ -24,8 +24,7 @@ export const applyAutoFeatureSuggestion = (
   const { featureTag, languageSystem } = suggestion
   const state = languageSystem
     ? [{ ...languageSystem, language: 'dflt' }, languageSystem].reduce(
-        (current, system) =>
-          addLanguageSystem(current, system, suggestion.lookup.table),
+        addLanguageSystem,
         currentState
       )
     : currentState

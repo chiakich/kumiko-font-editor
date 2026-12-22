@@ -2,6 +2,7 @@ import { Box, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { FontData } from '@/domain'
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import { isFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
 import { ExportSwitch } from '@/features/featureWorkspace/ExportSwitch'
@@ -34,7 +35,11 @@ export function RawFeatureView({
       <WorkspaceCenter
         title={getFeatureName(t, tag)}
         tag={tag}
-        hint={t('featureWorkspace.rawFeatureHint')}
+        hint={
+          isRawFeatureTextClassified(state)
+            ? undefined
+            : t('featureWorkspace.rawFeatureHint')
+        }
       >
         {snippets.map((snippet) => (
           <Box
@@ -63,7 +68,11 @@ export function RawFeatureView({
           />
         </SidePanelCard>
         <SidePanelCard title={t('featureWorkspace.featureSettings')}>
-          {snippets.length > 0 ? (
+          {isRawFeatureTextClassified(state) ? (
+            <Text fontSize="xs" color="mutedForeground">
+              {t('featureWorkspace.rawFeatureLeftOut')}
+            </Text>
+          ) : snippets.length > 0 ? (
             <ExportSwitch
               state={state}
               tag={tag}
