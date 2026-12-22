@@ -1,3 +1,4 @@
+import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import {
   hasKerningForOrientation,
   getMasterKerningPairs,
@@ -110,11 +111,28 @@ const loadCanonicalGlyphs = async (
   return glyphs
 }
 
-export const exportCanonicalProjectAsBinary = async (input: {
-  projectId: string
-  format: BinaryFontExportFormat
-  batchSize?: number
-}) => {
+interface FeatureExportOptions {
+  // For features that do not compile. Kerning of the project is kept.
+  withoutFeatures?: boolean
+}
+
+const loadExportFontData = (
+  project: KumikoProjectRecord,
+  { withoutFeatures }: FeatureExportOptions
+) => {
+  const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
+  return withoutFeatures
+    ? { ...fontData, openTypeFeatures: undefined }
+    : fontData
+}
+
+export const exportCanonicalProjectAsBinary = async (
+  input: {
+    projectId: string
+    format: BinaryFontExportFormat
+    batchSize?: number
+  } & FeatureExportOptions
+) => {
   const project = await loadKumikoProjectRecord(input.projectId)
   if (!project) {
     throw new Error('找不到 Kumiko 專案')
@@ -130,7 +148,7 @@ export const exportCanonicalProjectAsBinary = async (input: {
     input.batchSize
   )
 
-  const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
+  const fontData = loadExportFontData(project, input)
   const defaultMasterId = getDefaultMasterId(fontData, glyphs)
 
   return exportGlyphListAsBinary({
@@ -150,12 +168,14 @@ export const exportCanonicalProjectAsBinary = async (input: {
   })
 }
 
-export const exportCanonicalProjectInstanceAsBinary = async (input: {
-  projectId: string
-  format: BinaryFontExportFormat
-  instanceId: string
-  batchSize?: number
-}) => {
+export const exportCanonicalProjectInstanceAsBinary = async (
+  input: {
+    projectId: string
+    format: BinaryFontExportFormat
+    instanceId: string
+    batchSize?: number
+  } & FeatureExportOptions
+) => {
   const project = await loadKumikoProjectRecord(input.projectId)
   if (!project) {
     throw new Error('找不到 Kumiko 專案')
@@ -177,7 +197,7 @@ export const exportCanonicalProjectInstanceAsBinary = async (input: {
     glyphIds,
     input.batchSize
   )
-  const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
+  const fontData = loadExportFontData(project, input)
   const baked = bakeStaticInstanceGlyphs({
     fontData,
     glyphs,
@@ -622,16 +642,18 @@ const formatIncompatibleMasterError = (glyphNames: string[]) => {
   return `無法匯出 Variable OTF：${glyphNames.length} 個 glyph 各 master 結構不相容（節點/component 數量或順序不一致）：${preview}${suffix}`
 }
 
-export const exportCanonicalProjectAsVariableOtf = async (input: {
-  projectId: string
-  batchSize?: number
-}) => {
+export const exportCanonicalProjectAsVariableOtf = async (
+  input: {
+    projectId: string
+    batchSize?: number
+  } & FeatureExportOptions
+) => {
   const project = await loadKumikoProjectRecord(input.projectId)
   if (!project) {
     throw new Error('找不到 Kumiko 專案')
   }
 
-  const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
+  const fontData = loadExportFontData(project, input)
   const axes = fontData.axes?.axes ?? []
   const regularSources = Object.values(fontData.sources ?? {})
   if (axes.length === 0 || regularSources.length <= 1) {
