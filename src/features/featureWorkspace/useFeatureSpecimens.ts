@@ -3,7 +3,9 @@ import {
   shapeTextWithHarfBuzz,
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
-import type { FontData } from '@/domain'
+import type { FontData, KerningPair } from '@/domain'
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
+import { useStore } from '@/store'
 import { getShapingPreviewFontBuffer } from '@/features/common/openTypeFeatures/utils/shapingPreviewFont'
 import {
   buildDisabledFeatureList,
@@ -14,7 +16,10 @@ import { PREVIEW_GLYPH_PLACEHOLDER } from '@/features/common/openTypeFeatures/ut
 import type { ShapingPreviewRun } from '@/features/common/openTypeFeatures/hooks/useShapingPreview'
 
 // First kerning pair whose two sides resolve to real glyphs.
-const sampleProjectKerningPair = (fontData: FontData): string[] => {
+const sampleProjectKerningPair = (
+  fontData: FontData,
+  kerningPairs: KerningPair[]
+): string[] => {
   const groups = fontData.kerningGroups ?? []
   const resolve = (selector: {
     kind: 'glyph' | 'class'
@@ -34,7 +39,7 @@ const sampleProjectKerningPair = (fontData: FontData): string[] => {
     )
     return group?.glyphs.find((glyphId) => fontData.glyphs[glyphId]) ?? null
   }
-  for (const pair of fontData.kerningPairs ?? []) {
+  for (const pair of kerningPairs) {
     const left = resolve(pair.left)
     const right = resolve(pair.right)
     if (left && right && pair.value !== 0) {
@@ -60,6 +65,7 @@ export const useFeatureSpecimens = (input: {
   enabled: boolean
 }) => {
   const { fontData, openTypeFeatures, enabled } = input
+  const activeMasterId = useStore((state) => state.activeMasterId)
   const [result, setResult] = useState<{
     state: OpenTypeFeaturesState | undefined
     byTag: Map<string, FeatureSpecimen>
@@ -70,20 +76,20 @@ export const useFeatureSpecimens = (input: {
     if (!openTypeFeatures) {
       return []
     }
-    const hasProjectKerning = (fontData?.kerningPairs?.length ?? 0) > 0
+    const kerningPairs = getMasterKerningPairs(fontData ?? {}, activeMasterId)
     return listPreviewFeatureToggles(
       openTypeFeatures,
       'ltr',
-      hasProjectKerning ? ['kern'] : []
+      kerningPairs.length > 0 ? ['kern'] : []
     ).map((toggle) => {
       let glyphs = buildFeatureSpecimenGlyphs(openTypeFeatures, toggle.tag)
       // Synthesized kern has no IR rules; sample the first project pair.
       if (glyphs.length === 0 && toggle.tag === 'kern' && fontData) {
-        glyphs = sampleProjectKerningPair(fontData)
+        glyphs = sampleProjectKerningPair(fontData, kerningPairs)
       }
       return { tag: toggle.tag, glyphs }
     })
-  }, [openTypeFeatures, fontData])
+  }, [activeMasterId, openTypeFeatures, fontData])
 
   useEffect(() => {
     if (!enabled || !fontData || !openTypeFeatures) {
@@ -94,7 +100,8 @@ export const useFeatureSpecimens = (input: {
       try {
         const buffer = await getShapingPreviewFontBuffer(
           fontData,
-          openTypeFeatures
+          openTypeFeatures,
+          activeMasterId
         )
         const allOff = buildDisabledFeatureList(
           listPreviewFeatureToggles(openTypeFeatures)
@@ -180,7 +187,7 @@ export const useFeatureSpecimens = (input: {
     return () => {
       cancelled = true
     }
-  }, [enabled, fontData, openTypeFeatures, samples])
+  }, [activeMasterId, enabled, fontData, openTypeFeatures, samples])
 
   const current = result && result.state === openTypeFeatures ? result : null
   return {

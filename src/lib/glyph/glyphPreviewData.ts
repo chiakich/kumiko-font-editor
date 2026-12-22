@@ -97,7 +97,7 @@ const buildGlyphPreviewShapes = (
     const nestedShapes = buildGlyphPreviewShapes(
       baseGlyph,
       glyphMap,
-      null,
+      layerId,
       nextVisited,
       depth + 1
     )

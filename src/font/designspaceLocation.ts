@@ -63,6 +63,44 @@ export const getOrderedGlyphLayers = (glyph: GlyphData) => {
   return ordered
 }
 
+export const getDefaultMasterId = (
+  fontData: Pick<FontData, 'axes' | 'kerningPairsByMaster' | 'sources'>
+): string | null => {
+  const sources = Object.values(fontData.sources ?? {})
+  if (sources.length < 2) {
+    return null
+  }
+  // Only the default master has no kerning entry of its own.
+  const unlisted = sources.filter(
+    (source) => !fontData.kerningPairsByMaster?.[source.id]
+  )
+  const candidates = unlisted.length > 0 ? unlisted : sources
+  const axes = fontData.axes?.axes ?? []
+  const atDefault = candidates.find((source) =>
+    locationsMatch(source.location, {}, axes)
+  )
+  return (atDefault ?? candidates[0]!).id
+}
+
+// activeLayerId is only where each glyph was last left, so it cannot say which
+// layer belongs to a whole font.
+export const withFirstMasterLayer = (
+  glyph: GlyphData,
+  masterIds: Array<string | null | undefined>
+): GlyphData => {
+  const ordered = getOrderedGlyphLayers(glyph)
+  const layer =
+    masterIds
+      .map((masterId) => getGlyphMasterLayerForSource(glyph, masterId))
+      .find(Boolean) ??
+    ordered.find((candidate) => (candidate.type ?? 'master') === 'master') ??
+    ordered[0]
+  if (!layer || layer.id === glyph.activeLayerId) {
+    return glyph
+  }
+  return { ...glyph, activeLayerId: layer.id }
+}
+
 export const bracketLayerApplies = (
   layer: GlyphLayerData,
   location: Record<string, number>

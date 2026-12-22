@@ -4,6 +4,8 @@ import { compileManagedFontFeatures } from '@/lib/openTypeFeatures/compileManage
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
 import { useStore } from '@/store'
 import type { FontData } from '@/domain'
+import { getDefaultMasterId } from '@/font/designspaceLocation'
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
 
 // Undo history keeps old fontData objects alive, so buffers are not tied to
 // them: only the latest fonts are kept. Two compiled ones, because the kerning
@@ -13,6 +15,7 @@ const COMPILED_FONT_LIMIT = 2
 interface CompiledFont {
   fontData: FontData
   openTypeFeatures: OpenTypeFeaturesState | undefined
+  masterId: string | null
   buffer: Promise<ArrayBuffer>
 }
 
@@ -26,12 +29,14 @@ let outlineFont: {
   buffer: Promise<ArrayBuffer>
 } | null = null
 
-const getOutlineFontBuffer = (fontData: FontData) => {
+const getOutlineFontBuffer = (fontData: FontData, masterId: string | null) => {
   const { projectId } = useStore.getState()
   const { fontInfo, unitsPerEm, lineMetricsHorizontalLayout, glyphOrder } =
     fontData
+  const masterIds = [masterId, getDefaultMasterId(fontData)]
   const key = JSON.stringify([
     projectId,
+    masterIds,
     fontInfo,
     unitsPerEm,
     lineMetricsHorizontalLayout,
@@ -44,6 +49,7 @@ const getOutlineFontBuffer = (fontData: FontData) => {
     projectId,
     fontData: { fontInfo, unitsPerEm, lineMetricsHorizontalLayout },
     glyphs: getBinaryExportGlyphList(fontData),
+    masterIds,
   })
   outlineFont = { glyphs: fontData.glyphs, key, buffer }
   buffer.catch(() => {
@@ -56,19 +62,24 @@ const getOutlineFontBuffer = (fontData: FontData) => {
 
 const buildPreviewFontBuffer = async (
   fontData: FontData,
-  openTypeFeatures: OpenTypeFeaturesState | undefined
+  openTypeFeatures: OpenTypeFeaturesState | undefined,
+  masterId: string | null
 ): Promise<ArrayBuffer> => {
   // The outline serialization runs in a worker; the feature compile runs on
   // the shared persistent compiler worker. The main thread only coordinates.
-  const outlineBuffer = await getOutlineFontBuffer(fontData)
+  const outlineBuffer = await getOutlineFontBuffer(fontData, masterId)
   // The compiler takes its input buffer over, so it gets a copy.
   return compileManagedFontFeatures(
     outlineBuffer.slice(0),
     openTypeFeatures,
     {
       kerningGroups: fontData.kerningGroups,
-      kerningPairs: fontData.kerningPairs,
-      verticalKerningPairs: fontData.verticalKerningPairs,
+      kerningPairs: getMasterKerningPairs(fontData, masterId),
+      verticalKerningPairs: getMasterKerningPairs(
+        fontData,
+        masterId,
+        'vertical'
+      ),
       availableGlyphIds: new Set(
         getBinaryExportGlyphList(fontData).map((glyph) => glyph.id)
       ),
@@ -82,18 +93,21 @@ const buildPreviewFontBuffer = async (
 // identity: typing in the preview never recompiles, only editing does.
 export const getShapingPreviewFontBuffer = (
   fontData: FontData,
-  openTypeFeatures: OpenTypeFeaturesState | undefined
+  openTypeFeatures: OpenTypeFeaturesState | undefined,
+  masterId: string | null
 ): Promise<ArrayBuffer> => {
   const cached = compiledFonts.find(
     (font) =>
-      font.fontData === fontData && font.openTypeFeatures === openTypeFeatures
+      font.fontData === fontData &&
+      font.openTypeFeatures === openTypeFeatures &&
+      font.masterId === masterId
   )
   if (cached) {
     return cached.buffer
   }
-  const buffer = buildPreviewFontBuffer(fontData, openTypeFeatures)
+  const buffer = buildPreviewFontBuffer(fontData, openTypeFeatures, masterId)
   compiledFonts = [
-    { fontData, openTypeFeatures, buffer },
+    { fontData, openTypeFeatures, masterId, buffer },
     ...compiledFonts,
   ].slice(0, COMPILED_FONT_LIMIT)
   // A failed compile must not be sticky, or the preview can never recover.

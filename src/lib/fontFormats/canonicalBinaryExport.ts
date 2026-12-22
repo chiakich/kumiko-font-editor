@@ -14,8 +14,10 @@ import {
   type DesignspaceRule,
 } from '@/lib/fontFormats/designspace'
 import {
+  getDefaultMasterId,
   getOrderedGlyphLayers,
   locationsMatch,
+  withFirstMasterLayer,
 } from '@/font/designspaceLocation'
 import {
   listKumikoGlyphMetadataForProject,
@@ -118,9 +120,22 @@ export const exportCanonicalProjectAsBinary = async (input: {
     input.batchSize
   )
 
+  const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
+  const defaultMasterId = getDefaultMasterId(fontData)
+
   return exportGlyphListAsBinary({
-    fontData: kumikoRecordsToFontData(project, [], { metadataOnly: true }),
-    glyphs,
+    fontData: {
+      ...fontData,
+      kerningPairs: getMasterKerningPairs(fontData, defaultMasterId),
+      verticalKerningPairs: getMasterKerningPairs(
+        fontData,
+        defaultMasterId,
+        'vertical'
+      ),
+    },
+    glyphs: glyphs.map((glyph) =>
+      withFirstMasterLayer(glyph, [defaultMasterId])
+    ),
     format: input.format,
   })
 }

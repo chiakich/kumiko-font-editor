@@ -6,6 +6,8 @@ import {
   type ShapeTextResult,
 } from '@/lib/openTypeFeatures'
 import type { FontData } from '@/domain'
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
+import { useStore } from '@/store'
 import { getShapingPreviewFontBuffer } from '@/features/common/openTypeFeatures/utils/shapingPreviewFont'
 import {
   buildDisabledFeatureList,
@@ -51,6 +53,7 @@ export const useShapingPreview = (input: {
   initialLanguageOptionId?: string | null
 }) => {
   const { fontData, openTypeFeatures } = input
+  const activeMasterId = useStore((state) => state.activeMasterId)
   const [text, setText] = useState(input.initialText ?? '')
   const [direction, setDirection] = useState<PreviewDirection>(
     input.initialDirection ?? 'ltr'
@@ -80,9 +83,10 @@ export const useShapingPreview = (input: {
 
   // Kerning synthesized from project kerning data is a real feature in the
   // compiled preview font, so it gets a chip even with no IR kern feature.
-  const hasProjectKerning = (fontData?.kerningPairs?.length ?? 0) > 0
+  const hasProjectKerning =
+    getMasterKerningPairs(fontData ?? {}, activeMasterId).length > 0
   const hasProjectVerticalKerning =
-    (fontData?.verticalKerningPairs?.length ?? 0) > 0
+    getMasterKerningPairs(fontData ?? {}, activeMasterId, 'vertical').length > 0
   const toggles = useMemo(
     () =>
       listPreviewFeatureToggles(openTypeFeatures, direction, [
@@ -103,7 +107,7 @@ export const useShapingPreview = (input: {
     const requestId = (requestRef.current += 1)
     const timer = setTimeout(() => {
       setFontStatus({ state: 'compiling' })
-      getShapingPreviewFontBuffer(fontData, openTypeFeatures)
+      getShapingPreviewFontBuffer(fontData, openTypeFeatures, activeMasterId)
         .then((compiled) => {
           if (requestRef.current !== requestId) {
             return
@@ -134,7 +138,7 @@ export const useShapingPreview = (input: {
         })
     }, COMPILE_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [fontData, openTypeFeatures, wantsPreview])
+  }, [activeMasterId, fontData, openTypeFeatures, wantsPreview])
 
   const featureList = useMemo(
     () => buildShapingFeatureList(toggles, featureOverrides),

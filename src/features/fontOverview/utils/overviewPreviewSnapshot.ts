@@ -77,7 +77,7 @@ export const createOverviewGlyphPreviewSnapshot = (
     )
 
     for (const componentRef of layer.componentRefs) {
-      visit(componentRef.glyphId, null, depth + 1, nextVisited)
+      visit(componentRef.glyphId, currentLayerId, depth + 1, nextVisited)
     }
   }
 
