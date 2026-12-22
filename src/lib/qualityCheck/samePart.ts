@@ -1,4 +1,5 @@
 import type { GlyphGeometrySample } from '@/lib/qualityCheck/glyphSampling'
+import type { GeometryBounds } from '@/lib/qualityCheck/polygonGeometry'
 import type { PartSpacingAxis } from '@/lib/qualityCheck/partSpacingMetrics'
 import {
   buildRobustStat,
@@ -30,6 +31,7 @@ interface SamePartGroup {
   /** How the part changes as the rest of the glyph gets busier */
   slope: number
   stat: RadarRobustStat
+  complexity: RadarRobustStat
   exemplars: string[]
 }
 
@@ -69,6 +71,24 @@ const FLOORS: Record<SamePartMeasure, number> = {
   size: 0.012,
 }
 
+// Half enclosed, like the lower part in 启: it does not stand where the same
+// part does below others.
+const MAX_ENCLOSED = 0.5
+
+const isHalfEnclosed = (
+  axis: PartSpacingAxis,
+  [first, second]: [GeometryBounds, GeometryBounds]
+) => {
+  const [min, max] =
+    axis === 'horizontal'
+      ? (['xMin', 'xMax'] as const)
+      : (['yMin', 'yMax'] as const)
+  const shared =
+    Math.min(first[max], second[max]) - Math.max(first[min], second[min])
+  const smaller = Math.min(first[max] - first[min], second[max] - second[min])
+  return shared > MAX_ENCLOSED * smaller
+}
+
 const groupKey = ({ axis, index, part, measure }: PartMeasurement) =>
   `${axis}:${index}:${part}:${measure}`
 
@@ -86,6 +106,7 @@ const measureParts = ({
   }
   const { axis, firstCharacter, secondCharacter, partBounds, strokeWidths } =
     partSpacing
+  const hasUsualPlace = !isHalfEnclosed(axis, partBounds)
   return partBounds.flatMap((bounds, index) => {
     const [start, end, edge] =
       axis === 'horizontal'
@@ -98,7 +119,9 @@ const measureParts = ({
     const values: [SamePartMeasure, number][] = [
       ['stroke', strokeWidths[index]],
       ['edge', edge],
-      ['place', (start + end) / 2],
+      ...(hasUsualPlace
+        ? [['place', (start + end) / 2] as [SamePartMeasure, number]]
+        : []),
       ['size', end - start],
     ]
     return values.map(([measure, value]) => ({
@@ -157,7 +180,10 @@ export const buildSamePartGroups = (
       value: value - slope * complexity,
     }))
     const stat = buildRobustStat(adjusted.map(({ value }) => value))
-    if (!stat) {
+    const complexity = buildRobustStat(
+      occurrences.map((occurrence) => occurrence.complexity)
+    )
+    if (!stat || !complexity) {
       continue
     }
     const distance = ({ value }: { value: number }) =>
@@ -165,6 +191,7 @@ export const buildSamePartGroups = (
     groups.set(key, {
       slope,
       stat,
+      complexity,
       exemplars: adjusted
         .sort((left, right) => distance(left) - distance(right))
         .slice(0, MAX_EXEMPLARS + 1)
@@ -203,7 +230,13 @@ export const findSamePartDeviations = (
     if (
       measurement.measure === 'size' ||
       stat.p90 - stat.p10 > MAX_SPREAD * floor ||
-      isUnusual(measurement)
+      isUnusual(measurement) ||
+      // Strokes get thinner than the trend in the busiest glyphs, and bolder in
+      // the simplest ones.
+      (measurement.measure === 'stroke' &&
+        (zScore < 0
+          ? complexity > group.complexity.p90
+          : complexity < group.complexity.p10))
     ) {
       return []
     }

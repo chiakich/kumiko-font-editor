@@ -11,11 +11,19 @@ interface Drawing {
   bottom?: number
   height?: number
   length?: number
+  isEnclosing?: boolean
 }
 
 const makeSample = (
   character: string,
-  { stroke = 60, left = 40, bottom = 0, height = 800, length = 5 }: Drawing = {}
+  {
+    stroke = 60,
+    left = 40,
+    bottom = 0,
+    height = 800,
+    length = 5,
+    isEnclosing = false,
+  }: Drawing = {}
 ) =>
   ({
     glyphId: character,
@@ -30,7 +38,12 @@ const makeSample = (
       overlapRatio: 0,
       strokeWidths: [stroke, 60],
       partBounds: [
-        { xMin: left, xMax: 250, yMin: bottom, yMax: bottom + height },
+        {
+          xMin: left,
+          xMax: isEnclosing ? 900 : 250,
+          yMin: bottom,
+          yMax: bottom + height,
+        },
         { xMin: 300, xMax: 960, yMin: 0, yMax: 800 },
       ],
     },
@@ -71,6 +84,12 @@ it('does not compare a part that is drawn in another shape', () => {
   ).toEqual([])
 })
 
+it('does not expect the usual position in a half enclosed glyph', () => {
+  expect(
+    compare(makeSample('around', { bottom: 60, isEnclosing: true }))
+  ).toEqual([])
+})
+
 it('needs enough glyphs that agree with each other', () => {
   const thin = makeSample('thin', { stroke: 50 })
   expect(compare(thin, good.slice(0, 8))).toEqual([])
@@ -90,4 +109,7 @@ it('expects thinner strokes beside a busier part', () => {
   expect(
     compare(makeSample('simple', { length: 4, stroke: 50 }), lighter)
   ).toEqual([['氵', 'stroke', -1]])
+  expect(
+    compare(makeSample('busiest', { length: 20, stroke: 20 }), lighter)
+  ).toEqual([])
 })
