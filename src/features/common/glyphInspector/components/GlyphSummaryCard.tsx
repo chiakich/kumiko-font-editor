@@ -1,5 +1,6 @@
 import { Box, Button, Grid, GridItem, Stack, Text } from '@chakra-ui/react'
 import { NativeSelect } from '@/components/ui/native-select'
+import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
 import { GlyphFeatureTags } from '@/features/common/openTypeFeatures/components/GlyphFeatureTags'
 import { GlyphColorLabelPicker } from '@/features/common/glyphInspector/components/GlyphColorLabelPicker'
 import {
@@ -10,7 +11,7 @@ import {
 } from '@/lib/glyph/glyphOverview'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 import type { GlyphData, GlyphLayerData, KumikoColor } from '@/domain'
-import type { WorkspaceView } from '@/store'
+import { useStore, type WorkspaceView } from '@/store'
 import { useTranslation } from 'react-i18next'
 import { PageSearch } from 'iconoir-react'
 
@@ -43,7 +44,7 @@ export function GlyphSummaryCard({
   const { t } = useTranslation()
 
   const overviewStats = getGlyphOverviewStats(glyph)
-  const glyphDisplayCharacter = getGlyphDisplayCharacter(glyph)
+  const glyphMap = useStore((state) => state.fontData?.glyphs)
 
   return (
     <Box
@@ -60,28 +61,22 @@ export function GlyphSummaryCard({
           lineHeight="0.88"
           pt={2}
         >
-          {glyph.name}
+          {getGlyphDisplayCharacter(glyph) ?? glyph.name}
         </Text>
         <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
           {glyph.id}
         </Text>
-        {workspaceView === 'overview' && (
+        {workspaceView === 'overview' && glyphMap && (
           <Box
             mt={1}
-            px={3}
-            py={4}
+            p={2}
+            h="128px"
             borderRadius="sm"
             bg="background"
-            textAlign="center"
+            color="foreground"
+            fontSize="7xl"
           >
-            <Text
-              fontSize={glyphDisplayCharacter ? '8xl' : '4xl'}
-              lineHeight={0.82}
-              color="foreground"
-              fontWeight="900"
-            >
-              {glyphDisplayCharacter ?? glyph.name}
-            </Text>
+            <GlyphArtwork glyph={glyph} glyphMap={glyphMap} />
           </Box>
         )}
         <GlyphColorLabelPicker

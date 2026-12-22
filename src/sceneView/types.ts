@@ -3,6 +3,7 @@
 export interface SceneModel {
   glyph?: PositionedGlyph
   glyphs?: PositionedGlyph[]
+  unitsPerEm?: number
   lineMetricsHorizontalLayout?: Record<
     string,
     {
