@@ -257,6 +257,7 @@ export function useCanvasSceneModelSync({
     } else {
       sceneController.sceneModel.textCursor = undefined
     }
+    sceneController.sceneModel.unitsPerEm = fontData?.unitsPerEm
     sceneController.sceneModel.lineMetricsHorizontalLayout =
       fontData?.lineMetricsHorizontalLayout
     const selectionPointIds = canEdit

@@ -68,6 +68,7 @@ export {
   isPathEndpointNode,
   lerp,
   orientOpenPathNodesForConnection,
+  getLayerMetrics,
   recomputeGlyphSidebearings,
   setNodeSegmentType,
   setNodeType,
