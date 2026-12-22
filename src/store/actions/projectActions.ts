@@ -28,6 +28,7 @@ import type {
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import { findSourceIdAtLocation } from '@/font/designspaceLocation'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
+import { isLayerOfMaster } from '@/lib/glyph/masterLayers'
 import { getProjectGlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
@@ -629,34 +630,50 @@ export const buildProjectActions = (
         }
         if (removed.length > 0 || renamed.length > 0) {
           const removedSet = new Set(removed)
+          const changedGlyphIds: string[] = []
           for (const glyph of Object.values(state.fontData.glyphs)) {
             if (!glyph.layers) {
               continue
             }
-            for (const id of removed) {
+            const removedLayers = Object.entries(glyph.layers).filter(
+              ([, layer]) => removed.some((id) => isLayerOfMaster(layer, id))
+            )
+            for (const [id] of removedLayers) {
               delete glyph.layers[id]
             }
+            if (removedLayers.length > 0) changedGlyphIds.push(glyph.id)
             for (const id of renamed) {
               if (glyph.layers[id]) {
                 glyph.layers[id].name = nextSources[id].name
               }
             }
             if (glyph.layerOrder) {
-              glyph.layerOrder = glyph.layerOrder.filter(
-                (id) => !removedSet.has(id)
-              )
+              const { layers } = glyph
+              glyph.layerOrder = glyph.layerOrder.filter((id) => layers[id])
             }
-            if (glyph.activeLayerId && removedSet.has(glyph.activeLayerId)) {
+            if (glyph.activeLayerId && !glyph.layers[glyph.activeLayerId]) {
               glyph.activeLayerId =
                 glyph.layerOrder?.[0] ?? Object.keys(glyph.layers)[0] ?? null
             }
           }
+          markGlyphsDirty(state, changedGlyphIds)
           if (state.activeMasterId && removedSet.has(state.activeMasterId)) {
             state.activeMasterId = Object.keys(nextSources)[0] ?? null
             state.selectedLayerId = state.activeMasterId
             state.editLocation = state.activeMasterId
               ? { ...nextSources[state.activeMasterId].location }
               : {}
+          }
+          const selected =
+            state.selectedGlyphId &&
+            state.fontData.glyphs[state.selectedGlyphId]
+          if (
+            selected &&
+            selected.layers &&
+            state.selectedLayerId &&
+            !selected.layers[state.selectedLayerId]
+          ) {
+            state.selectedLayerId = state.activeMasterId
           }
         }
       }

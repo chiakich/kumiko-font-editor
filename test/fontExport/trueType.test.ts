@@ -1,6 +1,6 @@
 import opentype from 'opentype.js'
 import { loadPyodide } from 'pyodide'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { GlyphData, PathNode } from '@/domain'
 import { readFontTables } from '@/lib/fontFormats/cmapTable'
 import { getQuadraticControls } from '@/lib/fontFormats/cubicToQuadratic'
@@ -11,6 +11,9 @@ import {
 } from '@/lib/fontFormats/fontBinaryFormat'
 import { FONTTOOLS_COMPILER_PYTHON } from '@/lib/openTypeFeatures/fontToolsCompilerPython'
 import { shapeTextWithHarfBuzz } from '@/lib/openTypeFeatures/shapeTextWithHarfBuzz'
+
+// Starting fontTools takes seconds on slow machines.
+vi.setConfig({ testTimeout: 30_000 })
 
 type Drawn = [x: number, y: number, segment?: 'cubic' | 'quadratic']
 

@@ -1,4 +1,5 @@
 import { Button, Tabs } from '@chakra-ui/react'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { TabbedModal } from '@/components/shared/TabbedModal'
 import { useMemo, useState } from 'react'
 import { FontBasicsTab } from '@/features/common/projectControl/fontSettings/components/FontBasicsTab'
@@ -167,13 +168,18 @@ export function FontSettingsModal({
   }
   const [initialUpdate] = useState(buildUpdate)
 
-  const apply = async () => {
-    // Another window may have changed the rest since this dialog was opened.
-    const changes = Object.entries(buildUpdate()).filter(
+  const [isAskingToDiscard, setIsAskingToDiscard] = useState(false)
+
+  // Another window may have changed the rest since this dialog was opened.
+  const listChanges = () =>
+    Object.entries(buildUpdate()).filter(
       ([key, value]) =>
         JSON.stringify(value) !==
         JSON.stringify(initialUpdate[key as keyof typeof initialUpdate])
     )
+
+  const apply = async () => {
+    const changes = listChanges()
     return (
       changes.length === 0 ||
       (await onSave(Object.fromEntries(changes), renamedAxes))
@@ -185,6 +191,9 @@ export function FontSettingsModal({
     onClose()
   }
 
+  const handleClose = () =>
+    listChanges().length > 0 ? setIsAskingToDiscard(true) : onClose()
+
   return (
     <TabbedModal
       open={isOpen}
@@ -194,7 +203,7 @@ export function FontSettingsModal({
       contentProps={{ h: '90vh' }}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={handleClose}>
             {t('projectControl.close')}
           </Button>
           <Button onClick={handleSave} disabled={!fontData}>
@@ -211,7 +220,7 @@ export function FontSettingsModal({
         </>
       }
       onActiveTabIndexChange={setActiveTabIndex}
-      onClose={onClose}
+      onClose={handleClose}
     >
       <Tabs.Content value="0" p={0} h="100%" overflow="auto">
         <FontBasicsTab
@@ -273,6 +282,17 @@ export function FontSettingsModal({
           onSupplementalTextChange={setSupplementalText}
         />
       </Tabs.Content>
+      {isAskingToDiscard ? (
+        <ConfirmDialog
+          title={t('projectControl.discardSettings')}
+          cancelLabel={t('projectControl.keepEditing')}
+          confirmLabel={t('projectControl.discard')}
+          onCancel={() => setIsAskingToDiscard(false)}
+          onConfirm={onClose}
+        >
+          {t('projectControl.discardSettingsBody')}
+        </ConfirmDialog>
+      ) : null}
     </TabbedModal>
   )
 }

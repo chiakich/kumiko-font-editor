@@ -9,6 +9,7 @@ import {
   Text,
   Field,
 } from '@chakra-ui/react'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import type { FontAxis } from '@/domain'
 import { AxisLocationFields } from '@/features/common/projectControl/fontSettings/components/AxisLocationFields'
 import { NumberField } from '@/features/common/projectControl/fontSettings/components/fields'
@@ -38,6 +39,7 @@ export function FontSourcesTab({
 }: FontSourcesTabProps) {
   const { t } = useTranslation()
   const [isAddOpen, setIsAddOpen] = useState(false)
+  const [removing, setRemoving] = useState<SourceDraft | null>(null)
 
   const updateSource = (index: number, update: Partial<SourceDraft>) => {
     onSourcesChange(
@@ -64,6 +66,21 @@ export function FontSourcesTab({
           onClose={() => setIsAddOpen(false)}
           onSettled={onClose}
         />
+      ) : null}
+
+      {removing ? (
+        <ConfirmDialog
+          title={t('projectControl.removeMaster')}
+          cancelLabel={t('projectControl.keep')}
+          confirmLabel={t('projectControl.remove')}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            onSourcesChange(sources.filter(({ id }) => id !== removing.id))
+            setRemoving(null)
+          }}
+        >
+          {t('projectControl.removeMasterBody', { name: removing.name })}
+        </ConfirmDialog>
       ) : null}
 
       {sources.map((source, index) => (
@@ -129,11 +146,8 @@ export function FontSourcesTab({
             <Button
               size="sm"
               variant="ghost"
-              onClick={() =>
-                onSourcesChange(
-                  sources.filter((_, itemIndex) => itemIndex !== index)
-                )
-              }
+              disabled={sources.length === 1}
+              onClick={() => setRemoving(source)}
             >
               {t('projectControl.remove')}
             </Button>
