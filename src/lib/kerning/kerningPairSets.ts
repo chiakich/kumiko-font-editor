@@ -1,3 +1,4 @@
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
 import type { FontData, KerningPair } from '@/domain'
 
 type KerningPairSetsSource = Pick<
@@ -48,13 +49,27 @@ type MasterKerningRecords = Pick<
   'kerningPairsByMaster' | 'verticalKerningPairsByMaster'
 >
 
+export type MasterKerningSeed = Pick<
+  FontData,
+  'kerningPairs' | 'verticalKerningPairs'
+>
+
+export const copyMasterKerning = (
+  fontData: KerningPairSetsSource,
+  masterId: string | null
+): MasterKerningSeed =>
+  structuredClone({
+    kerningPairs: getMasterKerningPairs(fontData, masterId),
+    verticalKerningPairs: getMasterKerningPairs(fontData, masterId, 'vertical'),
+  })
+
 // Non-default masters must carry their own entry for every orientation:
 // without one, edits and sync fall back to the canonical (default master's)
 // set and silently overwrite it.
 export const seedMasterKerningEntries = (
   fontData: MasterKerningRecords,
   masterId: string,
-  seed?: { kerningPairs?: KerningPair[] }
+  seed?: MasterKerningSeed
 ) => {
   if (!fontData.kerningPairsByMaster?.[masterId]) {
     fontData.kerningPairsByMaster = {
@@ -65,7 +80,7 @@ export const seedMasterKerningEntries = (
   if (!fontData.verticalKerningPairsByMaster?.[masterId]) {
     fontData.verticalKerningPairsByMaster = {
       ...(fontData.verticalKerningPairsByMaster ?? {}),
-      [masterId]: [],
+      [masterId]: seed?.verticalKerningPairs ?? [],
     }
   }
 }

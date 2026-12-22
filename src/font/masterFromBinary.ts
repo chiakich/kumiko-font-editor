@@ -59,6 +59,8 @@ export const createImportedGlyphIndex = (
       return (
         byName.get(glyph.id) ??
         (glyph.name ? byName.get(glyph.name) : undefined) ??
+        // What older imports named glyph 0.
+        (glyph.id === 'glyph-0' ? byName.get('.notdef') : undefined) ??
         (unicode ? byUnicode.get(unicode) : undefined)
       )
     },
