@@ -571,6 +571,17 @@ export const listKumikoGlyphMetadataForProject = async (projectId: string) => {
   return records
 }
 
+export const filterKumikoGlyphRecords = async (
+  projectId: string,
+  isWanted: (record: KumikoGlyphRecord) => boolean
+) => {
+  const records: KumikoGlyphRecord[] = []
+  await scanKumikoGlyphRecords(projectId, (record) => {
+    if (isWanted(record)) records.push(record)
+  })
+  return records
+}
+
 // Everything the UFO export manifest needs, from a single pass. Asking for these
 // three projections separately meant three full reads of every glyph in the
 // project, which cost several times more than writing the files.
