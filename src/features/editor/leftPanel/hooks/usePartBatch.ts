@@ -178,6 +178,7 @@ export function usePartBatch(source: PartBatchSource) {
     isSelected,
     isPlanning,
     hasFailed,
+    hasNoReference: !isPlanning && usualCount === undefined,
     isUnusualSource:
       usualCount !== undefined && usualCount !== source.paths.length,
     setSelected: (changed: PartBatchItem[], isOn: boolean) => {

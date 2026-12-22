@@ -1203,7 +1203,8 @@
     "check": "請先確認（{{count}}）",
     "checkHint": "這些字的部件和多數字不太一樣、大小差得比較多，或字還沒畫完，請逐一看過再勾選。",
     "unusualSource": "「{{character}}」裡的這個部件，輪廓數和多數字不同，可能多切或少切了一筆，所以沒有預先勾選。",
-    "oneMaster": "只會改到「{{master}}」這個 master；其他 master 要另外套用，否則可能無法匯出可變字型。"
+    "oneMaster": "只會改到「{{master}}」這個 master；其他 master 要另外套用，否則可能無法匯出可變字型。",
+    "noReference": "還沒有其他字畫了這個部件，沒辦法對照，所以沒有預先勾選。"
   },
   "screenError": {
     "title": "這個畫面打不開",

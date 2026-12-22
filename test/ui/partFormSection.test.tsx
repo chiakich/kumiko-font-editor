@@ -240,6 +240,15 @@ it('selects nothing in advance when the source part looks badly cut', async () =
   expect(screen.getByRole('button', { name: '套用到 0 個字' })).toBeDisabled()
 })
 
+it('explains why nothing is selected without glyphs to compare', async () => {
+  const user = userEvent.setup()
+  setGlyphs([glyph('仕', [shi])])
+  renderWithProviders(<Section />)
+  await openBatch(user)
+  expect(screen.getByText(/沒辦法對照/)).toBeVisible()
+  expect(screen.getByRole('button', { name: '套用到 0 個字' })).toBeDisabled()
+})
+
 it('offers a swapped part to the glyphs that use its form', async () => {
   const user = userEvent.setup()
   renderWithProviders(<Section />)

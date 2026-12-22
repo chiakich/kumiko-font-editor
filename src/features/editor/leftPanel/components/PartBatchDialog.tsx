@@ -83,6 +83,10 @@ export function PartBatchDialog({ source, onClose }: PartBatchDialogProps) {
     batch.hasFailed && t('partBatch.planFailed'),
     batch.isUnusualSource &&
       t('partBatch.unusualSource', { character: source.character }),
+    batch.hasNoReference &&
+      view === 'missing' &&
+      items.length > 0 &&
+      t('partBatch.noReference'),
     masterName && t('partBatch.oneMaster', { master: masterName }),
     view === 'check' && items.length > 0 && t('partBatch.checkHint'),
   ].filter((note): note is string => Boolean(note))
