@@ -121,7 +121,7 @@ export const exportCanonicalProjectAsBinary = async (input: {
   )
 
   const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
-  const defaultMasterId = getDefaultMasterId(fontData)
+  const defaultMasterId = getDefaultMasterId(fontData, glyphs)
 
   return exportGlyphListAsBinary({
     fontData: {

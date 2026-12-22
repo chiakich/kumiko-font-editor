@@ -71,6 +71,7 @@ export const useFeatureSpecimens = (input: {
   const activeMasterId = useStore((state) => state.activeMasterId)
   const [result, setResult] = useState<{
     state: OpenTypeFeaturesState | undefined
+    masterId: string | null
     byTag: Map<string, FeatureSpecimen>
     error: string | null
   } | null>(null)
@@ -155,12 +156,18 @@ export const useFeatureSpecimens = (input: {
           })
         }
         if (!cancelled) {
-          setResult({ state: openTypeFeatures, byTag, error: null })
+          setResult({
+            state: openTypeFeatures,
+            masterId: activeMasterId,
+            byTag,
+            error: null,
+          })
         }
       } catch (error) {
         if (!cancelled) {
           setResult({
             state: openTypeFeatures,
+            masterId: activeMasterId,
             byTag: new Map(),
             error: error instanceof Error ? error.message : String(error),
           })
@@ -173,7 +180,10 @@ export const useFeatureSpecimens = (input: {
     }
   }, [activeMasterId, enabled, fontData, openTypeFeatures, samples])
 
-  const current = result && result.state === openTypeFeatures ? result : null
+  const current =
+    result?.state === openTypeFeatures && result?.masterId === activeMasterId
+      ? result
+      : null
   return {
     byTag: current?.byTag ?? null,
     error: current?.error ?? null,

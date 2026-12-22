@@ -4,7 +4,10 @@ import { compileManagedFontFeatures } from '@/lib/openTypeFeatures/compileManage
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
 import { useStore } from '@/store'
 import type { FontData } from '@/domain'
-import { getDefaultMasterId } from '@/font/designspaceLocation'
+import {
+  getDefaultMasterId,
+  listMasterIdsWithLayers,
+} from '@/font/designspaceLocation'
 import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
 
 // Undo history keeps old fontData objects alive, so buffers are not tied to
@@ -33,7 +36,10 @@ const getOutlineFontBuffer = (fontData: FontData, masterId: string | null) => {
   const { projectId } = useStore.getState()
   const { fontInfo, unitsPerEm, lineMetricsHorizontalLayout, glyphOrder } =
     fontData
-  const masterIds = [masterId, getDefaultMasterId(fontData)]
+  const masterIds = [
+    masterId,
+    getDefaultMasterId(fontData, Object.values(fontData.glyphs)),
+  ]
   const key = JSON.stringify([
     projectId,
     masterIds,
@@ -68,16 +74,21 @@ const buildPreviewFontBuffer = async (
   // The outline serialization runs in a worker; the feature compile runs on
   // the shared persistent compiler worker. The main thread only coordinates.
   const outlineBuffer = await getOutlineFontBuffer(fontData, masterId)
+  const kerningMasterId =
+    masterId &&
+    listMasterIdsWithLayers(Object.values(fontData.glyphs)).has(masterId)
+      ? masterId
+      : null
   // The compiler takes its input buffer over, so it gets a copy.
   return compileManagedFontFeatures(
     outlineBuffer.slice(0),
     openTypeFeatures,
     {
       kerningGroups: fontData.kerningGroups,
-      kerningPairs: getMasterKerningPairs(fontData, masterId),
+      kerningPairs: getMasterKerningPairs(fontData, kerningMasterId),
       verticalKerningPairs: getMasterKerningPairs(
         fontData,
-        masterId,
+        kerningMasterId,
         'vertical'
       ),
       availableGlyphIds: new Set(

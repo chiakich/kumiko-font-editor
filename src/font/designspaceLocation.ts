@@ -63,11 +63,29 @@ export const getOrderedGlyphLayers = (glyph: GlyphData) => {
   return ordered
 }
 
+export const listMasterIdsWithLayers = (glyphs: Iterable<GlyphData>) => {
+  const ids = new Set<string>()
+  for (const glyph of glyphs) {
+    glyph.layerOrder?.forEach((id) => ids.add(id))
+    for (const layer of Object.values(glyph.layers ?? {})) {
+      ids.add(layer.associatedMasterId ?? layer.id)
+    }
+  }
+  return ids
+}
+
+// null when the first master layer of each glyph is the best answer.
 export const getDefaultMasterId = (
-  fontData: Pick<FontData, 'axes' | 'kerningPairsByMaster' | 'sources'>
+  fontData: Pick<FontData, 'axes' | 'kerningPairsByMaster' | 'sources'>,
+  glyphs: Iterable<GlyphData>
 ): string | null => {
   const sources = Object.values(fontData.sources ?? {})
-  if (sources.length < 2) {
+  const layerIds = listMasterIdsWithLayers(glyphs)
+  // A font that began without sources has a "default" one that no layer names.
+  if (
+    sources.length === 0 ||
+    sources.some((source) => !layerIds.has(source.id))
+  ) {
     return null
   }
   // Only the default master has no kerning entry of its own.

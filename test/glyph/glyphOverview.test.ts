@@ -111,5 +111,9 @@ describe('glyph overview preview', () => {
     const shapeOf = (layerId: string | null) =>
       buildGlyphPreviewData(host, glyphMap, 1000, layerId).shapes[1]!.d
     expect(shapeOf('bold').length).toBeGreaterThan(shapeOf(null).length)
+
+    delete host.layers!.bold
+    const sparse = buildGlyphPreviewData(host, { ...glyphMap }, 1000, 'bold')
+    expect(sparse.shapes[1]!.d).toBe(shapeOf(null))
   })
 })

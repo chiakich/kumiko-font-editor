@@ -170,7 +170,7 @@ function PairPreview({
   const groups = useMemo(() => buildGroupIndex(fontData), [fontData])
   const leftGlyph = selectorSampleGlyph(pair.left, groups, fontData)
   const rightGlyph = selectorSampleGlyph(pair.right, groups, fontData)
-  const key = `${leftGlyph}|${rightGlyph}|${pair.value}`
+  const key = `${activeMasterId}|${leftGlyph}|${rightGlyph}|${pair.value}`
 
   useEffect(() => {
     if (!leftGlyph || !rightGlyph) {

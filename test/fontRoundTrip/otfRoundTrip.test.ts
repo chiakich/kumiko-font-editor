@@ -256,21 +256,33 @@ describe('OTF import → export round-trip', () => {
     expect(layerOf(reimported.fontData.glyphs.A).metrics.width).toBe(600)
   })
 
-  it('exports the default master, whichever master a glyph was left on', async () => {
-    const fontData = variableFontData()
-    fontData.glyphs.A = { ...fontData.glyphs.A!, activeLayerId: 'Bold' }
-    await saveProjectDraft({
-      id: 'canonical-default-master',
-      title: 'Canonical Default Master',
-      lastModified: 2,
-      fontData,
-    })
-    const blob = await exportCanonicalProjectAsBinary({
-      projectId: 'canonical-default-master',
-      format: 'otf',
-    })
-    const { fontData: exported } = await reimport(blob, 'default-master.otf')
-    expect(layerOf(exported.glyphs.A).metrics.width).toBe(500)
+  it('exports the original master, whatever order its layers are in', async () => {
+    const exportedWidth = async (id: string, fontData: FontData) => {
+      await saveProjectDraft({ id, title: id, lastModified: 2, fontData })
+      const blob = await exportCanonicalProjectAsBinary({
+        projectId: id,
+        format: 'otf',
+      })
+      const { fontData: exported } = await reimport(blob, `${id}.otf`)
+      return layerOf(exported.glyphs.A).metrics.width
+    }
+
+    const boldFirst = variableFontData()
+    boldFirst.glyphs.A = {
+      ...boldFirst.glyphs.A!,
+      layerOrder: ['Bold', 'Light'],
+    }
+    expect(await exportedWidth('bold-first', boldFirst)).toBe(500)
+
+    // Font Settings names the first master "default" when a font had no sources.
+    const addedBold = variableFontData()
+    const { Bold } = variableSources
+    addedBold.sources = {
+      default: { id: 'default', name: 'Regular', location: { Weight: 0 } },
+      Bold,
+    }
+    addedBold.kerningPairsByMaster = { default: [] }
+    expect(await exportedWidth('added-bold', addedBold)).toBe(500)
   })
 
   it('uses CFF-safe names for variable build masters', () => {
