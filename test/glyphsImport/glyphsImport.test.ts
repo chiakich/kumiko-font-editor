@@ -23,7 +23,7 @@ fontMaster = (
 glyphs = (
 {
 glyphname = A;
-unicode = 65;
+unicode = 0041;
 note = "Needs review";
 leftMetricsKey = H;
 rightMetricsKey = O;
@@ -58,7 +58,7 @@ paths = (
 },
 {
 glyphname = Aacute;
-unicode = 193;
+unicode = 00C1;
 layers = (
 { layerId = "m01"; width = 500; components = ( { identifier = "comp-A"; name = A; transform = "{1, 0, 0, 1, 50, 0}"; automaticAlignment = 0; userData = { componentFlag = 1; }; componentRole = base; } ); },
 { layerId = "m02"; width = 600; components = ( { name = A; } ); },
@@ -73,7 +73,7 @@ const G3 = `{
 .formatVersion = 3;
 familyName = "TestThree";
 unitsPerEm = 1000;
-Axes = ( { Name = Weight; Tag = wght; } );
+axes = ( { name = Weight; tag = wght; } );
 fontMaster = (
 { id = "M1"; name = Regular; axesValues = ( 100 ); },
 { id = "M2"; name = Bold; axesValues = ( 200 ); }

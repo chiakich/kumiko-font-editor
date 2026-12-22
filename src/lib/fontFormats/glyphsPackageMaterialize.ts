@@ -3,6 +3,8 @@ import {
   createGlyphsRecordFromFontDataGlyph,
   serializeOpenStepValue,
 } from '@/lib/fontFormats/glyphsExport'
+import { getGlyphsSourceFields } from '@/lib/fontFormats/canonicalGlyphsExport'
+import { makeGlyphsKerningGroupFields } from '@/lib/fontFormats/glyphsKerning'
 import { sanitizeGlyphsPackageFileName } from '@/lib/fontFormats/glyphsPackage'
 import {
   listKumikoGlyphMetadataForProject,
@@ -91,11 +93,14 @@ export async function* materializeGlyphsPackage(
 
   // Font-level fields only; glyph geometry is streamed separately below.
   const fontData = kumikoRecordsToFontData(project, [])
+  const groupFields = makeGlyphsKerningGroupFields(fontData, 3)
   const includeFontLevel = scope === 'all' || project.syncDirty === 1
 
   if (includeFontLevel) {
-    const document = createBaseGlyphsDocument(fontData, null)
-    document['.formatVersion'] = 3
+    const document = createBaseGlyphsDocument(fontData, null, {
+      formatVersion: 3,
+      sourceFields: getGlyphsSourceFields(project, 3),
+    })
     const fontInfoDocument = { ...document }
     delete fontInfoDocument.glyphs
     yield {
@@ -123,7 +128,8 @@ export async function* materializeGlyphsPackage(
       const glyphRecord = createGlyphsRecordFromFontDataGlyph(
         undefined,
         kumikoGlyphRecordToGlyphData(record),
-        3
+        3,
+        groupFields
       )
       yield {
         path: joinPath(root, 'glyphs', fileName),
