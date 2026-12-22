@@ -1,8 +1,17 @@
 import {
   hasKerningForOrientation,
   getMasterKerningPairs,
+  orientedKerning,
+  type KerningOrientation,
 } from '@/lib/kerning/resolveKerning'
-import { interpolateKerningPairsAtLocation } from '@/lib/kerning/interpolateKerning'
+import {
+  createKerningInterpolation,
+  interpolateKerningPairsAtLocation,
+} from '@/lib/kerning/interpolateKerning'
+import {
+  addAlternatesToGroups,
+  addAlternatesToPairs,
+} from '@/lib/kerning/alternateKerning'
 import {
   exportGlyphListAsBinary,
   type BinaryFontExportFormat,
@@ -43,6 +52,7 @@ import { activeLayer } from '@/domain/glyphLayer'
 import type {
   FontAxes,
   FontAxis,
+  FontData,
   FontExportInstance,
   FontSource,
   GlyphData,
@@ -489,6 +499,47 @@ const makeBracketAlternateGlyphs = (
     }
   })
 
+// Every master gets the same pairs, which is what varLib can merge.
+const listMasterKerning = (
+  fontData: FontData,
+  sources: VariableMasterSource[],
+  bracketLayers: BracketLayerSource[]
+) => {
+  const alternates = new Map<string, string[]>()
+  for (const { glyph, substituteName } of bracketLayers) {
+    alternates.set(glyph.id, [
+      ...(alternates.get(glyph.id) ?? []),
+      substituteName,
+    ])
+  }
+  const listPairs = (orientation: KerningOrientation) => {
+    const { kerningPairs = [] } = orientedKerning(fontData, orientation)
+    const interpolate = createKerningInterpolation(fontData, orientation)
+    return sources.map(({ location }) =>
+      addAlternatesToPairs(interpolate?.(location) ?? kerningPairs, alternates)
+    )
+  }
+  const horizontal = listPairs('horizontal')
+  const vertical = listPairs('vertical')
+  const isVarying = [horizontal, vertical].some(([first, ...others]) =>
+    others.some((pairs) =>
+      pairs.some(
+        ({ value }, index) =>
+          Math.round(value) !== Math.round(first[index].value)
+      )
+    )
+  )
+  return {
+    groups: addAlternatesToGroups(fontData.kerningGroups, alternates),
+    isVarying,
+    hasPairs: [horizontal, vertical].some(([pairs]) => pairs.length > 0),
+    pairs: sources.map((_, index) => ({
+      kerningPairs: horizontal[index],
+      verticalKerningPairs: vertical[index],
+    })),
+  }
+}
+
 const getVariableMasterSources = (
   regularSources: FontSource[],
   glyphs: GlyphData[],
@@ -531,7 +582,6 @@ const getVariableMasterSources = (
 interface BakedMaster {
   fileName: string
   buildNames: { familyName: string; styleName: string }
-  sourceId: string
   glyphs: GlyphData[]
   source: {
     filename: string
@@ -598,11 +648,6 @@ export const exportCanonicalProjectAsVariableOtf = async (input: {
     input.batchSize
   )
   const bracketLayerSources = getBracketLayerSources(glyphs)
-  const shouldCompileFeaturesBeforeVariableBuild = Boolean(
-    bracketLayerSources.length > 0 &&
-    fontData.openTypeFeatures &&
-    needsOpenTypeFeatureCompilationForBinaryExport(fontData.openTypeFeatures)
-  )
   const defaultLocation = Object.fromEntries(
     axes.map((axis) => [axis.name, axis.defaultValue])
   )
@@ -616,6 +661,23 @@ export const exportCanonicalProjectAsVariableOtf = async (input: {
   const variableSources = getVariableMasterSources(regularSources, glyphs, axes)
   const bracketAlternateGlyphs = makeBracketAlternateGlyphs(bracketLayerSources)
   const bracketRules = makeBracketRules(bracketLayerSources)
+  const masterKerning = listMasterKerning(
+    fontData,
+    variableSources,
+    bracketLayerSources
+  )
+  // Kerning can only vary when the masters have it, and the bracket rules of the
+  // merged font would not survive another compile.
+  const shouldCompileFeaturesBeforeVariableBuild =
+    masterKerning.isVarying ||
+    (bracketLayerSources.length > 0 &&
+      (masterKerning.hasPairs ||
+        Boolean(
+          fontData.openTypeFeatures &&
+          needsOpenTypeFeatureCompilationForBinaryExport(
+            fontData.openTypeFeatures
+          )
+        )))
   const familyName = fontData.fontInfo?.familyName || project.title || 'Kumiko'
   const variableBuildMasterNames = makeVariableBuildMasterNames(
     familyName,
@@ -629,13 +691,7 @@ export const exportCanonicalProjectAsVariableOtf = async (input: {
       ? fontData.openTypeFeatures
       : undefined,
     kerningGroups: shouldCompileFeaturesBeforeVariableBuild
-      ? fontData.kerningGroups
-      : undefined,
-    kerningPairs: shouldCompileFeaturesBeforeVariableBuild
-      ? fontData.kerningPairs
-      : undefined,
-    verticalKerningPairs: shouldCompileFeaturesBeforeVariableBuild
-      ? fontData.verticalKerningPairs
+      ? masterKerning.groups
       : undefined,
   }
   const bakedMasters: BakedMaster[] = variableSources.map((source, index) => {
@@ -660,7 +716,6 @@ export const exportCanonicalProjectAsVariableOtf = async (input: {
     return {
       fileName,
       buildNames,
-      sourceId: source.id,
       glyphs: baked.glyphs,
       source: {
         filename: fileName,
@@ -678,18 +733,14 @@ export const exportCanonicalProjectAsVariableOtf = async (input: {
   }
 
   const masters = await Promise.all(
-    bakedMasters.map(async (master) => {
+    bakedMasters.map(async (master, index) => {
       const blob = await exportGlyphListAsBinary({
         fontData: {
           ...masterFontData,
-          // Per-master pairs compile into each master, so varLib merges them
-          // into interpolated GPOS kerning deltas.
-          kerningPairs: shouldCompileFeaturesBeforeVariableBuild
-            ? getMasterKerningPairs(fontData, master.sourceId)
-            : undefined,
-          verticalKerningPairs: shouldCompileFeaturesBeforeVariableBuild
-            ? getMasterKerningPairs(fontData, master.sourceId, 'vertical')
-            : undefined,
+          kerningPairs: undefined,
+          verticalKerningPairs: undefined,
+          ...(shouldCompileFeaturesBeforeVariableBuild &&
+            masterKerning.pairs[index]),
         },
         glyphs: [...master.glyphs, ...bracketAlternateGlyphs],
         format: 'otf',
