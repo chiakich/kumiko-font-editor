@@ -220,13 +220,24 @@ interface ClassifiedContour {
   bounds: GeometryBounds
   /** +1 實心、-1 挖空（counter） */
   sign: number
+  /** The solid a counter is cut from; a solid points to itself */
+  solid: GeometryPoint[]
 }
 
-const boundsContain = (outer: GeometryBounds, inner: GeometryBounds) =>
-  outer.xMin <= inner.xMin &&
-  outer.xMax >= inner.xMax &&
-  outer.yMin <= inner.yMin &&
-  outer.yMax >= inner.yMax
+// Slack for parts that poke slightly past the counter they sit in.
+const BOUNDS_TOLERANCE_RATIO = 0.03
+
+const boundsContain = (outer: GeometryBounds, inner: GeometryBounds) => {
+  const tolerance =
+    BOUNDS_TOLERANCE_RATIO *
+    Math.max(inner.xMax - inner.xMin, inner.yMax - inner.yMin)
+  return (
+    outer.xMin <= inner.xMin + tolerance &&
+    outer.xMax >= inner.xMax - tolerance &&
+    outer.yMin <= inner.yMin + tolerance &&
+    outer.yMax >= inner.yMax - tolerance
+  )
+}
 
 const CONTAINMENT_SAMPLES = 8
 
@@ -247,6 +258,15 @@ const containsContour = (outer: GeometryPoint[], inner: GeometryPoint[]) => {
   return insideCount * 2 > sampleCount
 }
 
+// A contour pasted twice would otherwise count as its own counter.
+const isSameContour =
+  (area: number, bounds: GeometryBounds) => (candidate: ClassifiedContour) =>
+    Math.abs(candidate.area - area) < 1 &&
+    Math.abs(candidate.bounds.xMin - bounds.xMin) < 1 &&
+    Math.abs(candidate.bounds.xMax - bounds.xMax) < 1 &&
+    Math.abs(candidate.bounds.yMin - bounds.yMin) < 1 &&
+    Math.abs(candidate.bounds.yMax - bounds.yMax) < 1
+
 /**
  * 用輪廓包含層級判斷實心（+1）/挖空（-1），不依賴 winding。
  * 這可避免兩個方向相反的獨立實心輪廓互相抵消。
@@ -258,26 +278,42 @@ const classifyInkContours = (
   for (const polygon of polygons) {
     const area = Math.abs(getSignedArea(polygon))
     const bounds = getPolygonsBounds([polygon])
-    if (area > 0 && bounds) {
-      contours.push({ polygon, area, bounds, sign: 1 })
+    if (area > 0 && bounds && !contours.some(isSameContour(area, bounds))) {
+      contours.push({ polygon, area, bounds, sign: 1, solid: polygon })
     }
   }
   contours.sort((left, right) => right.area - left.area)
 
   for (let index = 0; index < contours.length; index += 1) {
     const contour = contours[index]
-    // bbox 預過濾：真巢狀必然 bbox 也巢狀，避免逐對做頂點取樣
-    const depth = contours
+    // bbox 預過濾：真巢狀的 bbox 也（幾乎）巢狀，避免逐對做頂點取樣
+    const containers = contours
       .slice(0, index)
       .filter(
         (candidate) =>
           boundsContain(candidate.bounds, contour.bounds) &&
           containsContour(candidate.polygon, contour.polygon)
-      ).length
-    contour.sign = depth % 2 === 0 ? 1 : -1
+      )
+    if (containers.length % 2 === 1) {
+      contour.sign = -1
+      contour.solid = containers[containers.length - 1].polygon
+    }
   }
 
   return contours
+}
+
+export const groupContoursBySolid = (polygons: GeometryPoint[][]) => {
+  const groups = new Map<GeometryPoint[], GeometryPoint[][]>()
+  for (const { polygon, solid } of classifyInkContours(polygons)) {
+    const group = groups.get(solid)
+    if (group) {
+      group.push(polygon)
+    } else {
+      groups.set(solid, [polygon])
+    }
+  }
+  return [...groups.entries()].map(([solid, contours]) => ({ solid, contours }))
 }
 
 export const computeInkArea = (polygons: GeometryPoint[][]) =>

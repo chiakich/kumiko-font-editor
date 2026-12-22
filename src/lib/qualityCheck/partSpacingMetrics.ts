@@ -1,6 +1,7 @@
 import type { GlyphwikiPartPlacement } from '@/lib/glyph/glyphwikiComposition'
 import {
   getPolygonsBounds,
+  groupContoursBySolid,
   type GeometryBounds,
   type GeometryPoint,
 } from '@/lib/qualityCheck/polygonGeometry'
@@ -161,11 +162,12 @@ export const computePartSpacingMetrics = (
         bounds.yMax - height * layout.splitRatio
   const first: GeometryPoint[][] = []
   const second: GeometryPoint[][] = []
-  for (const polygon of polygons) {
-    const center = polygonCenter(polygon, layout.axis)
+  // Counters follow their outline, or a part could lose the holes it owns.
+  for (const { solid, contours } of groupContoursBySolid(polygons)) {
+    const center = polygonCenter(solid, layout.axis)
     const belongsToFirst =
       layout.axis === 'horizontal' ? center < split : center > split
-    ;(belongsToFirst ? first : second).push(polygon)
+    ;(belongsToFirst ? first : second).push(...contours)
   }
   const firstBounds = getPolygonsBounds(first)
   const secondBounds = getPolygonsBounds(second)
