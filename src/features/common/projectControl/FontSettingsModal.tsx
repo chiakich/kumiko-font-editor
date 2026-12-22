@@ -10,27 +10,27 @@ import { FontSupplementalTab } from '@/features/common/projectControl/fontSettin
 import {
   buildFontInfoFromDrafts,
   getInitialSettings,
+  listRenamedAxes,
   parseInteger,
   parseJsonArray,
   parseJsonRecord,
   parseLocation,
+  renameDraftLocations,
+  renameMappings,
   stringifyJson,
   toExportDrafts,
   toFontInfoDraft,
   toOpenTypeDraft,
   toSourceDrafts,
+  type AxisDraft,
 } from '@/features/common/projectControl/fontSettings/utils/model'
 import { defaultFontAxes } from '@/lib/fontFormats/fontInfoSettings'
 import {
   createEmptyOpenTypeFeaturesState,
   createFontFingerprint,
 } from '@/lib/openTypeFeatures'
-import type {
-  CrossAxisMapping,
-  FontAxis,
-  FontData,
-  FontProjectSettings,
-} from '@/domain'
+import type { RenamedAxes } from '@/font/renameAxes'
+import type { CrossAxisMapping, FontData, FontProjectSettings } from '@/domain'
 import { useTranslation } from 'react-i18next'
 
 interface FontSettingsModalProps {
@@ -38,7 +38,7 @@ interface FontSettingsModalProps {
   isOpen: boolean
   projectTitle: string
   onClose: () => void
-  onSave: (update: Partial<FontData>) => void
+  onSave: (update: Partial<FontData>, renamedAxes: RenamedAxes) => void
 }
 
 export function FontSettingsModal({
@@ -78,15 +78,22 @@ export function FontSettingsModal({
   const [unitsPerEm, setUnitsPerEm] = useState(() =>
     String(fontData?.unitsPerEm ?? '')
   )
-  const [axes, setAxes] = useState<FontAxis[]>(() => [...initialAxes.axes])
-  const [mappingsText, setMappingsText] = useState(() =>
+  const [axes, setAxes] = useState<AxisDraft[]>(() =>
+    initialAxes.axes.map((axis) => ({ ...axis, formerName: axis.name }))
+  )
+  const [initialMappingsText] = useState(() =>
     stringifyJson(initialAxes.mappings)
   )
+  const [mappingsText, setMappingsText] = useState(initialMappingsText)
   const [customParametersText, setCustomParametersText] = useState(() =>
     stringifyJson(initialSettings.customParameters)
   )
-  const [sources, setSources] = useState(() => toSourceDrafts(fontData))
-  const [exports, setExports] = useState(() => toExportDrafts(fontData))
+  const [initialSources] = useState(() => toSourceDrafts(fontData))
+  const [sourceDrafts, setSources] = useState(initialSources)
+  const sources = renameDraftLocations(sourceDrafts, initialSources, axes)
+  const [initialExports] = useState(() => toExportDrafts(fontData))
+  const [exportDrafts, setExports] = useState(initialExports)
+  const exports = renameDraftLocations(exportDrafts, initialExports, axes)
   const [openTypeFeatures, setOpenTypeFeatures] = useState(
     () =>
       fontData?.openTypeFeatures ??
@@ -126,8 +133,16 @@ export function FontSettingsModal({
       ),
       unitsPerEm: parseInteger(unitsPerEm),
       axes: {
-        axes,
-        mappings: parseJsonArray<CrossAxisMapping>(mappingsText),
+        axes: axes.map((draft) => {
+          const axis = { ...draft }
+          delete axis.formerName
+          return axis
+        }),
+        mappings: renameMappings(
+          parseJsonArray<CrossAxisMapping>(mappingsText),
+          mappingsText !== initialMappingsText,
+          axes
+        ),
       },
       sources: Object.fromEntries(
         sources.map((source) => [
@@ -157,7 +172,7 @@ export function FontSettingsModal({
         JSON.stringify(initialUpdate[key as keyof typeof initialUpdate])
     )
     if (changes.length > 0) {
-      onSave(Object.fromEntries(changes))
+      onSave(Object.fromEntries(changes), listRenamedAxes(axes))
     }
     onClose()
   }

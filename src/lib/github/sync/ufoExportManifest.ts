@@ -3,6 +3,7 @@ import {
   type DesignspaceRule,
   type DesignspaceSourceOut,
 } from '@/lib/fontFormats/designspace'
+import { findRenamedAxes, renameAxisKeys } from '@/font/renameAxes'
 import { buildUfoLibFromFontData } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
@@ -291,17 +292,31 @@ const orderGlyphExportMetadata = <
   ]
 }
 
+const findRenamedDesignspaceAxes = (project: KumikoProjectRecord) =>
+  findRenamedAxes(
+    project.sourceData?.ufo?.designspace?.axes ?? [],
+    project.axes?.axes ?? []
+  )
+
 const listImportedSources = (
   project: KumikoProjectRecord
 ): DesignspaceSourceOut[] => {
   const masters = listDesignspaceMasters(project)
   if (masters.length === 0) return []
+  const renamed = findRenamedDesignspaceAxes(project)
   // A source whose file or layer is missing is written back as it was.
   return project.sourceData!.ufo!.designspace!.sources.flatMap((source) => {
     const match = masters.find((item) => item.source === source)
     return match && match.ufo.isAddedMaster && !match.master
       ? []
-      : [{ ...source, location: match?.master?.location ?? source.location }]
+      : [
+          {
+            ...source,
+            location:
+              match?.master?.location ??
+              renameAxisKeys(source.location, renamed),
+          },
+        ]
   })
 }
 
@@ -446,7 +461,13 @@ export const buildKumikoUfoExportManifest = async (
     braceUfoSourceEntries.length > 0 ||
     bracketLayers.length > 0
   const designspaceRules = mergeDesignspaceRules(
-    project.sourceData?.ufo?.designspace?.rules ?? [],
+    (project.sourceData?.ufo?.designspace?.rules ?? []).map((rule) => ({
+      ...rule,
+      conditions: renameAxisKeys(
+        rule.conditions,
+        findRenamedDesignspaceAxes(project)
+      ),
+    })),
     makeBracketRules(bracketLayers)
   )
   const designspace =

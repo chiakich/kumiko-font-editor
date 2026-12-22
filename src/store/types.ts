@@ -22,6 +22,7 @@ export type { ProjectRoundTripFormat, ProjectSourceFormat }
 export type { OpenTypeFeaturesState }
 export type { OverviewCustomFilter }
 export type { PersistenceStatus }
+import type { RenamedAxes } from '@/font/renameAxes'
 import type {
   FontData,
   FontInfo,
@@ -434,7 +435,10 @@ export interface GlobalState {
     error?: string | null
   ) => void
   updateFontInfo: (update: { fontInfo: FontInfo; unitsPerEm?: number }) => void
-  updateFontSettings: (fontDataUpdate: Partial<FontData>) => void
+  updateFontSettings: (
+    fontDataUpdate: Partial<FontData>,
+    renamedAxes?: RenamedAxes
+  ) => void
   // Reflect an imported binary master in the store: register the source and, for
   // glyphs whose geometry is currently loaded, attach the pre-built master layer.
   // Records were already persisted; evicted glyphs re-hydrate them on access.

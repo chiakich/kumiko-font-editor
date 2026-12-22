@@ -1,5 +1,6 @@
 import { original } from 'immer'
 import { nameFirstMaster } from '@/font/firstMaster'
+import { renameAxisKeys, type RenamedAxes } from '@/font/renameAxes'
 import {
   dropMasterKerningEntries,
   seedMasterKerningEntries,
@@ -37,7 +38,7 @@ import {
   getActiveLayerId,
   setGlyphActiveLayer,
 } from '@/domain/glyphLayer'
-import { markProjectDirty } from '@/store/dirtyState'
+import { markGlyphsDirty, markProjectDirty } from '@/store/dirtyState'
 
 type ImmerSet = Parameters<
   StateCreator<GlobalState, [['zustand/immer', never]], []>
@@ -560,7 +561,10 @@ export const buildProjectActions = (
       markProjectDirty(state)
     }),
 
-  updateFontSettings: (fontDataUpdate: Partial<FontData>) =>
+  updateFontSettings: (
+    fontDataUpdate: Partial<FontData>,
+    renamedAxes: RenamedAxes = {}
+  ) =>
     set((state) => {
       if (!state.fontData) {
         return
@@ -571,6 +575,25 @@ export const buildProjectActions = (
         ...state.fontData,
         ...fontDataUpdate,
         glyphs: state.fontData.glyphs,
+      }
+
+      if (Object.keys(renamedAxes).length > 0) {
+        state.editLocation = renameAxisKeys(state.editLocation, renamedAxes)
+        const renamedGlyphIds: string[] = []
+        for (const glyph of Object.values(state.fontData.glyphs)) {
+          for (const layer of Object.values(glyph.layers ?? {})) {
+            const { braceLocation, bracketAxisRules } = layer
+            if (!braceLocation && !bracketAxisRules) continue
+            layer.braceLocation =
+              braceLocation && renameAxisKeys(braceLocation, renamedAxes)
+            layer.bracketAxisRules =
+              bracketAxisRules && renameAxisKeys(bracketAxisRules, renamedAxes)
+            if (renamedGlyphIds.at(-1) !== glyph.id) {
+              renamedGlyphIds.push(glyph.id)
+            }
+          }
+        }
+        markGlyphsDirty(state, renamedGlyphIds)
       }
 
       // Keep per-glyph master layers consistent with source CRUD: drop layers for

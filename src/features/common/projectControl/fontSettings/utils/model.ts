@@ -1,4 +1,5 @@
 import { nameFirstMaster } from '@/font/firstMaster'
+import { renameAxisKeys, type RenamedAxes } from '@/font/renameAxes'
 import {
   defaultFontAxes,
   generalFontInfoFields,
@@ -6,6 +7,8 @@ import {
   type FontInfoGeneralKey,
 } from '@/lib/fontFormats/fontInfoSettings'
 import type {
+  CrossAxisMapping,
+  FontAxis,
   FontData,
   FontExportInstance,
   FontInfo,
@@ -16,6 +19,7 @@ import type {
 
 export type FontInfoDraft = Record<FontInfoGeneralKey, string>
 export type OpenTypeDraft = Record<string, string>
+export type AxisDraft = FontAxis & { formerName?: string }
 export type SourceDraft = FontSource & { locationText: string }
 export type ExportDraft = FontExportInstance & { locationText: string }
 
@@ -113,6 +117,71 @@ export const toExportDrafts = (fontData: FontData | null): ExportDraft[] =>
   (fontData?.exportInstances ?? []).map((instance) => ({
     ...instance,
     locationText: stringifyJson(instance.location),
+  }))
+
+export const listRenamedAxes = (axes: AxisDraft[]): RenamedAxes =>
+  Object.fromEntries(
+    axes.flatMap(({ name, formerName }) =>
+      name.trim() &&
+      formerName !== undefined &&
+      formerName !== name &&
+      axes.filter((axis) => axis.name === name).length === 1
+        ? [[formerName, name]]
+        : []
+    )
+  )
+
+// A location that was edited in the dialog may have the new names already.
+const renameLocation = (
+  location: Record<string, number>,
+  isEdited: boolean,
+  axes: AxisDraft[]
+) => {
+  const renamed = Object.entries(listRenamedAxes(axes)).filter(
+    ([formerName, name]) =>
+      !isEdited ||
+      (!(name in location) && !axes.some((axis) => axis.name === formerName))
+  )
+  return renameAxisKeys(location, Object.fromEntries(renamed))
+}
+
+export const renameDraftLocations = <
+  T extends {
+    id: string
+    location: Record<string, number>
+    locationText: string
+  },
+>(
+  drafts: T[],
+  initialDrafts: T[],
+  axes: AxisDraft[]
+): T[] =>
+  drafts.map((draft) => {
+    const initial = initialDrafts.find(({ id }) => id === draft.id)
+    const before = parseLocation(draft.locationText)
+    const location = renameLocation(
+      before,
+      initial?.locationText !== draft.locationText,
+      axes
+    )
+    return Object.keys(location).join() === Object.keys(before).join()
+      ? draft
+      : { ...draft, location, locationText: stringifyJson(location) }
+  })
+
+export const renameMappings = (
+  mappings: CrossAxisMapping[],
+  isEdited: boolean,
+  axes: AxisDraft[]
+): CrossAxisMapping[] =>
+  mappings.map((mapping) => ({
+    ...mapping,
+    inputLocation: renameLocation(mapping.inputLocation ?? {}, isEdited, axes),
+    outputLocation: renameLocation(
+      mapping.outputLocation ?? {},
+      isEdited,
+      axes
+    ),
   }))
 
 export const makeId = (prefix: string) =>

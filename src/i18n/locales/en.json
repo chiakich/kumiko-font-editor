@@ -928,6 +928,7 @@
     "masterImported": "Master imported",
     "masterImportedDetail": "{{matched}} glyphs imported, {{unmatched}} unmatched.",
     "masterImportFailed": "Master import failed",
+    "renameAxisFailed": "Axis could not be renamed",
     "addMaster": "Add master",
     "addMasterMethod": "Method",
     "addMasterFromFont": "From a font file",
