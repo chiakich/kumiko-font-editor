@@ -659,6 +659,7 @@ export function CanvasWorkspace() {
     activeEditorGlyphId,
     activeToolId,
     canEdit: !isReadOnlyPreview,
+    canvasRef,
     deleteSelectedNodes,
     fontData,
     getPreviousPenSelection,
