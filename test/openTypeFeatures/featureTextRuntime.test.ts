@@ -1,6 +1,7 @@
 import { beforeAll, expect, it } from 'vitest'
 import {
   appendRawFeatureText,
+  listConflictingFeatures,
   classifyRawFeatureTextSource,
   createEmptyOpenTypeFeaturesState,
   setRawFeatureTextSource,
@@ -9,7 +10,6 @@ import {
   selectUfoFeatureText,
   type LigatureSubstitutionRule,
   type OpenTypeFeaturesState,
-  type PairPositioningRule,
   type SingleSubstitutionRule,
 } from '@/lib/openTypeFeatures'
 import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
@@ -372,71 +372,84 @@ const shapeKerning = async (state: OpenTypeFeaturesState) => {
   return lines
 }
 
-it.each([
-  ['a comment and a new feature', '# v2\npos x a -50;'],
-  ['one more pair', 'pos x a -50; pos x b -20;'],
-  ['another value', 'pos x a -70; pos x b -20;'],
-  ['a class around the pair', 'pos x a -50; pos [x c] [a b] -20;'],
-  ['a class instead of the pair', 'pos [x c] [a b] -20;'],
-])('adds a newer version of a file with %s', async (_, rules) => {
-  const prefix = 'languagesystem DFLT dflt; languagesystem latn dflt;'
-  const state = importFea(`${prefix} feature kern { pos x a -50; } kern;`)
-  const newer = `${prefix} languagesystem latn TRK;
-    feature kern { ${rules} } kern;
-    feature liga { sub f i by f_i; } liga;
-    table GDEF { GlyphClassDef [a b x], , , ; } GDEF;`
-  const next = appendRawFeatureText(state, newer)
-  const wanted = await shapeKerning(importFea(newer))
-  expect(await shapeKerning(next)).toEqual(wanted)
-  expect(await shapeKerning(appendRawFeatureText(next, `${newer}\n`))).toEqual(
-    wanted
+const readKern = (rules: string) =>
+  importFea(`${SYSTEMS} feature kern { ${rules} } kern;`)
+const addKern = (
+  state: OpenTypeFeaturesState,
+  rules: string,
+  tags?: string[]
+) =>
+  appendRawFeatureText(
+    state,
+    `${SYSTEMS} feature kern { ${rules} } kern; feature liga { sub f i by f_i; } liga;`,
+    tags
   )
-})
+const CLASS_KERN = 'pos [x c] [a b] -50;'
 
 it.each([
-  [
-    'a bigger class',
-    '[x c] [a b] -50',
-    '[x c f] [a b] -50',
-    '[x c f] [a b] -50',
-  ],
-  ['a smaller class', '[x c] [a b] -50', '[x] [a b] -30', '[x] [a b] -30'],
-  [
-    'an exception',
-    '[x c] [a b] -50',
-    'x a -10',
-    '[x c] [a b] -50; pos x a -10',
-  ],
-  [
-    'other pairs',
-    '[x c] [a b] -50',
-    '[f] [a b] -30',
-    '[x c] [a b] -50; pos [f] [a b] -30',
-  ],
-])('adds kerning with %s', async (_, known, added, wanted) => {
-  const kern = (rules: string) =>
-    `${SYSTEMS} feature kern { pos ${rules}; } kern;`
-  expect(
-    await shapeKerning(
-      appendRawFeatureText(importFea(kern(known)), kern(added))
+  ['one more pair', `${CLASS_KERN} pos f a -9;`],
+  ['another value', 'pos [x c] [a b] -70;'],
+  ['a bigger class', 'pos [x c f] [a b] -50;'],
+  ['an exception', 'pos x a -10;'],
+])('asks which kerning to keep when a file has %s', async (_, rules) => {
+  const state = readKern(CLASS_KERN)
+  const edited = {
+    ...readKern(CLASS_KERN),
+    rawFeatureSnippets: undefined,
+    sourceSections: [],
+  }
+  for (const project of [state, edited]) {
+    const text = `${SYSTEMS} feature kern { ${rules} } kern;`
+    expect(listConflictingFeatures(project, text)).toEqual(['kern'])
+    const kept = await shapeKerning(addKern(project, rules))
+    const replaced = await shapeKerning(addKern(project, rules, ['kern']))
+    const liga = 'feature liga { sub f i by f_i; } liga;'
+    expect(kept).toEqual(
+      await shapeKerning(
+        importFea(`${SYSTEMS} feature kern { ${CLASS_KERN} } kern; ${liga}`)
+      )
     )
-  ).toEqual(await shapeKerning(importFea(kern(wanted))))
+    expect(replaced).toEqual(
+      await shapeKerning(
+        importFea(`${SYSTEMS} feature kern { ${rules} } kern; ${liga}`)
+      )
+    )
+  }
 })
 
-it.each([
-  ['the same pair', 'pos x a -50; pos x b -20;', [520, 580, 600]],
-  ['a class around it', 'pos [x c] [a b] -20;', [520, 580, 580]],
-])('keeps edited kerning when %s is added', async (_, rules, expected) => {
-  const state = importFea(KERN)
-  const [lookup] = state.lookups
-  const edited = updateLookupRule(state, lookup.id, {
-    ...(lookup.rules[0] as PairPositioningRule),
-    firstValue: { xAdvance: -80 },
-  })
-  const next = appendRawFeatureText(
-    edited,
-    `${SYSTEMS} feature kern { ${rules} } kern;`
+it('takes each newer version of a file', async () => {
+  let state = readKern('pos x a -50;')
+  for (const value of [-70, -90, -20]) {
+    state = addKern(state, `pos x a ${value};`, ['kern'])
+    expect(await kernOf(state)).toBe(600 + value)
+  }
+  expect(state.lookups).toHaveLength(2)
+})
+
+it('does not ask about the same kerning or about other pairs', async () => {
+  const state = readKern(CLASS_KERN)
+  for (const rules of [`# v2\n${CLASS_KERN}`, 'pos f a -9;']) {
+    const text = `${SYSTEMS} feature kern { ${rules} } kern;`
+    expect(listConflictingFeatures(state, text)).toEqual([])
+  }
+  const wanted = await shapeKerning(
+    importFea(
+      `${SYSTEMS} feature kern { ${CLASS_KERN} pos f a -9; } kern; feature liga { sub f i by f_i; } liga;`
+    )
   )
-  const glyphs = await run(generateFea(next).text, 'xaxbca')
-  expect([0, 2, 4].map((index) => glyphs[index].xAdvance)).toEqual(expected)
+  const next = addKern(addKern(state, `# v2\n${CLASS_KERN}`), 'pos f a -9;')
+  expect(await shapeKerning(next)).toEqual(wanted)
+})
+
+it('keeps a new language when the kerning is the same', async () => {
+  const systems = 'languagesystem DFLT dflt; languagesystem latn dflt;'
+  const kern = 'feature kern { pos x a -50; } kern;'
+  const next = appendRawFeatureText(
+    importFea(`${systems} ${kern}`),
+    `${SYSTEMS} feature kern { pos x a -50 ; } kern;
+     table GDEF { GlyphClassDef [a b x], , , ; } GDEF;`
+  )
+  expect(await shapeKerning(next)).toEqual(
+    await shapeKerning(importFea(`${SYSTEMS} ${kern}`))
+  )
 })

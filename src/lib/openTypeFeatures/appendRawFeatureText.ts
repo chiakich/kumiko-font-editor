@@ -1,5 +1,8 @@
 import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
-import { dropRepeatedPositioning } from '@/lib/openTypeFeatures/repeatedPositioning'
+import {
+  listRepeatedFeatures,
+  withoutFeatures,
+} from '@/lib/openTypeFeatures/repeatedPositioning'
 import {
   RAW_FEATURE_TEXT_SOURCE_ID,
   setRawFeatureTextSource,
@@ -10,7 +13,10 @@ import {
   joinRawFeatureSnippets,
   splitRawFeatureTextIntoSnippets,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
-import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures/types'
+import type {
+  OpenTypeFeaturesState,
+  RawFeatureSnippet,
+} from '@/lib/openTypeFeatures/types'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 
 const origin = 'manual-input' as const
@@ -34,62 +40,104 @@ const readText = (state: OpenTypeFeaturesState, text: string) =>
     }
   )
 
-export const appendRawFeatureText = (
+const withoutText = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => ({
+  ...state,
+  rawFeatureText: undefined,
+  rawFeatureSnippets: undefined,
+  sourceSections: state.sourceSections.filter(
+    (section) => section.id !== RAW_FEATURE_TEXT_SOURCE_ID
+  ),
+})
+
+// Reads only the added part: reading the old text again would undo edits made
+// to its rules.
+const readAdded = (
   state: OpenTypeFeaturesState,
-  addedText: string
-): OpenTypeFeaturesState => {
-  const existing = getRawFeatureText(state)?.trimEnd()
+  snippets: RawFeatureSnippet[]
+) => {
   const known = new Set(state.rawFeatureSnippets?.map(({ text }) => text))
-  const snippets = splitRawFeatureTextIntoSnippets(addedText)
   const text = joinRawFeatureSnippets(
     snippets.filter((snippet) => !known.has(snippet.text))
   )
-  if (!text) {
-    return state
-  }
+  if (!text) return null
   // The project may use a class name of the known part for something else.
   const textWithPrefix = joinRawFeatureSnippets(
     snippets.filter(
       (snippet) => snippet.kind === 'prefix' || !known.has(snippet.text)
     )
   )
-  // Reading the old text again would undo edits made to its rules.
-  const withoutText: OpenTypeFeaturesState = {
-    ...state,
-    rawFeatureText: undefined,
-    rawFeatureSnippets: undefined,
-    sourceSections: state.sourceSections.filter(
-      (section) => section.id !== RAW_FEATURE_TEXT_SOURCE_ID
-    ),
+  const base = withoutText(state)
+  const withPrefix = readText(base, textWithPrefix)
+  return {
+    text,
+    state: isRawFeatureTextClassified(withPrefix)
+      ? withPrefix
+      : readText(
+          base,
+          [...(textWithPrefix.match(CLASS_DEFINITION) ?? []), text].join('\n')
+        ),
   }
-  const withPrefix = readText(withoutText, textWithPrefix)
-  const added = isRawFeatureTextClassified(withPrefix)
-    ? withPrefix
-    : readText(
-        withoutText,
-        [...(textWithPrefix.match(CLASS_DEFINITION) ?? []), text].join('\n')
-      )
-  const isClassified = isRawFeatureTextClassified(state)
-  const isUnedited =
-    Boolean(existing) &&
-    isClassified &&
-    sourceTextStillDescribes(state, existing!)
-  const { state: separate, hasRepeats } = dropRepeatedPositioning(
-    withoutText,
-    added,
-    isUnedited
+}
+
+// Features that move glyphs the project already moves differently, so somebody
+// has to say which ones to keep.
+export const listConflictingFeatures = (
+  state: OpenTypeFeaturesState,
+  addedText: string
+) => {
+  const added = readAdded(state, splitRawFeatureTextIntoSnippets(addedText))
+  return added
+    ? listRepeatedFeatures(state, added.state)
+        .filter(({ isSame }) => !isSame)
+        .map(({ tag }) => tag)
+    : []
+}
+
+export const appendRawFeatureText = (
+  project: OpenTypeFeaturesState,
+  addedText: string,
+  replacedTags: string[] = []
+): OpenTypeFeaturesState => {
+  const allSnippets = splitRawFeatureTextIntoSnippets(addedText)
+  const first = readAdded(project, allSnippets)
+  if (!first) return project
+  const newTags = new Set(
+    first.state.features.slice(project.features.length).map(({ tag }) => tag)
   )
+  const repeated = new Set([
+    ...listRepeatedFeatures(project, first.state).map(({ tag }) => tag),
+    // Read as exactly what the project has.
+    ...project.features
+      .map(({ tag }) => tag)
+      .filter(
+        (tag) => isRawFeatureTextClassified(first.state) && !newTags.has(tag)
+      ),
+  ])
+  const replaced = new Set(replacedTags.filter((tag) => repeated.has(tag)))
+  const snippets = allSnippets.filter(
+    ({ tag }) => !tag || !repeated.has(tag) || replaced.has(tag)
+  )
+  const state = withoutFeatures(project, replaced)
+  const added = repeated.size > 0 ? readAdded(state, snippets) : first
   if (
-    isRawFeatureTextClassified(separate) &&
-    describeRules(separate) === describeRules(state)
+    !added ||
+    (isRawFeatureTextClassified(added.state) &&
+      describeRules(added.state) === describeRules(project))
   ) {
-    return state
+    return project
   }
 
-  if (isClassified && (hasRepeats || (existing && !isUnedited))) {
-    return separate
+  const existing = getRawFeatureText(state)?.trimEnd()
+  const isClassified = isRawFeatureTextClassified(state)
+  if (existing && isClassified && !sourceTextStillDescribes(state, existing)) {
+    return added.state
   }
-  const joined = readText(state, existing ? `${existing}\n\n${text}` : text)
+  const joined = readText(
+    state,
+    existing ? `${existing}\n\n${added.text}` : added.text
+  )
   // Code that cannot be read must not turn the rules back into code.
-  return isClassified && !isRawFeatureTextClassified(joined) ? separate : joined
+  return isClassified && !isRawFeatureTextClassified(joined)
+    ? added.state
+    : joined
 }

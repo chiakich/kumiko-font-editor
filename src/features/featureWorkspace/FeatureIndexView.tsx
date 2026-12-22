@@ -8,11 +8,12 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   appendRawFeatureText,
   groupByFeature,
+  listConflictingFeatures,
   type AutoFeatureSuggestion,
   type FeatureDiagnostic,
   type OpenTypeFeaturesState,
@@ -65,12 +66,20 @@ export function FeatureIndexView({
   const { t } = useTranslation()
   const activeMasterId = useStore((store) => store.activeMasterId)
   const feaFileInputRef = useRef<HTMLInputElement | null>(null)
+  const [conflict, setConflict] = useState<{
+    text: string
+    tags: string[]
+  } | null>(null)
   const attachFeaFile = async (file: File) => {
     const text = await file.text()
     if (!text.trim()) {
       return
     }
-    onStateChange(appendRawFeatureText(state, text))
+    const tags = listConflictingFeatures(state, text)
+    setConflict(tags.length > 0 ? { text, tags } : null)
+    if (tags.length === 0) {
+      onStateChange(appendRawFeatureText(state, text))
+    }
   }
   const rows = listWorkspaceFeatures(state, diagnostics, {
     // The count next to the synthesized kern row follows the active master,
@@ -143,6 +152,39 @@ export function FeatureIndexView({
           <Button size="sm" onClick={() => feaFileInputRef.current?.click()}>
             {t('featureWorkspace.attachFeaFile')}
           </Button>
+          {conflict ? (
+            <Stack gap={2} role="alert">
+              <Text fontSize="xs">
+                {t('featureWorkspace.attachFeaConflict', {
+                  tags: conflict.tags.join(', '),
+                })}
+              </Text>
+              <HStack gap={2} wrap="wrap">
+                {(
+                  [
+                    ['attachFeaUseFile', conflict.tags],
+                    ['attachFeaKeepProject', []],
+                  ] as const
+                ).map(([label, replacedTags]) => (
+                  <Button
+                    key={label}
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setConflict(null)
+                      onStateChange(
+                        appendRawFeatureText(state, conflict.text, [
+                          ...replacedTags,
+                        ])
+                      )
+                    }}
+                  >
+                    {t(`featureWorkspace.${label}`)}
+                  </Button>
+                ))}
+              </HStack>
+            </Stack>
+          ) : null}
           <AutoFeatureSuggestions
             suggestions={suggestions}
             onAccept={onAcceptSuggestion}
