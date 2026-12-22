@@ -103,4 +103,35 @@ describe('buildRadarAdvice', () => {
     expect(advice.action).toContain('互相靠攏')
     expect(advice.detail).toContain('編輯前的字形')
   })
+
+  it('says how much to change the stroke weight', () => {
+    const advice = buildRadarAdvice(
+      makeReason({
+        key: 'ink:stroke',
+        dimension: 'ink',
+        format: 'percent',
+        value: 0.056,
+        median: 0.07,
+        zScore: -4,
+      })
+    )
+    expect(advice.title).toContain('偏細')
+    expect(advice.action).toContain('加粗約 20%')
+  })
+
+  it('names the lighter part when two parts differ in weight', () => {
+    const advice = buildRadarAdvice(
+      makeReason({
+        key: 'part-stroke:x',
+        dimension: 'ink',
+        format: 'ratio',
+        value: 0.8,
+        median: 1,
+        zScore: -4,
+      })
+    )
+    expect(advice.title).toContain('左側部件')
+    expect(advice.title).toContain('偏細')
+    expect(advice.action).toContain('將左側部件加粗')
+  })
 })

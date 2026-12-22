@@ -1,6 +1,8 @@
 import type { GlyphwikiPartPlacement } from '@/lib/glyph/glyphwikiComposition'
 import {
+  computeInkMoments,
   getPolygonsBounds,
+  groupContoursBySolid,
   type GeometryBounds,
   type GeometryPoint,
 } from '@/lib/qualityCheck/polygonGeometry'
@@ -24,6 +26,8 @@ export interface PartSpacingMetrics {
   gapRatio: number
   /** 有效取樣列／欄中，兩部件相向邊緣互相穿越的比例。 */
   overlapRatio: number
+  /** Mean stroke width of the first and second part, in units */
+  strokeWidths?: [number, number]
   /** raster 分件後兩側墨群質心距離，相對字面正規化。 */
   separationRatio?: number
   sampleCount: number
@@ -161,11 +165,12 @@ export const computePartSpacingMetrics = (
         bounds.yMax - height * layout.splitRatio
   const first: GeometryPoint[][] = []
   const second: GeometryPoint[][] = []
-  for (const polygon of polygons) {
-    const center = polygonCenter(polygon, layout.axis)
+  // Counters follow their outline, or a part could lose the holes it owns.
+  for (const { solid, contours } of groupContoursBySolid(polygons)) {
+    const center = polygonCenter(solid, layout.axis)
     const belongsToFirst =
       layout.axis === 'horizontal' ? center < split : center > split
-    ;(belongsToFirst ? first : second).push(polygon)
+    ;(belongsToFirst ? first : second).push(...contours)
   }
   const firstBounds = getPolygonsBounds(first)
   const secondBounds = getPolygonsBounds(second)
@@ -204,11 +209,16 @@ export const computePartSpacingMetrics = (
     return null
   }
 
+  const firstStroke = computeInkMoments(first)?.strokeWidth
+  const secondStroke = computeInkMoments(second)?.strokeWidth
+
   return {
     axis: layout.axis,
     firstCharacter: layout.firstCharacter,
     secondCharacter: layout.secondCharacter,
     splitRatio: layout.splitRatio,
+    strokeWidths:
+      firstStroke && secondStroke ? [firstStroke, secondStroke] : undefined,
     gapRatio: median(gaps) / faceSize,
     overlapRatio: gaps.filter((gap) => gap < 0).length / gaps.length,
     sampleCount: gaps.length,

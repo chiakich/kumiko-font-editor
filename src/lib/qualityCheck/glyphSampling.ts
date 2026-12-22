@@ -14,6 +14,7 @@ import {
 import {
   getGlyphCharacter,
   isHanGlyph,
+  isPartFormCharacter,
   type StructureBodyBox,
 } from '@/lib/qualityCheck/hanClassification'
 import type {
@@ -73,7 +74,7 @@ export const buildFontGeometrySamples = (
 ): GlyphGeometrySample[] => {
   const samples: GlyphGeometrySample[] = []
   for (const glyph of Object.values(resolvedFont.glyphs)) {
-    if (!isHanGlyph(glyph)) {
+    if (!isHanGlyph(glyph) || isPartFormCharacter(getGlyphCharacter(glyph))) {
       continue
     }
     const sample = buildGlyphGeometrySample(

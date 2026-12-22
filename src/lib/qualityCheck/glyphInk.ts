@@ -35,6 +35,8 @@ export interface GlyphInkMetrics {
   /** 字面內最寬的無墨空帶（units）：部件間隔被拉開的直接量測 */
   gapX: number | null
   gapY: number | null
+  /** Mean stroke width in units */
+  strokeWidth: number | null
 }
 
 const MAX_COMPONENT_DEPTH = 8
@@ -114,6 +116,7 @@ export const computeInkFromPolygons = (
     spreadY: moments?.spreadY ?? null,
     gapX: gaps?.gapX ?? null,
     gapY: gaps?.gapY ?? null,
+    strokeWidth: moments?.strokeWidth ?? null,
   }
 }
 

@@ -17,6 +17,7 @@ export interface GlyphInsightValue {
   sample: GlyphGeometrySample | null
   evaluation: RadarGlyphEvaluation | null
   baseline: StructureBaseline | null
+  sampleCount: number
   ruler: StructureRuler | null
   showBands: boolean
   setShowBands: (visible: boolean) => void
@@ -27,6 +28,7 @@ export const idleGlyphInsight: GlyphInsightValue = {
   sample: null,
   evaluation: null,
   baseline: null,
+  sampleCount: 0,
   ruler: null,
   showBands: true,
   setShowBands: () => {},

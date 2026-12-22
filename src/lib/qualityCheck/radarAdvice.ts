@@ -37,6 +37,9 @@ const BEARING_ACTIONS: Record<StructureSide, [string, string]> = {
 const formatDelta = (reason: RadarReason) =>
   formatRadarValue(Math.abs(reason.value - reason.median), reason.format)
 
+const relativeDelta = (reason: RadarReason) =>
+  `${Math.round(Math.abs(reason.value / reason.median - 1) * 100)}%`
+
 const basisLabel = (reason: RadarReason) => {
   if (reason.basis === 'reference') {
     return '參考結構校正值'
@@ -88,11 +91,6 @@ const describeBody = (
         title: `${basisPrefix(reason)}，字面偏${high ? '高' : '矮'}`,
         action: `將字面高度${high ? '壓低' : '加高'}約 ${delta}`,
       }
-    case 'face:aspect':
-      return {
-        title: `字面比例偏${high ? '扁寬' : '瘦長'}`,
-        action: null,
-      }
     case 'gap:x':
       return {
         title: `${basisPrefix(reason)}，左右部件間隔偏${high ? '開' : '擠'}`,
@@ -127,16 +125,22 @@ const describeBody = (
         title: `筆畫整體偏${high ? '粗重' : '細淡'}，排版時這個字會比其他字${high ? '黑' : '淺'}`,
         action: `將筆畫${high ? '調細' : '加粗'}，讓灰度接近其他字`,
       }
-    case 'ink:spreadX':
+    case 'ink:stroke':
       return {
-        title: `筆畫在水平方向分布偏${high ? '散' : '擠'}`,
-        action: null,
+        title: `筆畫比${basisLabel(reason)}偏${high ? '粗' : '細'}`,
+        action: `將筆畫${high ? '調細' : '加粗'}約 ${relativeDelta(reason)}`,
       }
-    case 'ink:spreadY':
+    case 'part-stroke:x':
+    case 'part-stroke:y': {
+      const [first, second] =
+        reason.key === 'part-stroke:x'
+          ? ['左側部件', '右側部件']
+          : ['上方部件', '下方部件']
       return {
-        title: `筆畫在垂直方向分布偏${high ? '散' : '擠'}`,
-        action: null,
+        title: `${first}的筆畫相對${second}偏${high ? '粗' : '細'}`,
+        action: `將${first}${high ? '調細' : '加粗'}或將${second}${high ? '加粗' : '調細'}，兩者粗細差約 ${relativeDelta(reason)}`,
       }
+    }
     case 'balance:centroidX':
       return {
         title: `視覺重心比${basisLabel(reason)}偏${high ? '右' : '左'}，字看起來會往${high ? '右' : '左'}倒`,

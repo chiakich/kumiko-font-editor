@@ -18,7 +18,6 @@ import type {
 export const RADAR_REFERENCE_FEATURE_KEYS = new Set<RadarReferenceFeatureKey>([
   'face:widthRatio',
   'face:heightRatio',
-  'face:aspect',
   'balance:centroidX',
   'balance:centroidY',
   'ink:toFace',
@@ -44,6 +43,14 @@ export const referenceFeatureKeyOf = (
     ? (key as RadarReferenceFeatureKey)
     : null
 }
+
+const STYLE_ADAPTIVE_REFERENCE_KEYS = new Set<RadarReferenceFeatureKey>([
+  'face:widthRatio',
+  'face:heightRatio',
+  'ink:toFace',
+  'gap:x',
+  'gap:y',
+])
 
 const isNormalizedBearingKey = (key: RadarReferenceFeatureKey) =>
   key.startsWith('bearing:')
@@ -92,51 +99,44 @@ const resolveReferenceResidual = (
   }
 }
 
-export const referenceResidualValue = (
+// Any offset between the conservative end and the full residual is natural.
+export const referenceResidualRange = (
   referenceData: RadarReferenceData | null | undefined,
   referenceStyleScales: Partial<Record<RadarReferenceFeatureKey, number>>,
   character: string,
   feature: RadarFeatureValue,
   unitsPerEm: number
-): number | null => {
+): [number, number] | null => {
   const residual = resolveReferenceResidual(
     referenceData,
     character,
     feature,
     unitsPerEm
   )
-  if (!residual) {
+  if (!residual || residual.confidence === 0) {
     return null
   }
-  return (
-    residual.value *
-    residual.confidence *
-    (referenceStyleScales[residual.key] ?? 1)
-  )
+  const conservative = STYLE_ADAPTIVE_REFERENCE_KEYS.has(residual.key)
+    ? (referenceStyleScales[residual.key] ?? residual.confidence)
+    : 0
+  return [residual.value * conservative, residual.value]
 }
 
 export const shiftStat = (
   stat: RadarRobustStat,
   medianShift: number,
-  scaleFloor = 0
+  scaleFloor = 0,
+  spread = 0
 ): RadarRobustStat => ({
   ...stat,
   median: stat.median + medianShift,
   p10: stat.p10 + medianShift,
   p90: stat.p90 + medianShift,
-  scale: Math.max(stat.scale, scaleFloor),
-  scaleBelow: Math.max(stat.scaleBelow, scaleFloor),
-  scaleAbove: Math.max(stat.scaleAbove, scaleFloor),
+  scale: Math.hypot(Math.max(stat.scale, scaleFloor), spread),
+  scaleBelow: Math.hypot(Math.max(stat.scaleBelow, scaleFloor), spread),
+  scaleAbove: Math.hypot(Math.max(stat.scaleAbove, scaleFloor), spread),
 })
 
-const STYLE_ADAPTIVE_REFERENCE_KEYS = new Set<RadarReferenceFeatureKey>([
-  'face:widthRatio',
-  'face:heightRatio',
-  'face:aspect',
-  'ink:toFace',
-  'gap:x',
-  'gap:y',
-])
 export const buildReferenceStyleScales = (
   glyphFeatures: GlyphFeatureEntry[],
   strata: RadarStrata,
@@ -186,7 +186,9 @@ export const buildReferenceStyleScales = (
   const errors: Partial<Record<RadarReferenceFeatureKey, number>> = {}
   for (const [key, pairs] of pairsByKey) {
     const model = fitReferenceStyleModel(pairs)
-    scales[key] = model.scale
+    if (model.scale !== null) {
+      scales[key] = model.scale
+    }
     errors[key] = model.error
   }
   return { scales, errors }

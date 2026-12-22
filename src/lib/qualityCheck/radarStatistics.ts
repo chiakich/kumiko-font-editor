@@ -9,6 +9,7 @@ import type {
 
 const MAD_TO_SIGMA = 1.4826
 const IQR_TO_SIGMA = 1 / 1.349
+const DECILE_TO_SIGMA = 1 / 1.2816
 const MIN_WINDOW_SIZE = 40
 const MAX_WINDOW_SIZE = 150
 const WINDOW_STRIDE_DIVISOR = 3
@@ -28,6 +29,7 @@ const quantileOf = (sorted: number[], q: number) => {
 
 /** 單側 MAD 樣本少於此數時不可信，退回整體尺度 */
 const MIN_SIDE_SAMPLES = 5
+const MAX_TAIL_STRETCH = 2
 
 const oneSidedScale = (
   sorted: number[],
@@ -43,7 +45,21 @@ const oneSidedScale = (
     return fallback
   }
   const sideMad = quantileOf(deviations, 0.5)
-  return sideMad > 0 ? sideMad * MAD_TO_SIGMA : fallback
+  if (sideMad > 0) {
+    // The MAD misses long tails; the middle 80% of peers is ordinary, unless
+    // so many glyphs are wrong that they reach into it.
+    const tail = quantileOf(sorted, side === 'below' ? 0.1 : 0.9)
+    const usual = sideMad * MAD_TO_SIGMA
+    return Math.min(
+      MAX_TAIL_STRETCH * usual,
+      Math.max(usual, Math.abs(tail - median) * DECILE_TO_SIGMA)
+    )
+  }
+  // Most peers share one value (no gap at all); ask the ones that differ.
+  const distinct = deviations.filter((deviation) => deviation > 0)
+  return distinct.length < MIN_SIDE_SAMPLES
+    ? fallback
+    : quantileOf(distinct, 0.5) * MAD_TO_SIGMA
 }
 
 export const buildRobustStat = (values: number[]): RadarRobustStat | null => {
@@ -88,11 +104,14 @@ export const radarZScore = (
   return scale > 0 ? (value - stat.median) / scale : 0
 }
 
-/** 複雜度代理值：墨水面積開根號（≈ 筆畫數 × 筆畫尺度），對 UPM 正規化 */
+// Stroke length, not ink: a wrong weight must not move a glyph to other peers.
 export const glyphComplexity = (
-  sample: GlyphGeometrySample,
+  { ink }: GlyphGeometrySample,
   unitsPerEm: number
-) => Math.sqrt(Math.max(0, sample.ink.inkArea)) / unitsPerEm
+) => (ink.strokeWidth ? ink.inkArea / ink.strokeWidth / unitsPerEm : 0)
+
+export const correctedStatKey = (featureKey: string) =>
+  `${featureKey}~corrected`
 
 export interface GlyphFeatureEntry {
   sample: GlyphGeometrySample
@@ -103,12 +122,17 @@ export interface GlyphFeatureEntry {
 /**
  * 放置類特徵：邊距與重心描述的是「字放在字身框的哪裡」，
  * 排印慣例（部件形式、間距形式）因字體而異，參考字體單獨不可信，
- * 同儕統計也會被天生特殊的字誤導。這類特徵要兩把尺同向才算異常。
+ * 同儕統計也會被天生特殊的字誤導。邊距要兩把尺同向才算異常；
+ * 重心則先扣掉每個字的自然偏移，再和同樣扣過的同儕比。
  * 形狀類特徵先經目前字體的 style scale／error 校正，再平移期待值。
  */
 
 export const buildStrata = (
-  glyphFeatures: GlyphFeatureEntry[]
+  glyphFeatures: GlyphFeatureEntry[],
+  naturalOffsetOf?: (
+    character: string,
+    feature: RadarFeatureValue
+  ) => number | null
 ): RadarStrata => {
   const sorted = [...glyphFeatures].sort(
     (left, right) => left.complexity - right.complexity
@@ -142,6 +166,16 @@ export const buildStrata = (
               character: entry.sample.character,
             })
             entriesByKey.set(statKey, values)
+          }
+          const offset = naturalOffsetOf?.(entry.sample.character, feature)
+          if (offset !== null && offset !== undefined) {
+            const key = correctedStatKey(feature.key)
+            const values = entriesByKey.get(key) ?? []
+            values.push({
+              value: feature.value - offset,
+              character: entry.sample.character,
+            })
+            entriesByKey.set(key, values)
           }
         }
       }
