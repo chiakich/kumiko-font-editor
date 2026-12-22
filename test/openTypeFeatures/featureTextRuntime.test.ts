@@ -1,14 +1,21 @@
 import { beforeAll, expect, it } from 'vitest'
 import {
   appendRawFeatureText,
+  classifyRawFeatureTextSource,
+  createEmptyOpenTypeFeaturesState,
+  setRawFeatureTextSource,
   generateFea,
   getRawFeatureText,
+  selectUfoFeatureText,
+  type LigatureSubstitutionRule,
   type OpenTypeFeaturesState,
   type SingleSubstitutionRule,
 } from '@/lib/openTypeFeatures'
 import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
+import { makeProjectFontDataFromMetadata } from '@/lib/github/sync/ufoExportSources'
+import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import { loadShapingRuntime } from './helpers/shapingRuntime'
 import { importFea } from './openTypeFeatureTestHelpers'
 
@@ -74,7 +81,43 @@ const TEXTS = {
       lookup M { sub f l by f_l; } M;
       script latn; sub a by a.alt;
     } liga;`,
+  'a language that only leaves out rules of its own block': `${SYSTEMS}
+    feature liga { sub f i by f_i; } liga;
+    feature liga { script latn; language TRK exclude_dflt; sub f l by f_l; } liga;
+    feature liga { script latn; language ROM; sub i by i.ROM; } liga;`,
+  'a language nobody declared, on DFLT': `
+    languagesystem latn dflt;
+    feature salt { sub b by b.alt; script DFLT; language TRK; sub a by a.alt; } salt;`,
+  'a lookup written after a feature': `${SYSTEMS}
+    feature liga { sub f by a; } liga;
+    lookup X { sub a by b; } X;
+    feature calt { lookup X; } calt;`,
+  'lookup names that differ in punctuation': `${SYSTEMS}
+    lookup A_b { sub a by a.alt; } A_b;
+    lookup A.b { sub b by b.alt; } A.b;
+    feature salt { lookup A_b; lookup A.b; } salt;`,
+  'subtables of class kerning': `${SYSTEMS}
+    feature kern {
+      pos [a b] [c] -30; subtable; pos [a x] [f b] -80;
+    } kern;`,
 }
+
+// Written as rules, these would not do what the text says.
+const KEPT_AS_CODE = {
+  'a class that means something else in each feature': `
+    feature liga { @X = [a b]; sub @X by [a.alt b.alt]; } liga;
+    feature salt { @X = [c x]; sub @X by [a.alt b.alt]; } salt;`,
+  'one-to-one and one-to-many rules in one block':
+    'feature ccmp { sub a by b; sub b by c c; } ccmp;',
+}
+
+it.each(Object.entries(KEPT_AS_CODE))('keeps %s as code', async (_, text) => {
+  const state = importFea(text)
+  expect(isRawFeatureTextClassified(state)).toBe(false)
+  expect(await shapeEverywhere(generateFea(state).text)).toEqual(
+    await shapeEverywhere(text)
+  )
+})
 
 it.each(Object.entries(TEXTS))('reads %s', async (_, text) => {
   const state = importFea(text)
@@ -146,3 +189,87 @@ it('gives saved projects the rules an earlier version left out', () => {
   }
   expect(upgradeRawFeatureRules(edited).features).toEqual(edited.features)
 })
+
+const CLASSES = `
+  @LC = [a b]; @SC = [a.alt b.alt];
+  lookup Q { sub @LC by @SC; } Q;
+  feature liga { sub f i by f_i; } liga;`
+
+it.each([
+  ['classes', "feature salt { sub x @LC' by @SC; } salt;"],
+  [
+    'classes it brings along',
+    '@LC = [a b]; feature salt { sub @LC by @SC; } salt;',
+  ],
+  ['lookups', 'feature salt { lookup Q; } salt;'],
+  [
+    'lookups, from code',
+    'feature salt { lookup Q; language DEU required; } salt;',
+  ],
+])('adds a feature that uses %s of the project', async (_, added) => {
+  const state = importFea(CLASSES)
+  const [, liga] = state.lookups
+  const edited = updateLookupRule(state, liga.id, {
+    ...(liga.rules[0] as LigatureSubstitutionRule),
+    components: ['f', 'l'],
+  })
+  const names = async (project: OpenTypeFeaturesState) =>
+    (
+      await run(generateFea(project).text, 'xaflfi', { features: ['+salt'] })
+    ).map(({ name }) => name)
+  expect(await names(appendRawFeatureText(state, added))).toEqual([
+    'x',
+    'a.alt',
+    'f',
+    'l',
+    'f_i',
+  ])
+  expect(await names(appendRawFeatureText(edited, added))).toEqual([
+    'x',
+    'a.alt',
+    'f_i',
+    'f',
+    'i',
+  ])
+})
+
+it('writes the source file back from a project saved before', () => {
+  const text =
+    'languagesystem DFLT dflt; languagesystem latn dflt; feature liga { sub f i by f_i; } liga;'
+  const full = importFea(text)
+  const [section] = full.sourceSections
+  const openTypeFeatures: OpenTypeFeaturesState = {
+    ...full,
+    features: full.features.map((feature) => ({
+      ...feature,
+      entries: feature.entries.slice(0, 1),
+    })),
+    sourceSections: [
+      { ...section, meta: { ...section.meta, classifierVersion: undefined } },
+    ],
+  }
+  const project = { openTypeFeatures } as KumikoProjectRecord
+  expect(
+    selectUfoFeatureText(makeProjectFontDataFromMetadata(project, []))
+  ).toBe(text)
+})
+
+it.each(Object.entries(KEPT_AS_CODE))(
+  'turns %s back into code in saved projects',
+  (_, text) => {
+    const read = classifyRawFeatureTextSource(
+      setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
+      { acceptsMisread: true }
+    )
+    expect(isRawFeatureTextClassified(read)).toBe(true)
+    const [section] = read.sourceSections
+    const upgraded = upgradeRawFeatureRules({
+      ...read,
+      sourceSections: [
+        { ...section, meta: { ...section.meta, classifierVersion: undefined } },
+      ],
+    })
+    expect(upgraded.lookups).toEqual([])
+    expect(generateFea(upgraded).text).toBe(generateFea(importFea(text)).text)
+  }
+)

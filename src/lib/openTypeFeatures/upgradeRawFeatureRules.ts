@@ -17,7 +17,13 @@ const isSame = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right)
 
 const rulesOf = (lookups: LookupRecord[]) =>
-  lookups.flatMap(({ rules }) => rules.map((rule) => ({ ...rule, id: '' })))
+  lookups.flatMap(({ rules }) =>
+    rules.map((rule) => ({
+      ...rule,
+      id: '',
+      meta: { ...rule.meta, startsSubtable: undefined },
+    }))
+  )
 
 // True while the project still holds exactly what the first classifier made of
 // the text, which may be less than the text says.
@@ -34,14 +40,16 @@ const isUntouched = (
     ...state.languagesystems,
   ]
   const keptIds = new Set([...kept.map(({ id }) => id), 'gdef'])
-  const freshById = new Map(
-    [...fresh.glyphClasses, ...fresh.markClasses].map((item) => [item.id, item])
+  const freshClasses = new Set(
+    [...fresh.glyphClasses, ...fresh.markClasses].map((item) =>
+      JSON.stringify(item)
+    )
   )
   return (
     [...refIds].every((id) => keptIds.has(id)) &&
     [...state.glyphClasses, ...state.markClasses]
       .filter(({ id }) => refIds.has(id))
-      .every((item) => isSame(item, freshById.get(item.id))) &&
+      .every((item) => freshClasses.has(JSON.stringify(item))) &&
     state.lookups
       .filter(({ id }) => refIds.has(id))
       .every((lookup) => {
@@ -86,11 +94,14 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
     ...snippet,
     disabled: false,
   }))
-  const fresh = classifyRawFeatureTextSource({
-    ...createEmptyOpenTypeFeaturesState(),
-    rawFeatureSnippets: snippets,
-    sourceSections: [{ ...section, recordRefs: [] }],
-  })
+  const fresh = classifyRawFeatureTextSource(
+    {
+      ...createEmptyOpenTypeFeaturesState(),
+      rawFeatureSnippets: snippets,
+      sourceSections: [{ ...section, recordRefs: [] }],
+    },
+    { acceptsMisread: true }
+  )
   const refIds = new Set(section.recordRefs.map(({ id }) => id))
   if (
     !isRawFeatureTextClassified(fresh) ||

@@ -9,6 +9,7 @@ import type {
 import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
+import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
 import type { UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { kumikoGlyphRecordToGlyphMetadata } from '@/lib/project/kumikoFontDataAdapter'
@@ -38,7 +39,9 @@ export const makeProjectFontDataFromMetadata = (
   axes: project.axes,
   sources: project.sources,
   exportInstances: project.exportInstances,
-  openTypeFeatures: project.openTypeFeatures,
+  openTypeFeatures:
+    project.openTypeFeatures &&
+    upgradeRawFeatureRules(project.openTypeFeatures),
   kerningGroups: project.kerningGroups,
   kerningPairs: project.kerningPairs,
   kerningPairsByMaster: project.kerningPairsByMaster,

@@ -23,6 +23,7 @@ interface FeatureBlockContext {
   parse: (body: string) => ParsedLookupStatements
   commit: (lookup: FeatureBlockLookup) => string
   findLookupId: (name: string) => string | undefined
+  reportMisread: (statement: string) => void
 }
 
 type BlockItem =
@@ -59,13 +60,21 @@ const isLookupFlag = (statement: string) => /^lookupflag\s/i.test(statement)
 // language system, and a language starts with the rules of its script.
 export const parseFeatureBlock = (
   body: string,
-  { commit, defaultSystems, entries, findLookupId, parse }: FeatureBlockContext
+  {
+    commit,
+    defaultSystems,
+    entries,
+    findLookupId,
+    parse,
+    reportMisread,
+  }: FeatureBlockContext
 ): string[] => {
   const unsupported: string[] = []
   let systems = defaultSystems
   let script = 'DFLT'
   let lookupFlag: string | null = null
   let loose: string[] = []
+  const looseKinds = new Set<string>()
 
   const keyOf = (system: LanguageSystemTags) =>
     `${system.script}/${system.language}`
@@ -97,6 +106,7 @@ export const parseFeatureBlock = (
   const commitLoose = (statements: string[]) => {
     const parsed = parse(withFlag(statements))
     unsupported.push(...parsed.unsupportedStatements)
+    parsed.rules.forEach(({ kind }) => looseKinds.add(kind))
     const shape = getLookupShape(parsed.rules)
     if (shape) {
       register(commit({ ...parsed, shape }))
@@ -189,5 +199,13 @@ export const parseFeatureBlock = (
     loose.push(statement)
   }
   flush()
+  // One glyph for one is part of the one-to-many lookup of its block, where it
+  // does not feed the other rules.
+  if (
+    looseKinds.has('singleSubstitution') &&
+    looseKinds.has('multipleSubstitution')
+  ) {
+    reportMisread(body.trim())
+  }
   return unsupported
 }

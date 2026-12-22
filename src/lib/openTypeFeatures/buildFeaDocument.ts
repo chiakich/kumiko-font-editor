@@ -274,9 +274,17 @@ const lookupToBlock = (
     ...(missingMarkFilteringSet ? { useMarkFilteringSet: false } : {}),
   }
   const ruleNodes = lookup.rules
-    .map((rule) =>
-      ruleToNode(rule, markClassNameById, lookupNameById, populatedClassIds)
-    )
+    .flatMap((rule, index): Array<FeaNode | null> => {
+      const node = ruleToNode(
+        rule,
+        markClassNameById,
+        lookupNameById,
+        populatedClassIds
+      )
+      return node && index > 0 && rule.meta.startsSubtable
+        ? [{ kind: 'Raw', value: '  subtable;' }, node]
+        : [node]
+    })
     .filter((node): node is FeaNode => Boolean(node))
   if (ruleNodes.length === 0) {
     return null
@@ -507,6 +515,16 @@ const orderLookupsForSerialization = (
   return orderedLookups
 }
 
+const LOOKUP_REFERENCE =
+  /\blookup\s+([A-Za-z_][A-Za-z0-9_.-]*)(?![A-Za-z0-9_.-]|\s*\{)/g
+
+// FEA wants DFLT dflt first, and the rest of DFLT before other scripts.
+const sortLanguageSystems = (systems: LanguageSystemTags[]) => {
+  const rank = ({ script, language }: LanguageSystemTags) =>
+    script !== 'DFLT' ? 2 : language.trim() === 'dflt' ? 0 : 1
+  return [...systems].sort((left, right) => rank(left) - rank(right))
+}
+
 const COMMENT_OR_LANGUAGE_SYSTEM =
   /#.*|\blanguagesystem\s+(\S+)\s+([^\s;]+)\s*;/g
 
@@ -536,6 +554,12 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
   const lookupNameById = new Map(
     state.lookups.map((lookup) => [lookup.id, lookup.name])
   )
+  const rawLookupNames = new Set(
+    [...(rawSource ?? '').matchAll(LOOKUP_REFERENCE)].map(([, name]) => name)
+  )
+  const rawUsesLookups = state.lookups.some(({ name }) =>
+    rawLookupNames.has(name)
+  )
   const gdefDerivedGlyphClasses = [
     ...(state.gdef?.markGlyphSets ?? []),
     ...(state.gdef?.markAttachClasses ?? []),
@@ -555,6 +579,11 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
     state.features
       .filter((feature) => feature.isActive)
       .flatMap((feature) => feature.entries.flatMap((entry) => entry.lookupIds))
+      .concat(
+        state.lookups
+          .filter(({ name }) => rawLookupNames.has(name))
+          .map(({ id }) => id)
+      )
   )
   for (const lookupId of [...activeLookupIds]) {
     collectNestedLookupIds(lookupId, lookupById, activeLookupIds)
@@ -606,14 +635,16 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
     )
   )
 
+  const rawStatements: FeaNode[] = rawSource?.trim()
+    ? [{ kind: 'Raw', value: rawSource }]
+    : []
   const statements: FeaNode[] = [
     ...headerComments.map((value) => ({ kind: 'Comment' as const, value })),
-    ...languageSystems.map(({ script, language }) => ({
+    ...sortLanguageSystems(languageSystems).map(({ script, language }) => ({
       kind: 'LanguageSystem' as const,
       script,
       language,
     })),
-    ...(rawSource?.trim() ? [{ kind: 'Raw' as const, value: rawSource }] : []),
     // `@name = [];` is invalid FEA — a still-empty class (just created in the
     // class manager) stays out of the document until it has members.
     ...state.glyphClasses
@@ -648,7 +679,9 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
           },
         ]
       : []),
-    ...lookupBlocks,
+    ...(rawUsesLookups
+      ? [...lookupBlocks, ...rawStatements]
+      : [...rawStatements, ...lookupBlocks]),
     ...state.features
       .filter((feature) => feature.isActive)
       .flatMap((feature) => {
