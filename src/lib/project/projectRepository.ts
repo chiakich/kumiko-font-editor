@@ -1,3 +1,4 @@
+import { repairFirstMaster } from '@/font/firstMaster'
 import {
   deleteKumikoProjectRecord,
   loadKumikoGlyphRecord,
@@ -9,6 +10,7 @@ import {
   makeKumikoGlyphKey,
   replaceKumikoProjectDataInBatches,
   saveKumikoUiValue,
+  patchUnchangedKumikoProjectRecord,
   renameKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import {
@@ -91,6 +93,16 @@ const projectRecordToDraft = async (
         )
       )
     }
+  }
+
+  const repaired = repairFirstMaster(fontData, Object.values(fontData.glyphs))
+  if (repaired) {
+    Object.assign(fontData, repaired)
+    await patchUnchangedKumikoProjectRecord(record, {
+      ...repaired,
+      exportDirty: 1,
+      syncDirty: 1,
+    })
   }
 
   return {

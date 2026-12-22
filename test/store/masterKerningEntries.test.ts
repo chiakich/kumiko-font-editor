@@ -74,7 +74,7 @@ describe('kerningPairsByMaster entries follow source CRUD', () => {
     ).toBe(-40)
   })
 
-  it('applyImportedMaster adds no entry for the first (default) master', () => {
+  it('applyImportedMaster names the master a font without sources began with', () => {
     const data = fontData()
     data.sources = {}
     useStore.getState().loadProjectState('p', 'P', data)
@@ -82,9 +82,9 @@ describe('kerningPairsByMaster entries follow source CRUD', () => {
       source: { id: 'Light', name: 'Light', location: { Weight: 0 } },
       layersByGlyphId: {},
     })
-    expect(
-      useStore.getState().fontData?.kerningPairsByMaster?.Light
-    ).toBeUndefined()
+    const { sources, kerningPairsByMaster } = useStore.getState().fontData!
+    expect(Object.keys(sources!)).toEqual(['public.default', 'Light'])
+    expect(kerningPairsByMaster).toEqual({ Light: [] })
   })
 
   it('re-applying an existing entry-less source keeps it on canonical pairs', () => {

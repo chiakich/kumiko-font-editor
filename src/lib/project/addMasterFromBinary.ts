@@ -7,6 +7,7 @@ import {
   buildCopiedMasterLayer,
   buildEmptyMasterLayer,
 } from '@/font/masterLayerBuilders'
+import { nameFirstMaster } from '@/font/firstMaster'
 import { getGlyphMasterLayerForSource } from '@/font/designspaceLocation'
 import {
   listKumikoGlyphMetadataForProject,
@@ -86,6 +87,8 @@ export const addMasterToProject = async (
     throw new Error('找不到 Kumiko 專案')
   }
 
+  const metadata = await listKumikoGlyphMetadataForProject(options.projectId)
+  Object.assign(project, nameFirstMaster(project, metadata))
   const existingSources = Object.values(project.sources ?? {})
   project.sources = {
     ...(project.sources ?? {}),
@@ -101,7 +104,6 @@ export const addMasterToProject = async (
       : null
   const usedImported = new Set<GlyphData>()
 
-  const metadata = await listKumikoGlyphMetadataForProject(options.projectId)
   const glyphIds = metadata.map((record) => record.glyphId)
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE
   let matchedCount = 0

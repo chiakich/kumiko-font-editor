@@ -246,6 +246,26 @@ export const renameKumikoProjectRecord = async (
   await transactionDone(transaction)
 }
 
+// For changes made while opening, which must not undo a save made meanwhile.
+export const patchUnchangedKumikoProjectRecord = async (
+  {
+    projectId,
+    updatedAt,
+  }: Pick<KumikoProjectRecord, 'projectId' | 'updatedAt'>,
+  patch: Partial<KumikoProjectRecord>
+) => {
+  const database = await openDatabase()
+  const transaction = database.transaction(KUMIKO_PROJECTS_STORE, 'readwrite')
+  const store = transaction.objectStore(KUMIKO_PROJECTS_STORE)
+  const record = (await requestToPromise(store.get(projectId))) as
+    | KumikoProjectRecord
+    | undefined
+  if (record?.updatedAt === updatedAt) {
+    store.put({ ...record, ...patch })
+  }
+  await transactionDone(transaction)
+}
+
 export const deleteKumikoProjectRecord = async (projectId: string) => {
   const database = await openDatabase()
   const transaction = database.transaction(

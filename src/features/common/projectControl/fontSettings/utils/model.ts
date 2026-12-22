@@ -1,6 +1,6 @@
+import { nameFirstMaster } from '@/font/firstMaster'
 import {
   defaultFontAxes,
-  defaultFontSource,
   generalFontInfoFields,
   openTypeFontInfoSettings,
   type FontInfoGeneralKey,
@@ -100,13 +100,11 @@ export const toOpenTypeDraft = (
   )
 
 export const toSourceDrafts = (fontData: FontData | null): SourceDraft[] =>
-  Object.values(
-    fontData?.sources ?? {
-      default: defaultFontSource('default', 'Regular', {
-        lineMetricsHorizontalLayout: fontData?.lineMetricsHorizontalLayout,
-      }),
-    }
-  ).map((source) => ({
+  Object.values({
+    ...fontData?.sources,
+    ...nameFirstMaster(fontData ?? {}, Object.values(fontData?.glyphs ?? {}))
+      .sources,
+  }).map((source) => ({
     ...source,
     locationText: stringifyJson(source.location),
   }))

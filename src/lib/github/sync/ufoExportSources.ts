@@ -12,7 +12,7 @@ import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
 import type { UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { kumikoGlyphRecordToGlyphMetadata } from '@/lib/project/kumikoFontDataAdapter'
-import type { FontData } from '@/domain'
+import type { FontData, FontSource } from '@/domain'
 
 const GENERIC_UFO_ID = 'font-export'
 export const DEFAULT_UFO_LAYER_ID = 'public.default'
@@ -111,6 +111,9 @@ export const makeUniqueUfoDir = (
   return fileName
 }
 
+// Projects that did not start as UFOs write one per source, named after it.
+export const getSourceUfoId = (source: FontSource) => source.ufoId ?? source.id
+
 export const getGenericExportSources = (
   project: KumikoProjectRecord
 ): Array<{
@@ -124,7 +127,7 @@ export const getGenericExportSources = (
       const relativePath = makeUniqueUfoDir(source.name || source.id, usedNames)
       return {
         source: {
-          ufoId: source.id,
+          ufoId: getSourceUfoId(source),
           relativePath,
           defaultLayerId: source.id,
           layers: [
@@ -155,7 +158,7 @@ export const getGenericExportSources = (
   return [
     {
       source: {
-        ufoId: onlySource?.id ?? GENERIC_UFO_ID,
+        ufoId: onlySource ? getSourceUfoId(onlySource) : GENERIC_UFO_ID,
         relativePath: makeUniqueUfoDir(
           project.title || project.projectId,
           usedNames
@@ -335,7 +338,8 @@ const resolveUfoPairsForOrientation = (
       : project.kerningPairsByMaster
   const sources = Object.values(project.sources ?? {})
   const ownEntry = sources.find(
-    (fontSource) => fontSource.ufoId === ufoId && byMaster?.[fontSource.id]
+    (fontSource) =>
+      getSourceUfoId(fontSource) === ufoId && byMaster?.[fontSource.id]
   )
   if (ownEntry && byMaster) {
     return byMaster[ownEntry.id]
@@ -346,7 +350,7 @@ const resolveUfoPairsForOrientation = (
   // exactly the clobbering per-master data exists to prevent.
   const isNonDefaultMaster = sources.some(
     (fontSource) =>
-      fontSource.ufoId === ufoId &&
+      getSourceUfoId(fontSource) === ufoId &&
       project.kerningPairsByMaster?.[fontSource.id]
   )
   if (isNonDefaultMaster) {
