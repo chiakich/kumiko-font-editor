@@ -370,9 +370,9 @@ const listLayersForBraceUfos = (
 ) => {
   const ufos = listDesignspaceMasters(project)
     .filter(({ ufo }) => isBraceUfo(ufo))
-    .map(({ source, ufo }) => ({
+    .map(({ location, ufo }) => ({
       ufoId: ufo.ufoId,
-      key: locationKey(source.location, axes),
+      key: locationKey(location, axes),
       canonicalLayerId: getCanonicalLayerIdForUfo(project, ufo),
     }))
   const layerIdsByUfoId = new Map<string, Record<string, string>>()

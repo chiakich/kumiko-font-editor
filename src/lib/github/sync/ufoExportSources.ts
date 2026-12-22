@@ -202,10 +202,11 @@ export const getGenericExportSources = (
 
 // The masters of an imported designspace with the UFO each one is written to.
 export const listDesignspaceMasters = (
-  project: Pick<KumikoProjectRecord, 'sources' | 'sourceData'>
+  project: Pick<KumikoProjectRecord, 'axes' | 'sources' | 'sourceData'>
 ) => {
   const { designspace, designspacePath, ufos } = project.sourceData?.ufo ?? {}
   if (!designspace || !ufos?.length) return []
+  const named = readProjectDesignspace(project)!.sources
   return matchDesignspaceSources(designspace, ufos, designspacePath).map(
     (match) => {
       const master =
@@ -218,6 +219,8 @@ export const listDesignspaceMasters = (
           : undefined)
       return {
         ...match,
+        // The source itself may still have the names axes had when it was read.
+        location: named[designspace.sources.indexOf(match.source)].location,
         sourceId: master?.id ?? match.sourceId,
         master,
         // Older versions could import another folder of the same name.

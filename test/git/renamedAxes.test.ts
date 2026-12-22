@@ -19,6 +19,7 @@ vi.mock('@/lib/git/remote', async (importOriginal) => ({
   ...(await import('./fakeRemote')),
 }))
 
+const { listing } = await import('./collaborationHarness')
 const { BASE, MASTERS, fileMap, glif, setup } =
   await import('./multiMasterHarness')
 
@@ -146,3 +147,90 @@ it('stay apart when two names are swapped and sent more than once', async () => 
   await project.setWidth('A', 'Light', 777)
   expect(read(await project.filesAt(await project.send()))).toEqual(expected)
 })
+
+const BRACE_UFO = 'A-mid.brace.ufo'
+
+const BRACE_FILES: Record<string, string> = {
+  ...BASE,
+  'Font.designspace': DESIGNSPACE.replace(/<rules>.*<\/rules>/, '').replace(
+    /<source filename="Gone.*?<\/source>/,
+    `<source filename="${BRACE_UFO}" name="Mid">${place(400, 150)}</source>`
+  ),
+  ...Object.fromEntries(
+    ['metainfo.plist', 'fontinfo.plist', 'layercontents.plist'].map((name) => [
+      `${BRACE_UFO}/${name}`,
+      BASE[`Light.ufo/${name}`],
+    ])
+  ),
+  [`${BRACE_UFO}/bg/contents.plist`]: listing([]),
+  [`${BRACE_UFO}/glyphs/contents.plist`]: listing(['A']),
+  [`${BRACE_UFO}/glyphs/A.glif`]: glif('A', 550),
+}
+
+const listBraces = async (project: Project, glyphId: string) =>
+  Object.values((await project.glyphs()).get(glyphId)!.layers).flatMap(
+    ({ braceLocation, metrics }) =>
+      braceLocation ? [{ ...braceLocation, advance: metrics.width }] : []
+  )
+
+const listSourceLocations = (files: Record<string, string>) =>
+  parseDesignspace(files['Font.designspace']!).sources.map(
+    ({ location }) => location
+  )
+
+it('leave brace layers in the file of their location before they are sent', async () => {
+  const project = await setup('brace', {}, BRACE_FILES)
+  await rename('brace', project, { Width: 'Breite' })
+  const glyph = (await project.glyphs()).get('B')!
+  await saveKumikoGlyphRecord({
+    ...glyph,
+    syncDirty: 1,
+    updatedAt: glyph.updatedAt + 1,
+    layerOrder: [...glyph.layerOrder!, 'own'],
+    layers: {
+      ...glyph.layers,
+      own: {
+        ...Object.values(glyph.layers)[0],
+        id: 'own',
+        name: 'own',
+        type: 'brace',
+        braceLocation: { Weight: 400, Breite: 150 },
+        sourceData: null,
+      },
+    },
+  })
+  const files = await project.filesAt(await project.send())
+  expect(files[`${BRACE_UFO}/glyphs/B.glif`]).toBeDefined()
+})
+
+it.each([
+  { id: 'named', renamed: { Width: 'Breite' } },
+  { id: 'swapped', renamed: { Width: 'Weight', Weight: 'Width' } },
+])(
+  'are used for brace files that are pulled ($id)',
+  async ({ id, renamed }) => {
+    const project = await setup(id, {}, BRACE_FILES)
+    await rename(id, project, renamed)
+    heads.set(
+      'owner/repo:main',
+      await project.commit(
+        {
+          [`${BRACE_UFO}/glyphs/contents.plist`]: listing(['A', 'B']),
+          [`${BRACE_UFO}/glyphs/A.glif`]: glif('A', 560),
+          [`${BRACE_UFO}/glyphs/B.glif`]: glif('B', 570),
+        },
+        project.base
+      )
+    )
+    await project.pull({ [`${BRACE_UFO}/glyphs/A.glif`]: 'takeRemote' })
+    const at = renameAxisKeys({ Weight: 400, Width: 150 }, renamed)
+    expect(await listBraces(project, 'A')).toEqual([{ ...at, advance: 560 }])
+    expect(await listBraces(project, 'B')).toEqual([{ ...at, advance: 570 }])
+    const sent = await project.filesAt(await project.send())
+    expect(listSourceLocations(sent)).toEqual([
+      renameAxisKeys({ Weight: 100, Width: 100 }, renamed),
+      renameAxisKeys({ Weight: 700, Width: 100 }, renamed),
+      at,
+    ])
+  }
+)

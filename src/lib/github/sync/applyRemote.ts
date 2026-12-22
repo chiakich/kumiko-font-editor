@@ -225,8 +225,9 @@ const pickPulledDesignspaceFields = (
   const locationById = new Map(
     listDesignspaceMasters({
       ...project,
+      axes: designspaceToFontAxes(next),
       sourceData: { ...project.sourceData, ufo: { ...ufo, designspace: next } },
-    }).map(({ sourceId, source }) => [sourceId, source.location])
+    }).map(({ sourceId, location }) => [sourceId, location])
   )
   return {
     project: {
