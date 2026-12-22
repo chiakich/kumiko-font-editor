@@ -1,3 +1,5 @@
+import { original } from 'immer'
+import { nameFirstMaster } from '@/font/firstMaster'
 import {
   dropMasterKerningEntries,
   seedMasterKerningEntries,
@@ -646,12 +648,18 @@ export const buildProjectActions = (
       if (!state.fontData) {
         return
       }
+      Object.assign(
+        state.fontData,
+        nameFirstMaster(
+          state.fontData,
+          Object.values(original(state.fontData)!.glyphs)
+        )
+      )
       const prevSources = state.fontData.sources ?? {}
-      // Only a genuinely new non-default master gets a seeded entry:
-      // re-applying an existing source (the default master included) must not
-      // change which pair set it kerns with.
-      const isNewNonDefaultMaster =
-        Object.keys(prevSources).length > 0 && !prevSources[input.source.id]
+      // Only a genuinely new master gets a seeded entry: re-applying an
+      // existing source (the default master included) must not change which
+      // pair set it kerns with.
+      const isNewNonDefaultMaster = !prevSources[input.source.id]
       state.fontData.sources = {
         ...prevSources,
         [input.source.id]: input.source,

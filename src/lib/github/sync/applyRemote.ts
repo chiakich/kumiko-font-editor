@@ -52,6 +52,7 @@ import {
   kumikoGlyphRecordToGlyphData,
 } from '@/lib/project/kumikoFontDataAdapter'
 import {
+  getSourceUfoId,
   getUfoSource,
   listProjectUfoSources,
   resolvePulledLayerId,
@@ -892,7 +893,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
     tookGroups && Boolean(project.verticalKerningPairsByMaster)
   for (const [ufoId, remoteMetadata] of remoteFontLevelByUfoId) {
     for (const fontSource of Object.values(project.sources ?? {})) {
-      if (fontSource.ufoId !== ufoId) {
+      if (getSourceUfoId(fontSource) !== ufoId) {
         continue
       }
       if (

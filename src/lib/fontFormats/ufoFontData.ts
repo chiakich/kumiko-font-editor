@@ -1,4 +1,4 @@
-import type { FontData, GlyphData } from '@/domain'
+import type { FontData, FontSource, GlyphData } from '@/domain'
 import { parseUfoColor } from '@/lib/color/kumikoColor'
 import {
   KUMIKO_VERTICAL_KERNING_LIB_KEY,
@@ -206,7 +206,10 @@ export const buildFontDataFromUfoGlyphs = (
     ),
     fontInfo,
     axes,
-    sources: fontSourcesFromLib(metadata.lib) ?? {
+    sources: nameOnlySource(
+      fontSourcesFromLib(metadata.lib),
+      metadata.ufoId
+    ) ?? {
       [metadata.ufoId]: defaultFontSource(
         metadata.ufoId,
         typeof metadata.fontinfo?.styleName === 'string'
@@ -242,6 +245,16 @@ export const buildFontDataFromUfoGlyphs = (
         )
       : createEmptyOpenTypeFeaturesState(),
   }
+}
+
+// The layers of a single UFO are named after the file, whatever id its master
+// had in the project that wrote it.
+const nameOnlySource = (
+  sources: Record<string, FontSource> | undefined,
+  id: string
+) => {
+  const list = Object.values(sources ?? {})
+  return list.length === 1 ? { [id]: { ...list[0], id } } : sources
 }
 
 export const pickDefaultLayer = (metadata: UfoMetadataRecord) =>

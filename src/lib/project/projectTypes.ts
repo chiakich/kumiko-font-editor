@@ -8,6 +8,8 @@ import type {
   ProjectRoundTripFormat,
   ProjectSourceFormat,
 } from '@/lib/project/projectFormats'
+export const PROJECT_UI_STATE_KEY = 'projectUiState'
+
 export type { GitHubProjectSource }
 
 export type ProjectSourceType = 'local' | 'github'
