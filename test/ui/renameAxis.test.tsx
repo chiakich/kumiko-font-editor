@@ -299,7 +299,7 @@ it('renames the axes of what a designspace says beside the masters', async () =>
           {
             name: 'heavy',
             conditions: { Weight: { minimum: 80 } },
-            substitutions: [{ name: 'A', with: 'A.heavy' }],
+            substitutions: [{ name: 'C', with: 'A' }],
           },
         ],
       },

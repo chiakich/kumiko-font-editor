@@ -1,4 +1,4 @@
-import type { FontAxes } from '@/domain'
+import type { FontAxes, GlyphLayerData } from '@/domain'
 
 // From the old name of an axis to its new one.
 export type RenamedAxes = Record<string, string>
@@ -37,6 +37,27 @@ export const renameAxisKeys = <T>(
     )
   )
 }
+
+type LayerPlace = Pick<GlyphLayerData, 'braceLocation' | 'bracketAxisRules'>
+
+export const renameLayerAxes = <T extends LayerPlace>(
+  layers: Record<string, T>,
+  renamed: RenamedAxes
+): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(layers).map(([id, layer]) => [
+      id,
+      {
+        ...layer,
+        ...(layer.braceLocation && {
+          braceLocation: renameAxisKeys(layer.braceLocation, renamed),
+        }),
+        ...(layer.bracketAxisRules && {
+          bracketAxisRules: renameAxisKeys(layer.bracketAxisRules, renamed),
+        }),
+      },
+    ])
+  )
 
 // For names that were written before the axes were renamed.
 export const findRenamedAxes = (

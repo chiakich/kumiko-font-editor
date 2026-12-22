@@ -1,6 +1,10 @@
 import { original } from 'immer'
 import { nameFirstMaster } from '@/font/firstMaster'
-import { renameAxisKeys, type RenamedAxes } from '@/font/renameAxes'
+import {
+  renameAxisKeys,
+  renameLayerAxes,
+  type RenamedAxes,
+} from '@/font/renameAxes'
 import {
   dropMasterKerningEntries,
   seedMasterKerningEntries,
@@ -153,7 +157,16 @@ export const buildProjectActions = (
           (firstMasterLayerId ||
             (firstGlyph ? getActiveLayerId(firstGlyph) : null) ||
             null)
-        const storedEditLocation = projectUiState?.editLocation ?? null
+        const axes = hotFontData.axes?.axes ?? []
+        const uiLocation = projectUiState?.editLocation
+        // It may be from before a pull that renamed axes.
+        const storedEditLocation =
+          uiLocation &&
+          Object.keys(uiLocation).every(
+            (key) => axes.length === 0 || axes.some(({ name }) => name === key)
+          )
+            ? uiLocation
+            : null
         // Multi-master: editLocation is the source of truth. A saved location may
         // be between masters, in which case activeMasterId stays null.
         state.activeMasterId = storedEditLocation
@@ -581,17 +594,12 @@ export const buildProjectActions = (
         state.editLocation = renameAxisKeys(state.editLocation, renamedAxes)
         const renamedGlyphIds: string[] = []
         for (const glyph of Object.values(state.fontData.glyphs)) {
-          for (const layer of Object.values(glyph.layers ?? {})) {
-            const { braceLocation, bracketAxisRules } = layer
-            if (!braceLocation && !bracketAxisRules) continue
-            layer.braceLocation =
-              braceLocation && renameAxisKeys(braceLocation, renamedAxes)
-            layer.bracketAxisRules =
-              bracketAxisRules && renameAxisKeys(bracketAxisRules, renamedAxes)
-            if (renamedGlyphIds.at(-1) !== glyph.id) {
-              renamedGlyphIds.push(glyph.id)
-            }
-          }
+          const isNamingAxes = Object.values(glyph.layers ?? {}).some(
+            (layer) => layer.braceLocation || layer.bracketAxisRules
+          )
+          if (!isNamingAxes) continue
+          glyph.layers = renameLayerAxes(glyph.layers!, renamedAxes)
+          renamedGlyphIds.push(glyph.id)
         }
         markGlyphsDirty(state, renamedGlyphIds)
       }

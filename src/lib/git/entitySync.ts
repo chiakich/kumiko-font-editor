@@ -22,6 +22,8 @@ export interface EntitySyncEntry {
   // The conflict this path is the other half of, when upstream moved a glyph
   // that was edited here. Whatever is chosen there applies here too.
   followsPath?: string
+  // Set where the file holds a substitute of the glyph, not the glyph itself.
+  substitute?: string
 }
 
 export interface EntitySyncInput {
