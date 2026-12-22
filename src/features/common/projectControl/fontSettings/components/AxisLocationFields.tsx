@@ -28,7 +28,7 @@ function AxisLocationField({ axis, value, onChange }: AxisLocationFieldProps) {
   const sliderValue = Math.min(max, Math.max(min, value))
   return (
     <Field.Root>
-      <HStack justify="space-between" align="baseline">
+      <HStack justify="space-between" align="baseline" w="full">
         <Field.Label textStyle="label">{axis.label || axis.name}</Field.Label>
         <Text
           fontSize="xs"
@@ -38,7 +38,7 @@ function AxisLocationField({ axis, value, onChange }: AxisLocationFieldProps) {
           {value}
         </Text>
       </HStack>
-      <HStack gap={3} align="center">
+      <HStack gap={3} align="center" w="full">
         <Slider.Root
           flex="1"
           min={min}
