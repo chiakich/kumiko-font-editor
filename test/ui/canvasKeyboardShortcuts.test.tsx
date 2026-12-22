@@ -111,6 +111,9 @@ it('leaves only the arrow keys to a slider', () => {
   expect(actions.onSelectTool).toHaveBeenLastCalledWith('pointer')
   press(' ', slider)
   expect(actions.onSelectTool).toHaveBeenLastCalledWith('hand')
+  ;(slider as HTMLElement).focus()
+  fireEvent.pointerDown(query('canvas'))
+  expect(document.activeElement).toBe(document.body)
 })
 
 it('does nothing behind a dialog that lost the focus', () => {

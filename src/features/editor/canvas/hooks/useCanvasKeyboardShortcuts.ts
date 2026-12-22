@@ -109,10 +109,8 @@ const SLIDER_KEYS = new Set([
   'PageDown',
 ])
 
-const isSliderKey = (event: KeyboardEvent) =>
-  SLIDER_KEYS.has(event.key) &&
-  event.target instanceof Element &&
-  Boolean(event.target.closest('[role="slider"]'))
+const isInSlider = (target: EventTarget | null) =>
+  target instanceof Element && Boolean(target.closest('[role="slider"]'))
 
 export function useCanvasKeyboardShortcuts({
   activeEditorGlyphId,
@@ -135,6 +133,19 @@ export function useCanvasKeyboardShortcuts({
   temporaryToolRef,
   updateNodePositions,
 }: UseCanvasKeyboardShortcutsOptions) {
+  useEffect(() => {
+    // A press on the canvas does not move the focus by itself.
+    const handlePointerDown = (event: PointerEvent) => {
+      const focused = document.activeElement
+      if (event.target === canvasRef.current && isInSlider(focused)) {
+        ;(focused as HTMLElement).blur()
+      }
+    }
+    window.addEventListener('pointerdown', handlePointerDown, true)
+    return () =>
+      window.removeEventListener('pointerdown', handlePointerDown, true)
+  }, [canvasRef])
+
   useEffect(() => {
     const activeGlyph =
       activeEditorGlyphId && fontData
@@ -210,7 +221,7 @@ export function useCanvasKeyboardShortcuts({
         shouldIgnoreGlobalShortcut(event.target, {
           ignoreKumikoHiddenTextInput: activeToolId !== 'text',
         }) ||
-        isSliderKey(event) ||
+        (SLIDER_KEYS.has(event.key) && isInSlider(event.target)) ||
         // Focus can fall back to the page while a dialog is open.
         canvasRef.current?.closest('[aria-hidden="true"]')
       ) {
