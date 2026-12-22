@@ -3,6 +3,7 @@ import {
   type OpenStepValue,
 } from '@/lib/fontFormats/glyphsDocument'
 import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
+import { renameAxes } from '@/lib/fontFormats/glyphsOldAxes'
 import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import {
   writeGlyphsLayerPlace,
@@ -522,7 +523,15 @@ export const applyLayerEdits = (
     delete targetLayer.hints
   }
   if (context && context.place.axisNames.length > 0) {
-    writeGlyphsLayerPlace(targetLayer, layer, {
+    const { braceLocation, bracketAxisRules } = layer
+    const renamedLayer = {
+      name: layer.name,
+      braceLocation:
+        braceLocation && renameAxes(braceLocation, context.renamedAxes),
+      bracketAxisRules:
+        bracketAxisRules && renameAxes(bracketAxisRules, context.renamedAxes),
+    }
+    writeGlyphsLayerPlace(targetLayer, renamedLayer, {
       ...context.place,
       masterLocation:
         context.locations.get(layer.associatedMasterId ?? layer.id) ??
@@ -635,7 +644,8 @@ export const createBaseGlyphsDocument = (
       { ...sameVersionFields, customParameters: fields.customParameters },
       fontData.fontInfo,
       metadata,
-      formatVersion
+      formatVersion,
+      source?.hasFontInfo
     ) as GlyphsDocument),
     // Projects from before kerning was read keep what the file had.
     ...(fontData.kerningPairs && {
@@ -654,6 +664,8 @@ export interface GlyphsRecordContext {
   // Where each master is on the axes.
   locations: ReadonlyMap<string, Record<string, number>>
   defaults: Record<string, number>
+  // Of older projects: from the project's names to those of the file.
+  renamedAxes: Record<string, string>
   place: Omit<GlyphsPlaceContext, 'masterLocation'>
 }
 
@@ -662,16 +674,18 @@ export const makeGlyphsRecordContext = (
   projectMetadata: Record<string, unknown> | null,
   { formatVersion, source }: GlyphsDocumentOptions
 ): GlyphsRecordContext => {
-  const { axisNames, isFromG2, defaults } = describeGlyphsAxes({
+  const info = describeGlyphsAxes({
     fontData,
     metadata: { ...source?.fields, ...projectMetadata },
     formatVersion,
     source,
   })
+  const { axisNames, isFromG2, defaults, renamed } = info
   return {
     groupFields: makeGlyphsKerningGroupFields(fontData, formatVersion),
+    renamedAxes: renamed,
     locations: new Map(
-      Object.entries(fontData.sources ?? {}).map(([id, { location }]) => [
+      Object.entries(info.fontData.sources ?? {}).map(([id, { location }]) => [
         id,
         { ...defaults, ...location },
       ])
@@ -691,12 +705,19 @@ const withMasterLayerIds = (
   const isMaster = (id: string | null | undefined): id is string =>
     Boolean(id) && masterIds.includes(id!)
   const taken = new Set<string>()
+  const hasOnlyMaster =
+    masterIds.length < 2 &&
+    !Object.values(layers).some(
+      ({ type, id, associatedMasterId }) =>
+        (type ?? 'master') === 'master' &&
+        [associatedMasterId, id].some(isMaster)
+    )
   return Object.fromEntries(
     Object.entries(layers).flatMap(([key, layer]) => {
       const { associatedMasterId } = layer
       const masterId = [associatedMasterId, layer.id].find(isMaster)
       if ((layer.type ?? 'master') === 'master') {
-        const id = masterId ?? (masterIds.length < 2 ? firstId : null)
+        const id = masterId ?? (hasOnlyMaster ? firstId : null)
         if (id && !taken.has(id)) {
           taken.add(id)
           return [[key, { ...layer, id, associatedMasterId: id }]]

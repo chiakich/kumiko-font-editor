@@ -69,9 +69,10 @@ const createGlyphBatchLoader = (
 export const getGlyphsSourceDocument = (
   project: KumikoProjectRecord
 ): GlyphsSourceDocument | undefined => {
-  const { formatVersion, documentFields } = project.sourceData?.glyphs ?? {}
+  const { formatVersion, documentFields, hasFontInfo } =
+    project.sourceData?.glyphs ?? {}
   return formatVersion && documentFields
-    ? { formatVersion, fields: documentFields }
+    ? { formatVersion, fields: documentFields, hasFontInfo }
     : undefined
 }
 

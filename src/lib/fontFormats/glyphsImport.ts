@@ -128,7 +128,11 @@ const resolveAxisDefs = (
     })
   }
 
-  if (isG3) return []
+  // Kumiko used to write the fields of Glyphs 2 into Glyphs 3 files too.
+  const hasG2Fields = masters.some(
+    ({ axesValues, weightValue }) => !axesValues && weightValue !== undefined
+  )
+  if (isG3 && !hasG2Fields) return []
 
   const defs: AxisDef[] = []
   for (const g2Field of G2_AXIS_FIELDS.slice(0, 3)) {
@@ -184,6 +188,35 @@ const buildFontAxes = (
     }
   })
   return { axes, mappings: [] }
+}
+
+// Where the axes and masters of a file are.
+export const readGlyphsDesignspace = (document: GlyphsDocument) => {
+  const masters = asArray((document as Raw).fontMaster).map(asRecord)
+  const axisDefs = resolveAxisDefs(document, masters)
+  const entries = masters.map((master, index) => {
+    const location = masterLocation(master, axisDefs)
+    return {
+      id: getGlyphsMasterId(master, index),
+      master,
+      location,
+      name: getMasterName(master, location),
+    }
+  })
+  return {
+    // Glyphs 2 reads by the position of its own fields.
+    axisNames: axisDefs.some(({ g2Field }) => g2Field)
+      ? G2_AXIS_FIELDS.map(
+          (field) =>
+            axisDefs.find(({ g2Field }) => g2Field === field)?.name ?? null
+        )
+      : axisDefs.map(({ name }) => name),
+    axes: buildFontAxes(
+      axisDefs,
+      entries.map(({ location }) => location)
+    ),
+    masters: entries,
+  }
 }
 
 // --- node / contour parsing -------------------------------------------------
@@ -1083,22 +1116,11 @@ export const buildFontDataFromGlyphsDocument = (
   document: GlyphsDocument
 ): FontData => {
   const formatVersion = getGlyphsFormatVersion(document)
-  const masters = asArray((document as Raw).fontMaster).map(asRecord)
-  const axisDefs = resolveAxisDefs(document, masters)
-
-  // Glyphs 2 reads by the position of its own fields.
-  const axisNames = axisDefs.some(({ g2Field }) => g2Field)
-    ? G2_AXIS_FIELDS.map(
-        (field) =>
-          axisDefs.find(({ g2Field }) => g2Field === field)?.name ?? null
-      )
-    : axisDefs.map(({ name }) => name)
-
-  const masterEntries = masters.map((master, index) => {
-    const id = getGlyphsMasterId(master, index)
-    const location = masterLocation(master, axisDefs)
-    return { id, master, location, name: getMasterName(master, location) }
-  })
+  const {
+    axisNames,
+    axes,
+    masters: masterEntries,
+  } = readGlyphsDesignspace(document)
   const masterIdSet = new Set(masterEntries.map((entry) => entry.id))
   const defaultMasterId = masterEntries[0]?.id ?? null
 
@@ -1110,11 +1132,6 @@ export const buildFontDataFromGlyphsDocument = (
       location: entry.location,
     }
   }
-
-  const axes = buildFontAxes(
-    axisDefs,
-    masterEntries.map((entry) => entry.location)
-  )
 
   // Parse every glyph layer up front, then compute metrics per master so
   // composite glyphs can resolve their base bounds.

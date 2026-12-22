@@ -37,6 +37,8 @@ export interface KumikoProjectSourceData {
     formatVersion?: 2 | 3
     packageName?: string | null
     repoPath?: string | null
+    // Older projects did not read the copyright, designer and so on.
+    hasFontInfo?: boolean
     documentFields?: Record<string, unknown>
     fontMasterFields?: Record<string, Record<string, unknown>>
   }

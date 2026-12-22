@@ -91,14 +91,17 @@ const parse = (text: string) => parseOpenStep(text) as GlyphsDocument
 const save = async (
   text: string,
   id: string,
-  edit = (fontData: FontData) => fontData
+  edit = (fontData: FontData) => fontData,
+  hasFontInfo = true
 ) => {
   const project = await read(text)
+  const { glyphs } = project.projectSourceData
   await saveProjectDraft({
     id,
     title: id,
     lastModified: 1,
     ...project,
+    projectSourceData: { glyphs: { ...glyphs, hasFontInfo } },
     fontData: edit(project.fontData),
   })
 }
@@ -608,12 +611,24 @@ it.each([2, 3] as const)(
 )
 
 it('keeps font info of the file that an older project did not read', async () => {
-  await save(withInfo(2), 'info-old', (fontData) => ({
-    ...fontData,
-    fontInfo: { familyName: 'Test Sans', customData: {} },
-  }))
+  const saveOld = (id: string, version = {}) =>
+    save(
+      withInfo(2),
+      id,
+      (fontData) => ({
+        ...fontData,
+        fontInfo: { familyName: 'Test Sans', customData: {}, ...version },
+      }),
+      false
+    )
+  await saveOld('info-old')
   const document = parse(await exportAs('info-old', 2))
   expect(document).toMatchObject({ copyright: '(c) Test', versionMinor: 5 })
+  await saveOld('info-old-version', { versionMajor: 3 })
+  expect(parse(await exportAs('info-old-version', 2))).toMatchObject({
+    copyright: '(c) Test',
+    versionMajor: 3,
+  })
 })
 
 it('keeps disabled code, notes and labels of features', async () => {
@@ -760,6 +775,141 @@ it('leaves masters of older projects as the file had them', async () => {
   expect(parse(await exportAs('old-custom', 2)).fontMaster).toEqual(
     parse(text).fontMaster
   )
+})
+
+// As the importer read any file: it only knew weight, width and custom.
+const readAsBefore = (
+  fields: ['Weight' | 'Width', string][],
+  locations: Record<string, number>[]
+) =>
+  function edit(fontData: FontData): FontData {
+    return {
+      ...fontData,
+      axes: {
+        mappings: [],
+        axes: fields.map(([name, tag]) => {
+          const values = locations.map((location) => location[name])
+          return {
+            name,
+            label: name,
+            tag,
+            minValue: Math.min(...values),
+            defaultValue: values[0],
+            maxValue: Math.max(...values),
+          }
+        }),
+      },
+      sources: Object.fromEntries(
+        Object.values(fontData.sources!).map((source, index) => [
+          source.id,
+          { ...source, location: locations[index] },
+        ])
+      ),
+    }
+  }
+
+it('keeps the axes of a file that an older project could not read', async () => {
+  const text = small(
+    '{ axesValues = (14,17); id = a; }, { axesValues = (72,220); id = b; }',
+    [plain('a'), plain('b')].join(', '),
+    `.formatVersion = 3; axes = ( { name = "Optical Size"; tag = opsz; }, { name = Weight; tag = wght; } );
+instances = ( { axesValues = (72,220); name = Bold; } );`
+  )
+  const read = readAsBefore(
+    [['Weight', 'wght']],
+    [{ Weight: 100 }, { Weight: 100 }]
+  )
+  const pick = ({ axes, fontMaster, instances }: GlyphsDocument) => ({
+    axes,
+    masters: fontMaster!.map(({ axesValues }) => axesValues),
+    instances,
+  })
+  await save(text, 'old-g3', read)
+  expect(pick(parse(await exportAs('old-g3', 3)))).toEqual(pick(parse(text)))
+
+  // One that was moved since then says where it is.
+  await save(text, 'old-g3-moved', (fontData) => {
+    const old = read(fontData)
+    old.sources!.b.location = { Weight: 700 }
+    return old
+  })
+  expect(pick(parse(await exportAs('old-g3-moved', 3))).masters).toEqual([
+    [100],
+    [700],
+  ])
+})
+
+it('keeps the order of axes that an older project called by position', async () => {
+  const text = small(
+    '{ id = a; weightValue = 75; widthValue = 100; }, { id = b; weightValue = 50; widthValue = 900; }',
+    [plain('a'), plain('b')].join(', '),
+    'customParameters = ( { name = Axes; value = ( { Name = Width; Tag = wdth; }, { Name = Weight; Tag = wght; } ); } );'
+  )
+  await save(
+    text,
+    'old-order',
+    readAsBefore(
+      [
+        ['Weight', 'wght'],
+        ['Width', 'wdth'],
+      ],
+      [
+        { Weight: 75, Width: 100 },
+        { Weight: 50, Width: 900 },
+      ]
+    )
+  )
+  expect(parse(await exportAs('old-order', 2)).fontMaster).toEqual(
+    parse(text).fontMaster
+  )
+  const converted = parse(await exportAs('old-order', 3))
+  expect(converted.axes).toMatchObject([{ name: 'Width' }, { name: 'Weight' }])
+  expect(converted.fontMaster).toMatchObject([
+    { axesValues: [75, 100] },
+    { axesValues: [50, 900] },
+  ])
+})
+
+it('places instances on the axes that the project has now', async () => {
+  const text = small(
+    '{ axesValues = (75,100); id = a; }, { axesValues = (100,900); id = b; }',
+    [plain('a'), plain('b')].join(', '),
+    `.formatVersion = 3; axes = ( { name = Width; tag = wdth; }, { name = Weight; tag = wght; } );
+instances = ( { axesValues = (90,400); name = Mid; } );`
+  )
+  await save(text, 'less-axes', (fontData) => ({
+    ...fontData,
+    axes: { mappings: [], axes: fontData.axes!.axes.slice(1) },
+  }))
+  const document = parse(await exportAs('less-axes', 3))
+  expect(document.instances).toEqual([{ axesValues: [400], name: 'Mid' }])
+})
+
+it('keeps the drawing of the master that is left', async () => {
+  const text = small(
+    '{ id = a; weightValue = 5; }, { id = b; weightValue = 9; }',
+    `${plain('a')}, { associatedMasterId = b; layerId = b; width = 777; }`
+  )
+  await save(text, 'first-removed', (fontData) => ({
+    ...fontData,
+    sources: { b: fontData.sources!.b },
+  }))
+  const layers = layersIn(await exportAs('first-removed', 2))
+  expect(layers.map(({ layerId, width }) => [layerId, width])).toEqual([
+    ['b', 777],
+  ])
+})
+
+it('ignores parameters that are disabled', async () => {
+  const { fontData } = await read(
+    small(
+      '{ id = a; weightValue = 5; }, { id = b; weightValue = 9; }',
+      [plain('a'), plain('b')].join(', '),
+      `customParameters = ( { disabled = 1; name = vendorID; value = OLD; }, { disabled = 1; name = Axes; value = ( { Name = Height; Tag = HGHT; } ); } );`
+    )
+  )
+  expect(fontData.fontInfo?.vendorID).toBeUndefined()
+  expect(fontData.axes?.axes.map(({ name }) => name)).toEqual(['Weight'])
 })
 
 it('converts the metrics, angle and classes of each master', async () => {

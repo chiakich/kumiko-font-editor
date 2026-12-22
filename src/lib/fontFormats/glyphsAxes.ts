@@ -69,7 +69,7 @@ const asRecord = (value: unknown): Raw =>
 export const findCustomParameter = (owner: Raw, name: string) =>
   (Array.isArray(owner.customParameters) ? owner.customParameters : [])
     .map(asRecord)
-    .find((parameter) => parameter.name === name)
+    .find((parameter) => parameter.name === name && !parameter.disabled)
 
 const toNumber = (value: unknown) =>
   value === undefined || value === null || value === ''

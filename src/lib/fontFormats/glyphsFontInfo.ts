@@ -33,13 +33,16 @@ const asArray = (value: unknown): Raw[] =>
 // Localized entries are the ones with a plural key.
 const isLocalized = ({ property }: TextEntry) => property.endsWith('s')
 
+// The one that Glyphs shows to most people.
+const findShown = (values: Raw[]) =>
+  ['dflt', 'default', 'ENG'].flatMap((language) =>
+    values.filter((item) => item.language === language)
+  )[0] ?? values[0]
+
 const readProperty = (document: Raw, name: string): unknown => {
   const property = asArray(document.properties).find(({ key }) => key === name)
   const values = asArray(property?.values)
-  const byLanguage = ['dflt', 'ENG'].flatMap((language) =>
-    values.filter((item) => item.language === language)
-  )
-  return property?.value ?? (byLanguage[0] ?? values[0])?.value
+  return property?.value ?? findShown(values)?.value
 }
 
 const readText = (document: Raw, entry: TextEntry): string | undefined => {
@@ -71,11 +74,12 @@ const writeProperty = (properties: Raw[], entry: TextEntry, text: string) => {
     return [...rest, { key: entry.property, value: text }]
   }
   const before = properties.find(({ key }) => key === entry.property)
-  const others = asArray(before?.values).filter(
-    ({ language }) => language !== 'dflt' && language !== 'ENG'
-  )
-  const values = [{ language: 'dflt', value: text }, ...others]
-  return [...rest, { key: entry.property, values }]
+  const values = asArray(before?.values)
+  const shown = findShown(values)
+  const edited = shown
+    ? values.map((item) => (item === shown ? { ...item, value: text } : item))
+    : [{ language: 'dflt', value: text }]
+  return [...rest, { key: entry.property, values: edited }]
 }
 
 // Only what differs from the file is written, so that a file that was not
@@ -84,13 +88,14 @@ export const writeGlyphsFontInfo = (
   target: Raw,
   fontInfo: FontInfo | undefined,
   source: Raw,
-  formatVersion: GlyphsVersion
+  formatVersion: GlyphsVersion,
+  hasFontInfo = false
 ): Raw => {
   const fields: Raw = {}
   const before = readGlyphsFontInfo(target)
   const fromFile = readGlyphsFontInfo(source)
-  // Projects from before the file's texts were read have no version either.
-  const unread = fontInfo?.versionMajor === undefined ? fromFile : {}
+  // Older projects do not know the texts of their file.
+  const unread = hasFontInfo ? {} : fromFile
   let properties = asArray(target.properties)
   let customParameters = asArray(target.customParameters)
   for (const entry of TEXTS) {
@@ -103,7 +108,7 @@ export const writeGlyphsFontInfo = (
     }
     if ('parameter' in entry) {
       customParameters = customParameters.filter(
-        ({ name }) => name !== entry.parameter
+        ({ name, disabled }) => name !== entry.parameter || disabled
       )
       if (text && formatVersion === 2) {
         customParameters.push({ name: entry.parameter, value: text })
