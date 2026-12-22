@@ -1,18 +1,16 @@
-import { createFeatureRecordForSuggestion } from '@/lib/openTypeFeatures/autoFeatureLookup'
+import { makeFeatureId } from '@/lib/openTypeFeatures/ids'
+import {
+  addLanguageSystem,
+  addLookupToEntries,
+  listLanguageSystems,
+} from '@/lib/openTypeFeatures/languageSystems'
 import type {
   AutoFeatureSuggestion,
-  FeatureEntry,
+  FeatureRecord,
   GlyphClass,
   MarkClass,
   OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures/types'
-
-const getLocalizedEntries = (
-  suggestion: AutoFeatureSuggestion
-): FeatureEntry[] | null => {
-  const entries = suggestion.lookup.meta?.languageEntries
-  return Array.isArray(entries) ? (entries as FeatureEntry[]) : null
-}
 
 const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]) => {
   const existingIds = new Set(existing.map((item) => item.id))
@@ -20,11 +18,18 @@ const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]) => {
 }
 
 export const applyAutoFeatureSuggestion = (
-  state: OpenTypeFeaturesState,
+  currentState: OpenTypeFeaturesState,
   suggestion: AutoFeatureSuggestion
 ): OpenTypeFeaturesState => {
+  const { featureTag, languageSystem } = suggestion
+  const state = languageSystem
+    ? [{ ...languageSystem, language: 'dflt' }, languageSystem].reduce(
+        addLanguageSystem,
+        currentState
+      )
+    : currentState
   const existingFeature = state.features.find(
-    (feature) => feature.tag === suggestion.featureTag
+    (feature) => feature.tag === featureTag
   )
   const existingLookup = state.lookups.find(
     (lookup) => lookup.id === suggestion.lookup.id
@@ -40,40 +45,37 @@ export const applyAutoFeatureSuggestion = (
       )
     : [...state.lookups, suggestion.lookup]
 
+  const addLookup = (feature: FeatureRecord): FeatureRecord => ({
+    ...feature,
+    entries: addLookupToEntries(
+      feature.entries,
+      languageSystem
+        ? [languageSystem]
+        : existingFeature
+          ? [{ script: 'DFLT', language: 'dflt' }, ...feature.entries]
+          : listLanguageSystems(state),
+      suggestion.lookup.id,
+      featureTag
+    ),
+  })
   const nextFeatures = existingFeature
     ? state.features.map((feature) =>
         feature.id === existingFeature.id
-          ? {
+          ? addLookup({
               ...feature,
               origin: feature.origin === 'manual' ? 'mixed' : feature.origin,
-              entries: mergeById(
-                feature.entries,
-                getLocalizedEntries(suggestion) ?? [
-                  {
-                    id: `entry_${suggestion.featureTag}_${suggestion.lookup.id}`,
-                    script: 'DFLT',
-                    language: 'dflt',
-                    lookupIds: [suggestion.lookup.id],
-                  },
-                ]
-              ),
-            }
+            })
           : feature
       )
     : [
         ...state.features,
-        {
-          ...createFeatureRecordForSuggestion(
-            suggestion.featureTag,
-            suggestion.lookup.id
-          ),
-          entries:
-            getLocalizedEntries(suggestion) ??
-            createFeatureRecordForSuggestion(
-              suggestion.featureTag,
-              suggestion.lookup.id
-            ).entries,
-        },
+        addLookup({
+          id: makeFeatureId(featureTag),
+          tag: featureTag,
+          isActive: true,
+          entries: [],
+          origin: 'auto',
+        }),
       ]
 
   return {

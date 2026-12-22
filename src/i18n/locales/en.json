@@ -1196,7 +1196,9 @@
     "addFeature": "Custom feature tag",
     "featureSettings": "Settings",
     "classesHint": "Name a set of glyphs, and rules can use it as @name.",
-    "kernImported": "Kerning rules from the font"
+    "kernImported": "Kerning rules from the font",
+    "rawFeatureHint": "This code uses syntax Kumiko cannot turn into rules yet, so it goes into the font as it is. Edit it in Font settings.",
+    "rawFeatureNoSwitch": "This feature is part of shared code. Remove it in Font settings."
   },
   "workspaceLayout": {
     "navigation": "Switch panels",

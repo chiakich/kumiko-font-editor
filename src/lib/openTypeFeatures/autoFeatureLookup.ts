@@ -1,5 +1,4 @@
 import {
-  makeFeatureId,
   makeLookupId,
   makeRuleId,
   makeSuggestionId,
@@ -7,17 +6,9 @@ import {
 import type {
   AutoFeatureGeneratorName,
   AutoFeatureSuggestion,
-  FeatureRecord,
   LookupRecord,
   Rule,
 } from '@/lib/openTypeFeatures/types'
-
-const makeFeatureEntry = (featureTag: string, lookupId: string) => ({
-  id: `entry_${featureTag}_DFLT_dflt`,
-  script: 'DFLT',
-  language: 'dflt',
-  lookupIds: [lookupId],
-})
 
 export const createLookupSuggestion = (input: {
   featureTag: string
@@ -26,7 +17,6 @@ export const createLookupSuggestion = (input: {
   rules: Rule[]
   reason: string
   generator: AutoFeatureGeneratorName
-  existingFeature?: FeatureRecord
 }): AutoFeatureSuggestion => {
   const lookupId = makeLookupId(input.featureTag, input.generator)
   const lookup: LookupRecord = {
@@ -92,15 +82,4 @@ export const makeLigatureRule = (input: {
     confidence: input.confidence ?? 'high',
     reason: input.reason,
   },
-})
-
-export const createFeatureRecordForSuggestion = (
-  featureTag: string,
-  lookupId: string
-): FeatureRecord => ({
-  id: makeFeatureId(featureTag),
-  tag: featureTag,
-  isActive: true,
-  entries: [makeFeatureEntry(featureTag, lookupId)],
-  origin: 'auto',
 })

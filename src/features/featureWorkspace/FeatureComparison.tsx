@@ -107,6 +107,10 @@ export function FeatureComparison({
           {t('projectControl.shapingCompileFailed')}:{' '}
           {preview.fontStatus.message}
         </Text>
+      ) : preview.shapeError ? (
+        <Text fontSize="xs" color="red.600" fontFamily="mono">
+          {preview.shapeError}
+        </Text>
       ) : before && after ? (
         <Stack
           direction={isVertical ? 'row' : 'column'}

@@ -2,6 +2,7 @@ import { buildLigatureSuggestions } from '@/lib/openTypeFeatures/buildLigatureSu
 import { buildLocalizedSuggestions } from '@/lib/openTypeFeatures/buildLocalizedSuggestions'
 import { buildMarkSuggestions } from '@/lib/openTypeFeatures/buildMarkSuggestions'
 import { buildSuffixSuggestions } from '@/lib/openTypeFeatures/buildSuffixSuggestions'
+import { isSameLanguageSystem } from '@/lib/openTypeFeatures/languageSystems'
 import type {
   AutoFeatureSuggestion,
   OpenTypeFeaturesState,
@@ -34,6 +35,12 @@ const getInputKeys = (
       ? [rule.target.glyph]
       : (classGlyphs.get(rule.target.classId) ?? [])
   }
+  if (
+    rule.kind === 'alternateSubstitution' ||
+    rule.kind === 'multipleSubstitution'
+  ) {
+    return [rule.target]
+  }
   return null
 }
 
@@ -45,7 +52,13 @@ const withoutCoveredRules = (
   const lookupIds = new Set(
     state.features
       .filter((feature) => feature.tag === suggestion.featureTag)
-      .flatMap((feature) => feature.entries.flatMap((entry) => entry.lookupIds))
+      .flatMap((feature) => feature.entries)
+      .filter(
+        (entry) =>
+          !suggestion.languageSystem ||
+          isSameLanguageSystem(entry, suggestion.languageSystem)
+      )
+      .flatMap((entry) => entry.lookupIds)
   )
   const coveredKeys = new Set<string>()
   const coveredIds = new Set<string>()

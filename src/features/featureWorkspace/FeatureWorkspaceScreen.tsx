@@ -27,10 +27,11 @@ import { WorkspacePreviewHome } from '@/features/featureWorkspace/WorkspacePrevi
 import { KernPairView } from '@/features/featureWorkspace/KernPairView'
 import { FeatureIndexView } from '@/features/featureWorkspace/FeatureIndexView'
 import { FeatureDetailView } from '@/features/featureWorkspace/FeatureDetailView'
+import { RawFeatureView } from '@/features/featureWorkspace/RawFeatureView'
 import { FeatureNav } from '@/features/featureWorkspace/FeatureNav'
 import { GlyphClassesView } from '@/features/featureWorkspace/GlyphClassesView'
 import { SidePanelElementContext } from '@/features/featureWorkspace/sidePanelElement'
-import type { FeatureWorkspaceView } from '@/features/featureWorkspace/workspaceView'
+import type { FeatureWorkspaceView } from '@/store/types'
 import { WorkspaceLayout } from '@/features/common/workspaceLayout/WorkspaceLayout'
 import type { WorkspacePane } from '@/features/common/workspaceLayout/workspacePane'
 
@@ -70,7 +71,9 @@ export function FeatureWorkspaceScreen() {
             (feature) => feature.tag === workspaceRequest.tag
           )
         setView(
-          target ? { kind: 'feature', featureId: target.id } : { kind: 'index' }
+          target
+            ? { kind: 'feature', featureId: target.id }
+            : { kind: 'raw', tag: workspaceRequest.tag }
         )
       } else {
         setView({ kind: workspaceRequest.kind })
@@ -205,15 +208,23 @@ export function FeatureWorkspaceScreen() {
       })
     } else if (row.featureId) {
       openFeature(row.featureId)
+    } else {
+      openView({ kind: 'raw', tag: row.tag })
     }
   }
 
+  // The text may have been classified, or removed, since the view was opened.
+  const rawTag =
+    view.kind === 'raw' &&
+    rows.some((row) => row.tag === view.tag && !row.featureId)
+      ? view.tag
+      : null
   const selectedTag =
     view.kind === 'kern'
       ? view.orientation === 'vertical'
         ? 'vkrn'
         : 'kern'
-      : (selectedFeature?.tag ?? null)
+      : (rawTag ?? selectedFeature?.tag ?? null)
 
   return (
     <SidePanelElementContext value={sidePanelElement}>
@@ -249,7 +260,6 @@ export function FeatureWorkspaceScreen() {
               />
             ) : view.kind === 'kern' ? (
               <KernPairView
-                key={view.orientation ?? 'horizontal'}
                 orientation={view.orientation ?? 'horizontal'}
                 fontData={fontData}
                 state={openTypeFeatures}
@@ -270,6 +280,14 @@ export function FeatureWorkspaceScreen() {
                 onOpenFeature={openFeature}
                 onShowSidePanel={() => setActivePane('right')}
               />
+            ) : rawTag ? (
+              <RawFeatureView
+                key={rawTag}
+                state={openTypeFeatures}
+                fontData={fontData}
+                tag={rawTag}
+                onStateChange={handleChange}
+              />
             ) : selectedFeature ? (
               <FeatureDetailView
                 key={selectedFeature.id}
@@ -287,10 +305,7 @@ export function FeatureWorkspaceScreen() {
                 diagnostics={diagnostics}
                 suggestions={suggestions}
                 onStateChange={handleChange}
-                onOpenFeature={openFeature}
-                onOpenKern={(orientation) =>
-                  openView({ kind: 'kern', orientation })
-                }
+                onOpenRow={openRow}
                 onAcceptSuggestion={acceptSuggestion}
                 onIgnoreSuggestion={ignoreSuggestion}
               />

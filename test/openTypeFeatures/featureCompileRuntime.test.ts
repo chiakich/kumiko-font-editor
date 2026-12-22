@@ -2,6 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { loadPyodide, type PyodideAPI } from 'pyodide'
 import opentype from 'opentype.js'
 
+import { applyAutoFeatureSuggestion } from '@/lib/openTypeFeatures/applySuggestion'
+import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
+import { generateFea } from '@/lib/openTypeFeatures/generateFea'
+import { makeFontData, makeSuggestions } from './openTypeFeatureTestHelpers'
 import { FONTTOOLS_COMPILER_PYTHON } from '@/lib/openTypeFeatures/fontToolsCompilerPython'
 import { FONTTOOLS_VARIABLE_FONT_PYTHON } from '@/lib/fontFormats/fontToolsVariableFontPython'
 
@@ -84,6 +88,23 @@ const buildPlainFont = (): ArrayBuffer => {
   })
   return font.toArrayBuffer()
 }
+
+const buildNamedFont = (names: string[]): ArrayBuffer =>
+  new opentype.Font({
+    familyName: 'KumikoNamedTest',
+    styleName: 'Regular',
+    unitsPerEm: 1000,
+    ascender: 800,
+    descender: -200,
+    glyphs: ['.notdef', ...names].map(
+      (name) =>
+        new opentype.Glyph({
+          name,
+          advanceWidth: 600,
+          path: rectPath(50, 500),
+        })
+    ),
+  }).toArrayBuffer()
 
 const buildMasterFont = (
   weight: number,
@@ -198,6 +219,47 @@ describe('fontTools FEA compile runtime', () => {
       )
     )
     expect(reparsed.glyphs.length).toBe(3)
+  })
+
+  it('compiles every accepted suggestion together', () => {
+    const names = [
+      'zero',
+      'zero.tf',
+      'zero.tnum',
+      'i',
+      'i.loclTRK',
+      'i.loclROM',
+      'comma',
+      'comma.vert',
+    ]
+    const fea = generateFea(
+      makeSuggestions(makeFontData(names)).reduce(
+        applyAutoFeatureSuggestion,
+        createEmptyOpenTypeFeaturesState()
+      )
+    ).text
+    pyodide.FS.writeFile(
+      '/tmp/accepted.otf',
+      new Uint8Array(buildNamedFont(names))
+    )
+    pyodide.FS.writeFile('/tmp/accepted.fea', fea)
+    const result = pyodide.runPython(
+      `kumiko_compile_fea('/tmp/accepted.otf', '/tmp/accepted.fea', '/tmp/accepted-out.otf', None, None)`
+    ) as {
+      toJs: (o?: { dict_converter?: typeof Object.fromEntries }) => unknown
+      destroy?: () => void
+    }
+    const compiled = result.toJs({ dict_converter: Object.fromEntries }) as {
+      ok: boolean
+      message: string
+    }
+    result.destroy?.()
+    expect(compiled.ok, compiled.message).toBe(true)
+    expect(inspect(pyodide, '/tmp/accepted-out.otf').features).toEqual([
+      'locl',
+      'tnum',
+      'vert',
+    ])
   })
 
   it('removes affected layout tables before compiling replacement FEA', () => {

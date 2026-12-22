@@ -7,13 +7,9 @@ import {
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
 import type { FontData } from '@/domain'
-import { Switch } from '@/components/ui/switch'
 import { SourceSectionsDocument } from '@/features/common/openTypeFeatures/components/OpenTypeDocumentPrimitives'
 import { FeatureDocument } from '@/features/common/openTypeFeatures/components/OpenTypeRecordDocuments'
-import {
-  isFeatureTagEnabled,
-  setFeatureTagEnabled,
-} from '@/features/common/openTypeFeatures/utils/featureEnablement'
+import { isFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
 import {
   getStylisticSetName,
@@ -24,6 +20,7 @@ import {
   setStylisticSetName,
 } from '@/features/common/openTypeFeatures/utils/featureParamsEdit'
 import { isFeatureOnByDefault } from '@/features/common/openTypeFeatures/utils/shapingPreviewModel'
+import { ExportSwitch } from '@/features/featureWorkspace/ExportSwitch'
 import { FeatureComparison } from '@/features/featureWorkspace/FeatureComparison'
 import {
   SidePanelCard,
@@ -113,24 +110,11 @@ export function FeatureDetailView({
           />
         </SidePanelCard>
         <SidePanelCard title={t('featureWorkspace.featureSettings')}>
-          <HStack justify="space-between" gap={3}>
-            <Text fontSize="sm">{t('featureWorkspace.includeInFont')}</Text>
-            <Switch
-              size="sm"
-              checked={isExported}
-              aria-label={t('featureWorkspace.includeInFont')}
-              onCheckedChange={(event) =>
-                onStateChange(
-                  setFeatureTagEnabled(state, feature.tag, event.checked)
-                )
-              }
-            />
-          </HStack>
-          {!isExported ? (
-            <Text fontSize="xs" color="mutedForeground">
-              {t('featureWorkspace.includeInFontOff')}
-            </Text>
-          ) : null}
+          <ExportSwitch
+            state={state}
+            tag={feature.tag}
+            onStateChange={onStateChange}
+          />
           {isStylisticSetTag(feature.tag) ? (
             <MenuNameField
               value={getStylisticSetName(state, feature.id)}

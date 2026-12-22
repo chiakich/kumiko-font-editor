@@ -45,8 +45,7 @@ interface FeatureIndexViewProps {
   diagnostics: FeatureDiagnostic[]
   suggestions: AutoFeatureSuggestion[]
   onStateChange: (next: OpenTypeFeaturesState) => void
-  onOpenFeature: (featureId: string) => void
-  onOpenKern: (orientation: 'horizontal' | 'vertical') => void
+  onOpenRow: (row: WorkspaceFeatureRow) => void
   onAcceptSuggestion: (suggestion: AutoFeatureSuggestion) => void
   onIgnoreSuggestion: (suggestion: AutoFeatureSuggestion) => void
 }
@@ -61,8 +60,7 @@ export function FeatureIndexView({
   diagnostics,
   suggestions,
   onStateChange,
-  onOpenFeature,
-  onOpenKern,
+  onOpenRow,
   onAcceptSuggestion,
   onIgnoreSuggestion,
 }: FeatureIndexViewProps) {
@@ -129,13 +127,7 @@ export function FeatureIndexView({
                   row={row}
                   specimen={specimens.byTag?.get(row.tag) ?? null}
                   isLoading={specimens.isLoading}
-                  onOpen={() =>
-                    row.isProjectKerning
-                      ? onOpenKern(
-                          row.tag === 'vkrn' ? 'vertical' : 'horizontal'
-                        )
-                      : row.featureId && onOpenFeature(row.featureId)
-                  }
+                  onOpen={() => onOpenRow(row)}
                 />
               ))}
             </Grid>

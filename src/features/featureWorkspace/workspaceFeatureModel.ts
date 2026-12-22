@@ -36,6 +36,10 @@ export const listWorkspaceFeatures = (
   const rows = listPreviewFeatureToggles(state, 'ltr', [
     ...(projectPairCount > 0 ? ['kern'] : []),
     ...(projectVerticalPairCount > 0 ? ['vkrn'] : []),
+    // Left out of the export, but still here to be put back.
+    ...(state.rawFeatureSnippets ?? []).flatMap((snippet) =>
+      snippet.kind === 'feature' && snippet.tag ? [snippet.tag] : []
+    ),
   ]).map(({ tag }) => {
     const features = state.features.filter((feature) => feature.tag === tag)
     const featureIds = new Set(features.map((feature) => feature.id))

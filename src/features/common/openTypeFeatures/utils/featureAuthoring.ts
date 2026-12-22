@@ -1,3 +1,7 @@
+import {
+  addLookupToEntries,
+  listLanguageSystems,
+} from '@/lib/openTypeFeatures/languageSystems'
 import type {
   FeatureRecord,
   GposLookupType,
@@ -164,10 +168,7 @@ export function deleteLookupRule(
   }
 }
 
-// Creates an empty manual feature for the tag (one DFLT/dflt entry, following
-// the languagesystems the state declares would over-promise: per-script
-// entries are added when the user actually needs them). Returns the existing
-// feature when the tag is already present.
+// Creates an empty manual feature for the tag, or returns the one it has.
 export function createFeature(
   state: OpenTypeFeaturesState,
   tag: string
@@ -194,14 +195,12 @@ export function createFeature(
           tag,
           isActive: true,
           origin: 'manual',
-          entries: [
-            {
-              id: `${featureId}_entry_1`,
-              script: 'DFLT',
-              language: 'dflt',
-              lookupIds: [],
-            },
-          ],
+          entries: addLookupToEntries(
+            [],
+            listLanguageSystems(state),
+            null,
+            tag
+          ),
         },
       ],
     },

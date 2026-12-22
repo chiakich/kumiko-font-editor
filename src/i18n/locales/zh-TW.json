@@ -1196,7 +1196,9 @@
     "addFeature": "自訂特性標籤",
     "featureSettings": "設定",
     "classesHint": "把一組字符取個名字，規則就能用 @名稱 一次套用。",
-    "kernImported": "字型裡原有的字距規則"
+    "kernImported": "字型裡原有的字距規則",
+    "rawFeatureHint": "這段程式碼有 Kumiko 還不能拆成規則的語法，會照原樣放進字型。要修改請到字型設定。",
+    "rawFeatureNoSwitch": "這個特性寫在共用的程式碼裡，要移除請到字型設定。"
   },
   "workspaceLayout": {
     "navigation": "切換面板",

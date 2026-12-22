@@ -53,6 +53,7 @@ export const buildSuffixSuggestions = (
   if (!state.autoFeatureConfig.enabled) return []
 
   const rulesByFeature = new Map<string, Rule[]>()
+  const seen = new Set<string>()
 
   for (const glyph of Object.values(fontData.glyphs)) {
     const suffix = getGlyphSuffix(glyph.name)
@@ -64,6 +65,11 @@ export const buildSuffixSuggestions = (
     const featureTag =
       smallCapsFeatureForGlyph(sourceGlyph, suffix) ?? featureForSuffix(suffix)
     if (!featureTag || !acceptsFeature(state, featureTag)) continue
+    // `.tf` and `.tnum` both mean tnum, and two rules for one glyph would stop
+    // the whole font from compiling.
+    const key = `${featureTag} ${sourceName}`
+    if (seen.has(key)) continue
+    seen.add(key)
 
     const rules = rulesByFeature.get(featureTag) ?? []
     rules.push(
