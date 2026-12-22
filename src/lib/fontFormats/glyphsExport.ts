@@ -5,6 +5,7 @@ import {
 import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
 import { renameAxisKeys } from '@/font/renameAxes'
 import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
+import { writeGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
 import {
   writeGlyphsLayerPlace,
   type GlyphsPlaceContext,
@@ -622,6 +623,14 @@ export const createBaseGlyphsDocument = (
     formatVersion,
     source,
   })
+  const parameters = writeGlyphsParameters(
+    fields as Record<string, unknown>,
+    fields.fontMaster as Record<string, unknown>[],
+    fontData.fontInfo,
+    Array.isArray(metadata.fontMasters)
+      ? (metadata.fontMasters[0] as Record<string, unknown> | undefined)
+      : undefined
+  )
   return {
     ...sameVersionFields,
     '.formatVersion': formatVersion === 3 ? 3 : undefined,
@@ -641,8 +650,9 @@ export const createBaseGlyphsDocument = (
       formatVersion
     ),
     ...fields,
+    fontMaster: parameters.fontMaster as GlyphsDocument['fontMaster'],
     ...(writeGlyphsFontInfo(
-      { ...sameVersionFields, customParameters: fields.customParameters },
+      { ...sameVersionFields, customParameters: parameters.customParameters },
       fontData.fontInfo,
       metadata,
       formatVersion,
