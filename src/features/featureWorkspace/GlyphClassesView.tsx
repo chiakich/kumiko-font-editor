@@ -16,7 +16,7 @@ import {
   WorkspaceCenter,
   WorkspaceSidePanel,
 } from '@/features/featureWorkspace/WorkspaceFrame'
-import { GlyphPreview } from '@/features/common/glyphPreview/GlyphPreview'
+import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
 import {
   countGlyphClassReferences,
   createGlyphClass,
@@ -32,7 +32,7 @@ interface GlyphClassesViewProps {
   onStateChange: (next: OpenTypeFeaturesState) => void
 }
 
-const MEMBER_PREVIEW_LIMIT = 12
+const MEMBER_PREVIEW_LIMIT = 14
 
 function GlyphClassCard({
   glyphClass,
@@ -162,15 +162,15 @@ function GlyphClassCard({
               return (
                 <Box
                   key={`${glyphId}_${index}`}
-                  width="36px"
-                  height="36px"
+                  width="44px"
+                  height="44px"
                   borderWidth="1px"
                   borderColor="controlBorder"
                   borderRadius="sm"
                   title={glyphId}
                 >
                   {glyph ? (
-                    <GlyphPreview glyph={glyph} glyphMap={fontData.glyphs} />
+                    <GlyphArtwork glyph={glyph} glyphMap={fontData.glyphs} />
                   ) : (
                     <Text
                       fontSize="9px"

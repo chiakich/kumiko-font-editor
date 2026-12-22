@@ -1,10 +1,11 @@
-import type {
-  FeatureRecord,
-  GposLookupType,
-  GsubLookupType,
-  LookupRecord,
-  OpenTypeFeaturesState,
-  Rule,
+import {
+  isVerticalFeature,
+  type FeatureRecord,
+  type GposLookupType,
+  type GsubLookupType,
+  type LookupRecord,
+  type OpenTypeFeaturesState,
+  type Rule,
 } from '@/lib/openTypeFeatures'
 
 // The rule kinds the visual editor can author from scratch. Everything else
@@ -13,11 +14,12 @@ export type CreatableRuleKind =
   | 'singleSubstitution'
   | 'ligatureSubstitution'
   | 'pairPositioning'
+  | 'singlePositioning'
 
 interface RuleShape {
   table: 'GSUB' | 'GPOS'
   lookupType: GsubLookupType | GposLookupType
-  makeBlankRule: (id: string) => Rule
+  makeBlankRule: (id: string, tag: string) => Rule
 }
 
 const RULE_SHAPES: Record<CreatableRuleKind, RuleShape> = {
@@ -46,16 +48,31 @@ const RULE_SHAPES: Record<CreatableRuleKind, RuleShape> = {
   pairPositioning: {
     table: 'GPOS',
     lookupType: 'pairPos',
-    makeBlankRule: (id) => ({
+    makeBlankRule: (id, tag) => ({
       id,
       kind: 'pairPositioning',
       left: { kind: 'glyph', glyph: '' },
       right: { kind: 'glyph', glyph: '' },
-      firstValue: { xAdvance: 0 },
+      firstValue: isVerticalFeature(tag) ? { yAdvance: 0 } : { xAdvance: 0 },
+      meta: { origin: 'manual', userOverridden: true, dirty: true },
+    }),
+  },
+  singlePositioning: {
+    table: 'GPOS',
+    lookupType: 'singlePos',
+    makeBlankRule: (id, tag) => ({
+      id,
+      kind: 'singlePositioning',
+      target: { kind: 'glyph', glyph: '' },
+      value: isVerticalFeature(tag) ? { yAdvance: 0 } : { xAdvance: 0 },
       meta: { origin: 'manual', userOverridden: true, dirty: true },
     }),
   },
 }
+
+export const isCreatableRuleKind = (
+  kind: Rule['kind']
+): kind is CreatableRuleKind => kind in RULE_SHAPES
 
 export const VALID_FEATURE_TAG = /^[a-z][a-z0-9]{3}$/
 
@@ -82,7 +99,7 @@ export function addRuleToFeature(
 ): { state: OpenTypeFeaturesState; ruleId: string } {
   const shape = RULE_SHAPES[kind]
   const ruleId = uniqueId(`rule_${feature.tag}_manual`, collectRuleIds(state))
-  const rule = shape.makeBlankRule(ruleId)
+  const rule = shape.makeBlankRule(ruleId, feature.tag)
 
   const featureLookupIds = new Set(
     feature.entries.flatMap((entry) => entry.lookupIds)

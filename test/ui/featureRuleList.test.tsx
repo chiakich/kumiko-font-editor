@@ -1,0 +1,198 @@
+// @vitest-environment happy-dom
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { expect, it, vi } from 'vitest'
+import { FeatureRuleList } from '@/features/common/openTypeFeatures/components/rules/FeatureRuleList'
+import { createFeature } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
+import type { OpenTypeFeaturesState, Rule } from '@/lib/openTypeFeatures'
+import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
+import { makeFontData } from '../openTypeFeatures/openTypeFeatureTestHelpers'
+import { renderWithProviders } from './renderWithProviders'
+
+vi.mock('paper/dist/paper-core', () => ({ default: {} }))
+
+const fontData = makeFontData([
+  { name: 'a', unicode: '0061' },
+  { name: 'f', unicode: '0066' },
+  { name: 'i', unicode: '0069' },
+  'a.ss01',
+  'f_i',
+])
+const meta: Rule['meta'] = { origin: 'manual' }
+
+const makeState = (
+  tag: string,
+  rules: Rule[] = [],
+  editable = true
+): OpenTypeFeaturesState => {
+  const { state } = createFeature(createEmptyOpenTypeFeaturesState(), tag)!
+  return {
+    ...state,
+    glyphClasses: [
+      { id: 'c1', name: '@small', glyphs: ['a', 'i'], origin: 'manual' },
+    ],
+    features: state.features.map((feature) => ({
+      ...feature,
+      entries: feature.entries.map((entry) => ({
+        ...entry,
+        lookupIds: ['l1'],
+      })),
+    })),
+    lookups: [
+      {
+        id: 'l1',
+        name: 'l1',
+        table: 'GSUB',
+        lookupType: 'singleSubst',
+        lookupFlag: {},
+        rules,
+        editable,
+        origin: 'manual',
+      },
+    ],
+  }
+}
+
+const renderList = (initial: OpenTypeFeaturesState) => {
+  const latest = { state: initial }
+  function Host() {
+    const [state, setState] = useState(initial)
+    latest.state = state
+    return (
+      <FeatureRuleList
+        feature={state.features[0]}
+        fontData={fontData}
+        state={state}
+        onStateChange={setState}
+      />
+    )
+  }
+  renderWithProviders(<Host />)
+  return latest
+}
+const rulesOf = ({ state }: { state: OpenTypeFeaturesState }) =>
+  state.lookups.flatMap((lookup) => lookup.rules)
+
+it('builds a substitution by choosing glyphs, then deletes it', async () => {
+  const user = userEvent.setup()
+  const latest = renderList(makeState('ss01'))
+  expect(screen.queryByText('＋ 連字規則')).not.toBeInTheDocument()
+
+  await user.click(screen.getByText('＋ 替換規則'))
+  await user.click(screen.getByRole('button', { name: '目標：選字形' }))
+  await user.type(screen.getByRole('textbox'), 'a')
+  await user.click(await screen.findByText('a.ss01'))
+  await user.click(await screen.findByRole('button', { name: '目標：a.ss01' }))
+  await user.click(await screen.findByRole('button', { name: '@small（2）' }))
+  expect(rulesOf(latest)).toMatchObject([
+    { target: { kind: 'class', classId: 'c1' }, replacement: '' },
+  ])
+
+  await user.click(screen.getByRole('button', { name: '刪除規則' }))
+  expect(rulesOf(latest)).toEqual([])
+})
+
+it('adds and removes parts of a ligature', async () => {
+  const user = userEvent.setup()
+  const latest = renderList(
+    makeState('liga', [
+      {
+        id: 'r1',
+        kind: 'ligatureSubstitution',
+        components: ['f', 'i'],
+        replacement: 'f_i',
+        meta,
+      },
+    ])
+  )
+  await user.click(screen.getByRole('button', { name: '組成字形：i' }))
+  await user.click(await screen.findByText('從規則移除'))
+  expect(rulesOf(latest)).toMatchObject([{ components: ['f'] }])
+})
+
+it('edits spacing and keeps the value when the text is no number', async () => {
+  const user = userEvent.setup()
+  const latest = renderList(
+    makeState('palt', [
+      {
+        id: 'r1',
+        kind: 'singlePositioning',
+        target: { kind: 'glyph', glyph: 'a' },
+        value: { xPlacement: -20, xAdvance: -40 },
+        meta,
+      },
+    ])
+  )
+  const width = () => screen.getByRole('textbox', { name: '字寬' })
+  await user.clear(width())
+  await user.type(width(), '-60{Enter}')
+  expect(rulesOf(latest)).toMatchObject([
+    { value: { xPlacement: -20, xAdvance: -60 } },
+  ])
+  await user.clear(width())
+  await user.type(width(), 'x{Enter}')
+  expect(width()).toHaveValue('-60')
+})
+
+it('shows what a contextual rule does and offers no editing', () => {
+  const base = makeState('calt', [
+    {
+      id: 'r1',
+      kind: 'contextualSubstitution',
+      mode: 'chaining',
+      backtrack: [{ kind: 'glyph', glyph: 'f' }],
+      input: [
+        { selector: { kind: 'glyph', glyph: 'a' }, lookupIds: ['nested'] },
+      ],
+      lookahead: [],
+      meta,
+    },
+  ])
+  renderList({
+    ...base,
+    lookups: [
+      { ...base.lookups[0], editable: false },
+      {
+        ...base.lookups[0],
+        id: 'nested',
+        rules: [
+          {
+            id: 'n1',
+            kind: 'singleSubstitution',
+            target: { kind: 'class', classId: 'c1' },
+            replacement: 'a.ss01',
+            meta,
+          },
+        ],
+      },
+    ],
+  })
+  expect(
+    screen
+      .getAllByRole('button', { name: /：/ })
+      .map((tile) => tile.getAttribute('aria-label'))
+  ).toEqual(['前一個字形：f', '目標：a', '替換為：a.ss01'])
+  expect(screen.queryByRole('button', { name: '刪除規則' })).toBeNull()
+})
+
+it('finds rules by the character they are for', async () => {
+  const user = userEvent.setup()
+  const single = (id: string, glyph: string): Rule => ({
+    id,
+    kind: 'singleSubstitution',
+    target: { kind: 'glyph', glyph },
+    replacement: 'a.ss01',
+    meta,
+  })
+  renderList(
+    makeState(
+      'salt',
+      Array.from({ length: 13 }, (_, index) =>
+        single(`r${index}`, index === 3 ? 'i' : 'f')
+      )
+    )
+  )
+  await user.type(screen.getByRole('searchbox'), 'i')
+  expect(screen.getAllByRole('button', { name: /^目標：/ })).toHaveLength(1)
+})

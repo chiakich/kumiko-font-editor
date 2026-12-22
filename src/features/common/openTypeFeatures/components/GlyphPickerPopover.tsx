@@ -12,7 +12,8 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FontData, GlyphData } from '@/domain'
 import { useStore } from '@/store'
-import { GlyphPreview } from '@/features/common/glyphPreview/GlyphPreview'
+import type { GlyphClass } from '@/lib/openTypeFeatures'
+import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
 
 interface GlyphPickerProps {
   fontData: FontData
@@ -21,6 +22,12 @@ interface GlyphPickerProps {
   initialQuery: string
   onClose: () => void
   onPick: (glyphId: string) => void
+  title?: string
+  // Offered next to glyphs where a rule accepts a whole class.
+  glyphClasses?: readonly GlyphClass[]
+  onPickClass?: (classId: string) => void
+  onOpenInEditor?: () => void
+  onRemove?: () => void
 }
 
 const MAX_RESULTS = 24
@@ -63,7 +70,7 @@ function GlyphCell({
         p={1}
         overflow="hidden"
       >
-        <GlyphPreview glyph={glyph} glyphMap={fontData.glyphs} />
+        <GlyphArtwork glyph={glyph} glyphMap={fontData.glyphs} />
       </Box>
       <Text
         fontSize="9px"
@@ -87,6 +94,11 @@ export function GlyphPickerPopover({
   initialQuery,
   onClose,
   onPick,
+  title,
+  glyphClasses,
+  onPickClass,
+  onOpenInEditor,
+  onRemove,
 }: GlyphPickerProps) {
   const { t } = useTranslation()
   const createGlyphVariant = useStore((store) => store.createGlyphVariant)
@@ -164,6 +176,19 @@ export function GlyphPickerPopover({
     }
   }, [fontData, query])
 
+  const classMatches = useMemo(() => {
+    // The glyph a rule has now says nothing about the class to replace it with.
+    const needle = query === initialQuery ? '' : query.trim().toLowerCase()
+    return (glyphClasses ?? [])
+      .filter(
+        ({ name, glyphs }) =>
+          !needle ||
+          name.toLowerCase().includes(needle) ||
+          glyphs.includes(query.trim())
+      )
+      .slice(0, MAX_RESULTS)
+  }, [glyphClasses, initialQuery, query])
+
   const pick = (glyphId: string) => {
     onPick(glyphId)
     onClose()
@@ -197,7 +222,7 @@ export function GlyphPickerPopover({
           <Dialog.Content>
             <Dialog.Header>
               <Text textStyle="heading" fontSize="md">
-                {t('projectControl.glyphPickerTitle')}
+                {title ?? t('projectControl.glyphPickerTitle')}
               </Text>
             </Dialog.Header>
             <Dialog.Body display="flex" flexDirection="column" gap={4}>
@@ -260,6 +285,29 @@ export function GlyphPickerPopover({
                   </HStack>
                 )}
               </Stack>
+              {classMatches.length > 0 ? (
+                <Stack gap={2}>
+                  <Text fontSize="xs" color="mutedForeground">
+                    {t('featureWorkspace.classesTitle')}
+                  </Text>
+                  <HStack gap={1} wrap="wrap">
+                    {classMatches.map((glyphClass) => (
+                      <Button
+                        key={glyphClass.id}
+                        size="2xs"
+                        variant="outline"
+                        fontFamily="mono"
+                        onClick={() => {
+                          onPickClass?.(glyphClass.id)
+                          onClose()
+                        }}
+                      >
+                        {glyphClass.name}（{glyphClass.glyphs.length}）
+                      </Button>
+                    ))}
+                  </HStack>
+                </Stack>
+              ) : null}
               {variantSource ? (
                 <HStack gap={2} wrap="wrap">
                   <Text fontSize="xs" color="mutedForeground">
@@ -301,6 +349,23 @@ export function GlyphPickerPopover({
               ) : null}
             </Dialog.Body>
             <Dialog.Footer>
+              {onRemove ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    onRemove()
+                    onClose()
+                  }}
+                >
+                  {t('featureWorkspace.removeGlyph')}
+                </Button>
+              ) : null}
+              {onOpenInEditor ? (
+                <Button size="sm" variant="ghost" onClick={onOpenInEditor}>
+                  {t('featureWorkspace.openInEditor')}
+                </Button>
+              ) : null}
               <Button size="sm" variant="ghost" onClick={onClose}>
                 {t('glyphInspector.cancel')}
               </Button>

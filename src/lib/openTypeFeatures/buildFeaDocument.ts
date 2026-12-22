@@ -95,6 +95,10 @@ const isRuleIncomplete = (
         !selectorHasContent(rule.left, populatedClassIds) ||
         !selectorHasContent(rule.right, populatedClassIds)
       )
+    case 'singlePositioning':
+      return !selectorHasContent(rule.target, populatedClassIds)
+    case 'alternateSubstitution':
+      return rule.alternates.length === 0
     default:
       return false
   }
