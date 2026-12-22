@@ -126,9 +126,16 @@ const withBracket = (fontData: FontData, id = 'alt') => {
   return fontData
 }
 
-const exportFont = async (id: string, fontData: FontData) => {
+const exportFont = async (
+  id: string,
+  fontData: FontData,
+  withoutFeatures = false
+) => {
   await saveProjectDraft({ id, title: id, lastModified: 1, fontData })
-  const blob = await exportCanonicalProjectAsVariableOtf({ projectId: id })
+  const blob = await exportCanonicalProjectAsVariableOtf({
+    projectId: id,
+    withoutFeatures,
+  })
   const { pyodide } = await getFontToolsRuntime()
   pyodide.FS.writeFile('/tmp/vf.otf', new Uint8Array(await blob.arrayBuffer()))
   return async (weight: number, text: string) => {
@@ -188,6 +195,20 @@ it.each([
   },
   180000
 )
+
+it('keeps bracket layers and kerning when the features are left out', async () => {
+  const shape = await exportFont(
+    'without-features',
+    {
+      ...withBracket(makeFontData()),
+      openTypeFeatures: importFea('feature liga { sub a b by a_b; } liga;'),
+      kerningPairs: pairs('a x -5'),
+    },
+    true
+  )
+  expect(await shape(0, 'abax')).toEqual(['a 0', 'b 0', 'a -5', 'x 0'])
+  expect(await shape(100, 'ax')).toEqual(['a.bracket.alt -5', 'x 0'])
+}, 180000)
 
 it('keeps kerning that only one master has', async () => {
   const shape = await exportFont('one', {
