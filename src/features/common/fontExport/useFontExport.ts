@@ -114,7 +114,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
   const [ufoExportProgress, setUfoExportProgress] = useState<{
     completed: number
     total: number
-    phase?: 'write' | 'zip'
   } | null>(null)
   const [exportErrorReport, setExportErrorReport] =
     useState<FontExportErrorReport | null>(null)
@@ -177,9 +176,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     hasVariableDefaultSource
   )
   const loadingText = ufoExportProgress
-    ? ufoExportProgress.phase === 'zip'
-      ? `壓縮中 ${ufoExportProgress.completed}/${ufoExportProgress.total}`
-      : `匯出中 ${ufoExportProgress.completed}/${ufoExportProgress.total}`
+    ? `匯出中 ${ufoExportProgress.completed}/${ufoExportProgress.total}`
     : (exportStageLabel ?? '匯出中...')
   const exportFont = async (
     formats: FontExportFormat[],
