@@ -61,17 +61,19 @@ export const extractGlyphsDocumentFields = (
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }
 
+// Glyphs masters carry a stable GUID in `id`; fall back to name/index so a master
+// always has a usable source id even on hand-written files.
+export const getGlyphsMasterId = (
+  master: Record<string, unknown>,
+  index: number
+): string => String(master.id ?? master.name ?? `master-${index}`)
+
 export const extractGlyphsFontMasterFields = (
   document: GlyphsDocument | null | undefined
 ): Record<string, Record<string, unknown>> | undefined => {
   const masters = Array.isArray(document?.fontMaster) ? document.fontMaster : []
   const entries = masters.flatMap((master, index) => {
-    const id =
-      typeof master.id === 'string'
-        ? master.id
-        : typeof master.name === 'string'
-          ? master.name
-          : `master-${index}`
+    const id = getGlyphsMasterId(master, index)
     const fields = Object.fromEntries(
       Object.entries(master).filter(([, value]) => value !== undefined)
     )

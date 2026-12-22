@@ -12,6 +12,9 @@ type OpenStepValue =
   | OpenStepValue[]
   | { [key: string]: OpenStepValue }
 
+// Not 0041 or 4E00, which are code points, nor a glyph named Infinity.
+const NUMBER_PATTERN = /^[-+]?(?:(?:0|[1-9]\d*)(?:\.\d*)?|\.\d+)(?:[eE]-\d+)?$/
+
 export function parseOpenStep(input: string): OpenStepValue {
   let pos = 0
   const len = input.length
@@ -160,7 +163,7 @@ export function parseOpenStep(input: string): OpenStepValue {
         return null
       }
       const str = input.substring(start, pos)
-      if (!Number.isNaN(Number(str)) && str.trim() !== '') return Number(str)
+      if (NUMBER_PATTERN.test(str)) return Number(str)
       return str
     }
   }

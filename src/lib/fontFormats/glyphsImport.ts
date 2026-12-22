@@ -1,4 +1,9 @@
-import type { GlyphsDocument } from '@/lib/fontFormats/glyphsDocument'
+import {
+  getGlyphsFormatVersion,
+  getGlyphsMasterId,
+  type GlyphsDocument,
+} from '@/lib/fontFormats/glyphsDocument'
+import { readGlyphsKerning } from '@/lib/fontFormats/glyphsKerning'
 import { buildRawFeatureSnippetsFromGlyphsDocument } from '@/lib/fontFormats/glyphsFeatures'
 import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
@@ -63,11 +68,6 @@ const asNumber = (value: unknown, fallback = 0): number => {
   return fallback
 }
 
-// Glyphs masters carry a stable GUID in `id`; fall back to name/index so a master
-// always has a usable source id even on hand-written files.
-const masterId = (master: Raw, index: number): string =>
-  asString(master.id) ?? asString(master.name) ?? `master-${index}`
-
 const masterName = (master: Raw, location: Record<string, number>): string => {
   const explicit =
     asString(master.name) ??
@@ -104,13 +104,13 @@ const G2_AXIS_DEFAULTS: Array<{
   { tag: 'XXXX', name: 'Custom', field: 'customValue' },
 ]
 
-// Resolve the axis definitions: Glyphs 3 declares them in `Axes`; Glyphs 2 has no
-// Axes block, so derive weight/width/custom axes only when masters actually vary.
+// Resolve the axis definitions: Glyphs 3 declares them in `axes`; Glyphs 2 has no
+// axes block, so derive weight/width/custom axes only when masters actually vary.
 const resolveAxisDefs = (
   document: GlyphsDocument,
   masters: Raw[]
 ): AxisDef[] => {
-  const declared = asArray((document as Raw).Axes)
+  const declared = asArray((document as Raw).axes ?? (document as Raw).Axes)
   if (declared.length > 0) {
     return declared.map((entry, index) => {
       const axis = asRecord(entry)
@@ -996,24 +996,31 @@ const buildMetrics = (
 
 // --- assembly ---------------------------------------------------------------
 
-const firstUnicode = (value: unknown): string | null => {
-  // Glyphs 3 writes numeric unicode values as decimal code points
-  // (e.g. 65 for U+0041, 983046 for U+F0006). Quoted or A-F-containing
-  // values stay strings and are normalized as hex below.
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return normalizeUnicodeHex(value)
-  }
-  const raw = asString(value)
-  if (!raw) {
-    return null
-  }
-  // Glyphs 3 may store a comma-separated list; keep the first code point.
-  const first = raw.split(',')[0]?.trim()
-  return normalizeUnicodeHex(first)
+// Glyphs 2 writes hexadecimal code points, `0041` or `"0041,00C0"`, and
+// Glyphs 3 decimal numbers, `65` or `(65,192)`.
+const parseUnicodes = (value: unknown, formatVersion: 2 | 3): string[] => {
+  const codes = (Array.isArray(value) ? value : [value]).flatMap((entry) =>
+    typeof entry === 'string' ? entry.split(',') : [entry]
+  )
+  const unicodes = codes.flatMap((code) => {
+    const isDecimal = formatVersion === 3 && typeof code === 'number'
+    const text = asString(code)
+    return normalizeUnicodeHex(isDecimal ? code : text) ?? []
+  })
+  return [...new Set(unicodes)]
+}
+
+// By the types Glyphs 3 gives to `metrics`.
+const LINE_METRIC_TYPES: Record<string, string> = {
+  ascender: 'ascender',
+  'cap height': 'capHeight',
+  'x-height': 'xHeight',
+  descender: 'descender',
 }
 
 const buildLineMetrics = (
-  master: Raw | undefined
+  master: Raw | undefined,
+  metricDefs: unknown[]
 ): FontData['lineMetricsHorizontalLayout'] => {
   if (!master) {
     return undefined
@@ -1034,11 +1041,17 @@ const buildLineMetrics = (
   // Glyphs 3 nests these in `metricValues`; fall back to that shape.
   const metricValues = asArray(master.metricValues)
   if (Object.keys(result).length === 0 && metricValues.length > 0) {
-    const order = ['ascender', 'capHeight', 'xHeight', 'descender']
+    const order =
+      metricDefs.length > 0
+        ? metricDefs.map(
+            (def) => LINE_METRIC_TYPES[asString(asRecord(def).type) ?? '']
+          )
+        : ['ascender', 'capHeight', 'xHeight', 'descender']
     metricValues.forEach((entry, index) => {
       const value = asNumber(asRecord(entry).pos)
       const key = order[index]
-      if (key && value) {
+      // Later ones of a type are for scripts or small capitals.
+      if (key && value && !result[key]) {
         result[key] = { value }
       }
     })
@@ -1085,11 +1098,12 @@ const mergeGlyphOrder = (
 export const buildFontDataFromGlyphsDocument = (
   document: GlyphsDocument
 ): FontData => {
+  const formatVersion = getGlyphsFormatVersion(document)
   const masters = asArray((document as Raw).fontMaster).map(asRecord)
   const axisDefs = resolveAxisDefs(document, masters)
 
   const masterEntries = masters.map((master, index) => {
-    const id = masterId(master, index)
+    const id = getGlyphsMasterId(master, index)
     const location = masterLocation(master, axisDefs)
     return { id, master, location, name: masterName(master, location) }
   })
@@ -1115,7 +1129,7 @@ export const buildFontDataFromGlyphsDocument = (
   const rawGlyphs = asArray((document as Raw).glyphs).map(asRecord)
   interface ParsedGlyph {
     glyphName: string
-    unicode: string | null
+    unicodes: string[]
     production: string | null
     category: string | null
     subCategory: string | null
@@ -1206,7 +1220,10 @@ export const buildFontDataFromGlyphsDocument = (
 
     return {
       glyphName,
-      unicode: firstUnicode(rawGlyph.unicode ?? rawGlyph.unicodes),
+      unicodes: parseUnicodes(
+        rawGlyph.unicode ?? rawGlyph.unicodes,
+        formatVersion
+      ),
       production: asString(rawGlyph.production),
       category: asString(rawGlyph.category),
       subCategory: asString(rawGlyph.subCategory),
@@ -1285,7 +1302,7 @@ export const buildFontDataFromGlyphsDocument = (
       activeLayerId,
       layerOrder,
       layers,
-      unicodes: parsed.unicode ? [parsed.unicode] : [],
+      unicodes: parsed.unicodes,
       production: parsed.production,
       category: parsed.category,
       subCategory: parsed.subCategory,
@@ -1329,6 +1346,14 @@ export const buildFontDataFromGlyphsDocument = (
     unitsPerEm,
     ...(openTypeFeatures ? { openTypeFeatures } : {}),
     ...(familyName ? { fontInfo: { familyName, customData: {} } } : {}),
-    lineMetricsHorizontalLayout: buildLineMetrics(defaultMaster),
+    ...readGlyphsKerning(
+      document,
+      rawGlyphs,
+      masterEntries.map(({ id }) => id)
+    ),
+    lineMetricsHorizontalLayout: buildLineMetrics(
+      defaultMaster,
+      asArray((document as Raw).metrics)
+    ),
   }
 }
