@@ -697,6 +697,71 @@ it('writes edited line heights to the masters that shared them', async () => {
   ])
 })
 
+it('leaves line heights alone when the first master changes', async () => {
+  const text = withParameters(3)
+  const removeFirst = (fontData: FontData): FontData => ({
+    ...fontData,
+    sources: { 'm-2': fontData.sources!['m-2'] },
+  })
+  await save(text, 'parameters-removed', removeFirst)
+  expect(
+    listMasterValues(
+      parse(await exportAs('parameters-removed', 3)),
+      'underlinePosition'
+    )
+  ).toEqual([-140])
+
+  await save(text, 'parameters-removed-edited', (fontData) => ({
+    ...removeFirst(fontData),
+    fontInfo: {
+      ...fontData.fontInfo!,
+      customData: { postscriptUnderlinePosition: -100 },
+    },
+  }))
+  expect(
+    listMasterValues(
+      parse(await exportAs('parameters-removed-edited', 3)),
+      'underlinePosition'
+    )
+  ).toEqual([-100])
+
+  await save(text, 'parameters-default', (fontData) => ({
+    ...fontData,
+    axes: {
+      ...fontData.axes!,
+      axes: fontData.axes!.axes.map((axis) => ({
+        ...axis,
+        defaultValue: 'maxValue' in axis ? axis.maxValue : axis.defaultValue,
+      })),
+    },
+  }))
+  const { fontMaster } = parse(await exportAs('parameters-default', 3))
+  const values = Object.fromEntries(
+    (fontMaster as Record<string, unknown>[]).map((master) => [
+      master.id,
+      listMasterValues(
+        { fontMaster: [master] } as unknown as GlyphsDocument,
+        'underlinePosition'
+      )[0],
+    ])
+  )
+  expect(values).toEqual({ 'm-1': -120, 'm-2': -140 })
+})
+
+it('reads line heights as font files keep them', async () => {
+  const text = withParameters(2)
+    .replaceAll('value = 1050', 'value = "-1050.6"')
+    .replaceAll('value = 980', 'value = 979.6')
+  expect((await read(text)).fontData.fontInfo!.customData).toEqual({
+    ...PARAMETER_VALUES,
+    openTypeOS2WinAscent: 1051,
+  })
+  await save(text, 'parameters-rounded')
+  expect(parse(await exportAs('parameters-rounded', 2)).fontMaster).toEqual(
+    parse(text).fontMaster
+  )
+})
+
 it('keeps line heights that an older project did not read', async () => {
   await save(withParameters(2), 'parameters-old', (fontData) => ({
     ...fontData,

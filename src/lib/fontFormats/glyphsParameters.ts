@@ -113,8 +113,14 @@ const readFontValues = (font: Raw): Record<string, Value | undefined> => {
   }
 }
 
-const readMasterValue = (font: Raw, master: Raw, name: string) =>
-  toNumber(readParameter(master, name) ?? readParameter(font, name))
+// Font files and UFO want whole numbers for all but the underline.
+const readMasterValue = (font: Raw, master: Raw, name: string) => {
+  const value = toNumber(
+    readParameter(master, name) ?? readParameter(font, name)
+  )
+  if (value === undefined || name.startsWith('underline')) return value
+  return Math.round(name.startsWith('win') ? Math.abs(value) : value)
+}
 
 export const readGlyphsParameters = (
   font: Raw,
@@ -156,7 +162,9 @@ const isSame = (left: unknown, right: unknown) =>
 export const writeGlyphsParameters = (
   font: Raw,
   masters: Raw[],
-  fontInfo: FontInfo | undefined
+  fontInfo: FontInfo | undefined,
+  // The master that the values of the project came from.
+  readMaster: Raw = masters[0] ?? {}
 ): { customParameters: unknown; fontMaster: Raw[] } => {
   const wanted = fontInfo?.customData ?? {}
   const before = readFontValues(font)
@@ -186,20 +194,24 @@ export const writeGlyphsParameters = (
   let fontMaster = masters
   for (const [name, key] of Object.entries(MASTER_NUMBERS)) {
     const value = toNumber(wanted[key])
-    const shown = readMasterValue(font, masters[0] ?? {}, name)
+    const shown = readMasterValue(font, readMaster, name)
     if (value === undefined || value === shown) continue
     const isOfFont =
       readParameter(font, name) !== undefined &&
-      readParameter(masters[0] ?? {}, name) === undefined
+      readParameter(readMaster, name) === undefined
     if (isOfFont) {
       edited = setParameter(edited, name, value)
       continue
     }
     // Masters that have a value of their own keep it.
+    const sharing = fontMaster.filter(
+      (master) => readMasterValue(font, master, name) === shown
+    )
+    const changed = new Set(
+      sharing.length > 0 ? sharing : fontMaster.slice(0, 1)
+    )
     fontMaster = fontMaster.map((master) =>
-      readMasterValue(font, master, name) === shown
-        ? setParameter(master, name, value)
-        : master
+      changed.has(master) ? setParameter(master, name, value) : master
     )
   }
   return { customParameters: edited.customParameters, fontMaster }

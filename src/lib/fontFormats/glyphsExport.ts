@@ -626,7 +626,10 @@ export const createBaseGlyphsDocument = (
   const parameters = writeGlyphsParameters(
     fields as Record<string, unknown>,
     fields.fontMaster as Record<string, unknown>[],
-    fontData.fontInfo
+    fontData.fontInfo,
+    Array.isArray(metadata.fontMasters)
+      ? (metadata.fontMasters[0] as Record<string, unknown> | undefined)
+      : undefined
   )
   return {
     ...sameVersionFields,
