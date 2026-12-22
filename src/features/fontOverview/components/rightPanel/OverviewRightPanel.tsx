@@ -40,7 +40,7 @@ export function OverviewRightPanel({
     useState<QualityCheckMode>('font')
   const [qualityCheckScope, setQualityCheckScope] =
     useState<Exclude<QualityScope, 'selected'>>('font')
-  const fontExport = useFontExport()
+  const fontExport = useFontExport({ isModalOpen: exportModal.open })
   const updateFontSettings = useStore((state) => state.updateFontSettings)
 
   const openQualityCheck = (

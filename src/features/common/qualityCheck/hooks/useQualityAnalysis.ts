@@ -7,6 +7,7 @@ import {
   type ResolvedFont,
   type ResolvedGlyph,
 } from '@/lib/qualityCheck/resolvedGlyph'
+import { createGlyphTransfer } from '@/lib/qualityCheck/glyphTransfer'
 import type { PopulationAnalysis } from '@/lib/qualityCheck/populationAnalysis'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
@@ -24,6 +25,7 @@ interface AnalysisErrorMessage {
 type WorkerResponse = AnalysisSuccessMessage | AnalysisErrorMessage
 
 let workerInstance: Worker | null = null
+const glyphTransfer = createGlyphTransfer()
 
 const getWorker = () => {
   if (!workerInstance) {
@@ -55,6 +57,10 @@ const analysisCache = new WeakMap<
  * 以模組快取保存（不進 store、不受驅逐影響）；已編輯的字以 store
  * 版本為準，快取用 glyphEditTimes 判斷是否失效。
  */
+const GLYPHS_PER_LOAD = 500
+
+const yieldToPage = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 let resolvedCacheProjectId: string | null = null
 const resolvedGlyphCache = new Map<
   string,
@@ -90,23 +96,77 @@ const resolveFontGlyphsComplete = async (
     return resolved
   }
 
-  const loadedGlyphs = await loadProjectGlyphGeometryClosure(
-    projectId,
-    missingGlyphIds,
-    { loadedGlyphIds: Object.keys(resolved.glyphs) }
-  )
-  for (const glyphData of loadedGlyphs) {
-    if (!glyphData || !getGlyphLayer(glyphData, glyphData.activeLayerId)) {
-      continue
+  const loadedGlyphIds = new Set(Object.keys(resolved.glyphs))
+  for (
+    let index = 0;
+    index < missingGlyphIds.length;
+    index += GLYPHS_PER_LOAD
+  ) {
+    const loadedGlyphs = await loadProjectGlyphGeometryClosure(
+      projectId,
+      missingGlyphIds.slice(index, index + GLYPHS_PER_LOAD),
+      { loadedGlyphIds }
+    )
+    for (const glyphData of loadedGlyphs) {
+      loadedGlyphIds.add(glyphData.id)
+      if (!getGlyphLayer(glyphData, glyphData.activeLayerId)) {
+        continue
+      }
+      const resolvedGlyph = resolveGlyph(glyphData)
+      resolved.glyphs[resolvedGlyph.id] = resolvedGlyph
+      resolvedGlyphCache.set(resolvedGlyph.id, {
+        resolved: resolvedGlyph,
+        editTime: glyphEditTimes[resolvedGlyph.id],
+      })
     }
-    const resolvedGlyph = resolveGlyph(glyphData)
-    resolved.glyphs[resolvedGlyph.id] = resolvedGlyph
-    resolvedGlyphCache.set(resolvedGlyph.id, {
-      resolved: resolvedGlyph,
-      editTime: glyphEditTimes[resolvedGlyph.id],
-    })
+    await yieldToPage()
   }
   return resolved
+}
+
+const analyzeInWorker = async (
+  resolvedFont: ResolvedFont,
+  referenceData?: RadarReferenceData | null
+) => {
+  const worker = getWorker()
+  for (const chunk of glyphTransfer.takeChanges(resolvedFont.glyphs)) {
+    worker.postMessage({ type: 'sync-glyphs', payload: chunk })
+    await yieldToPage()
+  }
+  return new Promise<PopulationAnalysis>((resolve, reject) => {
+    nextRequestId += 1
+    const requestId = nextRequestId
+    const handleMessage = (event: MessageEvent<WorkerResponse>) => {
+      if (event.data.payload.requestId !== requestId) {
+        return
+      }
+      worker.removeEventListener('message', handleMessage)
+      if (event.data.type === 'analysis-success') {
+        resolve(event.data.payload.analysis)
+      } else {
+        reject(new Error(event.data.payload.message))
+      }
+    }
+    worker.addEventListener('message', handleMessage)
+    worker.postMessage({
+      type: 'analyze',
+      payload: { requestId, bodyBox: resolvedFont.bodyBox, referenceData },
+    })
+  })
+}
+
+// The worker holds one font at a time, so analyses must not interleave.
+let lastAnalysis: Promise<unknown> = Promise.resolve()
+
+const enqueueAnalysis = (
+  resolvedFont: ResolvedFont,
+  referenceData?: RadarReferenceData | null
+) => {
+  const analysis = lastAnalysis.then(() =>
+    analyzeInWorker(resolvedFont, referenceData)
+  )
+  lastAnalysis = analysis.catch(() => undefined)
+  return analysis
 }
 
 const requestAnalysis = (
@@ -122,30 +182,8 @@ const requestAnalysis = (
   if (cached) {
     return cached
   }
-  const promise = resolveFontGlyphsComplete(fontData).then(
-    (resolvedFont) =>
-      new Promise<PopulationAnalysis>((resolve, reject) => {
-        nextRequestId += 1
-        const requestId = nextRequestId
-        const worker = getWorker()
-        const handleMessage = (event: MessageEvent<WorkerResponse>) => {
-          if (event.data.payload.requestId !== requestId) {
-            return
-          }
-          worker.removeEventListener('message', handleMessage)
-          if (event.data.type === 'analysis-success') {
-            resolve(event.data.payload.analysis)
-          } else {
-            cacheByReferenceData.delete(referenceData)
-            reject(new Error(event.data.payload.message))
-          }
-        }
-        worker.addEventListener('message', handleMessage)
-        worker.postMessage({
-          type: 'analyze',
-          payload: { requestId, resolvedFont, referenceData },
-        })
-      })
+  const promise = resolveFontGlyphsComplete(fontData).then((resolvedFont) =>
+    enqueueAnalysis(resolvedFont, referenceData)
   )
   promise.catch(() => {
     cacheByReferenceData.delete(referenceData)

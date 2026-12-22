@@ -27,6 +27,17 @@ export const customOverviewFilterNodeIdToFilterId = (nodeId: string) =>
     ? decodeURIComponent(nodeId.slice(CUSTOM_FILTER_NODE_ID_PREFIX.length))
     : null
 
+const GEOMETRY_RULE_FIELDS = new Set<OverviewCustomFilterRuleField>([
+  'pathCount',
+  'componentCount',
+  'hasAnchors',
+  'hasHints',
+  'hasSpecialLayers',
+  'isAutoAligned',
+  'hasLayerColorLabel',
+  'layerColorLabel',
+])
+
 const createSeedRule = (
   field: OverviewCustomFilterRuleField,
   value = 'true'
@@ -267,6 +278,14 @@ const matchesOverviewCustomFilterRule = (
 const isCustomFilterRuleGroup = (
   rule: OverviewCustomFilterRule
 ): rule is OverviewCustomFilterRuleGroup => rule.type === 'group'
+
+const ruleReadsGlyphGeometry = (rule: OverviewCustomFilterRule): boolean =>
+  isCustomFilterRuleGroup(rule)
+    ? rule.rules.some(ruleReadsGlyphGeometry)
+    : GEOMETRY_RULE_FIELDS.has(rule.field)
+
+export const readsGlyphGeometry = (filter: OverviewCustomFilter) =>
+  filter.rules.some(ruleReadsGlyphGeometry)
 
 const matchesOverviewCustomFilterRuleNode = (
   glyph: GlyphData,

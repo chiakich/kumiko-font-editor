@@ -494,7 +494,7 @@ export function CanvasWorkspace() {
     }
     void loadPromise.then((loadedGlyphs) => {
       if (useStore.getState().projectId === projectId) {
-        hydrateGlyphGeometry(loadedGlyphs)
+        hydrateGlyphGeometry(loadedGlyphs, { geometryOnly: true })
       }
     })
   }, [editorGlyphIds, hydrateGlyphGeometry, projectId])

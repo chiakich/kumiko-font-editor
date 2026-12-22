@@ -119,9 +119,13 @@ export const buildChangeReceipt = (input: {
   deletedGlyphIds: readonly string[]
 }): ChangeReceipt => {
   const glyphs = input.fontData?.glyphs ?? {}
-  const glyphByName = new Map(
-    Object.values(glyphs).map((glyph) => [glyph.name, glyph])
-  )
+  let glyphByName: Map<string, GlyphData> | null = null
+  const findGlyphByName = (name: string) => {
+    glyphByName ??= new Map(
+      Object.values(glyphs).map((glyph) => [glyph.name, glyph])
+    )
+    return glyphByName.get(name)
+  }
 
   const glyphLines: ChangeReceiptLine[] = []
   const fontLines: ChangeReceiptLine[] = []
@@ -169,7 +173,7 @@ export const buildChangeReceipt = (input: {
         path: null,
         glyphId: glyphName,
         kind: 'glyph',
-        char: charForGlyph(glyphByName.get(glyphName)),
+        char: charForGlyph(findGlyphByName(glyphName)),
         label: glyphName,
         fontFileKind: null,
         detail: null,

@@ -1,3 +1,4 @@
+import { isDraft, original } from 'immer'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import type { GlyphData } from '@/domain'
 
@@ -32,6 +33,7 @@ export const evictGlyphGeometry = ({
     return []
   }
 
+  const keepIds = new Set(keepGlyphIds)
   const protectedGlyphIds = new Set([
     ...dirtyGlyphIds,
     ...localDirtyGlyphIds,
@@ -44,7 +46,17 @@ export const evictGlyphGeometry = ({
     protectedGlyphIds.add(selectedGlyphId)
   }
 
-  const loadedGlyphs = Object.values(glyphs).filter(isGlyphGeometryLoaded)
+  // Reading every glyph through the draft would create a proxy for each; what
+  // this action itself just loaded is in keepGlyphIds.
+  const settledGlyphs = isDraft(glyphs) ? (original(glyphs) ?? {}) : glyphs
+  const loadedGlyphs = [
+    ...Object.values(settledGlyphs).filter(
+      (glyph) => isGlyphGeometryLoaded(glyph) && !keepIds.has(glyph.id)
+    ),
+    ...[...keepIds]
+      .map((glyphId) => glyphs[glyphId])
+      .filter(isGlyphGeometryLoaded),
+  ]
   const overflow = loadedGlyphs.length - maxLoadedGlyphs
   if (overflow <= 0) {
     return []
@@ -59,7 +71,8 @@ export const evictGlyphGeometry = ({
     })
     .slice(0, overflow)
 
-  for (const glyph of evictionCandidates) {
+  for (const { id } of evictionCandidates) {
+    const glyph = glyphs[id]!
     delete glyph.layers
     glyph.activeLayerId = null
     delete accessByGlyphId[glyph.id]

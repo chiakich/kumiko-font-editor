@@ -9,10 +9,10 @@ import { useResolvedColorMode } from '@/lib/preferences/colorMode'
 import type { GlyphPreviewData } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphColorLabelDisplayMode } from '@/lib/preferences/appPreferences'
 import type { GlyphData } from '@/domain'
+import { useStore } from '@/store'
 
 interface GlyphCardProps {
   glyph: GlyphData
-  glyphMap: Record<string, GlyphData>
   preview: GlyphPreviewData | null
   cardHeight: number
   colorLabelDisplayMode: GlyphColorLabelDisplayMode
@@ -25,9 +25,20 @@ interface GlyphCardProps {
   onSelectGlyph: (glyphId: string, event: MouseEvent) => void
 }
 
+// Only a card without artwork follows the glyph map, which changes on every
+// batch of outlines loaded while scrolling.
+function PendingGlyphPreview({ glyph }: { glyph: GlyphData }) {
+  const glyphMap = useStore((state) => state.fontData?.glyphs)
+  return (
+    <GlyphPreview
+      glyph={glyphMap?.[glyph.id] ?? glyph}
+      glyphMap={glyphMap ?? {}}
+    />
+  )
+}
+
 export const GlyphCard = memo(function GlyphCard({
   glyph,
-  glyphMap,
   preview,
   cardHeight,
   colorLabelDisplayMode,
@@ -138,7 +149,7 @@ export const GlyphCard = memo(function GlyphCard({
             {preview ? (
               <GlyphPreviewArtwork glyph={glyph} preview={preview} />
             ) : (
-              <GlyphPreview glyph={glyph} glyphMap={glyphMap} />
+              <PendingGlyphPreview glyph={glyph} />
             )}
           </Box>
         </Flex>

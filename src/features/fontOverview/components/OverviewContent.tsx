@@ -39,7 +39,6 @@ interface OverviewSection {
 interface OverviewContentProps {
   activeSection: OverviewSection
   gridRef: React.RefObject<VirtuosoGridHandle | null>
-  glyphMap: Record<string, GlyphData>
   glyphPreviews: Record<string, GlyphPreviewData>
   restoreSnapshot: GridStateSnapshot | null
   selectedGlyphIds: Set<string>
@@ -65,7 +64,6 @@ interface OverviewContentProps {
 export function OverviewContent({
   activeSection,
   gridRef,
-  glyphMap,
   glyphPreviews,
   restoreSnapshot,
   selectedGlyphIds,
@@ -268,7 +266,6 @@ export function OverviewContent({
                     return (
                       <GlyphCard
                         glyph={glyph}
-                        glyphMap={glyphMap}
                         preview={glyphPreviews[glyph.id] ?? null}
                         cardHeight={zoomLayout.cardHeight}
                         previewHeight={zoomLayout.previewHeight}

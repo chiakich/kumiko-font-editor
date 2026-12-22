@@ -4,7 +4,30 @@
 
 **務必用 production build 量測。** dev build 的數字會誤導：同一個節點拖曳在 `pnpm dev` 下每個 `pointermove` 都是 60–70ms，在 `pnpm build && pnpm preview` 下則完全沒有 long task。開發時覺得卡不代表使用者會卡。
 
-## 結果（production build）
+## 2026-12：大字型的捲動與編輯
+
+用無頭 Chrome 跑 production build，專案是匯入的 14,562 字 OTF。數字是 long task。
+
+| 動作               | 之前            | 之後  |
+| ------------------ | --------------- | ----- |
+| 捲動字符總覽       | 每次載入約 93ms | 無    |
+| 搜尋一個字         | 105ms           | 53ms  |
+| 進入編輯器（最長） | 347ms           | 117ms |
+| 框選放開           | 315ms           | 76ms  |
+| 方向鍵移動節點     | 53ms            | 無    |
+| 平移畫布           | 297ms           | 無    |
+
+平移與框選本身不慢，那約 300ms 是進入編輯器後品質分析剛好在這時把整套字型複製給 worker。原因與約定：
+
+- **載入輪廓不重算清單。** 總覽、畫布與左欄補載入幾何時傳 `geometryOnly`，`hydrateGlyphGeometry` 就不重建 `filteredGlyphList`。例外是使用者的篩選條件會讀輪廓（如路徑數）時。外部變更（其他分頁、同步）不可傳。
+- **`filteredGlyphList` 裡的字可能沒有最新輪廓。** 需要輪廓時要用 id 查 `fontData.glyphs`。
+- **不要透過 immer draft 走訪所有字。** 每個字都會建立一個 proxy；改讀 `current`／`original`。
+- **品質分析 worker 會記住字型。** 主執行緒只傳有變動的字（`glyphTransfer.ts`），第一次分批送。分析必須排隊，因為 worker 一次只握有一套字型。
+- **只有匯出視窗才需要的檢查，開啟時才算。**
+
+第一次框選仍有約 60–80ms，第二次就沒有；下方舊紀錄的「選取提交約 70ms」在這輪沒有重現成每次都付的成本。
+
+## 2026-08 的結果（production build）
 
 測試專案：新建專案，先 122 字符、再加到 6,771 字符（接近真實 CJK 規模），單一 4 節點矩形。
 

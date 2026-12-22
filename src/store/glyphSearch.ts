@@ -1,3 +1,4 @@
+import { current, isDraft } from 'immer'
 import type { FontData } from '@/domain'
 import type { GlobalState, OverviewSearchOptionsState } from '@/store/types'
 import { filterGlyphsByOverviewSearch } from '@/lib/glyph/overviewSearch'
@@ -58,8 +59,12 @@ const filterGlyphs = (
 export const syncFilteredGlyphList = (state: GlobalState) => {
   const stateSearchOptions =
     state.overviewSearchOptions ?? DEFAULT_OVERVIEW_SEARCH_OPTIONS
+  // Reading every glyph through the draft would create a proxy for each.
+  const fontData = isDraft(state.fontData)
+    ? current(state.fontData)
+    : state.fontData
   state.filteredGlyphList = filterGlyphs(
-    state.fontData,
+    fontData,
     state.currentSearchQuery,
     state.idsDictionary,
     stateSearchOptions

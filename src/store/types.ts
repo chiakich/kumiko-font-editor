@@ -409,7 +409,7 @@ export interface GlobalState {
   ) => void
   hydrateGlyphGeometry: (
     glyphs: GlyphData[],
-    options?: { maxLoadedGlyphs?: number }
+    options?: { maxLoadedGlyphs?: number; geometryOnly?: boolean }
   ) => void
   hydrateExternalGlyphDeletions: (glyphIds: string[]) => void
   hydratePersistedLocalChanges: (

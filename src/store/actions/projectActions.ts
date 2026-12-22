@@ -33,6 +33,7 @@ import {
   syncEditorTextFromGlyphIds,
 } from '@/store/editorLine'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
+import { readsGlyphGeometry } from '@/lib/glyph/overviewCustomFilters'
 import { evictGlyphGeometry } from '@/store/glyphGeometryEviction'
 import {
   getGlyphLayer,
@@ -202,7 +203,7 @@ export const buildProjectActions = (
 
   hydrateGlyphGeometry: (
     glyphs: FontData['glyphs'][string][],
-    options?: { maxLoadedGlyphs?: number }
+    options?: { maxLoadedGlyphs?: number; geometryOnly?: boolean }
   ) =>
     withTemporalPaused(() => {
       set((state) => {
@@ -253,7 +254,13 @@ export const buildProjectActions = (
             state.selectedLayerId
           )
         }
-        syncFilteredGlyphList(state)
+        // Lazily loaded outlines cannot change which glyphs a list holds.
+        if (
+          !options?.geometryOnly ||
+          state.overviewCustomFilters.some(readsGlyphGeometry)
+        ) {
+          syncFilteredGlyphList(state)
+        }
       })
     }),
 

@@ -1,6 +1,10 @@
 import { runPopulationAnalysis } from '@/lib/qualityCheck/populationAnalysis'
 import { getDefaultRadarReferenceData } from '@/lib/qualityCheck/radarReferenceData'
 import { getSemanticStructureData } from '@/lib/qualityCheck/semanticStructure'
+import {
+  applyGlyphTransfer,
+  type GlyphTransferChunk,
+} from '@/lib/qualityCheck/glyphTransfer'
 import type { ResolvedFont } from '@/lib/qualityCheck/resolvedGlyph'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 
@@ -14,17 +18,27 @@ interface AnalyzeMessage {
   type: 'analyze'
   payload: {
     requestId: number
-    resolvedFont: ResolvedFont
+    bodyBox: ResolvedFont['bodyBox']
     referenceData?: RadarReferenceData | null
   }
 }
 
-self.onmessage = async (event: MessageEvent<AnalyzeMessage>) => {
-  if (event.data.type !== 'analyze') {
+interface SyncGlyphsMessage {
+  type: 'sync-glyphs'
+  payload: GlyphTransferChunk
+}
+
+const heldGlyphs: ResolvedFont['glyphs'] = {}
+
+self.onmessage = async (
+  event: MessageEvent<AnalyzeMessage | SyncGlyphsMessage>
+) => {
+  if (event.data.type === 'sync-glyphs') {
+    applyGlyphTransfer(heldGlyphs, event.data.payload)
     return
   }
 
-  const { requestId, resolvedFont, referenceData } = event.data.payload
+  const { requestId, bodyBox, referenceData } = event.data.payload
   const post = (self as DedicatedWorkerGlobalScope).postMessage.bind(self)
 
   try {
@@ -35,7 +49,7 @@ self.onmessage = async (event: MessageEvent<AnalyzeMessage>) => {
         : Promise.resolve(referenceData),
     ])
     const analysis = runPopulationAnalysis(
-      resolvedFont,
+      { glyphs: heldGlyphs, bodyBox },
       semanticStructure.enclosureCharacters,
       resolvedReferenceData,
       semanticStructure.partLayoutsByCharacter

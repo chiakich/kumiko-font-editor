@@ -94,4 +94,54 @@ describe('glyph geometry eviction', () => {
     expect(glyphs?.C && isGlyphGeometryLoaded(glyphs.C)).toBe(false)
     expect(glyphs?.D && isGlyphGeometryLoaded(glyphs.D)).toBe(true)
   })
+
+  it('keeps the overview list as it is when only outlines are loaded', () => {
+    loadFont()
+    const before = useStore.getState().filteredGlyphList
+
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([makeGlyph('D')], { geometryOnly: true })
+    expect(useStore.getState().filteredGlyphList).toBe(before)
+
+    const renamed = { ...makeGlyph('D'), name: 'Delta' }
+    useStore.getState().hydrateGlyphGeometry([renamed])
+    expect(
+      useStore.getState().filteredGlyphList.map((glyph) => glyph.name)
+    ).toContain('Delta')
+  })
+
+  it('refreshes the overview list for a filter that reads outlines', () => {
+    loadFont()
+    useStore.setState({
+      overviewCustomFilters: [
+        {
+          id: 'drawn',
+          name: 'Drawn',
+          mode: 'all',
+          rules: [
+            {
+              id: 'group',
+              type: 'group',
+              mode: 'any',
+              rules: [
+                { id: 'r', field: 'pathCount', operator: 'is', value: '1' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const before = useStore.getState().filteredGlyphList
+
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([makeGlyph('D')], { geometryOnly: true })
+    const after = useStore.getState().filteredGlyphList
+    expect(after).not.toBe(before)
+    expect(isGlyphGeometryLoaded(after.find((glyph) => glyph.id === 'D'))).toBe(
+      true
+    )
+    useStore.setState({ overviewCustomFilters: [] })
+  })
 })

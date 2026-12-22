@@ -33,7 +33,7 @@ export function EditorRightPanel() {
   const exportModal = useDisclosure()
   const fontSettingsModal = useDisclosure()
   const qualityCheckModal = useDisclosure()
-  const fontExport = useFontExport()
+  const fontExport = useFontExport({ isModalOpen: exportModal.open })
   const updateFontSettings = useStore((state) => state.updateFontSettings)
   const [activeTabIndex, setActiveTabIndex] = useState(0)
   const tabRequest = useStore((state) => state.editorRightPanelTabRequest)

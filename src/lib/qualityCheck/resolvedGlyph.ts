@@ -1,4 +1,4 @@
-import type { FontData, GlyphComponentRef, PathData } from '@/domain'
+import type { FontData, GlyphComponentRef, GlyphData, PathData } from '@/domain'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import {
   getStructureBodyBox,
@@ -47,6 +47,18 @@ export const resolveGlyph = (
   }
 }
 
+// Keeps an unchanged glyph's snapshot identical between calls.
+const resolvedByGlyph = new WeakMap<GlyphData, ResolvedGlyph>()
+
+const resolveGlyphOnce = (glyph: GlyphData) => {
+  let resolved = resolvedByGlyph.get(glyph)
+  if (!resolved) {
+    resolved = resolveGlyph(glyph)
+    resolvedByGlyph.set(glyph, resolved)
+  }
+  return resolved
+}
+
 export const resolveFontGlyphs = (
   fontData: FontData | null | undefined
 ): ResolvedFont => {
@@ -56,7 +68,7 @@ export const resolveFontGlyphs = (
       if (!getGlyphLayer(glyph, glyph.activeLayerId)) {
         continue
       }
-      glyphs[glyph.id] = resolveGlyph(glyph)
+      glyphs[glyph.id] = resolveGlyphOnce(glyph)
     }
   }
   return { glyphs, bodyBox: getStructureBodyBox(fontData) }
