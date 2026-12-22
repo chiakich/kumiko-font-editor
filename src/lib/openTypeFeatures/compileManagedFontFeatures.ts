@@ -5,6 +5,7 @@ import {
   synthesizeKerningFea,
   type SynthesizeKerningInput,
 } from '@/lib/openTypeFeatures/synthesizeKerning'
+import type { CompileOptions } from '@/lib/openTypeFeatures/compilerTypes'
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures/types'
 
 const DEFAULT_AFFECTED_TABLES: Array<'GSUB' | 'GPOS' | 'GDEF'> = [
@@ -19,7 +20,8 @@ export const compileManagedFontFeatures = async (
   // Project kerning data (the UFO kerning.plist model). When present it is
   // synthesized into a kern feature, so panel-edited kerning reaches the
   // binary without a manual conversion step.
-  kerning?: Omit<SynthesizeKerningInput, 'state'>
+  kerning?: Omit<SynthesizeKerningInput, 'state'>,
+  options: Pick<CompileOptions, 'keepOutlines'> = {}
 ) => {
   // preserve-compiled-layout-tables means exactly that: no rebuild, so no
   // kern injection either — the imported GPOS stays byte-identical.
@@ -51,7 +53,7 @@ export const compileManagedFontFeatures = async (
   const result = await compileFontWithFeatures(
     inputFontBuffer,
     feaText,
-    { affectedTables: DEFAULT_AFFECTED_TABLES },
+    { affectedTables: DEFAULT_AFFECTED_TABLES, ...options },
     generated.sourceMap
   )
 
