@@ -3,6 +3,7 @@ import {
   classifyRawFeatureTextSource,
   createEmptyOpenTypeFeaturesState,
   deriveOpenTypeExportWarnings,
+  generateFea,
   hasBlockingExportWarnings,
   setRawFeatureTextSource,
   validateFeatures,
@@ -42,7 +43,7 @@ describe('rules that are not finished', () => {
     expect(hasBlockingExportWarnings(warnings)).toBe(false)
   })
 
-  it('stop the export when a contextual rule needs their lookup', () => {
+  it('do not stop the export when a contextual rule needs their lookup', () => {
     const { state, lookup, rule } = importWithLigature(
       "feature calt { sub f' lookup LIG i' a; } calt;"
     )
@@ -51,7 +52,8 @@ describe('rules that are not finished', () => {
       updateLookupRule(state, lookup.id, { ...rule, components: ['f'] }),
       deleteLookupRule(state, lookup.id, rule.id),
     ]) {
-      expect(hasBlockingExportWarnings(warningsOf(broken))).toBe(true)
+      expect(hasBlockingExportWarnings(warningsOf(broken))).toBe(false)
+      expect(generateFea(broken).text).toContain("ignore sub f' i' a;")
     }
   })
 })

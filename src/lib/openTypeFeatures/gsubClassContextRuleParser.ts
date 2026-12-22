@@ -1,3 +1,4 @@
+import { readClassDefGlyphIds } from '@/lib/openTypeFeatures/gposBinaryStructures'
 import { BinaryReader } from '@/lib/openTypeFeatures/binaryReader'
 import {
   attachLookupRecords,
@@ -17,59 +18,6 @@ import type {
   GlyphClass,
   GlyphSelector,
 } from '@/lib/openTypeFeatures/types'
-
-const readClassDefGlyphIds = (
-  subtableReader: BinaryReader,
-  classDefOffset: number
-) => {
-  const classDefReader = subtableReader.at(classDefOffset)
-  const classFormat = classDefReader?.uint16(0)
-  if (!classDefReader || classFormat === null || classFormat === undefined) {
-    return null
-  }
-
-  const classGlyphIds = new Map<number, number[]>()
-  const addGlyphId = (classId: number, glyphId: number) => {
-    const glyphIds = classGlyphIds.get(classId) ?? []
-    glyphIds.push(glyphId)
-    classGlyphIds.set(classId, glyphIds)
-  }
-
-  if (classFormat === 1) {
-    const startGlyphId = classDefReader.uint16(2)
-    const glyphCount = classDefReader.uint16(4)
-    if (startGlyphId === null || glyphCount === null) return null
-
-    for (let index = 0; index < glyphCount; index += 1) {
-      const classId = classDefReader.uint16(6 + index * 2)
-      if (classId === null) return null
-      addGlyphId(classId, startGlyphId + index)
-    }
-    return classGlyphIds
-  }
-
-  if (classFormat === 2) {
-    const classRangeCount = classDefReader.uint16(2)
-    if (classRangeCount === null) return null
-
-    for (let rangeIndex = 0; rangeIndex < classRangeCount; rangeIndex += 1) {
-      const rangeOffset = 4 + rangeIndex * 6
-      const startGlyphId = classDefReader.uint16(rangeOffset)
-      const endGlyphId = classDefReader.uint16(rangeOffset + 2)
-      const classId = classDefReader.uint16(rangeOffset + 4)
-      if (startGlyphId === null || endGlyphId === null || classId === null) {
-        return null
-      }
-
-      for (let glyphId = startGlyphId; glyphId <= endGlyphId; glyphId += 1) {
-        addGlyphId(classId, glyphId)
-      }
-    }
-    return classGlyphIds
-  }
-
-  return null
-}
 
 const glyphIdsForClassSelector = (
   classGlyphIds: Map<number, number[]>,

@@ -1,3 +1,8 @@
+import { generateFea } from '@/lib/openTypeFeatures'
+import {
+  makePairClassSubtable,
+  makePairWithZeroSubtable,
+} from './helpers/pairClassFixtures'
 import { describe, expect, it } from 'vitest'
 import { extractBinaryFeatures } from '@/lib/openTypeFeatures/extractBinaryFeatures'
 import {
@@ -222,5 +227,32 @@ describe('GPOS binary inventory', () => {
         ],
       },
     ])
+  })
+
+  it.each([
+    [
+      'the glyphs of class 0 and those not covered out of a class',
+      makePairClassSubtable(),
+      'pos @GPOS_0_0_left_1 @GPOS_0_0_right_1 -80;',
+      ['@GPOS_0_0_left_1 = [A];', '@GPOS_0_0_right_1 = [B];'],
+    ],
+    [
+      'the pairs that are an exception with no kerning',
+      makePairWithZeroSubtable(),
+      'pos A B <0 0 0 0>;',
+      ['pos A C -30;'],
+    ],
+  ])('keeps %s', (_, subtable, rule, others) => {
+    const state = extractBinaryFeatures(
+      makeSfnt([{ tag: 'GPOS', data: makeGposTable('kern', 2, subtable) }]),
+      null,
+      ['.notdef', 'A', 'B', 'C']
+    )
+    expect(state.unsupportedLookups).toEqual([])
+    const { text } = generateFea(state)
+    for (const line of [rule, ...others]) expect(text).toContain(line)
+    expect(text.match(/^ *pos /gm)).toHaveLength(
+      others.filter((line) => line.startsWith('pos')).length + 1
+    )
   })
 })
