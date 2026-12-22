@@ -1,6 +1,7 @@
 import type opentype from 'opentype.js'
 import {
   isHanCodePoint,
+  isPartFormCharacter,
   type StructureBodyBox,
 } from '@/lib/qualityCheck/hanClassification'
 import {
@@ -143,6 +144,7 @@ export const buildOpenTypeGeometrySamples = (
     const characters = [...new Set(glyph.unicodes ?? [])]
       .filter(isHanCodePoint)
       .map((codePoint) => String.fromCodePoint(codePoint))
+      .filter((character) => !isPartFormCharacter(character))
       .filter((character) => !seenCharacters.has(character))
     if (characters.length === 0 || !glyph.path?.commands?.length) {
       continue

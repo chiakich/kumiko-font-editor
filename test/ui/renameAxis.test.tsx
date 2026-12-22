@@ -259,6 +259,48 @@ it('keeps the masters on their axis when a new one of the same name is renamed',
   expect(sources!.Bold.location).toEqual({ weight: 100, Width: 20 })
 })
 
+it.each([
+  { id: 'added-first', isEditedBetween: false },
+  { id: 'edited-between', isEditedBetween: true },
+])(
+  'follows a renamed axis when a new one takes its former name ($id)',
+  async ({ id, isEditedBetween }) => {
+    await open(id)
+    await rename('Weight', 'weight')
+    await apply()
+    reopen()
+    const add = screen.getAllByRole('button', { name: '新增' }).at(-1)!
+    if (isEditedBetween) {
+      await userEvent.click(add)
+      await openTab(1)
+      await rename('Bold', 'Fett')
+      await openTab(0)
+      await rename('weight', 'Grade')
+    } else {
+      await rename('weight', 'Grade')
+      await userEvent.click(add)
+      await openTab(1)
+      await rename('Bold', 'Fett')
+      await openTab(0)
+      await rename('weight', 'Slant')
+    }
+    await apply()
+    const { axes, exportInstances, glyphs, sources } =
+      useStore.getState().fontData!
+    expect(axes!.axes.map(({ name }) => name)).toEqual([
+      'Grade',
+      'Width',
+      isEditedBetween ? 'weight' : 'Slant',
+    ])
+    expect(sources!.Bold.location).toEqual({ Grade: 100, Width: 20 })
+    expect(exportInstances![0].location).toEqual({ Grade: 40, Width: 5 })
+    expect(glyphs.A.layers!.brace.braceLocation).toEqual({
+      Grade: 50,
+      Width: 10,
+    })
+  }
+)
+
 it('can take the name of an axis that was removed', async () => {
   await open('removed')
   await userEvent.click(screen.getAllByRole('button', { name: '移除' })[1])

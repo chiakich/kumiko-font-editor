@@ -134,6 +134,9 @@ export const toFontAxes = (drafts: AxisDraft[]): FontAxis[] =>
 export const listAxisNames = (axes: AxisDraft[]): AxisNames =>
   Object.fromEntries(axes.map(({ draftId, name }) => [draftId, name]))
 
+const isUnique = (name: string, all: string[]) =>
+  all.filter((item) => item === name).length === 1
+
 // A name that two axes share does not tell which of them a value belongs to,
 // so a value keeps its former name until the new one is unique.
 export const listRenamedAxes = (
@@ -141,13 +144,13 @@ export const listRenamedAxes = (
   axes: AxisDraft[]
 ): RenamedAxes => {
   const nameOf = ({ draftId, name }: AxisDraft) => names[draftId] ?? name
-  const isUnique = (name: string, all: string[]) =>
-    all.filter((item) => item === name).length === 1
+  // An axis that was just added has no former name.
+  const former = axes.flatMap(({ draftId }) => names[draftId] ?? [])
   let renamed = axes.filter(
     (axis) =>
       axis.name.trim() &&
       axis.name !== nameOf(axis) &&
-      isUnique(nameOf(axis), axes.map(nameOf))
+      isUnique(nameOf(axis), former)
   )
   for (;;) {
     const used = axes.map((axis) =>
@@ -165,12 +168,22 @@ export const updateAxisNames = (
   axes: AxisDraft[]
 ): AxisNames => {
   const renamed = listRenamedAxes(names, axes)
-  return Object.fromEntries(
-    axes.map(({ draftId, name }) => {
-      const former = names[draftId] ?? name
-      return [draftId, renamed[former] ?? former]
-    })
-  )
+  const known = axes.flatMap(({ draftId }) => {
+    const former = names[draftId]
+    return former === undefined
+      ? []
+      : [[draftId, renamed[former] ?? former] as const]
+  })
+  const used = [...known.map(([, name]) => name), ...axes.map((a) => a.name)]
+  return Object.fromEntries([
+    ...known,
+    // Values under a name in use belong to the axis that had it first.
+    ...axes.flatMap(({ draftId, name }) =>
+      names[draftId] === undefined && isUnique(name, used)
+        ? [[draftId, name]]
+        : []
+    ),
+  ])
 }
 
 export const renameDraftLocations = <

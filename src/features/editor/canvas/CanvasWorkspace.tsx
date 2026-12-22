@@ -181,17 +181,23 @@ export function CanvasWorkspace() {
     canvasControllerRef.current?.requestUpdate()
   }, [])
 
+  // Keeps the selection, which is also where the pen goes on drawing.
+  const switchTool = useCallback((toolId: ToolId) => {
+    if (toolId !== 'text') {
+      hiddenTextInputRef.current?.blur()
+    }
+    sceneControllerRef.current?.setActiveTool(toolId)
+    setActiveToolId(toolId)
+  }, [])
+
   const handleToolSelect = useCallback(
     (toolId: ToolId) => {
-      if (toolId !== 'text') {
-        hiddenTextInputRef.current?.blur()
-      }
-      sceneControllerRef.current?.setActiveTool(toolId)
-      setActiveToolId(toolId)
+      temporaryToolRef.current = null
+      switchTool(toolId)
       setSelectedNodeIds([])
       setSelectedSegment(null)
     },
-    [setSelectedNodeIds, setSelectedSegment]
+    [setSelectedNodeIds, setSelectedSegment, switchTool]
   )
 
   const handleBrushSettingsChange = useCallback(
@@ -668,6 +674,7 @@ export function CanvasWorkspace() {
     onPasteSelection: pasteSelection,
     onRedo: handleRedo,
     onSelectTool: handleToolSelect,
+    onSwitchTool: switchTool,
     onUndo: handleUndo,
     selectedLayerId,
     selectedNodeIds,

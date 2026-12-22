@@ -24,8 +24,16 @@ import {
   type GlyphGeometrySample,
 } from '@/lib/qualityCheck/glyphSampling'
 import { useQualityAnalysis } from '@/features/common/qualityCheck/hooks/useQualityAnalysis'
+import {
+  dismissEvaluation,
+  restoreDismissed,
+  useQualityDismissals,
+} from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import { withoutDismissed } from '@/lib/qualityCheck/qualityDismissals'
 import { usePreviewGlyphMap } from '@/features/common/qualityCheck/hooks/usePreviewGlyphMap'
 import {
+  RADAR_RELIABLE_SAMPLES,
+  RADAR_SUSPECT_SCORE,
   radarDimensionLabels,
   type RadarGlyphEvaluation,
 } from '@/lib/qualityCheck/qualityRadar'
@@ -84,21 +92,35 @@ export function StructurePanel({
       .filter((sample): sample is GlyphGeometrySample => sample !== null)
   }, [baseline, fontData, isFocusedScope, scopedGlyphs])
 
-  const visibleEvaluations = useMemo(() => {
-    if (!radar) {
-      return []
-    }
-    if (isFocusedScope) {
-      return scopedGlyphs
-        .map((glyph) => radar.evaluationByGlyphId.get(glyph.id))
-        .filter(
-          (evaluation): evaluation is RadarGlyphEvaluation =>
-            evaluation !== undefined
-        )
-        .sort((left, right) => right.score - left.score)
-    }
-    return radar.suspects.slice(0, 50)
-  }, [isFocusedScope, radar, scopedGlyphs])
+  const dismissals = useQualityDismissals()
+  const evaluations = useMemo(() => {
+    const candidates = isFocusedScope
+      ? scopedGlyphs
+          .map((glyph) => radar?.evaluationByGlyphId.get(glyph.id))
+          .filter(
+            (evaluation): evaluation is RadarGlyphEvaluation =>
+              evaluation !== undefined
+          )
+      : (radar?.suspects ?? [])
+    return candidates
+      .map((entry) => withoutDismissed(entry, dismissals[entry.glyphId]))
+      .sort((left, right) => right.score - left.score)
+  }, [dismissals, isFocusedScope, radar, scopedGlyphs])
+  const suspects = useMemo(
+    () => evaluations.filter(({ score }) => score >= RADAR_SUSPECT_SCORE),
+    [evaluations]
+  )
+  const visibleEvaluations = useMemo(
+    () => (isFocusedScope ? evaluations : suspects.slice(0, 50)),
+    [evaluations, isFocusedScope, suspects]
+  )
+  const dismissedGlyphIds = useMemo(
+    () =>
+      Object.keys(dismissals).filter((glyphId) =>
+        radar?.evaluationByGlyphId.has(glyphId)
+      ),
+    [dismissals, radar]
+  )
 
   const [expandedGlyphId, setExpandedGlyphId] = useState<string | null>(null)
 
@@ -179,6 +201,12 @@ export function StructurePanel({
             漢字樣本不足（需 20 個以上），尚無法建立統計基準。
           </Text>
         </Box>
+      ) : null}
+      {radar && radar.sampleCount < RADAR_RELIABLE_SAMPLES ? (
+        <Text fontSize="sm" color="mutedForeground">
+          漢字未滿 {RADAR_RELIABLE_SAMPLES}{' '}
+          個，部分項目還量不準；沒有列出的字不代表沒有問題。
+        </Text>
       ) : null}
       {isFocusedScope ? (
         <Text fontSize="sm" color="mutedForeground">
@@ -283,11 +311,11 @@ export function StructurePanel({
             <HStack gap={2}>
               <Tag.Root
                 size="sm"
-                colorPalette={radar.suspects.length > 0 ? 'orange' : 'green'}
+                colorPalette={suspects.length > 0 ? 'orange' : 'green'}
               >
                 {isFocusedScope
-                  ? `${visibleEvaluations.filter((entry) => entry.score > 0).length} 個離群`
-                  : `${radar.suspects.length} 個可疑字`}
+                  ? `${suspects.length} 個離群`
+                  : `${suspects.length} 個可疑字`}
               </Tag.Root>
             </HStack>
           </HStack>
@@ -314,19 +342,35 @@ export function StructurePanel({
                       current === glyphId ? null : glyphId
                     )
                   }
+                  onDismiss={dismissEvaluation}
                   onLocateGlyph={onLocateGlyph}
                 />
               ))}
               <Separator />
               {!isFocusedScope &&
-              radar.suspects.length > visibleEvaluations.length ? (
+              suspects.length > visibleEvaluations.length ? (
                 <Text fontSize="xs" color="mutedForeground" px={3} py={2}>
-                  其餘 {radar.suspects.length - visibleEvaluations.length}{' '}
+                  其餘 {suspects.length - visibleEvaluations.length}{' '}
                   個可疑字已省略。
                 </Text>
               ) : null}
             </Stack>
           )}
+          {!isFocusedScope && dismissedGlyphIds.length > 0 ? (
+            <HStack justify="space-between" px={3} py={2}>
+              <Text fontSize="xs" color="mutedForeground">
+                {dismissedGlyphIds.length}{' '}
+                個字標記過「不是問題」，偏得更多時才會再列出。
+              </Text>
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => restoreDismissed(dismissedGlyphIds)}
+              >
+                全部還原
+              </Button>
+            </HStack>
+          ) : null}
         </Box>
       ) : null}
     </Stack>

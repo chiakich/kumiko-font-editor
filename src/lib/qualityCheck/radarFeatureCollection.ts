@@ -10,9 +10,14 @@ const STRUCTURE_SIDES: StructureSide[] = ['left', 'right', 'top', 'bottom']
 const BEARING_FLOOR_RATIO = 0.01
 const SYMMETRY_FLOOR_RATIO = 0.015
 const PERCENT_FLOOR = 0.01
-const ASPECT_FLOOR = 0.02
+// Optical centres vary this much between good fonts.
+const CENTROID_FLOOR = 0.015
 const GAP_FLOOR = 0.02
 const PART_GAP_FLOOR = 0.01
+const STROKE_FLOOR = 0.001
+const PART_STROKE_FLOOR = 0.03
+// Small fonts cannot fill a cohort; a coarser ruler beats none.
+export const ANY_COHORT = 'any'
 
 export const featureStatKey = (feature: RadarFeatureValue) =>
   feature.cohort ? `${feature.key}@${feature.cohort}` : feature.key
@@ -63,6 +68,7 @@ export const collectGlyphFeatures = (
       format: 'units',
       value: sample.sides[side].bearing,
       cohort: sideType(oppositeSide[side]),
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: unitsPerEm * BEARING_FLOOR_RATIO,
     })
   }
@@ -98,18 +104,6 @@ export const collectGlyphFeatures = (
     cohort: vCohort,
     scaleFloor: PERCENT_FLOOR,
   })
-  if (faceHeight > 0) {
-    features.push({
-      key: 'face:aspect',
-      label: '字面長寬比',
-      dimension: 'proportion',
-      format: 'ratio',
-      value: faceWidth / faceHeight,
-      cohort: faceCohort,
-      scaleFloor: ASPECT_FLOOR,
-    })
-  }
-
   if (ink.gapX !== null && faceWidth > 0) {
     features.push({
       key: 'gap:x',
@@ -118,6 +112,7 @@ export const collectGlyphFeatures = (
       format: 'percent',
       value: ink.gapX / faceWidth,
       cohort: hCohort,
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: GAP_FLOOR,
     })
   }
@@ -129,6 +124,7 @@ export const collectGlyphFeatures = (
       format: 'percent',
       value: ink.gapY / faceHeight,
       cohort: vCohort,
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: GAP_FLOOR,
     })
   }
@@ -146,6 +142,19 @@ export const collectGlyphFeatures = (
       fallbackCohorts: [horizontal ? 'h' : 'v'],
       scaleFloor: PART_GAP_FLOOR,
     })
+    if (partSpacing.strokeWidths) {
+      const [first, second] = partSpacing.strokeWidths
+      features.push({
+        key: horizontal ? 'part-stroke:x' : 'part-stroke:y',
+        label: horizontal ? '左右部件粗細比' : '上下部件粗細比',
+        dimension: 'ink',
+        format: 'ratio',
+        value: first / second,
+        cohort: `${horizontal ? 'h' : 'v'}:${partSpacing.firstCharacter}`,
+        fallbackCohorts: [horizontal ? 'h' : 'v'],
+        scaleFloor: PART_STROKE_FLOOR,
+      })
+    }
   }
 
   if (ink.inkToFaceRatio !== null) {
@@ -156,6 +165,7 @@ export const collectGlyphFeatures = (
       format: 'percent',
       value: ink.inkToFaceRatio,
       cohort: faceCohort,
+      fallbackCohorts: [ANY_COHORT],
       scaleFloor: PERCENT_FLOOR,
     })
   }
@@ -169,24 +179,14 @@ export const collectGlyphFeatures = (
       scaleFloor: PERCENT_FLOOR,
     })
   }
-  if (ink.spreadX !== null && ink.spreadY !== null) {
+  if (ink.strokeWidth) {
     features.push({
-      key: 'ink:spreadX',
-      label: '水平密度分布',
+      key: 'ink:stroke',
+      label: '平均筆畫粗細',
       dimension: 'ink',
       format: 'percent',
-      value: ink.spreadX / advance,
-      cohort: hCohort,
-      scaleFloor: PERCENT_FLOOR,
-    })
-    features.push({
-      key: 'ink:spreadY',
-      label: '垂直密度分布',
-      dimension: 'ink',
-      format: 'percent',
-      value: ink.spreadY / unitsPerEm,
-      cohort: vCohort,
-      scaleFloor: PERCENT_FLOOR,
+      value: ink.strokeWidth / unitsPerEm,
+      scaleFloor: STROKE_FLOOR,
     })
   }
 
@@ -197,7 +197,7 @@ export const collectGlyphFeatures = (
       dimension: 'balance',
       format: 'percent',
       value: (ink.centroidX - advance / 2) / advance,
-      scaleFloor: PERCENT_FLOOR,
+      scaleFloor: CENTROID_FLOOR,
     })
     features.push({
       key: 'balance:centroidY',
@@ -205,7 +205,7 @@ export const collectGlyphFeatures = (
       dimension: 'balance',
       format: 'percent',
       value: (ink.centroidY - bodyCenterY) / unitsPerEm,
-      scaleFloor: PERCENT_FLOOR,
+      scaleFloor: CENTROID_FLOOR,
     })
   }
   return features

@@ -1,6 +1,7 @@
 import {
   Badge,
   Box,
+  Button,
   HStack,
   Heading,
   Spinner,
@@ -8,11 +9,21 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { Switch } from '@/components/ui/switch'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   buildRadarAdvice,
   type RadarAdvice,
 } from '@/lib/qualityCheck/radarAdvice'
+import {
+  RADAR_RELIABLE_SAMPLES,
+  RADAR_SUSPECT_SCORE,
+} from '@/lib/qualityCheck/qualityRadar'
+import { withoutDismissed } from '@/lib/qualityCheck/qualityDismissals'
+import {
+  dismissEvaluation,
+  restoreDismissed,
+  useQualityDismissals,
+} from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 
 const MAX_VISIBLE_ADVICES = 4
@@ -49,10 +60,23 @@ function AdviceRow({ advice }: { advice: RadarAdvice }) {
 export function GlyphInsightCard() {
   const insight = useGlyphInsight()
 
-  const advices = useMemo(
-    () => insight.evaluation?.reasons.map(buildRadarAdvice) ?? [],
-    [insight.evaluation]
+  const dismissals = useQualityDismissals()
+  const dismissed = insight.evaluation
+    ? dismissals[insight.evaluation.glyphId]
+    : undefined
+  const evaluation = useMemo(
+    () => insight.evaluation && withoutDismissed(insight.evaluation, dismissed),
+    [dismissed, insight.evaluation]
   )
+  const advices = useMemo(
+    () => evaluation?.reasons.map(buildRadarAdvice) ?? [],
+    [evaluation]
+  )
+  // Same cut as the suspect list, so the card and the modal agree.
+  const isSuspect = (evaluation?.score ?? 0) >= RADAR_SUSPECT_SCORE
+
+  const [openedGlyphId, setOpenedGlyphId] = useState<string | null>(null)
+  const isOpen = isSuspect || openedGlyphId === evaluation?.glyphId
 
   if (insight.status === 'idle') {
     return null
@@ -64,9 +88,9 @@ export function GlyphInsightCard() {
         <Heading size="sm" textTransform="uppercase" color="foreground">
           品質提示
         </Heading>
-        {insight.status === 'ready' ? (
-          <Badge colorPalette={advices.length === 0 ? 'green' : 'orange'}>
-            {advices.length === 0 ? '良好' : `${advices.length} 項建議`}
+        {insight.status === 'ready' && evaluation ? (
+          <Badge colorPalette={isSuspect ? 'orange' : 'green'}>
+            {isSuspect ? `${advices.length} 項建議` : '良好'}
           </Badge>
         ) : null}
       </HStack>
@@ -83,22 +107,81 @@ export function GlyphInsightCard() {
         </Text>
       ) : (
         <Stack gap={3}>
-          {advices.length === 0 ? (
+          {!evaluation ? (
             <Text fontSize="xs" color="mutedForeground">
-              這個字的邊界、比例、墨量與重心都落在這套字的常見範圍內。
+              部件字形天生偏向一側，不跟完整的字比較。
             </Text>
+          ) : advices.length === 0 ? (
+            dismissed ? null : (
+              <Text fontSize="xs" color="mutedForeground">
+                這個字的邊界、比例、墨量與重心都落在這套字的常見範圍內。
+              </Text>
+            )
+          ) : !isOpen ? (
+            <HStack justify="space-between">
+              <Text fontSize="xs" color="mutedForeground">
+                整體在這套字的常見範圍內。
+              </Text>
+              <Button
+                size="xs"
+                variant="ghost"
+                flexShrink={0}
+                onClick={() => setOpenedGlyphId(evaluation.glyphId)}
+              >
+                看 {advices.length} 項輕微差異
+              </Button>
+            </HStack>
           ) : (
             <Stack gap={2.5}>
+              {isSuspect ? null : (
+                <Text fontSize="xs" color="mutedForeground">
+                  整體在常見範圍內，以下是輕微差異，可以不處理。
+                </Text>
+              )}
               {advices.slice(0, MAX_VISIBLE_ADVICES).map((advice) => (
-                <AdviceRow key={advice.key} advice={advice} />
+                <AdviceRow
+                  key={advice.key}
+                  advice={
+                    isSuspect ? advice : { ...advice, severity: 'notice' }
+                  }
+                />
               ))}
               {advices.length > MAX_VISIBLE_ADVICES ? (
                 <Text fontSize="xs" color="mutedForeground">
                   其餘 {advices.length - MAX_VISIBLE_ADVICES} 項已省略。
                 </Text>
               ) : null}
+              <Button
+                size="xs"
+                variant="outline"
+                alignSelf="flex-start"
+                onClick={() => dismissEvaluation(evaluation)}
+              >
+                這不是問題
+              </Button>
             </Stack>
           )}
+          {evaluation && dismissed ? (
+            <HStack justify="space-between">
+              <Text fontSize="xs" color="mutedForeground">
+                已把部分差異標記為不是問題，偏得更多時才會再提示。
+              </Text>
+              <Button
+                size="xs"
+                variant="ghost"
+                flexShrink={0}
+                onClick={() => restoreDismissed([evaluation.glyphId])}
+              >
+                還原
+              </Button>
+            </HStack>
+          ) : null}
+          {evaluation && insight.sampleCount < RADAR_RELIABLE_SAMPLES ? (
+            <Text fontSize="xs" color="mutedForeground">
+              目前只有 {insight.sampleCount}{' '}
+              個漢字可比較，部分項目還量不準，沒有提示不代表沒有問題。
+            </Text>
+          ) : null}
           <HStack justify="space-between">
             <Text fontSize="xs" fontWeight="700">
               在畫布顯示分布帶

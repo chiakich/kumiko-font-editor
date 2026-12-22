@@ -379,10 +379,10 @@ export const ufoGlyphToGlyphData = (input: {
     ? kumikoGlyphRecordToGlyphData(input.existing)
     : null
   const sourceHash = hashString(input.text)
-  const braceSource = isBraceUfo(source)
+  const braceLocation = isBraceUfo(source)
     ? listDesignspaceMasters(input.project).find(
         ({ ufo }) => ufo.ufoId === source.ufoId
-      )?.source
+      )?.location
     : undefined
   const pulledLayerId = resolvePulledLayerId(
     input.project,
@@ -391,23 +391,19 @@ export const ufoGlyphToGlyphData = (input: {
   )
   const layerId =
     (!existingGlyph?.layers?.[pulledLayerId] &&
-      braceSource &&
-      findOwnBraceLayerId(
-        input.project,
-        existingGlyph,
-        braceSource.location
-      )) ||
+      braceLocation &&
+      findOwnBraceLayerId(input.project, existingGlyph, braceLocation)) ||
     pulledLayerId
   const existingLayer = existingGlyph?.layers?.[layerId]
   const layer: GlyphLayerData = {
     id: layerId,
     name:
       existingLayer?.name ?? input.project.sources?.[layerId]?.name ?? layerId,
-    ...(braceSource
+    ...(braceLocation
       ? {
           type: 'brace',
           associatedMasterId: findSourceIdAtLocation(input.project, {}),
-          braceLocation: braceSource.location,
+          braceLocation,
         }
       : { type: 'master', associatedMasterId: layerId }),
     background: existingLayer?.background ?? null,
@@ -435,7 +431,7 @@ export const ufoGlyphToGlyphData = (input: {
   }
 
   // Such a file has the outlines of one layer and nothing else of the glyph.
-  if (braceSource && existingGlyph) {
+  if (braceLocation && existingGlyph) {
     return {
       ...existingGlyph,
       layerOrder: [...new Set([...(existingGlyph.layerOrder ?? []), layerId])],
