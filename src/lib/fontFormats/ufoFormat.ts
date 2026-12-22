@@ -314,6 +314,13 @@ export const importUfoWorkspaceEntries = async (
     : activeMetadata
       ? buildFontDataFromUfoGlyphs(activeGlyphs, activeMetadata, glyphRecords)
       : { glyphs: {} }
+  if (
+    designspace?.sources.length &&
+    Object.keys(fontData.sources ?? {}).length === 0
+  ) {
+    const names = new Set(designspace.sources.map(({ filename }) => filename))
+    throw new Error(`找不到 designspace 裡的 UFO：${[...names].join('、')}`)
+  }
   const projectMetadata = {
     activeUfoId,
     ufoIds: project.ufoIds,
