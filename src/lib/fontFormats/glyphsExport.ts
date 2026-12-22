@@ -1,9 +1,20 @@
 import {
-  getGlyphsMasterId,
   type GlyphsDocument,
   type OpenStepValue,
 } from '@/lib/fontFormats/glyphsDocument'
 import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
+import { renameAxisKeys } from '@/font/renameAxes'
+import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
+import {
+  writeGlyphsLayerPlace,
+  type GlyphsPlaceContext,
+} from '@/lib/fontFormats/glyphsAxes'
+import {
+  ONLY_MASTER_ID,
+  buildGlyphsMasterFields,
+  describeGlyphsAxes,
+  type GlyphsSourceDocument,
+} from '@/lib/fontFormats/glyphsMasters'
 import {
   buildGlyphsKerning,
   makeGlyphsKerningGroupFields,
@@ -455,14 +466,15 @@ const serializeGlyphsBackground = (
     paths: serializeLayerPaths(layer),
     components: serializeLayerComponents(layer),
     anchors: serializeLayerAnchors(layer),
-    guides: serializeLayerGuides(layer),
+    guideLines: serializeLayerGuides(layer),
   }
 }
 
 export const applyLayerEdits = (
   targetLayer: Record<string, unknown>,
   layer: GlyphLayerData,
-  formatVersion: GlyphsFormatVersion = 2
+  formatVersion: GlyphsFormatVersion = 2,
+  context?: GlyphsRecordContext
 ) => {
   Object.assign(targetLayer, sourceGlyphsFields(layer.sourceData))
   targetLayer.layerId = layer.id
@@ -510,26 +522,22 @@ export const applyLayerEdits = (
   } else {
     delete targetLayer.hints
   }
-  const attributes =
-    targetLayer.attributes &&
-    typeof targetLayer.attributes === 'object' &&
-    !Array.isArray(targetLayer.attributes)
-      ? { ...(targetLayer.attributes as Record<string, unknown>) }
-      : {}
-  if (layer.braceLocation) {
-    attributes.coordinates = layer.braceLocation
-  } else {
-    delete attributes.coordinates
-  }
-  if (layer.bracketAxisRules) {
-    attributes.axisRules = layer.bracketAxisRules
-  } else {
-    delete attributes.axisRules
-  }
-  if (Object.keys(attributes).length > 0) {
-    targetLayer.attributes = attributes
-  } else {
-    delete targetLayer.attributes
+  if (context && context.place.axisNames.length > 0) {
+    const { braceLocation, bracketAxisRules } = layer
+    const renamedLayer = {
+      name: layer.name,
+      braceLocation:
+        braceLocation && renameAxisKeys(braceLocation, context.renamedAxes),
+      bracketAxisRules:
+        bracketAxisRules &&
+        renameAxisKeys(bracketAxisRules, context.renamedAxes),
+    }
+    writeGlyphsLayerPlace(targetLayer, renamedLayer, {
+      ...context.place,
+      masterLocation:
+        context.locations.get(layer.associatedMasterId ?? layer.id) ??
+        context.defaults,
+    })
   }
 
   if (formatVersion >= 3) {
@@ -539,13 +547,15 @@ export const applyLayerEdits = (
     // Drop any stale Glyphs 2 keys carried over from the source layer.
     delete targetLayer.paths
     delete targetLayer.components
+    delete targetLayer.guideLines
     return
   }
 
   targetLayer.paths = serializeLayerPaths(layer)
   targetLayer.components = serializeLayerComponents(layer)
   targetLayer.anchors = serializeLayerAnchors(layer)
-  targetLayer.guides = serializeLayerGuides(layer)
+  targetLayer.guideLines = serializeLayerGuides(layer)
+  delete targetLayer.guides
 }
 
 // Keys a raw .glyphs record can be matched by, most-unique first. glyphname is
@@ -590,28 +600,30 @@ const nameFeatureFields = (
 
 export interface GlyphsDocumentOptions {
   formatVersion: GlyphsFormatVersion
-  // Font-level fields of the imported file, when it has the same version.
-  sourceFields?: Record<string, unknown>
+  source?: GlyphsSourceDocument
 }
 
 export const createBaseGlyphsDocument = (
   fontData: FontData,
   projectMetadata: Record<string, unknown> | null,
-  { formatVersion, sourceFields }: GlyphsDocumentOptions
+  { formatVersion, source }: GlyphsDocumentOptions
 ): GlyphsDocument => {
-  const metadata = { ...sourceFields, ...projectMetadata }
+  const metadata = { ...source?.fields, ...projectMetadata }
   const listOf = (key: string) =>
     Array.isArray(metadata[key]) ? (metadata[key] as OpenStepValue[]) : []
   const featureFields = buildGlyphsFeatureFields(fontData.openTypeFeatures)
-  const fontMaster = listOf('fontMasters') as NonNullable<
-    GlyphsDocument['fontMaster']
-  >
-  const kerningKey = formatVersion === 3 ? 'kerningLTR' : 'kerning'
-  const masterIds = fontMaster.length
-    ? fontMaster.map((master, index) => getGlyphsMasterId(master, index))
-    : Object.keys(fontData.sources ?? {})
+  const sameVersionFields =
+    source?.formatVersion === formatVersion
+      ? (source.fields as GlyphsDocument)
+      : {}
+  const { fields, masterIds } = buildGlyphsMasterFields({
+    fontData,
+    metadata,
+    formatVersion,
+    source,
+  })
   return {
-    ...((sourceFields as GlyphsDocument | undefined) ?? {}),
+    ...sameVersionFields,
     '.formatVersion': formatVersion === 3 ? 3 : undefined,
     familyName:
       fontData.fontInfo?.familyName ??
@@ -619,14 +631,8 @@ export const createBaseGlyphsDocument = (
         ? metadata.familyName
         : 'Untitled'),
     unitsPerEm:
-      typeof metadata.unitsPerEm === 'number'
-        ? metadata.unitsPerEm
-        : (fontData.unitsPerEm ?? 1000),
-    versionMajor:
-      typeof metadata.versionMajor === 'number' ? metadata.versionMajor : 1,
-    versionMinor:
-      typeof metadata.versionMinor === 'number' ? metadata.versionMinor : 0,
-    customParameters: listOf('customParameters'),
+      fontData.unitsPerEm ??
+      (typeof metadata.unitsPerEm === 'number' ? metadata.unitsPerEm : 1000),
     featurePrefixes:
       featureFields?.featurePrefixes ?? listOf('featurePrefixes'),
     classes: featureFields?.classes ?? listOf('classes'),
@@ -634,14 +640,97 @@ export const createBaseGlyphsDocument = (
       featureFields?.features ?? listOf('features'),
       formatVersion
     ),
-    instances: listOf('instances'),
-    fontMaster,
+    ...fields,
+    ...(writeGlyphsFontInfo(
+      { ...sameVersionFields, customParameters: fields.customParameters },
+      fontData.fontInfo,
+      metadata,
+      formatVersion,
+      source?.isFullyRead
+    ) as GlyphsDocument),
     // Projects from before kerning was read keep what the file had.
     ...(fontData.kerningPairs && {
-      [kerningKey]: buildGlyphsKerning(fontData, masterIds),
+      [formatVersion === 3 ? 'kerningLTR' : 'kerning']: buildGlyphsKerning(
+        fontData,
+        masterIds
+      ),
     }),
     glyphs: [],
   }
+}
+
+// What the record of a glyph needs to know about its font.
+export interface GlyphsRecordContext {
+  groupFields: GlyphsKerningGroupFields
+  // Where each master is on the axes.
+  locations: ReadonlyMap<string, Record<string, number>>
+  defaults: Record<string, number>
+  // Of older projects: from the project's names to those of the file.
+  renamedAxes: Record<string, string>
+  place: Omit<GlyphsPlaceContext, 'masterLocation'>
+}
+
+export const makeGlyphsRecordContext = (
+  fontData: FontData,
+  projectMetadata: Record<string, unknown> | null,
+  { formatVersion, source }: GlyphsDocumentOptions
+): GlyphsRecordContext => {
+  const info = describeGlyphsAxes({
+    fontData,
+    metadata: { ...source?.fields, ...projectMetadata },
+    formatVersion,
+    source,
+  })
+  const { axisNames, isFromG2, defaults, renamed } = info
+  return {
+    groupFields: makeGlyphsKerningGroupFields(fontData, formatVersion),
+    renamedAxes: renamed,
+    locations: new Map(
+      Object.entries(info.fontData.sources ?? {}).map(([id, { location }]) => [
+        id,
+        { ...defaults, ...location },
+      ])
+    ),
+    defaults,
+    place: { axisNames, formatVersion, isFromG2 },
+  }
+}
+
+// Glyphs knows the layer of a master by the id of the master, and cannot read
+// a layer that belongs to none.
+const withMasterLayerIds = (
+  layers: Record<string, GlyphLayerData>,
+  masterIds: string[]
+): Record<string, GlyphLayerData> => {
+  const [firstId = ONLY_MASTER_ID] = masterIds
+  const isMaster = (id: string | null | undefined): id is string =>
+    Boolean(id) && masterIds.includes(id!)
+  const taken = new Set<string>()
+  const hasOnlyMaster =
+    masterIds.length < 2 &&
+    !Object.values(layers).some(
+      ({ type, id, associatedMasterId }) =>
+        (type ?? 'master') === 'master' &&
+        [associatedMasterId, id].some(isMaster)
+    )
+  return Object.fromEntries(
+    Object.entries(layers).flatMap(([key, layer]) => {
+      const { associatedMasterId } = layer
+      const masterId = [associatedMasterId, layer.id].find(isMaster)
+      if ((layer.type ?? 'master') === 'master') {
+        const id = masterId ?? (hasOnlyMaster ? firstId : null)
+        if (id && !taken.has(id)) {
+          taken.add(id)
+          return [[key, { ...layer, id, associatedMasterId: id }]]
+        }
+        if (!id) return []
+      }
+      const isOrphan = associatedMasterId && !masterId && masterIds.length > 0
+      return isOrphan
+        ? []
+        : [[key, { ...layer, associatedMasterId: masterId ?? firstId }]]
+    })
+  )
 }
 
 const serializeUnicodes = (
@@ -660,7 +749,7 @@ export const createGlyphsRecordFromFontDataGlyph = (
   rawGlyph: Record<string, unknown> | undefined,
   glyph: GlyphData,
   formatVersion: GlyphsFormatVersion = 2,
-  kerningGroupFields?: GlyphsKerningGroupFields
+  context?: GlyphsRecordContext
 ) => {
   const source = {
     ...(rawGlyph ?? {}),
@@ -668,7 +757,7 @@ export const createGlyphsRecordFromFontDataGlyph = (
   }
   const patchedGlyph: Record<string, unknown> = {
     ...source,
-    ...kerningGroupFields?.(glyph.id, source),
+    ...context?.groupFields(glyph.id, source),
     glyphname: glyph.id,
     export: glyph.export === false ? 0 : 1,
   }
@@ -705,7 +794,9 @@ export const createGlyphsRecordFromFontDataGlyph = (
     : []
   const layerMap = buildLayerMap(rawLayers)
   const layerOrder = glyph.layerOrder ?? [glyph.activeLayerId ?? 'default']
-  const glyphLayers = glyph.layers ?? {}
+  const glyphLayers = context
+    ? withMasterLayerIds(glyph.layers ?? {}, [...context.locations.keys()])
+    : (glyph.layers ?? {})
   const patchedLayers: Array<Record<string, unknown>> = []
 
   for (const rawLayer of rawLayers) {
@@ -722,7 +813,7 @@ export const createGlyphsRecordFromFontDataGlyph = (
     }
 
     const patchedLayer = { ...rawLayer }
-    applyLayerEdits(patchedLayer, editedLayer, formatVersion)
+    applyLayerEdits(patchedLayer, editedLayer, formatVersion, context)
     patchedLayers.push(patchedLayer)
     layerMap.delete(layerId)
   }
@@ -738,17 +829,17 @@ export const createGlyphsRecordFromFontDataGlyph = (
         (candidate) =>
           String(
             candidate.layerId ?? candidate.associatedMasterId ?? candidate.name
-          ) === layerId
+          ) === layer.id
       )
     ) {
       continue
     }
 
     const patchedLayer: Record<string, unknown> = {
-      layerId,
-      associatedMasterId: layer.associatedMasterId ?? layerId,
+      layerId: layer.id,
+      associatedMasterId: layer.associatedMasterId ?? layer.id,
     }
-    applyLayerEdits(patchedLayer, layer, formatVersion)
+    applyLayerEdits(patchedLayer, layer, formatVersion, context)
     patchedLayers.push(patchedLayer)
   }
 
@@ -764,13 +855,15 @@ export const createGlyphsDocumentFromFontData = (
   const document = createBaseGlyphsDocument(fontData, projectMetadata, {
     formatVersion,
   })
-  const groupFields = makeGlyphsKerningGroupFields(fontData, formatVersion)
+  const context = makeGlyphsRecordContext(fontData, projectMetadata, {
+    formatVersion,
+  })
   document.glyphs = Object.values(fontData.glyphs).map((glyph) =>
     createGlyphsRecordFromFontDataGlyph(
       undefined,
       glyph,
       formatVersion,
-      groupFields
+      context
     )
   ) as GlyphsDocument['glyphs']
   return document
@@ -781,7 +874,8 @@ const serializeGlyphsArrayToChunks = (
   fontData: FontData,
   chunks: string[],
   indentLevel: number,
-  formatVersion: GlyphsFormatVersion
+  formatVersion: GlyphsFormatVersion,
+  projectMetadata: Record<string, unknown> | null
 ) => {
   const indent = '  '.repeat(indentLevel)
   const childIndent = '  '.repeat(indentLevel + 1)
@@ -803,7 +897,9 @@ const serializeGlyphsArrayToChunks = (
     }
   }
   const seenGlyphIds = new Set<string>()
-  const groupFields = makeGlyphsKerningGroupFields(fontData, formatVersion)
+  const context = makeGlyphsRecordContext(fontData, projectMetadata, {
+    formatVersion,
+  })
 
   chunks.push('(\n')
 
@@ -818,7 +914,7 @@ const serializeGlyphsArrayToChunks = (
           rawGlyph,
           editedGlyph,
           formatVersion,
-          groupFields
+          context
         )
       : rawGlyph
 
@@ -842,7 +938,7 @@ const serializeGlyphsArrayToChunks = (
         undefined,
         glyph,
         formatVersion,
-        groupFields
+        context
       ),
       chunks,
       indentLevel + 1
@@ -900,7 +996,8 @@ export const serializeGlyphsFileToBlob = (
         fontData,
         chunks,
         1,
-        formatVersion
+        formatVersion,
+        projectMetadata
       )
     } else {
       serializeOpenStepValueToChunks(entryValue, chunks, 1)
@@ -930,9 +1027,10 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
     input.projectMetadata,
     input.options
   ) as Record<string, unknown>
-  const groupFields = makeGlyphsKerningGroupFields(
+  const context = makeGlyphsRecordContext(
     input.baseFontData,
-    formatVersion
+    input.projectMetadata,
+    input.options
   )
   const entries = Object.entries(baseDocument).filter(
     ([, entryValue]) => entryValue !== undefined
@@ -954,7 +1052,7 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
               undefined,
               glyph,
               formatVersion,
-              groupFields
+              context
             ),
             chunks,
             2
