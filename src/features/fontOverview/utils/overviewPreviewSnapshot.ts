@@ -1,3 +1,4 @@
+import { getComponentLayerId } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import type { GlyphData, GlyphLayerData } from '@/domain'
@@ -77,7 +78,12 @@ export const createOverviewGlyphPreviewSnapshot = (
     )
 
     for (const componentRef of layer.componentRefs) {
-      visit(componentRef.glyphId, null, depth + 1, nextVisited)
+      visit(
+        componentRef.glyphId,
+        getComponentLayerId(layer),
+        depth + 1,
+        nextVisited
+      )
     }
   }
 

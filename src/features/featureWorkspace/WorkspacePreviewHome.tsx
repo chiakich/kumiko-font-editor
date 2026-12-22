@@ -16,6 +16,8 @@ import {
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
 import type { FontData } from '@/domain'
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
+import { useStore } from '@/store'
 import { ShapedRunSvg } from '@/features/common/openTypeFeatures/components/ShapedRunSvg'
 import type { useShapingPreview } from '@/features/common/openTypeFeatures/hooks/useShapingPreview'
 import { useShapingTrace } from '@/features/common/openTypeFeatures/hooks/useShapingTrace'
@@ -54,11 +56,12 @@ export function WorkspacePreviewHome({
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
   const isVertical = preview.direction === 'ttb'
   const hasText = preview.text.trim().length > 0
-  // Same gate as the kern chip (useShapingPreview): the preview font compiles
-  // the canonical pairs, so only those make the hint true.
-  const hasProjectKerning = (fontData.kerningPairs?.length ?? 0) > 0
+  const activeMasterId = useStore((store) => store.activeMasterId)
+  // Same gate as the kern chip (useShapingPreview).
+  const hasProjectKerning =
+    getMasterKerningPairs(fontData, activeMasterId).length > 0
   const hasProjectVerticalKerning =
-    (fontData.verticalKerningPairs?.length ?? 0) > 0
+    getMasterKerningPairs(fontData, activeMasterId, 'vertical').length > 0
   const afterGlyphs = useMemo(
     () => preview.after?.glyphs ?? [],
     [preview.after]

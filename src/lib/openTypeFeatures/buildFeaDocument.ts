@@ -268,10 +268,20 @@ const lookupToBlock = (
     lookup.lookupFlag.useMarkFilteringSet &&
     lookup.markFilteringSetClassId &&
     !markFilteringSetName
+  // Only marks of these classes count, so an empty one means no marks at all.
+  const hasEmptyMarkClass = [
+    markAttachmentClassName && lookup.markAttachmentClassId,
+    markFilteringSetName && lookup.markFilteringSetClassId,
+  ].some((classId) => classId && !populatedClassIds.has(classId))
   const serializableLookupFlag = {
     ...lookup.lookupFlag,
-    ...(missingMarkAttachmentClass ? { markAttachmentType: false } : {}),
-    ...(missingMarkFilteringSet ? { useMarkFilteringSet: false } : {}),
+    ...(missingMarkAttachmentClass || hasEmptyMarkClass
+      ? { markAttachmentType: false }
+      : {}),
+    ...(missingMarkFilteringSet || hasEmptyMarkClass
+      ? { useMarkFilteringSet: false }
+      : {}),
+    ...(hasEmptyMarkClass ? { ignoreMarks: true } : {}),
   }
   const ruleNodes = lookup.rules
     .flatMap((rule, index): Array<FeaNode | null> => {

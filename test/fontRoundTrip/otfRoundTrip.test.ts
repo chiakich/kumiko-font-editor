@@ -256,6 +256,52 @@ describe('OTF import → export round-trip', () => {
     expect(layerOf(reimported.fontData.glyphs.A).metrics.width).toBe(600)
   })
 
+  it('exports the original master, whatever order its layers are in', async () => {
+    const exportedWidth = async (id: string, fontData: FontData) => {
+      await saveProjectDraft({ id, title: id, lastModified: 2, fontData })
+      const blob = await exportCanonicalProjectAsBinary({
+        projectId: id,
+        format: 'otf',
+      })
+      const { fontData: exported } = await reimport(blob, `${id}.otf`)
+      return layerOf(exported.glyphs.A).metrics.width
+    }
+
+    const boldFirst = variableFontData()
+    boldFirst.glyphs.A = {
+      ...boldFirst.glyphs.A!,
+      layerOrder: ['Bold', 'Light'],
+    }
+    expect(await exportedWidth('bold-first', boldFirst)).toBe(500)
+
+    // A font that had no sources keeps its first master in this layer.
+    const added = variableFontData()
+    const unnamed = 'public.default'
+    added.glyphs.A = {
+      ...added.glyphs.A!,
+      layerOrder: [unnamed, 'Bold'],
+      layers: {
+        [unnamed]: {
+          ...added.glyphs.A!.layers!.Light!,
+          id: unnamed,
+          associatedMasterId: unnamed,
+        },
+        Bold: added.glyphs.A!.layers!.Bold!,
+      },
+    }
+    const { Bold } = variableSources
+    added.sources = { Bold }
+    expect(await exportedWidth('added-bold', added)).toBe(500)
+
+    // Font Settings then names it "default", with a kerning entry.
+    added.sources = {
+      default: { id: 'default', name: 'Regular', location: { Weight: 0 } },
+      Bold,
+    }
+    added.kerningPairsByMaster = { default: [] }
+    expect(await exportedWidth('applied-bold', added)).toBe(500)
+  })
+
   it('uses CFF-safe names for variable build masters', () => {
     const names = makeVariableBuildMasterNames('MutatorSans', [
       { name: 'LightCondensed · support.crossbar' },

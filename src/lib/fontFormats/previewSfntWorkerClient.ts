@@ -15,6 +15,7 @@ export interface BuildSfntPayload {
     | 'verticalKerningPairs'
   >
   glyphs: GlyphData[]
+  masterIds: Array<string | null>
 }
 
 export interface BuildSfntRequestMessage {

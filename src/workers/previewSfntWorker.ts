@@ -14,7 +14,11 @@ self.onmessage = async (event: MessageEvent<BuildSfntRequestMessage>) => {
   const { requestId, payload } = event.data
   try {
     const { projectId, fontData } = payload
-    const glyphs = await completePreviewGlyphs(projectId, payload.glyphs)
+    const glyphs = await completePreviewGlyphs(
+      projectId,
+      payload.glyphs,
+      payload.masterIds
+    )
     const buffer = buildExportSfntBuffer({ fontData, glyphs })
     self.postMessage({ type: 'sfnt-success', requestId, buffer }, [buffer])
   } catch (error) {

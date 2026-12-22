@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  classifyRawFeatureTextSource,
+  createEmptyOpenTypeFeaturesState,
+  selectUfoFeatureText,
+  setRawFeatureTextSource,
+} from '@/lib/openTypeFeatures'
 import type { FontData, GlyphData } from '@/domain'
 import { useStore } from '@/store'
 
@@ -122,6 +128,41 @@ describe('undo and redo', () => {
     history().redo()
     expect(store().fontData!.glyphs.A).toBeUndefined()
     expect(store().deletedGlyphIds).toEqual(['A', 'B'])
+  })
+
+  it('bring back what GDEF says about a deleted glyph', () => {
+    const gdef = {
+      glyphClasses: { base: ['A', 'B'] },
+      ligatureCarets: [{ glyph: 'A', carets: [1] }],
+    }
+    store().updateFontSettings({
+      openTypeFeatures: { ...createEmptyOpenTypeFeaturesState(), gdef },
+    })
+    const current = () => store().fontData!.openTypeFeatures!.gdef
+    store().deleteGlyphs(['A'])
+    expect(current()).toEqual({
+      glyphClasses: { base: ['B'] },
+      ligatureCarets: [],
+    })
+    history().undo()
+    expect(current()).toEqual(gdef)
+  })
+
+  it('keep a hand-written feature file when a glyph it names is deleted', () => {
+    const text = '# mine\nfeature liga { sub B C by B_C; } liga;\n'
+    const section = '\ntable GDEF { GlyphClassDef [A B], , , ; } GDEF;\n'
+    store().updateFontSettings({
+      openTypeFeatures: classifyRawFeatureTextSource(
+        setRawFeatureTextSource(
+          createEmptyOpenTypeFeaturesState(),
+          text + section,
+          { origin: 'ufo-import', verbatimText: text + section }
+        )
+      ),
+    })
+    expect(store().fontData!.openTypeFeatures!.gdef).toBeTruthy()
+    store().deleteGlyphs(['A'])
+    expect(selectUfoFeatureText(store().fontData!)).toBe(text + section)
   })
 
   it('restore every version after the outlines were evicted', () => {

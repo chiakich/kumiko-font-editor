@@ -180,7 +180,7 @@
     "addPairException": "Set this pair on its own",
     "showMoreRules": "{{count}} more",
     "glyphInNoFeature": "No feature uses this glyph yet.",
-    "featuresNotSearched": "These features are kept as code, so they are not searched for this glyph: {{tags}}",
+    "featuresNotSearched": "These features could not be searched for this glyph: {{tags}}",
     "unusedGlyphBody": "{{glyphs}} has no character, and no other rule or component uses it. Delete it too?",
     "showPairOnCanvas": "Show pair on canvas"
   },
