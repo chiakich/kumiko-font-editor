@@ -1,3 +1,4 @@
+import type { MasterKerningSeed } from '@/lib/kerning/kerningPairSets'
 import type {
   ProjectRoundTripFormat,
   ProjectSourceFormat,
@@ -28,7 +29,6 @@ import type {
   GlyphData,
   GlyphLayerData,
   GlyphMetrics,
-  KerningPair,
   KumikoColor,
   OnCurveNodeType,
   PathData,
@@ -444,7 +444,7 @@ export interface GlobalState {
     newGlyphs?: GlyphData[]
     // Pairs to seed the new master's kerning entry with (a copy-method master
     // copies its base master's pairs); defaults to an empty set.
-    kerningPairs?: KerningPair[]
+    kerning?: MasterKerningSeed
   }) => void
   setPreviewGlyphMetrics: (glyphId: string, metrics: GlyphMetrics) => void
   setComponentGhostPaths: (paths: PathData[] | null) => void

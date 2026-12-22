@@ -41,7 +41,11 @@ beforeEach(async () => {
 
 it('copies the first master of a font that never had sources', async () => {
   const project = (await loadKumikoProjectRecord(projectId))!
-  await saveKumikoProjectRecord({ ...project, kerningPairs: [kern('A', -10)] })
+  await saveKumikoProjectRecord({
+    ...project,
+    kerningPairs: [kern('A', -10)],
+    verticalKerningPairs: [kern('A', -7)],
+  })
   const { fontData } = (await loadProjectDraftMetadata(projectId))!
   const [first] = toSourceDrafts(fontData)
   expect(first.id).toBe('public.default')
@@ -59,6 +63,9 @@ it('copies the first master of a font that never had sources', async () => {
   expect(Object.keys(saved.sources!)).toEqual(['public.default', 'source-bold'])
   expect(saved.kerningPairsByMaster).toEqual({
     'source-bold': [kern('A', -10)],
+  })
+  expect(saved.verticalKerningPairsByMaster).toEqual({
+    'source-bold': [kern('A', -7)],
   })
   for (const id of Object.keys(saved.sources!)) {
     expect(
