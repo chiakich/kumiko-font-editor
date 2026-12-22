@@ -16,10 +16,13 @@ import {
   getKumikoComponentRefMatrix,
   kumikoGlyphRecordToGlyphData,
 } from '@/lib/project/kumikoFontDataAdapter'
+import { findSourceIdAtLocation } from '@/font/designspaceLocation'
 import type { GlyphData, GlyphLayerData } from '@/domain'
 import {
   getCanonicalLayerIdForUfo,
   getUfoSource,
+  isBraceUfo,
+  listDesignspaceMasters,
   resolvePulledLayerId,
   readGlyphUfoSource,
   readLayerUfoSource,
@@ -195,12 +198,22 @@ export const ufoGlyphToGlyphData = (input: {
   )
   const existingLayer = existingGlyph?.layers?.[layerId]
   const sourceHash = hashString(input.text)
+  const braceSource = isBraceUfo(source)
+    ? listDesignspaceMasters(input.project).find(
+        ({ ufo }) => ufo.ufoId === source.ufoId
+      )?.source
+    : undefined
   const layer: GlyphLayerData = {
     id: layerId,
     name:
       existingLayer?.name ?? input.project.sources?.[layerId]?.name ?? layerId,
-    type: 'master',
-    associatedMasterId: layerId,
+    ...(braceSource
+      ? {
+          type: 'brace',
+          associatedMasterId: findSourceIdAtLocation(input.project, {}),
+          braceLocation: braceSource.location,
+        }
+      : { type: 'master', associatedMasterId: layerId }),
     background: existingLayer?.background ?? null,
     ...content,
     sourceData: {
@@ -223,6 +236,15 @@ export const ufoGlyphToGlyphData = (input: {
           color: parseUfoColor(input.record.image.color),
         }
       : null,
+  }
+
+  // Such a file has the outlines of one layer and nothing else of the glyph.
+  if (braceSource && existingGlyph) {
+    return {
+      ...existingGlyph,
+      layerOrder: [...new Set([...(existingGlyph.layerOrder ?? []), layerId])],
+      layers: { ...existingGlyph.layers, [layerId]: layer },
+    }
   }
 
   return {

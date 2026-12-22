@@ -54,6 +54,7 @@ import {
 } from '@/lib/github/sync/kumikoUfoSync'
 import {
   findAddedMaster,
+  isBraceUfo,
   listNewMasterUfos,
   withAddedMastersRecorded,
   type SentMasters,
@@ -1217,9 +1218,9 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
               const liveContents = Object.fromEntries(
                 glyphs.flatMap(({ glyphId }) => {
                   const committed = committedNames.get(layerDir)?.[glyphId]
-                  // Not every glyph has to be drawn in an added master.
+                  // Not every glyph has to be drawn in these.
                   if (
-                    ufo.isAddedMaster &&
+                    (ufo.isAddedMaster || isBraceUfo(ufo)) &&
                     !committed &&
                     !(glyphId in ufo.contents)
                   ) {

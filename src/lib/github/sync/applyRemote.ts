@@ -54,6 +54,7 @@ import {
 import {
   getSourceUfoId,
   getUfoSource,
+  isBraceUfo,
   listDesignspaceMasters,
   listProjectUfoSources,
   resolvePulledLayerId,
@@ -470,7 +471,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   const hasDropped = (glyphName: string, source: KumikoProjectUfoSource) =>
     droppedBy.get(glyphName)?.has(source.ufoId) ||
     // Upstream may not have an added master yet, nor all glyphs in it.
-    (source.isAddedMaster &&
+    ((source.isAddedMaster || isBraceUfo(source)) &&
       (!(glyphName in source.contents) || !isUpstream(source)))
   const countRemoteDeleted = (
     glyphName: string,
