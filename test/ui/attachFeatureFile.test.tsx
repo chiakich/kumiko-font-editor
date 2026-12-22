@@ -18,9 +18,10 @@ vi.mock('@/features/featureWorkspace/useFeatureSpecimens', () => ({
 }))
 
 it.each([
-  ['改用檔案的', 'pos a b -70;'],
-  ['保留專案的', 'pos a b -50;'],
-])('asks about kerning the project already has: %s', async (choice, rule) => {
+  ['改用檔案的', ['pos a b -70;']],
+  ['保留專案的', ['pos a b -50;']],
+  ['兩份都留', ['pos a b -50;', 'pos a b -70;']],
+])('asks about kerning the project already has: %s', async (choice, rules) => {
   const user = userEvent.setup()
   const latest = { state: importFea('feature kern { pos a b -50; } kern;') }
   function Host() {
@@ -60,6 +61,6 @@ it.each([
   expect(latest.state).toBe(before)
   await user.click(button)
   const text = generateFea(latest.state).text
-  expect(text.match(/pos a b [^;]+;/g)).toEqual([rule])
+  expect(text.match(/pos a b [^;]+;/g)).toEqual(rules)
   expect(screen.queryByRole('button', { name: choice })).toBeNull()
 })

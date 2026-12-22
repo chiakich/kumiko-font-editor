@@ -162,10 +162,11 @@ export function FeatureIndexView({
               <HStack gap={2} wrap="wrap">
                 {(
                   [
-                    ['attachFeaUseFile', conflict.tags],
-                    ['attachFeaKeepProject', []],
+                    ['attachFeaUseFile', 'file'],
+                    ['attachFeaKeepProject', 'project'],
+                    ['attachFeaKeepBoth', 'both'],
                   ] as const
-                ).map(([label, replacedTags]) => (
+                ).map(([label, choice]) => (
                   <Button
                     key={label}
                     size="xs"
@@ -173,9 +174,7 @@ export function FeatureIndexView({
                     onClick={() => {
                       setConflict(null)
                       onStateChange(
-                        appendRawFeatureText(state, conflict.text, [
-                          ...replacedTags,
-                        ])
+                        appendRawFeatureText(state, conflict.text, choice)
                       )
                     }}
                   >

@@ -2,7 +2,7 @@ import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRaw
 import {
   listRepeatedFeatures,
   withoutFeatures,
-} from '@/lib/openTypeFeatures/repeatedPositioning'
+} from '@/lib/openTypeFeatures/repeatedFeatures'
 import {
   RAW_FEATURE_TEXT_SOURCE_ID,
   setRawFeatureTextSource,
@@ -21,54 +21,6 @@ import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 
 const origin = 'manual-input' as const
 const CLASS_DEFINITION = /@[\w.-]+\s*=[^;]*;/g
-
-const DEFINITION =
-  /@[\w.-]+\s*=[^;]*;|\blookup\s+([\w.-]+)[^{};]*\{[\s\S]*?\}\s*\1\s*;/g
-
-const listWords = (text: string) => text.match(/@?[\w.-]+/g) ?? []
-
-// A block that reads the same means something else when a class or lookup it
-// uses has changed.
-const dropChangedBlocks = (
-  known: Set<string>,
-  snippets: RawFeatureSnippet[]
-) => {
-  const readDefinitions = (text: string) => text.match(DEFINITION) ?? []
-  const knownDefinitions = new Set([...known].flatMap(readDefinitions))
-  const definitions = snippets
-    .filter(({ kind }) => kind === 'prefix')
-    .flatMap(({ text }) => readDefinitions(text))
-    .map((text) => ({
-      name: listWords(text)[text.startsWith('@') ? 0 : 1],
-      words: listWords(text),
-      isKnown: knownDefinitions.has(text),
-    }))
-  const changed = new Set(
-    definitions.filter(({ isKnown }) => !isKnown).map(({ name }) => name)
-  )
-  let previousSize = -1
-  while (previousSize !== changed.size) {
-    previousSize = changed.size
-    definitions
-      .filter(({ words }) => words.some((word) => changed.has(word)))
-      .forEach(({ name }) => changed.add(name))
-  }
-  return new Set(
-    [...known].filter(
-      (text) => !listWords(text).some((word) => changed.has(word))
-    )
-  )
-}
-
-// Read together, the last definition of a name would also count for the rules
-// that are kept.
-const hasChangedDefinitions = (
-  state: OpenTypeFeaturesState,
-  snippets: RawFeatureSnippet[]
-) => {
-  const known = new Set(state.rawFeatureSnippets?.map(({ text }) => text))
-  return dropChangedBlocks(known, snippets).size < known.size
-}
 
 const describeRules = (state: OpenTypeFeaturesState) =>
   JSON.stringify([
@@ -103,78 +55,90 @@ const readAdded = (
   state: OpenTypeFeaturesState,
   snippets: RawFeatureSnippet[]
 ) => {
-  const known = dropChangedBlocks(
-    new Set(state.rawFeatureSnippets?.map(({ text }) => text)),
-    snippets
-  )
-  const text = joinRawFeatureSnippets(
+  const known = new Set(state.rawFeatureSnippets?.map(({ text }) => text))
+  const newText = joinRawFeatureSnippets(
     snippets.filter((snippet) => !known.has(snippet.text))
   )
-  if (!text) return null
+  if (!newText) return null
+  const base = withoutText(state)
+  const all = readText(base, joinRawFeatureSnippets(snippets))
+  // Rules can be compared with the ones the project has, code only as text.
+  if (isRawFeatureTextClassified(all) && isRawFeatureTextClassified(state)) {
+    return { newText, state: all }
+  }
   // The project may use a class name of the known part for something else.
   const textWithPrefix = joinRawFeatureSnippets(
     snippets.filter(
       (snippet) => snippet.kind === 'prefix' || !known.has(snippet.text)
     )
   )
-  const base = withoutText(state)
   const withPrefix = readText(base, textWithPrefix)
   return {
-    text,
+    newText,
     state: isRawFeatureTextClassified(withPrefix)
       ? withPrefix
       : readText(
           base,
-          [...(textWithPrefix.match(CLASS_DEFINITION) ?? []), text].join('\n')
+          [...(textWithPrefix.match(CLASS_DEFINITION) ?? []), newText].join(
+            '\n'
+          )
         ),
   }
 }
 
-// Features that move glyphs the project already moves differently, so somebody
-// has to say which ones to keep.
+const listTags = (
+  project: OpenTypeFeaturesState,
+  merged: OpenTypeFeaturesState,
+  isSame: boolean
+) =>
+  listRepeatedFeatures(project, merged)
+    .filter((feature) => feature.isSame === isSame)
+    .map(({ tag }) => tag)
+
+// Features that the project has with other rules, so somebody has to say which
+// ones to keep.
 export const listConflictingFeatures = (
   state: OpenTypeFeaturesState,
   addedText: string
 ) => {
   const added = readAdded(state, splitRawFeatureTextIntoSnippets(addedText))
-  return added
-    ? listRepeatedFeatures(state, added.state)
-        .filter(({ isSame }) => !isSame)
-        .map(({ tag }) => tag)
-    : []
+  return added ? listTags(state, added.state, false) : []
 }
+
+export type FeatureConflictChoice = 'file' | 'project' | 'both'
 
 export const appendRawFeatureText = (
   project: OpenTypeFeaturesState,
   addedText: string,
-  replacedTags: string[] = []
+  choice: FeatureConflictChoice = 'project'
 ): OpenTypeFeaturesState => {
   const allSnippets = splitRawFeatureTextIntoSnippets(addedText)
   const first = readAdded(project, allSnippets)
   if (!first) return project
-  const newTags = new Set(
-    first.state.features.slice(project.features.length).map(({ tag }) => tag)
-  )
-  const repeated = new Set([
-    ...listRepeatedFeatures(project, first.state).map(({ tag }) => tag),
+  const isReadable = isRawFeatureTextClassified(first.state)
+  const conflicting = listTags(project, first.state, false)
+  const newFeatures = first.state.features.slice(project.features.length)
+  const leftOut = new Set([
+    ...listTags(project, first.state, true),
     // Read as exactly what the project has.
     ...project.features
       .map(({ tag }) => tag)
-      .filter(
-        (tag) => isRawFeatureTextClassified(first.state) && !newTags.has(tag)
-      ),
+      .filter((tag) => isReadable && !newFeatures.some((f) => f.tag === tag)),
+    ...(choice === 'project' ? conflicting : []),
   ])
-  const replaced = new Set(replacedTags.filter((tag) => repeated.has(tag)))
-  const snippets = allSnippets.filter(
-    ({ tag }) => !tag || !repeated.has(tag) || replaced.has(tag)
-  )
-  const state = withoutFeatures(project, replaced)
-  const added = repeated.size > 0 ? readAdded(state, snippets) : first
+  const state =
+    choice === 'file' ? withoutFeatures(project, new Set(conflicting)) : project
+  const added =
+    leftOut.size > 0 || state !== project
+      ? readAdded(
+          state,
+          allSnippets.filter(({ tag }) => !tag || !leftOut.has(tag))
+        )
+      : first
   if (
     !added ||
     // A block that was left out defined something the others use.
-    (isRawFeatureTextClassified(first.state) &&
-      !isRawFeatureTextClassified(added.state)) ||
+    (isReadable && !isRawFeatureTextClassified(added.state)) ||
     (isRawFeatureTextClassified(added.state) &&
       describeRules(added.state) === describeRules(project))
   ) {
@@ -183,18 +147,16 @@ export const appendRawFeatureText = (
 
   const existing = getRawFeatureText(state)?.trimEnd()
   const isClassified = isRawFeatureTextClassified(state)
-  const definesNamesAgain =
-    replaced.size < repeated.size && hasChangedDefinitions(project, snippets)
   if (
     existing &&
     isClassified &&
-    (definesNamesAgain || !sourceTextStillDescribes(state, existing))
+    (conflicting.length > 0 || !sourceTextStillDescribes(state, existing))
   ) {
     return added.state
   }
   const joined = readText(
     state,
-    existing ? `${existing}\n\n${added.text}` : added.text
+    existing ? `${existing}\n\n${added.newText}` : added.newText
   )
   // Code that cannot be read must not turn the rules back into code.
   return isClassified && !isRawFeatureTextClassified(joined)

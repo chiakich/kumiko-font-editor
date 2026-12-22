@@ -159,7 +159,8 @@ it('keeps edited rules when a feature file is added', async () => {
   })
   const next = appendRawFeatureText(
     edited,
-    'feature salt { sub b by b.alt; } salt;'
+    'feature salt { sub b by b.alt; } salt;',
+    'both'
   )
   const shaped = await run(generateFea(next).text, 'abc', {
     features: ['+salt'],
@@ -377,12 +378,12 @@ const readKern = (rules: string) =>
 const addKern = (
   state: OpenTypeFeaturesState,
   rules: string,
-  tags?: string[]
+  choice?: 'file' | 'project' | 'both'
 ) =>
   appendRawFeatureText(
     state,
     `${SYSTEMS} feature kern { ${rules} } kern; feature liga { sub f i by f_i; } liga;`,
-    tags
+    choice
   )
 const CLASS_KERN = 'pos [x c] [a b] -50;'
 
@@ -402,7 +403,7 @@ it.each([
     const text = `${SYSTEMS} feature kern { ${rules} } kern;`
     expect(listConflictingFeatures(project, text)).toEqual(['kern'])
     const kept = await shapeKerning(addKern(project, rules))
-    const replaced = await shapeKerning(addKern(project, rules, ['kern']))
+    const replaced = await shapeKerning(addKern(project, rules, 'file'))
     const liga = 'feature liga { sub f i by f_i; } liga;'
     expect(kept).toEqual(
       await shapeKerning(
@@ -420,24 +421,28 @@ it.each([
 it('takes each newer version of a file', async () => {
   let state = readKern('pos x a -50;')
   for (const value of [-70, -90, -20]) {
-    state = addKern(state, `pos x a ${value};`, ['kern'])
+    state = addKern(state, `pos x a ${value};`, 'file')
     expect(await kernOf(state)).toBe(600 + value)
   }
   expect(state.lookups).toHaveLength(2)
 })
 
-it('does not ask about the same kerning or about other pairs', async () => {
+it('adds other pairs beside the ones of the project', async () => {
   const state = readKern(CLASS_KERN)
-  for (const rules of [`# v2\n${CLASS_KERN}`, 'pos f a -9;']) {
-    const text = `${SYSTEMS} feature kern { ${rules} } kern;`
-    expect(listConflictingFeatures(state, text)).toEqual([])
-  }
+  const listFor = (rules: string) =>
+    listConflictingFeatures(state, `${SYSTEMS} feature kern { ${rules} } kern;`)
+  expect(listFor(`# v2\n${CLASS_KERN}`)).toEqual([])
+  expect(listFor('pos f a -9;')).toEqual(['kern'])
   const wanted = await shapeKerning(
     importFea(
       `${SYSTEMS} feature kern { ${CLASS_KERN} pos f a -9; } kern; feature liga { sub f i by f_i; } liga;`
     )
   )
-  const next = addKern(addKern(state, `# v2\n${CLASS_KERN}`), 'pos f a -9;')
+  const next = addKern(
+    addKern(state, `# v2\n${CLASS_KERN}`),
+    'pos f a -9;',
+    'both'
+  )
   expect(await shapeKerning(next)).toEqual(wanted)
 })
 
@@ -464,6 +469,18 @@ it.each([
     KERN_BLOCK,
   ],
   [
+    'a class inside a class of a rule',
+    '@I = [x];',
+    '@I = [x c];',
+    'feature kern { pos [@I f] a -50; } kern;',
+  ],
+  [
+    'a lookup called for its context',
+    'lookup K { pos x -40; } K;',
+    'lookup K { pos x -45; } K;',
+    "feature kern { pos x' lookup K a; } kern;",
+  ],
+  [
     'a lookup',
     'lookup K { pos x a -50; } K;',
     'lookup K { pos x a -80; } K;',
@@ -488,21 +505,28 @@ it.each([
         await shapeKerning(importFea(old))
       )
       expect(
-        await shapeKerning(appendRawFeatureText(project, text, ['kern']))
+        await shapeKerning(appendRawFeatureText(project, text, 'file'))
       ).toEqual(await shapeKerning(importFea(text)))
     }
   }
 )
 
-it('uses a substitution class that grew', async () => {
+it.each([
+  ['a class that grew', '@F = [a]; @T = [x];', '@F = [a b]; @T = [x c];'],
+  ['another result', '@F = [a]; @T = [x];', '@F = [a]; @T = [c];'],
+])('asks about substitutions with %s', async (_, before, after) => {
   const sub = (classes: string) =>
     `${classes} feature ss01 { sub @F by @T; } ss01;`
-  const next = appendRawFeatureText(
-    importFea(sub('@F = [a]; @T = [x];')),
-    sub('@F = [a b]; @T = [x c];')
-  )
-  const glyphs = await run(generateFea(next).text, 'ab', { features: ['ss01'] })
-  expect(glyphs.map(({ name }) => name)).toEqual(['x', 'c'])
+  const state = importFea(sub(before))
+  expect(listConflictingFeatures(state, sub(after))).toEqual(['ss01'])
+  const shape = async (item: OpenTypeFeaturesState) =>
+    (await run(generateFea(item).text, 'ab', { features: ['ss01'] })).map(
+      ({ name }) => name
+    )
+  const added = (choice: 'file' | 'project') =>
+    shape(appendRawFeatureText(state, sub(after), choice))
+  expect(await added('file')).toEqual(await shape(importFea(sub(after))))
+  expect(await added('project')).toEqual(await shape(state))
 })
 
 it('stays readable when the kept feature defined a lookup for others', async () => {

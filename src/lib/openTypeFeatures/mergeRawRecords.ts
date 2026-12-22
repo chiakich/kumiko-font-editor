@@ -19,6 +19,8 @@ export interface RawRecords {
   features: FeatureRecord[]
 }
 
+const NOT_WORD = /[^@\w.-]+/
+
 const nextFree = (base: string, used: Set<string>) => {
   let value = base
   for (let suffix = 2; used.has(value); suffix += 1) value = `${base}_${suffix}`
@@ -31,6 +33,14 @@ const describe = (record: object) =>
   JSON.stringify(record, (key, value: unknown) =>
     key === 'origin' ? undefined : value
   )
+
+// A class written in a rule, such as [@UC a], is kept as it was typed.
+const renameInside = <T>(value: T, newNames: ReadonlyMap<string, string>): T =>
+  JSON.parse(JSON.stringify(value), (_key, item: unknown) =>
+    typeof item === 'string' && item.startsWith('[')
+      ? item.replace(/@[\w.-]+/g, (name) => newNames.get(name) ?? name)
+      : item
+  ) as T
 
 const listNamed = (
   records: Pick<RawRecords, 'glyphClasses' | 'markClasses' | 'lookups'>
@@ -61,19 +71,25 @@ const renameTaken = (
   // An equal record that points at a renamed one is no longer equal. A class
   // points at the classes inside it by name.
   const nameById = new Map(listNamed(records).map(({ id, name }) => [id, name]))
+  const wordsById = new Map(
+    incoming.flatMap(({ id }) => {
+      const text = textById.get(id)
+      return text ? [[id, new Set(text.split(NOT_WORD))]] : []
+    })
+  )
   for (let size = -1; size !== taken.size; ) {
     size = taken.size
     for (const item of incoming) {
-      const text = textById.get(item.id)
+      const words = wordsById.get(item.id)
       if (
-        text &&
-        [...taken].some(
-          (id) =>
-            text.includes(`"${id}"`) ||
-            (nameById.get(id)?.startsWith('@') &&
-              item.id !== id &&
-              text.includes(`"${nameById.get(id)}"`))
-        )
+        words &&
+        [...taken].some((id) => {
+          const name = nameById.get(id)
+          return (
+            item.id !== id &&
+            (words.has(id) || (name?.startsWith('@') && words.has(name)))
+          )
+        })
       ) {
         taken.add(item.id)
       }
@@ -108,18 +124,20 @@ const renameTaken = (
       glyphs: item.glyphs.map((glyph) => newNames.get(glyph) ?? glyph),
     })),
     markClasses: rename(renamed.markClasses),
-    lookups: rename(renamed.lookups).map((lookup, index) => {
-      const oldId = records.lookups[index].id
-      return lookup.id === oldId
-        ? lookup
-        : {
-            ...lookup,
-            rules: lookup.rules.map((rule) => ({
-              ...rule,
-              id: rule.id.replace(oldId, lookup.id),
-            })),
-          }
-    }),
+    lookups: renameInside(rename(renamed.lookups), newNames).map(
+      (lookup, index) => {
+        const oldId = records.lookups[index].id
+        return lookup.id === oldId
+          ? lookup
+          : {
+              ...lookup,
+              rules: lookup.rules.map((rule) => ({
+                ...rule,
+                id: rule.id.replace(oldId, lookup.id),
+              })),
+            }
+      }
+    ),
   }
 }
 
