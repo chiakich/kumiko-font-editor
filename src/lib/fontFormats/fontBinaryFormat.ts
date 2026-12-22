@@ -27,7 +27,18 @@ import {
 } from '@/domain/componentTransform'
 import type { ProjectSourceFormat } from '@/lib/project/projectFormats'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
-import { makeCmapTable, replaceFontTables } from '@/lib/fontFormats/cmapTable'
+import {
+  makeCmapTable,
+  replaceFontTables,
+  unpackWoff,
+} from '@/lib/fontFormats/cmapTable'
+import {
+  getDefaultVerticalOrigin,
+  getVerticalPlace,
+  isSetVertically,
+  makeVerticalTables,
+  readVerticalMetrics,
+} from '@/lib/fontFormats/verticalMetrics'
 import {
   MAX_FONT_GLYPHS,
   needsCidKeys,
@@ -265,6 +276,13 @@ const getGlyphXBounds = (glyph: opentype.Glyph) => {
   }
 }
 
+const getInkTop = (glyph: opentype.Glyph) => {
+  const { commands } = glyph.path as opentype.Path
+  return commands.length > 0
+    ? (glyph.yMax ?? glyph.getBoundingBox().y2)
+    : undefined
+}
+
 const buildGlyphMetrics = (glyph: opentype.Glyph, width: number) => {
   const bounds = getGlyphXBounds(glyph)
   const lsb = Math.round(glyph.leftSideBearing ?? bounds?.xMin ?? 0)
@@ -471,20 +489,31 @@ const listImportedUnicodes = (glyph: opentype.Glyph) => {
     .flatMap((codePoint) => toUnicodeString(codePoint) ?? [])
 }
 
+// Files do not always have the extension of their format.
+const unpackFont = async (buffer: ArrayBuffer) => {
+  const signature = String.fromCharCode(...new Uint8Array(buffer.slice(0, 4)))
+  if (signature === 'wOF2') {
+    const fonteditorCore = await ensureWoff2Ready()
+    return toExactArrayBuffer(fonteditorCore.woff2tottf(buffer))
+  }
+  // opentype.js reads some files that the browser cannot unpack.
+  return signature === 'wOFF' ? unpackWoff(buffer).catch(() => buffer) : buffer
+}
+
 export const importBinaryFontFile = async (file: File) => {
   const ext = file.name.split('.').pop()?.toLowerCase()
   const rawBuffer = await file.arrayBuffer()
-  const buffer =
-    ext === 'woff2'
-      ? await (async () => {
-          const fonteditorCore = await ensureWoff2Ready()
-          return toExactArrayBuffer(fonteditorCore.woff2tottf(rawBuffer))
-        })()
-      : rawBuffer
+  const buffer = await unpackFont(rawBuffer)
   const font = opentype.parse(buffer)
   const glyphs: Record<string, GlyphData> = {}
   const glyphOrder: string[] = []
   const glyphIds = listGlyphIds(font)
+  const lineMetrics = buildLineMetricsFromOpenTypeFont(font)
+  const getVerticalMetrics = readVerticalMetrics(
+    buffer,
+    lineMetrics,
+    font.unitsPerEm
+  )
 
   for (let idx = 0; idx < font.glyphs.length; idx += 1) {
     const glyph = font.glyphs.get(idx)
@@ -492,6 +521,7 @@ export const importBinaryFontFile = async (file: File) => {
 
     const width = glyph.advanceWidth ?? font.unitsPerEm
     const metrics = buildGlyphMetrics(glyph, width)
+    const verticalMetrics = getVerticalMetrics(idx, getInkTop(glyph))
     const glyphId = glyphIds[idx]
     glyphOrder.push(glyphId)
     glyphs[glyphId] = {
@@ -512,6 +542,7 @@ export const importBinaryFontFile = async (file: File) => {
           anchors: [],
           guidelines: [],
           metrics,
+          ...(verticalMetrics && { verticalMetrics }),
         },
       },
     }
@@ -531,7 +562,7 @@ export const importBinaryFontFile = async (file: File) => {
     glyphOrder,
     fontInfo: buildFontInfoFromOpenTypeFont(font),
     unitsPerEm: font.unitsPerEm,
-    lineMetricsHorizontalLayout: buildLineMetricsFromOpenTypeFont(font),
+    lineMetricsHorizontalLayout: lineMetrics,
   } as FontData
 
   fontData.openTypeFeatures = extractBinaryFeatures(
@@ -768,6 +799,8 @@ export const toPostScriptFontName = (familyName: string, styleName: string) => {
 }
 
 interface ExportGlyphListInput {
+  // Masters that will be merged need the same tables.
+  isSetVertically?: boolean
   fontData: Pick<
     FontData,
     | 'fontInfo'
@@ -834,6 +867,34 @@ const mapCodePoints = (glyphs: GlyphData[], names: string[]) => {
     codePoints[index].slice(1).forEach((item) => assign(item, glyph))
   )
   return glyphByCodePoint
+}
+
+const buildVerticalTables = (
+  { fontData, glyphs }: Pick<ExportGlyphListInput, 'fontData' | 'glyphs'>,
+  names: string[],
+  outlines: opentype.Glyph[]
+) => {
+  const unitsPerEm = fontData.unitsPerEm ?? 1000
+  const defaultOrigin = getDefaultVerticalOrigin(
+    fontData.lineMetricsHorizontalLayout,
+    unitsPerEm
+  )
+  const glyphsById = new Map(glyphs.map((glyph) => [glyph.id, glyph]))
+  return makeVerticalTables(
+    outlines.map((outline, index) => {
+      const glyph = glyphsById.get(names[index])
+      const bounds = outline.getBoundingBox()
+      return {
+        ...(glyph
+          ? getVerticalPlace(glyph, defaultOrigin, unitsPerEm)
+          : { advance: unitsPerEm, origin: defaultOrigin }),
+        yMin: bounds.isEmpty() ? 0 : Math.round(bounds.y1),
+        yMax: bounds.isEmpty() ? 0 : Math.round(bounds.y2),
+      }
+    }),
+    defaultOrigin,
+    unitsPerEm
+  )
 }
 
 // The pre-feature sfnt exactly as the binary export builds it, exposed so the
@@ -922,6 +983,8 @@ export const buildExportSfntBuffer = (
   font.descender = -Math.abs(descender?.value ?? font.descender)
   const buffer = replaceFontTables(font.toArrayBuffer(), {
     cmap: makeCmapTable(mapCodePoints(input.glyphs, names)),
+    ...((input.isSetVertically ?? isSetVertically(input.glyphs)) &&
+      buildVerticalTables(input, names, glyphs)),
   })
   return isCidKeyed ? toCidKeyedFont(buffer, names) : buffer
 }
@@ -949,7 +1012,10 @@ export const exportGlyphListAsBinary = (
 
     if (input.format === 'woff') {
       const fonteditorCore = await loadFontEditorCore()
-      return fonteditorCore.ttf2woff(compiledBuffer)
+      const woff = fonteditorCore.ttf2woff(compiledBuffer)
+      // It says TrueType for every font.
+      new Uint8Array(woff).set(new Uint8Array(compiledBuffer, 0, 4), 4)
+      return woff
     }
     if (input.format === 'woff2') {
       const fonteditorCore = await ensureWoff2Ready()

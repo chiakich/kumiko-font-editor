@@ -17,6 +17,7 @@ import {
   exportGlyphListAsBinary,
   type BinaryFontExportFormat,
 } from '@/lib/fontFormats/fontBinaryFormat'
+import { isSetVertically } from '@/lib/fontFormats/verticalMetrics'
 import { buildVariableFontWithFontTools } from '@/lib/fontFormats/variableFontExportWorkerClient'
 import {
   serializeDesignspace,
@@ -707,6 +708,9 @@ export const exportCanonicalProjectAsVariableOtf = async (
     throw new Error(formatIncompatibleMasterError(incompatibleGlyphs))
   }
 
+  const hasVerticalMetrics = bakedMasters.some((master) =>
+    isSetVertically(master.glyphs)
+  )
   const masters = await Promise.all(
     bakedMasters.map(async (master, index) => {
       const blob = await exportGlyphListAsBinary({
@@ -721,6 +725,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
         format: 'otf',
         familyName: master.buildNames.familyName,
         styleName: master.buildNames.styleName,
+        isSetVertically: hasVerticalMetrics,
       })
       return {
         fileName: master.fileName,

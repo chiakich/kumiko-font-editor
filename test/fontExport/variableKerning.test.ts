@@ -231,3 +231,32 @@ it('kerns glyphs with exceptions of both kinds in different masters', async () =
   expect(await shape(100, 'ay')).toEqual(['a 0', 'y 0'])
   expect(await shape(0, 'bx')).toEqual(['b -7', 'x 0'])
 }, 180000)
+
+it('keeps the vertical metrics in variable fonts', async () => {
+  const fontData = makeFontData()
+  fontData.glyphs.a!.unicodes = ['4E00']
+  for (const layer of Object.values(fontData.glyphs.b!.layers!)) {
+    layer.verticalMetrics = { height: 500, origin: 700 }
+  }
+  await exportFont('vertical', fontData)
+  const { pyodide } = await getFontToolsRuntime()
+  const read = (path: string) =>
+    JSON.parse(
+      pyodide.runPython(`
+import json
+font = TTFont("${path}")
+json.dumps([font["vmtx"]["a"][0], font["vmtx"]["b"][0], font["VORG"]["a"], font["VORG"]["b"]])
+`) as string
+    )
+  expect(read('/tmp/vf.otf')).toEqual([1000, 500, 880, 700])
+})
+
+it('merges masters of which only one has vertical metrics', async () => {
+  const fontData = makeFontData()
+  fontData.glyphs.b!.layers!.Light.verticalMetrics = { height: 700 }
+  await exportFont('one-vertical', fontData)
+  const { pyodide } = await getFontToolsRuntime()
+  expect(
+    pyodide.runPython('TTFont("/tmp/vf.otf")["vmtx"]["b"][0]') as number
+  ).toBe(700)
+})

@@ -186,7 +186,7 @@ const checksum = (bytes: Uint8Array) => {
 const HEADER_SIZE = 12
 const RECORD_SIZE = 16
 
-export const readFontTables = (font: ArrayBuffer) => {
+export const readFontTables = (font: ArrayBuffer): Map<string, Uint8Array> => {
   const view = new DataView(font)
   return new Map(
     Array.from({ length: view.getUint16(4) }, (_, index) => {
@@ -199,23 +199,16 @@ export const readFontTables = (font: ArrayBuffer) => {
   )
 }
 
-// Tables without data are left out.
-export const replaceFontTables = (
-  font: ArrayBuffer,
-  changes: Record<string, Uint8Array | undefined>
-): ArrayBuffer => {
-  const tables = Object.entries({
-    ...Object.fromEntries(readFontTables(font)),
-    ...changes,
-  })
-    .flatMap(([tag, bytes]) => (bytes ? [{ tag, bytes }] : []))
+const makeFont = (signature: Uint8Array, unsorted: Map<string, Uint8Array>) => {
+  const tables = [...unsorted]
+    .map(([tag, bytes]) => ({ tag, bytes }))
     .sort((left, right) => (left.tag < right.tag ? -1 : 1))
   const padded = (length: number) => (length + 3) & ~3
   const header = HEADER_SIZE + tables.length * RECORD_SIZE
   const output = new Uint8Array(
     tables.reduce((size, { bytes }) => size + padded(bytes.length), header)
   )
-  output.set(new Uint8Array(font, 0, 4))
+  output.set(signature)
   const view = new DataView(output.buffer)
   const selector = Math.floor(Math.log2(tables.length))
   view.setUint16(4, tables.length)
@@ -244,4 +237,52 @@ export const replaceFontTables = (
   })
   view.setUint32(head + 8, (0xb1b0afba - checksum(output)) >>> 0)
   return output.buffer
+}
+
+// Tables without data are left out.
+export const replaceFontTables = (
+  font: ArrayBuffer,
+  changes: Record<string, Uint8Array | undefined>
+): ArrayBuffer => {
+  const tables = readFontTables(font)
+  for (const [tag, bytes] of Object.entries(changes)) {
+    if (bytes) tables.set(tag, bytes)
+    else tables.delete(tag)
+  }
+  return makeFont(new Uint8Array(font, 0, 4), tables)
+}
+
+const inflate = async (woff: ArrayBuffer, offset: number, length: number) =>
+  new Uint8Array(
+    await new Response(
+      new Blob([new Uint8Array(woff, offset, length)])
+        .stream()
+        .pipeThrough(new DecompressionStream('deflate'))
+    ).arrayBuffer()
+  )
+
+const WOFF_HEADER_SIZE = 44
+const WOFF_RECORD_SIZE = 20
+
+export const unpackWoff = async (woff: ArrayBuffer) => {
+  const view = new DataView(woff)
+  const tables = await Promise.all(
+    Array.from({ length: view.getUint16(12) }, async (_, index) => {
+      const at = WOFF_HEADER_SIZE + index * WOFF_RECORD_SIZE
+      const offset = view.getUint32(at + 4)
+      const length = view.getUint32(at + 8)
+      return [
+        String.fromCharCode(...new Uint8Array(woff, at, 4)),
+        length < view.getUint32(at + 12)
+          ? await inflate(woff, offset, length)
+          : new Uint8Array(woff, offset, length),
+      ] as const
+    })
+  )
+  const byTag = new Map(tables)
+  // Our own files said TrueType whatever they had.
+  const signature = byTag.has('CFF ')
+    ? new TextEncoder().encode('OTTO')
+    : new Uint8Array(woff, 4, 4)
+  return makeFont(signature, byTag)
 }
