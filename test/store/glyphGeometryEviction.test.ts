@@ -94,4 +94,105 @@ describe('glyph geometry eviction', () => {
     expect(glyphs?.C && isGlyphGeometryLoaded(glyphs.C)).toBe(false)
     expect(glyphs?.D && isGlyphGeometryLoaded(glyphs.D)).toBe(true)
   })
+
+  it('keeps the overview list as it is when only outlines are loaded', () => {
+    loadFont()
+    const before = useStore.getState().filteredGlyphList
+
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([makeGlyph('D')], { geometryOnly: true })
+    expect(useStore.getState().filteredGlyphList).toBe(before)
+
+    const renamed = { ...makeGlyph('D'), name: 'Delta' }
+    useStore.getState().hydrateGlyphGeometry([renamed])
+    expect(
+      useStore.getState().filteredGlyphList.map((glyph) => glyph.name)
+    ).toContain('Delta')
+  })
+
+  it('refreshes the overview list for a filter that reads outlines', () => {
+    loadFont()
+    useStore.setState({
+      overviewCustomFilters: [
+        {
+          id: 'drawn',
+          name: 'Drawn',
+          mode: 'all',
+          rules: [
+            {
+              id: 'group',
+              type: 'group',
+              mode: 'any',
+              rules: [
+                { id: 'r', field: 'pathCount', operator: 'is', value: '1' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const before = useStore.getState().filteredGlyphList
+
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([makeGlyph('D')], { geometryOnly: true })
+    const after = useStore.getState().filteredGlyphList
+    expect(after).not.toBe(before)
+    expect(isGlyphGeometryLoaded(after.find((glyph) => glyph.id === 'D'))).toBe(
+      true
+    )
+    useStore.setState({ overviewCustomFilters: [] })
+  })
+
+  it('keeps unsaved edits when a lazy load brings the saved glyph', () => {
+    loadFont()
+    const color = { kind: 'glyphs', index: 1 } as never
+    useStore.getState().setGlyphColor('D', color)
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([{ ...makeGlyph('D'), note: 'saved' }], {
+        geometryOnly: true,
+      })
+    const loaded = useStore.getState().fontData!.glyphs.D!
+    expect(isGlyphGeometryLoaded(loaded)).toBe(true)
+    expect(loaded.color).toEqual(color)
+    expect(loaded.note).toBe('saved')
+
+    const edited = useStore.getState().fontData!.glyphs.A!.layers
+    useStore
+      .getState()
+      .hydrateGlyphGeometry([makeGlyph('A')], { geometryOnly: true })
+    expect(useStore.getState().fontData!.glyphs.A!.layers).toEqual(edited)
+  })
+
+  it('takes a layer that was added to the saved glyph', () => {
+    loadFont()
+    const saved = makeGlyph('D')
+    const layers = saved.layers!
+    layers.bold = { ...layers['public.default']!, id: 'bold', name: 'bold' }
+    useStore
+      .getState()
+      .hydrateGlyphGeometry(
+        [{ ...saved, layerOrder: ['public.default', 'bold'] }],
+        { geometryOnly: true }
+      )
+    expect(useStore.getState().fontData!.glyphs.D!.layerOrder).toEqual([
+      'public.default',
+      'bold',
+    ])
+  })
+
+  it('rebuilds the overview list when leaving the editor', () => {
+    loadFont()
+    useStore.getState().setWorkspaceView('editor')
+    useStore.temporal.getState().clear()
+    useStore.getState().deleteGlyph('B')
+    const listed = () =>
+      useStore.getState().filteredGlyphList.map((glyph) => glyph.id)
+    expect(listed()).not.toContain('B')
+    useStore.temporal.getState().undo()
+    useStore.getState().setWorkspaceView('overview')
+    expect(listed()).toContain('B')
+  })
 })

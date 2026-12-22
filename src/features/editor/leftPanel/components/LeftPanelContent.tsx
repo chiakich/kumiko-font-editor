@@ -69,7 +69,7 @@ export function LeftPanelContent({
       for (const id of missing) loadingRef.current.set(id, loadPromise)
       void loadPromise.then((loaded) => {
         if (useStore.getState().projectId === projectId) {
-          hydrateGlyphGeometry(loaded)
+          hydrateGlyphGeometry(loaded, { geometryOnly: true })
         }
       })
     },

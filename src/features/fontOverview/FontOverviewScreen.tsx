@@ -308,8 +308,8 @@ export function FontOverviewScreen() {
       hydrateGlyphGeometry(
         loadedGlyphs,
         options.maxLoadedGlyphs
-          ? { maxLoadedGlyphs: options.maxLoadedGlyphs }
-          : undefined
+          ? { geometryOnly: true, maxLoadedGlyphs: options.maxLoadedGlyphs }
+          : { geometryOnly: true }
       )
     },
     [hydrateGlyphGeometry]
@@ -763,7 +763,6 @@ export function FontOverviewScreen() {
           <OverviewContent
             activeSection={activeSection}
             gridRef={gridRef}
-            glyphMap={glyphMap}
             glyphPreviews={overviewGlyphPreviews}
             restoreSnapshot={overviewGridState}
             selectedGlyphIds={selectedGlyphIdSet}
