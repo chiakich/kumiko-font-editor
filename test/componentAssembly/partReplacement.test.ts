@@ -131,6 +131,36 @@ describe('cutting and placing a part', () => {
     expect(ids([])).toEqual([])
   })
 
+  it('takes a hole together with the outline it is cut from', () => {
+    const hole = rect('hole', 270, 100, 330, 700)
+    hole.nodes.reverse()
+    const wide = rect('wide', 80, -20, 480, 780)
+    const ids = findReplaceablePart(
+      [wide, hole, rect('body', 500, 20, 930, 780)],
+      slotOf('仕', '亻'),
+      frame
+    )?.map(({ id }) => id)
+    expect(ids).toEqual(['wide', 'hole'])
+  })
+
+  it('leaves content that nearly fills an enclosure in place', () => {
+    const paths = [
+      rect('box', 100, -20, 900, 780),
+      rect('content', 215, 90, 790, 660),
+    ]
+    const ids = (form: string) =>
+      findReplaceablePart(paths, slotOf('囚', form), frame)?.map(({ id }) => id)
+    expect(ids('囗')).toEqual(['box'])
+    expect(ids('人')).toEqual(['content'])
+  })
+
+  it('refuses when an outline belongs to no part', () => {
+    const stray = rect('stray', 0, -120, 1000, -100)
+    expect(
+      findReplaceablePart([left, right, stray], slotOf('仕', '亻'), frame)
+    ).toBeNull()
+  })
+
   it('refuses to take a part out of merged strokes', () => {
     const slot = slotOf('仕', '亻')
     const merged = rect('merged', 65, -50, 930, 805)

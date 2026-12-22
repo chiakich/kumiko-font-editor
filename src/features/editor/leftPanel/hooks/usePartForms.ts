@@ -39,6 +39,9 @@ const MAX_TRIED_SOURCES = 24
 
 const EMPTY_PATHS: PathData[] = []
 
+// A swapped-in form may not fill the slot, so its outlines are remembered.
+const swappedPathIds = new Map<string, string[]>()
+
 interface PartDatasets {
   compositionMap: Map<string, GlyphwikiPartPlacement[]>
   variantMap: Map<string, string>
@@ -266,25 +269,36 @@ export function usePartForms(
     }
   }, [projectId, search])
 
+  const swapKey = [
+    projectId,
+    glyphId,
+    layerId,
+    matcher?.forms.join(''),
+    choice.slotIndex,
+  ].join('/')
   const hasComponentRefs = Boolean(layer?.componentRefs.length)
-  const replaceable = useMemo(
-    () =>
-      slot && !hasComponentRefs
-        ? findReplaceablePart(
-            layerPaths,
-            slot,
-            frameOf({ unitsPerEm, lineMetricsHorizontalLayout }, advanceWidth)
-          )
-        : null,
-    [
-      advanceWidth,
-      hasComponentRefs,
-      layerPaths,
-      lineMetricsHorizontalLayout,
-      slot,
-      unitsPerEm,
-    ]
-  )
+  const replaceable = useMemo(() => {
+    if (!slot || hasComponentRefs) {
+      return null
+    }
+    const swappedIds = swappedPathIds.get(swapKey)
+    const swapped = layerPaths.filter((path) => swappedIds?.includes(path.id))
+    return swappedIds && swapped.length === swappedIds.length
+      ? swapped
+      : findReplaceablePart(
+          layerPaths,
+          slot,
+          frameOf({ unitsPerEm, lineMetricsHorizontalLayout }, advanceWidth)
+        )
+  }, [
+    advanceWidth,
+    hasComponentRefs,
+    layerPaths,
+    lineMetricsHorizontalLayout,
+    slot,
+    swapKey,
+    unitsPerEm,
+  ])
   const removed = replaceable ?? EMPTY_PATHS
   const kept = useMemo(() => {
     const removedIds = new Set(removed.map((path) => path.id))
@@ -334,10 +348,13 @@ export function usePartForms(
       setChoice({ ...choice, sourceId }),
     apply: () => {
       if (glyphId && selectedSource) {
-        replacePaths(
-          glyphId,
-          removed.map((path) => path.id),
-          selectedSource.paths
+        swappedPathIds.set(
+          swapKey,
+          replacePaths(
+            glyphId,
+            removed.map((path) => path.id),
+            selectedSource.paths
+          )
         )
         setChoice({ ...choice, sourceId: null })
       }

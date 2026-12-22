@@ -350,7 +350,7 @@ export interface GlobalState {
     glyphId: string,
     removedPathIds: string[],
     paths: PathData[]
-  ) => void
+  ) => string[]
   appendNodesToPath: (
     glyphId: string,
     pathId: string,

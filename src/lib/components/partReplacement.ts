@@ -2,6 +2,7 @@ import { getNodeSegmentType, type PathData } from '@/domain'
 import {
   getPathsBounds,
   groupPathsByPartBoxes,
+  isNested,
   mapGlyphwikiBoxToFontUnits,
   scorePartFit,
   transformPaths,
@@ -75,7 +76,10 @@ export const findReplaceablePart = (
   slot: PartSlot,
   frame: PartFrame
 ): PathData[] | null => {
-  const { part, others } = splitOutPart(paths, slot, frame)
+  const { part, others, remaining } = splitOutPart(paths, slot, frame)
+  if (remaining.length > 0) {
+    return null
+  }
   const areas = [slot.box, ...slot.siblings].map((box, index) => ({
     rect: mapGlyphwikiBoxToFontUnits(
       box,
@@ -92,7 +96,8 @@ export const findReplaceablePart = (
         (other) =>
           other !== area &&
           (!other.bounds ||
-            coveredShare(other.rect, area.rect) <= MAX_COVERED_SHARE) &&
+            (!isNested(other.rect, area.rect) &&
+              coveredShare(other.rect, area.rect) <= MAX_COVERED_SHARE)) &&
           coveredShare(other.rect, area.bounds!) > MAX_COVERED_SHARE
       )
   )

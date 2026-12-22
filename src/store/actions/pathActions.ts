@@ -107,7 +107,12 @@ export const buildPathActions = (set: ImmerSet) => ({
     glyphId: string,
     removedPathIds: string[],
     paths: PathData[]
-  ) =>
+  ) => {
+    const added = paths.map((path) => ({
+      ...path,
+      id: generateId('path'),
+      nodes: path.nodes.map((node) => ({ ...node, id: generateId('node') })),
+    }))
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
       const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
@@ -118,19 +123,14 @@ export const buildPathActions = (set: ImmerSet) => ({
       const removed = new Set(removedPathIds)
       layer.paths = [
         ...layer.paths.filter((path) => !removed.has(path.id)),
-        ...paths.map((path) => ({
-          ...path,
-          id: generateId('path'),
-          nodes: path.nodes.map((node) => ({
-            ...node,
-            id: generateId('node'),
-          })),
-        })),
+        ...added,
       ]
       state.selectedNodeIds = []
       state.selectedSegment = null
       markGlyphDirty(state, glyphId)
-    }),
+    })
+    return added.map((path) => path.id)
+  },
 
   appendNodesToPath: (
     glyphId: string,

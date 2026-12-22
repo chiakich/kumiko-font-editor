@@ -130,6 +130,31 @@ it('suggests the form for the position, previews a swap, then applies it', async
   expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
 })
 
+it('swaps out exactly the outlines an earlier swap put in', async () => {
+  const user = userEvent.setup()
+  renderWithProviders(<Section />)
+  await user.click(await screen.findByRole('button', { name: '人' }))
+  await user.click(await screen.findByRole('button', { name: '从' }))
+  await user.click(screen.getByRole('button', { name: '取代原本的部件' }))
+  const swappedIn = pathsOfTarget()[1]!.id
+
+  // Drawn far outside the slot, so only its id tells it apart.
+  const moved = pathsOfTarget()[1]!.nodes.map((node) => ({
+    nodeId: node.id,
+    pathId: swappedIn,
+    newPos: { x: node.x + 450, y: node.y },
+  }))
+  act(() => useStore.getState().updateNodePositions('休', moved))
+
+  await user.click(screen.getByRole('button', { name: /亻/ }))
+  await user.click(await screen.findByRole('button', { name: '仕' }))
+  await waitFor(() =>
+    expect(
+      useStore.getState().partReplacementPreview?.removed.map(({ id }) => id)
+    ).toEqual([swappedIn])
+  )
+})
+
 it('shows nothing for a part without a known position', async () => {
   const { container } = renderWithProviders(
     <PartFormSection
