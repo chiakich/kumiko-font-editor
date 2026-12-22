@@ -93,7 +93,10 @@ export const useGitHubImport = (input: {
 
       setIsLoadingGitHub(true)
       try {
-        const { prepareGitHubUfoImport } = await loadGitHubImport()
+        const [{ prepareGitHubUfoImport }] = await Promise.all([
+          loadGitHubImport(),
+          loadProjectImport(),
+        ])
         const prepared = await prepareGitHubUfoImport({
           repo: request.repo,
           ref: request.ref,

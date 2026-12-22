@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { buildCurrentDraftFlushInput } from '@/store/currentDraftFlush'
+import { prepareDraftSaveWorker } from '@/lib/project/draftSaveWorkerClient'
 import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
 import {
   useStore,
@@ -52,6 +53,12 @@ export function useAutoDraftSave() {
   const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
   const flushCurrentDraft = useFlushCurrentDraft()
   const autosaveTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (projectId) {
+      prepareDraftSaveWorker()
+    }
+  }, [projectId])
 
   useEffect(() => {
     if (
