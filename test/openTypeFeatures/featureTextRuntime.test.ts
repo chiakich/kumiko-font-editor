@@ -14,6 +14,10 @@ import {
 } from '@/lib/openTypeFeatures'
 import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
+import {
+  isFeatureTagEnabled,
+  setFeatureTagEnabled,
+} from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
 import { makeProjectFontDataFromMetadata } from '@/lib/github/sync/ufoExportSources'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
@@ -202,6 +206,23 @@ it.each([
   expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures: upgraded })).toBe(
     text
   )
+})
+
+it('keeps a feature off that is only left in a snippet', () => {
+  const read = importFea(`${SYSTEMS} feature kern { pos a x -80; } kern;`)
+  const off = classifyRawFeatureTextSource(
+    setFeatureTagEnabled(read, 'kern', false)
+  )
+  expect(off.features).toEqual([])
+  const upgraded = upgradeRawFeatureRules({
+    ...off,
+    sourceSections: off.sourceSections.map((section) => ({
+      ...section,
+      meta: { ...section.meta, classifierVersion: 2 },
+    })),
+  })
+  expect(isFeatureTagEnabled(upgraded, 'kern')).toBe(false)
+  expect(generateFea(upgraded).text).not.toContain('pos a x')
 })
 
 it('gives saved projects the rules an earlier version left out', () => {

@@ -147,8 +147,12 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   ) {
     return asItIs
   }
+  // A feature switched off before the text was read again is only in a snippet.
   const inactiveTags = new Set(
-    state.features.filter(({ isActive }) => !isActive).map(({ tag }) => tag)
+    [
+      ...state.features.filter(({ isActive }) => !isActive),
+      ...(state.rawFeatureSnippets ?? []).filter(({ disabled }) => disabled),
+    ].map(({ tag }) => tag)
   )
   return {
     ...next,
