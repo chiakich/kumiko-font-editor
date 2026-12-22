@@ -332,7 +332,9 @@ const radarReasonDimensionLabel = (reason: RadarReason) =>
     ? '參考結構'
     : reason.basis === 'baseline'
       ? '編輯前字形'
-      : '同儕統計'
+      : reason.basis === 'same-part'
+        ? '相同部件'
+        : '同儕統計'
 
 export function SuspectRow({
   evaluation,

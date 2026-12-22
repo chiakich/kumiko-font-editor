@@ -44,6 +44,9 @@ const basisLabel = (reason: RadarReason) => {
   if (reason.basis === 'reference') {
     return '參考結構校正值'
   }
+  if (reason.basis === 'same-part') {
+    return `其他字裡的「${reason.part}」`
+  }
   return reason.basis === 'baseline' ? '編輯前的字形' : '複雜度相近的字'
 }
 
@@ -52,11 +55,38 @@ const basisPrefix = (reason: RadarReason) =>
     ? '以參考結構校正後來看'
     : `以${basisLabel(reason)}來看`
 
+const describeSamePart = (
+  reason: RadarReason
+): Pick<RadarAdvice, 'title' | 'action'> => {
+  const [, measure, axis, index] = reason.key.split(':')
+  const high = reason.zScore > 0
+  const part = `「${reason.part}」`
+  if (measure === 'stroke') {
+    return {
+      title: `${part}的筆畫比${basisLabel(reason)}偏${high ? '粗' : '細'}`,
+      action: `將${part}${high ? '調細' : '加粗'}約 ${relativeDelta(reason)}`,
+    }
+  }
+  const isSideways = (axis === 'horizontal') === (measure === 'edge')
+  // The outer edge of a right-hand part is measured from the right.
+  const isMirrored = isSideways && measure === 'edge' && index === '1'
+  const [there, back] = isSideways ? ['右', '左'] : ['上', '下']
+  const isBeyond = high !== isMirrored
+  return {
+    title: `${part}比${basisLabel(reason)}更靠${isBeyond ? there : back}`,
+    action: `將${part}往${isBeyond ? back : there}移約 ${formatDelta(reason)}`,
+  }
+}
+
 const describeBody = (
   reason: RadarReason
 ): Pick<RadarAdvice, 'title' | 'action'> => {
   const high = reason.zScore > 0
   const delta = formatDelta(reason)
+
+  if (reason.basis === 'same-part') {
+    return describeSamePart(reason)
+  }
 
   // 對稱性 key 也帶 bearing: 前綴，必須在逐側邊距的前綴判斷之前處理
   if (reason.key === 'bearing:symmetryH') {
