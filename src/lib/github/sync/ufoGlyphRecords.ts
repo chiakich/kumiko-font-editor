@@ -1,4 +1,5 @@
 import { hashString } from '@/lib/hash'
+import { withUfoVerticalOrigin } from '@/lib/fontFormats/verticalMetrics'
 import type {
   KumikoGlyphLayerRecord,
   KumikoGlyphRecord,
@@ -171,7 +172,12 @@ export const toUfoGlyphRecord = (input: {
             color: serializeUfoColor(layer.image.color),
           }
         : null,
-    lib: isOwnFile ? (layerSource.lib ?? null) : null,
+    lib: isOwnFile
+      ? withUfoVerticalOrigin(
+          layerSource.lib ?? null,
+          layer.verticalMetrics?.origin
+        )
+      : null,
     glifStyle: layerSource.glifStyle ?? null,
     dirty: input.glyph.syncDirty === 1,
     dirtyIndex: input.glyph.syncDirty,

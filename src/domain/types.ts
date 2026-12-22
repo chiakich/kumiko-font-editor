@@ -110,6 +110,8 @@ export interface GlyphMetrics {
 
 export interface GlyphVerticalMetrics {
   height?: number | null
+  /** Where the top of the vertical advance is, if not at the usual height */
+  origin?: number | null
   tsb?: number | null
   bsb?: number | null
 }
