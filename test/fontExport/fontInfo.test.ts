@@ -41,6 +41,8 @@ const exportFont = async (
       lineMetricsHorizontalLayout: {
         ascender: { value: 880 },
         descender: { value: -120 },
+        xHeight: { value: 510 },
+        capHeight: { value: 730 },
       },
       fontInfo: { customData: {}, ...fontInfo },
     },
@@ -116,6 +118,8 @@ it('writes the metrics of the font settings', async () => {
     sTypoDescender: -120,
     usWinAscent: 1100,
     usWinDescent: 300,
+    sxHeight: 510,
+    sCapHeight: 730,
     achVendID: 'KMK ',
     // Latin 1 and Traditional Chinese
     ulCodePageRange1: 1 | (1 << 20),

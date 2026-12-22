@@ -329,6 +329,9 @@ export const makeInfoTables = (
     codePages?.length ? codePages : listCodePageBits(glyphs),
     2
   ).forEach((word, index) => os2.view.setUint32(78 + index * 4, word))
+  const lines = fontData.lineMetricsHorizontalLayout
+  os2.view.setInt16(86, lines?.xHeight?.value ?? os2.view.getInt16(86))
+  os2.view.setInt16(88, lines?.capHeight?.value ?? os2.view.getInt16(88))
 
   const head = edit('head')
   head.view.setInt32(4, Math.round(getVersion(fontInfo).revision * 0x10000))
