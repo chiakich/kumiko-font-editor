@@ -8,6 +8,8 @@ import {
   buildEmptyMasterLayer,
 } from '@/font/masterLayerBuilders'
 import { nameFirstMaster } from '@/font/firstMaster'
+import { seedMasterKerningEntries } from '@/lib/kerning/kerningPairSets'
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
 import { getGlyphMasterLayerForSource } from '@/font/designspaceLocation'
 import {
   listKumikoGlyphMetadataForProject,
@@ -94,6 +96,13 @@ export const addMasterToProject = async (
     ...(project.sources ?? {}),
     [options.source.id]: options.source,
   }
+  // Not only in memory: the window may be closed before the next save.
+  seedMasterKerningEntries(project, options.source.id, {
+    kerningPairs:
+      options.method === 'copy' && options.baseSourceId
+        ? structuredClone(getMasterKerningPairs(project, options.baseSourceId))
+        : undefined,
+  })
   project.updatedAt = options.now
   project.exportDirty = 1
   project.syncDirty = 1
