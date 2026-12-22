@@ -20,7 +20,6 @@ import {
 } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
 import {
-  getSampleGlyph,
   listAddableRuleKinds,
   listFeatureLookups,
   type RuleRow,
@@ -77,17 +76,24 @@ export const listGlyphFeatures = (
   })
 }
 
-// Features kept as text cannot be searched for a glyph.
-export const listUnsearchableTags = (state: OpenTypeFeaturesState) =>
-  isRawFeatureTextClassified(state)
-    ? []
-    : [
-        ...new Set(
-          (state.rawFeatureSnippets ?? []).flatMap((snippet) =>
-            snippet.kind === 'feature' && snippet.tag ? [snippet.tag] : []
-          )
-        ),
-      ]
+// Features kept as text, or holding a lookup that could not be read, cannot be
+// searched for a glyph.
+export const listUnsearchableTags = (state: OpenTypeFeaturesState) => [
+  ...new Set([
+    ...(isRawFeatureTextClassified(state)
+      ? []
+      : (state.rawFeatureSnippets ?? []).flatMap((snippet) =>
+          snippet.kind === 'feature' && snippet.tag ? [snippet.tag] : []
+        )),
+    ...state.features.flatMap((feature) =>
+      listFeatureLookups(state, feature).some(
+        (lookup) => !lookup.editable && lookup.rules.length === 0
+      )
+        ? [feature.tag]
+        : []
+    ),
+  ]),
+]
 
 const SUGGESTED_TAGS = ['salt', 'liga', 'dlig', 'calt', 'vert']
 
@@ -188,6 +194,11 @@ export const isSharedPair = (
         ?.glyphs.includes(glyphId)
   )
 
+const isGlyphPair = (rule: Rule): rule is PairPositioningRule =>
+  rule.kind === 'pairPositioning' &&
+  rule.left.kind === 'glyph' &&
+  rule.right.kind === 'glyph'
+
 // Two single glyphs win over classes, so this changes nothing for the rest.
 export const addPairException = (
   state: OpenTypeFeaturesState,
@@ -210,16 +221,38 @@ export const addPairException = (
   }
   const side = isGlyphOn('left') ? 'left' : 'right'
   const other = side === 'left' ? 'right' : 'left'
+  const taken = new Map(
+    lookup.rules.flatMap((item) => {
+      if (!isGlyphPair(item)) return []
+      const pair = { left: item.left, right: item.right } as Record<
+        'left' | 'right',
+        { glyph: string }
+      >
+      return pair[side].glyph === glyphId
+        ? [[pair[other].glyph, item.id] as const]
+        : []
+    })
+  )
+  const partner = rule[other]
+  if (partner.kind === 'glyph' && taken.has(partner.glyph)) {
+    return { state, ruleId: taken.get(partner.glyph)! }
+  }
+  const partnerClass = state.glyphClasses.find(
+    (item) => partner.kind === 'class' && item.id === partner.classId
+  )
+  const partnerGlyph =
+    partner.kind === 'glyph'
+      ? partner.glyph
+      : partnerClass?.glyphs.find(
+          (id) => !taken.has(id) && (!fontData || fontData.glyphs[id])
+        )
   const exception: PairPositioningRule = {
     ...rule,
     id: ruleId,
     left: rule.left,
     right: rule.right,
     [side]: { kind: 'glyph', glyph: glyphId },
-    [other]: {
-      kind: 'glyph',
-      glyph: getSampleGlyph(rule[other], state, fontData) ?? '',
-    },
+    [other]: { kind: 'glyph', glyph: partnerGlyph ?? '' },
   }
   return {
     ruleId,
@@ -228,7 +261,15 @@ export const addPairException = (
         ...state,
         lookups: state.lookups.map((item) =>
           item.id === lookup.id
-            ? { ...item, rules: [exception, ...item.rules] }
+            ? {
+                ...item,
+                // The first rule for a pair wins, so older exceptions stay ahead.
+                rules: [
+                  ...item.rules.filter(isGlyphPair),
+                  exception,
+                  ...item.rules.filter((other) => !isGlyphPair(other)),
+                ],
+              }
             : item
         ),
       },
@@ -277,6 +318,12 @@ export const listOrphanedGlyphs = (
   state.markClasses.forEach(({ marks }) =>
     keep(marks.map(({ glyph }) => glyph))
   )
+  Object.values(state.gdef?.glyphClasses ?? {}).forEach(keep)
+  keep((state.gdef?.ligatureCarets ?? []).map(({ glyph }) => glyph))
+  ;[
+    ...(state.gdef?.markGlyphSets ?? []),
+    ...(state.gdef?.markAttachClasses ?? []),
+  ].forEach(({ glyphs }) => keep(glyphs))
   if (candidates.size > 0) {
     Object.values(fontData.glyphs).forEach((glyph) =>
       keep(getGlyphComponentGlyphIds(glyph))

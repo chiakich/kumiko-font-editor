@@ -12,7 +12,11 @@ import {
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FontData } from '@/domain'
-import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import type {
+  OpenTypeFeaturesState,
+  PairPositioningRule,
+} from '@/lib/openTypeFeatures'
 import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
 import { RuleCard } from '@/features/common/openTypeFeatures/components/rules/RuleCard'
 import { RuleContext } from '@/features/common/openTypeFeatures/components/rules/ruleContext'
@@ -30,7 +34,9 @@ import {
 } from '@/features/common/openTypeFeatures/utils/glyphRules'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
 import {
+  describeLanguages,
   getAdvanceField,
+  getSampleGlyph,
   type RuleRow,
 } from '@/features/common/openTypeFeatures/utils/ruleList'
 import { useStore } from '@/store'
@@ -76,6 +82,30 @@ function FeatureSection({
     }),
     [feature.tag, fontData, glyphId, onStateChange, state]
   )
+  const setEditorTextState = useStore((store) => store.setEditorTextState)
+  const showPair = (rule: PairPositioningRule) => {
+    const glyphIds = [rule.left, rule.right].map((selector) =>
+      context.classById
+        .get(selector.kind === 'class' ? selector.classId : '')
+        ?.glyphs.includes(glyphId)
+        ? glyphId
+        : getSampleGlyph(selector, state, fontData)
+    )
+    if (
+      !glyphIds.every((id): id is string => Boolean(id && fontData.glyphs[id]))
+    ) {
+      return
+    }
+    const text = glyphIds
+      .map((id) => getGlyphUnicodeChar(fontData.glyphs[id]) ?? '')
+      .join('')
+    setEditorTextState(
+      text,
+      glyphIds,
+      2,
+      Math.max(0, glyphIds.indexOf(glyphId))
+    )
+  }
   const isAdded = ({ rule }: RuleRow) => addedRuleIds.includes(rule.id)
   const ordered = [
     ...rows.filter(isAdded),
@@ -118,8 +148,14 @@ function FeatureSection({
       <RuleContext value={context}>
         {ordered.slice(0, shownCount).map((row) => {
           const { lookup, rule } = row
+          const languages = describeLanguages(feature, lookup.id)
           return (
             <Box key={row.key}>
+              {languages ? (
+                <Text fontSize="xs" fontFamily="mono" color="mutedForeground">
+                  {languages}
+                </Text>
+              ) : null}
               <RuleCard
                 lookupId={lookup.id}
                 rule={rule}
@@ -139,6 +175,15 @@ function FeatureSection({
                     : undefined
                 }
               />
+              {rule.kind === 'pairPositioning' ? (
+                <Button
+                  size="2xs"
+                  variant="ghost"
+                  onClick={() => showPair(rule)}
+                >
+                  {t('editor.showPairOnCanvas')}
+                </Button>
+              ) : null}
               {lookup.editable && isSharedPair(state, rule, glyphId) ? (
                 <Button
                   size="2xs"

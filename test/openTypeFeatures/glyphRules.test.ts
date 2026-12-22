@@ -16,7 +16,7 @@ import {
   listTagsForGlyph,
 } from '@/features/common/openTypeFeatures/utils/glyphRules'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
-import { importFea } from './openTypeFeatureTestHelpers'
+import { importFea, makeFontData } from './openTypeFeatureTestHelpers'
 
 const tagsOf = (state: OpenTypeFeaturesState, glyphId: string) =>
   listGlyphFeatures(state, glyphId).map(({ feature }) => feature.tag)
@@ -106,4 +106,72 @@ it('names glyphs left without any use, and removes helper lookups', () => {
   expect(
     orphans([glyph('f_i'), glyph('x', { componentGlyphIds: ['f_i'] })])
   ).toEqual([])
+})
+
+it('keeps an exception the pair already has', () => {
+  const state = importFea(`
+    @ROUND = [o e];
+    feature kern { pos f o -50; pos [f t] @ROUND -80; } kern;
+  `)
+  const [{ rows }] = listGlyphFeatures(state, 'f')
+  const shared = rows.at(-1)!
+  const pairOf = (current: OpenTypeFeaturesState, ruleId: string) => {
+    const rule = current.lookups[0].rules.find(({ id }) => id === ruleId)
+    const { right } = rule as PairPositioningRule
+    return right.kind === 'glyph' ? right.glyph : null
+  }
+  const add = (current: OpenTypeFeaturesState) =>
+    addPairException(
+      current,
+      null,
+      { lookup: current.lookups[0] },
+      shared.rule as PairPositioningRule,
+      'f'
+    )
+  const first = add(state)
+  expect(pairOf(first.state, first.ruleId)).toBe('e')
+  const fea = generateFea(first.state).text
+  expect(fea.indexOf('pos f o -50')).toBeLessThan(fea.indexOf('pos f e -80'))
+  const second = add(first.state)
+  expect(pairOf(second.state, second.ruleId)).toBe('')
+})
+
+it('does not call a glyph unused when something cannot be searched', () => {
+  const state = importFea('feature salt { sub f by f.alt; } salt;')
+  const rule = state.lookups[0].rules[0]
+  const fontData = makeFontData(['f', 'f.alt'])
+  const without = deleteLookupRule(state, state.lookups[0].id, rule.id)
+  expect(listOrphanedGlyphs(without, fontData, rule)).toEqual(['f.alt'])
+  expect(
+    listOrphanedGlyphs(
+      { ...without, gdef: { glyphClasses: { base: ['f', 'f.alt'] } } },
+      fontData,
+      rule
+    )
+  ).toEqual([])
+  const unread = {
+    ...state,
+    lookups: [{ ...state.lookups[0], editable: false, rules: [] }],
+  }
+  expect(listOrphanedGlyphs(unread, fontData, rule)).toEqual([])
+})
+
+it('keeps the answer an imported lookup has for the new framed glyph', () => {
+  const state = importFea(`
+    lookup X { sub a by a.alt; sub b by b.alt; } X;
+    feature calt { sub f a' lookup X i; } calt;
+  `)
+  const lookup = state.lookups.find(({ rules }) =>
+    rules.some(({ kind }) => kind === 'contextualSubstitution')
+  )!
+  const next = setContextInput(
+    state,
+    lookup.id,
+    lookup.rules[0] as ContextualRule,
+    0,
+    { kind: 'glyph', glyph: 'b' },
+    'a.alt'
+  )
+  expect(next.lookups).toHaveLength(state.lookups.length)
+  expect(generateFea(next).text).toContain("sub f b' lookup X i;")
 })

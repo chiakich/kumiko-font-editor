@@ -78,7 +78,17 @@ export const setContextInput = (
       ...rule,
       input: rule.input.with(inputIndex, { ...input, selector, lookupIds }),
     })
-  if (!replacement) {
+  // An imported lookup may already have its own answer for the new glyph.
+  const isCovered =
+    !isSameSelector(selector, input.selector) &&
+    getHelpers(state, input).some((helper) =>
+      helper?.rules.some(
+        (item) =>
+          item.kind === 'singleSubstitution' &&
+          isSameSelector(item.target, selector)
+      )
+    )
+  if (!replacement || isCovered) {
     return withInput(state, input.lookupIds)
   }
 

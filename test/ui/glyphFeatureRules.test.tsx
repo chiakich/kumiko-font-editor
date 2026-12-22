@@ -10,6 +10,11 @@ import { importFea } from '../openTypeFeatures/openTypeFeatureTestHelpers'
 import { renderWithProviders } from './renderWithProviders'
 
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
+const { loadGeometry } = vi.hoisted(() => ({ loadGeometry: vi.fn() }))
+vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadProjectGlyphGeometryClosure: loadGeometry,
+}))
 
 const glyph = (id: string, unicode?: string): GlyphData => ({
   id,
@@ -86,4 +91,28 @@ it('offers to delete a glyph nothing uses after its rule is gone', async () => {
   await user.click(within(dialog).getByRole('button', { name: '保留' }))
   expect(current().glyphs['f.alt']).toBeDefined()
   expect(generateFea(current().openTypeFeatures!).text).not.toContain('sub f')
+})
+
+it('keeps edits made while the parts of a ligature load', async () => {
+  const user = userEvent.setup()
+  let finish: (glyphs: GlyphData[]) => void = () => {}
+  loadGeometry.mockReturnValue(
+    new Promise<GlyphData[]>((resolve) => {
+      finish = resolve
+    })
+  )
+  const part = glyph('i', '0069')
+  show(
+    [glyph('f', '0066'), { ...part, layers: undefined }],
+    'feature liga { sub f i by f_i; } liga; feature kern { pos f i -10; } kern;'
+  )
+  useStore.setState({ projectId: 'project' })
+  await user.click(screen.getByRole('button', { name: '拼出 f_i' }))
+  expect(loadGeometry).toHaveBeenCalled()
+  const value = screen.getByDisplayValue('-10')
+  await user.clear(value)
+  await user.type(value, '-77{Enter}')
+  finish([part])
+  await vi.waitFor(() => expect(current().glyphs.f_i).toBeDefined())
+  expect(generateFea(current().openTypeFeatures!).text).toContain('pos f i -77')
 })

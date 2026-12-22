@@ -127,6 +127,7 @@ export function makeEditableGlyphCopy(
       anchors: rename(layer.anchors),
       guidelines: rename(layer.guidelines),
       metrics: layer.metrics,
+      verticalMetrics: layer.verticalMetrics,
     })
   )
   return {

@@ -19,6 +19,7 @@ import type {
 } from '@/lib/openTypeFeatures'
 import { isValidGlyphName } from '@/lib/openTypeFeatures/validationNames'
 import { toaster } from '@/components/ui/toaster'
+import { useLatestRef } from '@/hooks/useLatestRef'
 import { createLigatureGlyph } from '@/features/common/openTypeFeatures/utils/createDerivedGlyph'
 import { GlyphTile } from '@/features/common/openTypeFeatures/components/rules/GlyphTile'
 import { useRuleContext } from '@/features/common/openTypeFeatures/components/rules/ruleContext'
@@ -373,6 +374,7 @@ function ComposeLigatureButton({
   const { t } = useTranslation()
   const { fontData } = useRuleContext()
   const [isCreating, setIsCreating] = useState(false)
+  const latestRef = useLatestRef({ rule, onChange })
   const name = rule.replacement || rule.components.join('_')
   if (
     !fontData ||
@@ -390,7 +392,8 @@ function ComposeLigatureButton({
         fontData.glyphs[name] ||
         (await createLigatureGlyph(rule.components, name))
       ) {
-        onChange({ ...rule, replacement: name })
+        const latest = latestRef.current
+        latest?.onChange({ ...latest.rule, replacement: name })
         return
       }
       throw new Error('The parts have no outlines.')

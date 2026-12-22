@@ -42,7 +42,7 @@ export const listFeatureLookups = (
     .filter((lookup): lookup is LookupRecord => Boolean(lookup))
 }
 
-const describeLanguages = (feature: FeatureRecord, lookupId: string) => {
+export const describeLanguages = (feature: FeatureRecord, lookupId: string) => {
   const entries = feature.entries.filter((entry) =>
     entry.lookupIds.includes(lookupId)
   )

@@ -10,6 +10,7 @@ import {
 } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
 import { toaster } from '@/components/ui/toaster'
+import { useLatestRef } from '@/hooks/useLatestRef'
 import { useTranslation } from 'react-i18next'
 import type { FontData, GlyphData } from '@/domain'
 import { createGlyphVariant } from '@/features/common/openTypeFeatures/utils/createDerivedGlyph'
@@ -194,10 +195,13 @@ export function GlyphPickerPopover({
     onClose()
   }
 
+  const [isCreating, setIsCreating] = useState(false)
+  const latestRef = useLatestRef({ isOpen, pick })
   const createVariant = async () => {
-    if (!canCreateVariant || !variantSource) {
+    if (!canCreateVariant || !variantSource || isCreating) {
       return
     }
+    setIsCreating(true)
     const isCreated = await createGlyphVariant(
       variantSource.id,
       variantName
@@ -205,15 +209,16 @@ export function GlyphPickerPopover({
       console.warn('Unable to copy the glyph.', error)
       return false
     })
-    if (isCreated) {
-      pick(variantName)
-    } else {
+    setIsCreating(false)
+    if (!isCreated) {
       toaster.create({
         title: t('projectControl.glyphPickerVariantFailed'),
         type: 'error',
         duration: 3600,
         closable: true,
       })
+    } else if (latestRef.current?.isOpen) {
+      latestRef.current.pick(variantName)
     }
   }
 
@@ -348,6 +353,7 @@ export function GlyphPickerPopover({
                     size="2xs"
                     variant="outline"
                     disabled={!canCreateVariant}
+                    loading={isCreating}
                     onClick={() => void createVariant()}
                   >
                     {t('projectControl.glyphPickerCreateVariant')}
