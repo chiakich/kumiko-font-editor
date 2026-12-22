@@ -7,6 +7,9 @@ export function preloadEditorLayout(): Promise<
 > {
   if (!editorLayoutPromise) {
     editorLayoutPromise = import('@/features/editor/EditorLayout')
+    editorLayoutPromise.catch(() => {
+      editorLayoutPromise = null
+    })
   }
   return editorLayoutPromise
 }

@@ -211,8 +211,8 @@
     "kerningIssueDuplicateMembership": "Duplicate membership",
     "kerningIssueMissingGroupReference": "Missing group reference",
     "openInFeatureWorkspace": "Open in feature workspace",
-    "unusedGlyphDeleteSaveFailed": "Saving after deletion failed",
-    "unusedGlyphDeleteSaveFailedDescription": "The glyph was removed from the current session but has not been written to the local project.",
+    "unusedGlyphDeleteSaveFailed": "The deletion was not completed",
+    "unusedGlyphDeleteSaveFailedDescription": "Nothing was written to the local project. Try again.",
     "partForms": "Component form",
     "partFormSuggested": "Suggested",
     "partFormUnavailable": "No glyph in this project has it",
@@ -1201,6 +1201,19 @@
     "undoHint": "You can undo this in one step.",
     "failed": "The component could not be copied. Try again.",
     "check": "Check first ({{count}})",
-    "checkHint": "In these glyphs the component differs from most others or sits in a different place. Look at each one before you select it."
+    "checkHint": "In these glyphs the component differs from the others, its size does not match, or the glyph is unfinished. Look at each one before selecting it.",
+    "unusualSource": "This component in “{{character}}” has a different number of outlines than in most glyphs. A stroke may be missing or cut from a neighbour, so nothing is selected in advance.",
+    "oneMaster": "Only the master “{{master}}” changes. Apply this to the other masters too, or variable font export may fail."
+  },
+  "screenError": {
+    "title": "This screen could not be opened",
+    "description": "The site may have just been updated, the connection may have dropped, or something went wrong. Your changes are saved before the page reloads.",
+    "reload": "Save and reload",
+    "saveFailedTitle": "Your changes could not be saved",
+    "saveFailedDescription": "They are still in this tab, so keep it open and try again. If you reload now, changes that are not saved are lost.",
+    "retry": "Try again",
+    "discard": "Reload without saving",
+    "editorTitle": "The editor could not be loaded",
+    "editorDescription": "Check your connection and try again. If it still fails, the site may have just been updated: save, then reload the page."
   }
 }

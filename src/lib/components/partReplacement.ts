@@ -149,9 +149,52 @@ export interface PartCopyPlan {
   kept: PathData[]
   removed: PathData[]
   added: PathData[]
+  // Whether the result can be trusted without a look at it.
+  isClear: boolean
+  isUnchanged: boolean
 }
 
-// Null when the part cannot be placed safely or is already the same.
+// Above this the slot differs too much for an unscaled part.
+const GOOD_FIT_SCORE = 0.2
+const MAX_SIZE_DIFFERENCE = 0.12
+
+const sizeDifferenceOf = (left: Rect, right: Rect) =>
+  Math.max(
+    Math.abs(left.xMax - left.xMin - (right.xMax - right.xMin)),
+    Math.abs(left.yMax - left.yMin - (right.yMax - right.yMin))
+  )
+
+// All that an unfinished glyph holds may be this part, away from its slot.
+const holdsOnlyThePart = (paths: PathData[], part: PathData[], limit: number) =>
+  paths.length === part.length &&
+  sizeDifferenceOf(getPathsBounds(paths)!, getPathsBounds(part)!) <= limit
+
+const isClearCopy = (
+  part: { slot: PartSlot },
+  target: { paths: PathData[]; slot: PartSlot; frame: PartFrame },
+  removed: PathData[],
+  added: PathData[]
+) => {
+  const emHeight =
+    target.frame.verticalBox.top - target.frame.verticalBox.bottom
+  const maxDifference = emHeight * MAX_SIZE_DIFFERENCE
+  if (removed.length === 0) {
+    const { others } = splitOutPart(target.paths, target.slot, target.frame)
+    return (
+      target.paths.length > 0 &&
+      others.every((group) => group.length > 0) &&
+      !holdsOnlyThePart(target.paths, added, maxDifference) &&
+      scorePartFit(part.slot.box, target.slot.box) <= GOOD_FIT_SCORE
+    )
+  }
+  return (
+    cutPartFromDonor(target.paths, target.slot, target.frame) !== null &&
+    sizeDifferenceOf(getPathsBounds(added)!, getPathsBounds(removed)!) <=
+      maxDifference
+  )
+}
+
+// Null when the part cannot be placed safely.
 export const planPartCopy = (
   part: { paths: PathData[]; slot: PartSlot; frame: PartFrame },
   target: { paths: PathData[]; slot: PartSlot; frame: PartFrame }
@@ -165,9 +208,14 @@ export const planPartCopy = (
     removed.length > 0
       ? placeOver(part.paths, removed)
       : placePart(part.paths, part, target)
-  return canShareLayer(kept, added) &&
-    outlineKeyOf(added) !== outlineKeyOf(removed)
-    ? { kept, removed, added }
+  return canShareLayer(kept, added)
+    ? {
+        kept,
+        removed,
+        added,
+        isClear: isClearCopy(part, target, removed, added),
+        isUnchanged: outlineKeyOf(added) === outlineKeyOf(removed),
+      }
     : null
 }
 

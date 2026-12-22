@@ -246,8 +246,28 @@ describe('copying a part to another glyph', () => {
     expect((bounds.yMin + bounds.yMax) / 2).toBe(375)
   })
 
-  it('leaves out glyphs that already have the same shape', () => {
-    expect(planFor([rect('ren2', 45, -40, 335, 810), shi])).toBeNull()
+  it('tells glyphs that already have the same shape', () => {
+    const plan = planFor([rect('ren2', 45, -40, 335, 810), shi])!
+    expect(plan.isUnchanged).toBe(true)
+    expect(planFor([shi])!.isUnchanged).toBe(false)
+  })
+
+  it('trusts only parts of about the same size', () => {
+    const similar = planFor([rect('ren2', 45, -40, 325, 790), shi])!
+    expect(similar.isClear).toBe(true)
+    const wide = { ...part, paths: [rect('ren', 60, -50, 600, 800)] }
+    const target = [rect('ren2', 45, -40, 325, 790), shi]
+    expect(
+      planPartCopy(wide, { paths: target, slot: targetSlot!, frame })!.isClear
+    ).toBe(false)
+  })
+
+  it('does not trust a gap in an unfinished glyph', () => {
+    expect(planFor([shi])!.isClear).toBe(true)
+    expect(planFor([])!.isClear).toBe(false)
+    expect(planFor([rect('centred', 320, -50, 640, 800)])?.isClear).not.toBe(
+      true
+    )
   })
 
   it('leaves out glyphs whose strokes are merged', () => {

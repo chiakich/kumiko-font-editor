@@ -93,7 +93,7 @@ export interface ReferenceFontResidualSummary {
 export interface GlyphPathReplacement {
   glyphId: string
   layerId: string
-  expectedPathIds: string[]
+  expectedPaths: PathData[]
   removedPathIds: string[]
   paths: PathData[]
 }

@@ -115,8 +115,8 @@ export function BehaviorsPanel({ fontData, glyph }: BehaviorsPanelProps) {
   const deleteUnusedGlyph = async () => {
     if (!unusedGlyphPrompt) return
     try {
-      unusedGlyphPrompt.deleteBehavior()
       await deleteGlyphsWithUndo([unusedGlyphPrompt.glyphId])
+      unusedGlyphPrompt.deleteBehavior()
       await flushCurrentDraft()
       closeUnusedGlyphDialog()
     } catch (error) {

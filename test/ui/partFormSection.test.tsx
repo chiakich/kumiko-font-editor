@@ -15,6 +15,7 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
     [
       '休\t亻:12,15,71,186:01\t木:58,14,182,185:02',
       '仕\t亻:13,15,70,186:01\t士:61,19,187,173:j',
+      '付\t亻:13,15,70,186:01\t寸:61,19,187,173',
       '从\t人:10,20,90,185\t人:100,20,190,185',
     ].map((line) => {
       const { target, parts } = original.parseCompositionLine(line)!
@@ -181,24 +182,37 @@ it('offers nothing for a glyph whose strokes are merged', async () => {
   expect(screen.queryByRole('button')).toBeNull()
 })
 
-it('copies the part to the glyphs that miss it in one undo step', async () => {
-  const user = userEvent.setup()
-  const shi = rect('shi', 305, 15, 935, 785)
+const setGlyphs = (glyphs: GlyphData[]) => {
   useStore.setState((state) => ({
     fontData: {
       ...state.fontData!,
-      glyphs: { ...state.fontData!.glyphs, 仕: glyph('仕', [shi]) },
+      glyphs: {
+        ...state.fontData!.glyphs,
+        ...Object.fromEntries(glyphs.map((item) => [item.id, item])),
+      },
     },
   }))
   useStore.temporal.getState().clear()
-  const pathsOf = (id: string) =>
-    useStore.getState().fontData!.glyphs[id]!.layers!.m!.paths
-  renderWithProviders(<Section />)
-
+}
+const shi = rect('shi', 305, 15, 935, 785)
+const pathsOf = (id: string) =>
+  useStore.getState().fontData!.glyphs[id]!.layers!.m!.paths
+const openBatch = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(await screen.findByRole('button', { name: '套用到其他字…' }))
-  const apply = await screen.findByRole('button', { name: '套用到 1 個字' })
-  await waitFor(() => expect(apply).toBeEnabled())
-  await user.click(apply)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /^全/ })).toBeEnabled()
+  )
+}
+
+it('copies the part to the glyphs that miss it in one undo step', async () => {
+  const user = userEvent.setup()
+  setGlyphs([
+    glyph('仕', [shi]),
+    glyph('付', [rect('ren5', 65, -50, 340, 805), shi]),
+  ])
+  renderWithProviders(<Section />)
+  await openBatch(user)
+  await user.click(screen.getByRole('button', { name: '套用到 1 個字' }))
 
   await waitFor(() => expect(pathsOf('仕')).toHaveLength(2))
   expect(pathsOf('仕')[0]!.id).toBe('shi')
@@ -209,12 +223,44 @@ it('copies the part to the glyphs that miss it in one undo step', async () => {
   expect(pathsOf('仕').map(({ id }) => id)).toEqual(['shi'])
 })
 
+it('selects nothing in advance when the source part looks badly cut', async () => {
+  const user = userEvent.setup()
+  setGlyphs([
+    glyph('休', [
+      rect('ren', 60, -50, 200, 800),
+      rect('stray', 210, -50, 350, 800),
+      rect('mu', 290, -40, 910, 805),
+    ]),
+    glyph('仕', [shi]),
+    glyph('付', [rect('ren5', 65, -50, 340, 805), shi]),
+  ])
+  renderWithProviders(<Section />)
+  await openBatch(user)
+  expect(screen.getByText(/可能多切或少切了一筆/)).toBeVisible()
+  expect(screen.getByRole('button', { name: '套用到 0 個字' })).toBeDisabled()
+})
+
+it('offers a swapped part to the glyphs that use its form', async () => {
+  const user = userEvent.setup()
+  renderWithProviders(<Section />)
+  await user.click(await screen.findByRole('button', { name: '人' }))
+  await user.click(await screen.findByRole('button', { name: '从' }))
+  await user.click(screen.getByRole('button', { name: '取代原本的部件' }))
+  await user.click(await screen.findByRole('button', { name: '套用到其他字…' }))
+  expect(await screen.findByText('把「人」套用到其他字')).toBeVisible()
+})
+
 it('does not touch a glyph that changed after it was compared', () => {
+  // Same ids in another order of outlines, as after an import.
+  const expectedPaths = [
+    { ...pathsOf('仕')[1]!, id: 'ren2' },
+    { ...pathsOf('仕')[0]!, id: 'shi' },
+  ]
   const changed = useStore.getState().replacePathsInGlyphs([
     {
       glyphId: '仕',
       layerId: 'm',
-      expectedPathIds: ['ren2'],
+      expectedPaths,
       removedPathIds: ['ren2'],
       paths: [rect('new', 0, 0, 10, 10)],
     },

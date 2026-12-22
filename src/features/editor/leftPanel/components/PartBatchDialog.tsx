@@ -73,6 +73,19 @@ export function PartBatchDialog({ source, onClose }: PartBatchDialogProps) {
   const view =
     chosenView ?? VIEWS.find((key) => batch.groups[key].length > 0) ?? 'missing'
   const items = batch.groups[view]
+  const masterName = useStore((state) => {
+    const sources = state.fontData?.sources ?? {}
+    return Object.keys(sources).length > 1
+      ? (sources[source.layerId]?.name ?? source.layerId)
+      : null
+  })
+  const notes = [
+    batch.hasFailed && t('partBatch.planFailed'),
+    batch.isUnusualSource &&
+      t('partBatch.unusualSource', { character: source.character }),
+    masterName && t('partBatch.oneMaster', { master: masterName }),
+    view === 'check' && items.length > 0 && t('partBatch.checkHint'),
+  ].filter((note): note is string => Boolean(note))
   const allSelected = items.length > 0 && items.every(batch.isSelected)
 
   const apply = async () => {
@@ -146,14 +159,20 @@ export function PartBatchDialog({ source, onClose }: PartBatchDialogProps) {
                     {t(`partBatch.${key}`, { count: batch.groups[key].length })}
                   </Button>
                 ))}
-                {batch.isPlanning ? (
-                  <Spinner size="sm" color="primary" />
-                ) : null}
+                <Box role="status" display="flex">
+                  {batch.isPlanning ? (
+                    <Spinner
+                      size="sm"
+                      color="primary"
+                      aria-label={t('partBatch.planning')}
+                    />
+                  ) : null}
+                </Box>
                 <Button
                   size="sm"
                   variant="ghost"
                   ms="auto"
-                  disabled={items.length === 0}
+                  disabled={items.length === 0 || batch.isPlanning}
                   onClick={() => batch.setSelected(items, !allSelected)}
                 >
                   {t(
@@ -161,11 +180,11 @@ export function PartBatchDialog({ source, onClose }: PartBatchDialogProps) {
                   )}
                 </Button>
               </HStack>
-              {view === 'check' && items.length > 0 ? (
-                <Text fontSize="xs" color="mutedForeground">
-                  {t('partBatch.checkHint')}
+              {notes.map((note) => (
+                <Text key={note} fontSize="xs" color="mutedForeground">
+                  {note}
                 </Text>
-              ) : null}
+              ))}
               {items.length > 0 ? (
                 <Box flex={1} minH={0}>
                   <VirtuosoGrid
@@ -191,6 +210,7 @@ export function PartBatchDialog({ source, onClose }: PartBatchDialogProps) {
                           bg={isSelected ? 'muted' : 'transparent'}
                           aria-pressed={isSelected}
                           aria-label={item.label}
+                          disabled={batch.isPlanning}
                           onClick={() => batch.setSelected([item], !isSelected)}
                         >
                           <BatchPreview item={item} />
@@ -206,11 +226,9 @@ export function PartBatchDialog({ source, onClose }: PartBatchDialogProps) {
                 <Text fontSize="sm" color="mutedForeground">
                   {batch.isPlanning
                     ? t('partBatch.planning')
-                    : t(
-                        batch.hasFailed
-                          ? 'partBatch.planFailed'
-                          : 'partBatch.empty'
-                      )}
+                    : batch.hasFailed
+                      ? null
+                      : t('partBatch.empty')}
                 </Text>
               )}
             </Dialog.Body>

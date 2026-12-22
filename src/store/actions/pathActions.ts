@@ -26,7 +26,7 @@ import {
 import { ensureLoadedActiveLayer } from '@/domain/glyphLayer'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
-import { markGlyphDirty } from '@/store/dirtyState'
+import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
 
 type ImmerSet = Parameters<
   StateCreator<GlobalState, [['zustand/immer', never]], []>
@@ -83,6 +83,22 @@ const expandSelectionWithAttachedHandles = (
   return expandedSelection
 }
 
+// Imported outlines have ids like p0 and p1, so ids alone show no change.
+const hasSameOutlines = (left: PathData[], right: PathData[]) =>
+  left.length === right.length &&
+  left.every((path, index) => {
+    const other = right[index]!
+    return (
+      path.id === other.id &&
+      path.closed === other.closed &&
+      path.nodes.length === other.nodes.length &&
+      path.nodes.every((node, nodeIndex) => {
+        const { x, y, kind } = other.nodes[nodeIndex]!
+        return node.x === x && node.y === y && node.kind === kind
+      })
+    )
+  })
+
 const withNewIds = (paths: PathData[]) =>
   paths.map((path) => ({
     ...path,
@@ -114,13 +130,12 @@ export const buildPathActions = (set: ImmerSet) => ({
     const changedGlyphIds: string[] = []
     set((state) => {
       for (const replacement of replacements) {
-        const { glyphId, expectedPathIds } = replacement
+        const { glyphId } = replacement
         const layer =
           state.fontData?.glyphs[glyphId]?.layers?.[replacement.layerId]
         if (
           !layer ||
-          layer.paths.length !== expectedPathIds.length ||
-          layer.paths.some((path, index) => path.id !== expectedPathIds[index])
+          !hasSameOutlines(layer.paths, replacement.expectedPaths)
         ) {
           continue
         }
@@ -129,9 +144,9 @@ export const buildPathActions = (set: ImmerSet) => ({
           ...layer.paths.filter((path) => !removed.has(path.id)),
           ...withNewIds(replacement.paths),
         ]
-        markGlyphDirty(state, glyphId)
         changedGlyphIds.push(glyphId)
       }
+      markGlyphsDirty(state, changedGlyphIds)
     })
     return changedGlyphIds
   },

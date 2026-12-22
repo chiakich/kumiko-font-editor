@@ -49,6 +49,8 @@ import {
 import {
   markGlyphAdded,
   markGlyphDeleted,
+  markGlyphsAdded,
+  markGlyphsDeleted,
   markGlyphDirty,
   markUiStateDirty,
 } from '@/store/dirtyState'
@@ -157,8 +159,8 @@ export const buildGlyphActions = (set: ImmerSet) => ({
 
       for (const glyphId of deletedIds) {
         delete fontData.glyphs[glyphId]
-        markGlyphDeleted(state, glyphId)
       }
+      markGlyphsDeleted(state, [...deletedIds])
       if (fontData.glyphOrder) {
         fontData.glyphOrder = fontData.glyphOrder.filter(
           (id) => !deletedIds.has(id)
@@ -291,8 +293,8 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       for (const glyphCopy of glyphCopies) {
         state.fontData.glyphs[glyphCopy.id] = glyphCopy
         pastedGlyphIds.push(glyphCopy.id)
-        markGlyphAdded(state, glyphCopy.id)
       }
+      markGlyphsAdded(state, pastedGlyphIds)
       state.fontData.glyphOrder = insertGlyphIdsAfter(
         currentGlyphOrder,
         pastedGlyphIds,
@@ -366,9 +368,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         return
       }
 
-      for (const glyphId of addedGlyphIds) {
-        markGlyphAdded(state, glyphId)
-      }
+      markGlyphsAdded(state, addedGlyphIds)
       syncFilteredGlyphList(state)
       state.selectedGlyphId = addedGlyphIds[0] ?? state.selectedGlyphId
     })

@@ -43,7 +43,7 @@ const MAX_TRIED_SOURCES = 24
 const EMPTY_PATHS: PathData[] = []
 
 // A swapped-in form may not fill the slot, so its outlines are remembered.
-const swappedPathIds = new Map<string, string[]>()
+const swappedParts = new Map<string, { form: string; pathIds: string[] }>()
 
 export interface PartBatchSource {
   character: string
@@ -254,14 +254,19 @@ export function usePartForms(
     choice.slotIndex,
   ].join('/')
   const hasComponentRefs = Boolean(layer?.componentRefs.length)
+  const swapped = useMemo(() => {
+    const part = swappedParts.get(swapKey)
+    const paths = layerPaths.filter((path) => part?.pathIds.includes(path.id))
+    return part && paths.length === part.pathIds.length
+      ? { form: part.form, paths }
+      : null
+  }, [layerPaths, swapKey])
   const replaceable = useMemo(() => {
     if (!slot || hasComponentRefs) {
       return null
     }
-    const swappedIds = swappedPathIds.get(swapKey)
-    const swapped = layerPaths.filter((path) => swappedIds?.includes(path.id))
-    return swappedIds && swapped.length === swappedIds.length
-      ? swapped
+    return swapped
+      ? swapped.paths
       : findReplaceablePart(
           layerPaths,
           slot,
@@ -273,7 +278,7 @@ export function usePartForms(
     layerPaths,
     lineMetricsHorizontalLayout,
     slot,
-    swapKey,
+    swapped,
     unitsPerEm,
   ])
   const removed = replaceable ?? EMPTY_PATHS
@@ -301,14 +306,20 @@ export function usePartForms(
     return () => setPreview(null)
   }, [removed, selectedSource, setPreview])
 
-  const batchTargets = slot ? donorsByForm.get(slot.form) : undefined
+  const drawnForm = swapped?.form ?? slot?.form
+  const batchTargets = drawnForm ? donorsByForm.get(drawnForm) : undefined
   const batchSource =
-    slot && glyphId && layerId && removed.length > 0 && batchTargets
+    slot &&
+    drawnForm &&
+    glyphId &&
+    layerId &&
+    removed.length > 0 &&
+    batchTargets
       ? {
           character: character ?? '',
           layerId,
           advanceWidth,
-          slot,
+          slot: { ...slot, form: drawnForm },
           paths: removed,
           targets: batchTargets,
         }
@@ -338,15 +349,15 @@ export function usePartForms(
     selectSource: (sourceId: string | null) =>
       setChoice({ ...choice, sourceId }),
     apply: () => {
-      if (glyphId && selectedSource) {
-        swappedPathIds.set(
-          swapKey,
-          replacePaths(
+      if (glyphId && form && selectedSource) {
+        swappedParts.set(swapKey, {
+          form,
+          pathIds: replacePaths(
             glyphId,
             removed.map((path) => path.id),
             selectedSource.paths
-          )
-        )
+          ),
+        })
         setChoice({ ...choice, sourceId: null })
       }
     },

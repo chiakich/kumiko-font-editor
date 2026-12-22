@@ -33,6 +33,9 @@ const client = createWorkerRpcClient<WorkerResponse, string>({
   workerErrorMessage: 'Draft save worker failed.',
 })
 
+// Fetched early: once the site is updated, an open tab can no longer get it.
+export const prepareDraftSaveWorker = () => client.post({ type: 'prepare' })
+
 export const saveDraftSnapshotInWorker = (input: SaveDraftSnapshotInput) =>
   client.request<void>((requestId) => ({
     type: 'save-draft-snapshot',
