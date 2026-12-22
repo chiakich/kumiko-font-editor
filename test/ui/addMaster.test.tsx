@@ -131,16 +131,18 @@ it('stays open while a master is made', async () => {
 })
 
 it('takes the default of the axis for an empty position', async () => {
+  // The field puts its text back a frame late.
+  const user = userEvent.setup({ delay: 40 })
   await open('empty')
   await userEvent.click(screen.getByRole('button', { name: '新增' }))
   await openAddMaster()
   const weight = topDialog().getByRole<HTMLInputElement>('spinbutton')
-  await userEvent.type(weight, '{Backspace}{Backspace}')
+  await user.type(weight, '{Backspace}{Backspace}')
   expect(weight.value).toBe('4')
-  await userEvent.type(weight, '{Backspace}')
+  await user.type(weight, '{Backspace}')
   expect(weight.value).toBe('')
   expect(topDialog().getByText(/已經有「Regular」/)).toBeTruthy()
-  await userEvent.type(weight, '65{Home}')
+  await user.type(weight, '65{Home}')
   expect(weight.value).toBe('65')
 })
 
