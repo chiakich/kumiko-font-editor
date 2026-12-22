@@ -166,6 +166,23 @@ describe('glyph geometry eviction', () => {
     expect(useStore.getState().fontData!.glyphs.A!.layers).toEqual(edited)
   })
 
+  it('takes a layer that was added to the saved glyph', () => {
+    loadFont()
+    const saved = makeGlyph('D')
+    const layers = saved.layers!
+    layers.bold = { ...layers['public.default']!, id: 'bold', name: 'bold' }
+    useStore
+      .getState()
+      .hydrateGlyphGeometry(
+        [{ ...saved, layerOrder: ['public.default', 'bold'] }],
+        { geometryOnly: true }
+      )
+    expect(useStore.getState().fontData!.glyphs.D!.layerOrder).toEqual([
+      'public.default',
+      'bold',
+    ])
+  })
+
   it('rebuilds the overview list when leaving the editor', () => {
     loadFont()
     useStore.getState().setWorkspaceView('editor')

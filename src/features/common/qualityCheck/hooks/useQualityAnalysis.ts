@@ -130,19 +130,23 @@ const resolveFontGlyphsComplete = async (
   return resolved
 }
 
-const analyzeInWorker = async (
+const analyzeInWorker = (
   resolvedFont: ResolvedFont,
   referenceData?: RadarReferenceData | null
-) => {
-  const worker = getWorker()
-  for (const chunk of glyphTransfer.takeChanges(resolvedFont.glyphs)) {
-    worker.postMessage({ type: 'sync-glyphs', payload: chunk })
-    await yieldToPage()
-  }
-  return new Promise<PopulationAnalysis>((resolve, reject) => {
+) =>
+  new Promise<PopulationAnalysis>((resolve, reject) => {
+    const worker = getWorker()
     nextRequestId += 1
     const requestId = nextRequestId
+    let hasFailed = false
+    const stopListening = () => {
+      worker.removeEventListener('message', handleMessage)
+      worker.removeEventListener('error', handleFailure)
+      worker.removeEventListener('messageerror', handleFailure)
+    }
     const handleFailure = () => {
+      hasFailed = true
+      stopListening()
       discardWorker()
       reject(new Error('The quality analysis worker stopped.'))
     }
@@ -150,9 +154,7 @@ const analyzeInWorker = async (
       if (event.data.payload.requestId !== requestId) {
         return
       }
-      worker.removeEventListener('message', handleMessage)
-      worker.removeEventListener('error', handleFailure)
-      worker.removeEventListener('messageerror', handleFailure)
+      stopListening()
       if (event.data.type === 'analysis-success') {
         resolve(event.data.payload.analysis)
       } else {
@@ -160,14 +162,28 @@ const analyzeInWorker = async (
       }
     }
     worker.addEventListener('message', handleMessage)
+    // A worker that cannot load fails while the glyphs are still being sent.
     worker.addEventListener('error', handleFailure)
     worker.addEventListener('messageerror', handleFailure)
-    worker.postMessage({
-      type: 'analyze',
-      payload: { requestId, bodyBox: resolvedFont.bodyBox, referenceData },
+
+    const send = async () => {
+      for (const chunk of glyphTransfer.takeChanges(resolvedFont.glyphs)) {
+        worker.postMessage({ type: 'sync-glyphs', payload: chunk })
+        await yieldToPage()
+        if (hasFailed) {
+          return
+        }
+      }
+      worker.postMessage({
+        type: 'analyze',
+        payload: { requestId, bodyBox: resolvedFont.bodyBox, referenceData },
+      })
+    }
+    send().catch((error: unknown) => {
+      stopListening()
+      reject(error)
     })
   })
-}
 
 // The worker holds one font at a time, so analyses must not interleave.
 let lastAnalysis: Promise<unknown> = Promise.resolve()

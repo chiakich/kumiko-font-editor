@@ -87,6 +87,8 @@ const withLoadedGeometry = (
     ...loaded,
     ...Object.fromEntries(known),
     layers: loaded.layers,
+    layerOrder: loaded.layerOrder,
+    sourceData: loaded.sourceData,
     componentGlyphIds: loaded.componentGlyphIds,
     hasDrawableContent: loaded.hasDrawableContent,
   }
