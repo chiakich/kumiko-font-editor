@@ -101,17 +101,22 @@ const toGlyphId = (glyph: opentype.Glyph, idx: number) => {
   return `glyph-${idx}`
 }
 
-// Two glyphs of a font can have the same name.
-const createGlyphIdMaker = () => {
-  const used = new Set<string>([NOTDEF])
-  return (glyph: opentype.Glyph, idx: number) => {
-    const base = toGlyphId(glyph, idx)
-    if (idx === 0) return base
-    let id = base
-    for (let copy = 1; used.has(id); copy += 1) id = `${base}.${copy}`
+const listGlyphIds = (font: opentype.Font) => {
+  const names = Array.from({ length: font.glyphs.length }, (_, idx) =>
+    toGlyphId(font.glyphs.get(idx), idx)
+  )
+  const taken = new Set(names)
+  const used = new Set<string>()
+  // Two glyphs of a font can have the same name.
+  return names.map((name) => {
+    let id = name
+    for (let copy = 1; used.has(id); copy += 1) {
+      const candidate = `${name}.${copy}`
+      if (!taken.has(candidate)) id = candidate
+    }
     used.add(id)
     return id
-  }
+  })
 }
 
 const toLineMetric = (value: unknown) =>
@@ -473,7 +478,7 @@ export const importBinaryFontFile = async (file: File) => {
   const font = opentype.parse(buffer)
   const glyphs: Record<string, GlyphData> = {}
   const glyphOrder: string[] = []
-  const makeGlyphId = createGlyphIdMaker()
+  const glyphIds = listGlyphIds(font)
 
   for (let idx = 0; idx < font.glyphs.length; idx += 1) {
     const glyph = font.glyphs.get(idx)
@@ -481,7 +486,7 @@ export const importBinaryFontFile = async (file: File) => {
 
     const width = glyph.advanceWidth ?? font.unitsPerEm
     const metrics = buildGlyphMetrics(glyph, width)
-    const glyphId = makeGlyphId(glyph, idx)
+    const glyphId = glyphIds[idx]
     glyphOrder.push(glyphId)
     glyphs[glyphId] = {
       id: glyphId,
@@ -886,11 +891,12 @@ export const buildExportSfntBuffer = (
       ? { fsSelection: input.fsSelection as unknown as string }
       : {}),
   })
-  // The constructor refuses an ascender of 0 and a descender above 0.
+  // The constructor refuses an ascender or descender of 0. A descender above 0
+  // comes from fonts that leave out the minus sign.
   const { ascender, descender } =
     input.fontData.lineMetricsHorizontalLayout ?? {}
   font.ascender = ascender?.value ?? font.ascender
-  font.descender = descender?.value ?? font.descender
+  font.descender = -Math.abs(descender?.value ?? font.descender)
   return replaceFontTable(
     font.toArrayBuffer(),
     'cmap',

@@ -220,7 +220,15 @@ it('keeps the glyph 0 of a font imported without glyph names', () => {
 })
 
 it('gives every imported glyph a name that features can use', async () => {
-  const glyphs = ['glyph0', 'alef;', 'alef_', '1.sups', 'a-b', '永'].map(
+  const glyphs = [
+    'glyph0',
+    'alef;',
+    'alef_',
+    'alef_.1',
+    '1.sups',
+    'a-b',
+    '永',
+  ].map(
     (name, index) =>
       new opentype.Glyph({
         name,
@@ -238,9 +246,11 @@ it('gives every imported glyph a name that features can use', async () => {
     glyphs,
   }).toArrayBuffer()
   const { fontData } = await importBinaryFontFile(new File([buffer], 'n.otf'))
-  expect(fontData.glyphOrder?.slice(0, 5)).toEqual([
+  expect(fontData.glyphOrder?.slice(0, 6)).toEqual([
     '.notdef',
     'alef_',
+    'alef_.2',
+    // Keeps its own name, which masters are matched by.
     'alef_.1',
     '_1.sups',
     'a-b',
@@ -250,6 +260,7 @@ it('gives every imported glyph a name that features can use', async () => {
 
 it.each([
   [0, 0],
+  [880, -120],
   [880, 120],
 ])('exports the line metrics %i and %i', (ascender, descender) => {
   const font = opentype.parse(
@@ -264,5 +275,5 @@ it.each([
       glyphs: [makeGlyph('A', ['0041'], 500)],
     })
   )
-  expect([font.ascender, font.descender]).toEqual([ascender, descender])
+  expect([font.ascender, font.descender]).toEqual([ascender, descender && -120])
 })

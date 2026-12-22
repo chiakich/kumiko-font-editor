@@ -72,8 +72,9 @@ const isUntouched = (
           same?.entries.flatMap((entry) => entry.lookupIds)
         )
         return (
-          feature.entries.length === 1 &&
-          feature.entries[0].lookupIds.every((id) => lookupIds.has(id)) &&
+          (isSame(feature.entries, same?.entries) ||
+            (feature.entries.length === 1 &&
+              feature.entries[0].lookupIds.every((id) => lookupIds.has(id)))) &&
           isSame(feature.featureParams, same?.featureParams)
         )
       })

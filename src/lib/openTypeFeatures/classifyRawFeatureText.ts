@@ -47,13 +47,15 @@ import type {
   LookupRecord,
   MarkClass,
   OpenTypeFeaturesState,
+  Rule,
+  ValueRecord,
 } from '@/lib/openTypeFeatures/types'
 
 type RawFeatureTextOrigin = 'manual-input' | 'ufo-import'
 
 interface ClassifyRawFeatureTextOptions {
   origin?: RawFeatureTextOrigin
-  // Accepts text as the first classifier did, though it means something else.
+  // Reads text as earlier classifiers did, though it means something else.
   acceptsMisread?: boolean
 }
 
@@ -82,9 +84,36 @@ const getLookupOrigin = (origin: RawFeatureTextOrigin): LookupOrigin =>
   origin === 'ufo-import' ? 'imported' : 'manual'
 
 // Raised when the same text gives different rules than before.
-export const RAW_CLASSIFIER_VERSION = 2
+export const RAW_CLASSIFIER_VERSION = 3
 
 const DRAFT_LOOKUP_ID = 'draft'
+
+// In these, a number alone is an advance downwards.
+const VERTICAL_FEATURES = new Set(['vkrn', 'vpal', 'vhal', 'valt'])
+
+const toVerticalValue = <Value extends ValueRecord | undefined>(
+  value: Value
+) =>
+  value && Object.keys(value).join() === 'xAdvance'
+    ? { yAdvance: value.xAdvance }
+    : value
+
+const toVerticalRule = (rule: Rule): Rule => {
+  switch (rule.kind) {
+    case 'singlePositioning':
+      return { ...rule, value: toVerticalValue(rule.value) }
+    case 'pairPositioning':
+      return {
+        ...rule,
+        firstValue: toVerticalValue(rule.firstValue),
+        ...(rule.secondValue && {
+          secondValue: toVerticalValue(rule.secondValue),
+        }),
+      }
+    default:
+      return rule
+  }
+}
 
 const toClassName = (name: string) => (name.startsWith('@') ? name : `@${name}`)
 
@@ -152,7 +181,8 @@ const parseRawFeatureText = (
   rawFeatureText: string,
   sourceOrigin: RawFeatureTextOrigin,
   projectSystems: readonly LanguageSystem[],
-  known: KnownRecords
+  known: KnownRecords,
+  acceptsMisread = false
 ): ParsedRawFeatureText => {
   const featureOrigin = getFeatureOrigin(sourceOrigin)
   const lookupOrigin = getLookupOrigin(sourceOrigin)
@@ -416,8 +446,8 @@ const parseRawFeatureText = (
         defaultSystems,
         reportMisread: (statement) => misreadStatements.push(statement),
         findLookupId: (name) => knownLookupIdByName.get(name),
-        parse: (body) =>
-          parseLookupStatements(
+        parse: (body) => {
+          const parsed = parseLookupStatements(
             body,
             DRAFT_LOOKUP_ID,
             featureOrigin,
@@ -426,7 +456,11 @@ const parseRawFeatureText = (
             markClassIdByName,
             knownLookupIdByName,
             registerInlineGlyphClass
-          ),
+          )
+          return VERTICAL_FEATURES.has(tag) && !acceptsMisread
+            ? { ...parsed, rules: parsed.rules.map(toVerticalRule) }
+            : parsed
+        },
         commit: ({ name, rules, shape, ...lookup }) => {
           const stableTag = toStableIdPart(tag)
           const id = makeUnique(
@@ -547,7 +581,8 @@ export const classifyRawFeatureTextSource = (
     options.origin ??
       (sourceSection.origin === 'ufo-import' ? 'ufo-import' : 'manual-input'),
     baseState.features.length > 0 ? baseState.languagesystems : [],
-    baseState
+    baseState,
+    options.acceptsMisread
   )
   if (!options.acceptsMisread) {
     parsed.unsupportedStatements.push(...parsed.misreadStatements)
