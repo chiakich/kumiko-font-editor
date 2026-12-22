@@ -11,6 +11,7 @@ import {
   designspaceToFontAxes,
   type Designspace,
 } from '@/lib/fontFormats/designspace'
+import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
 import { parseUfoColor } from '@/lib/color/kumikoColor'
 import { KUMIKO_VERTICAL_KERNING_LIB_KEY } from '@/lib/fontFormats/fontInfoSettings'
 import {
@@ -25,7 +26,6 @@ import {
 import {
   buildFontDataFromUfoGlyphs,
   getGlyphDirForLayer,
-  getLayerById,
   isUfoBackgroundLayer,
   pickDefaultLayer,
 } from '@/lib/fontFormats/ufoFontData'
@@ -43,55 +43,22 @@ export interface SourceRef {
   layerId: string
 }
 
-const designspaceSourceName = (source: Designspace['sources'][number]) =>
-  source.layer ? `${source.name} · ${source.layer}` : source.name
-
-// Match designspace <source> entries to parsed UFOs (by filename) and assign a
-// stable source id + layer id per source. Shared by the multi-master builder and
-// the save path so both agree on which UFO a source writes to.
+// Shared by the multi-master builder and the save path so both agree on which
+// UFO a source writes to.
 export const resolveSourceRefs = (
   metadataRecords: UfoMetadataRecord[],
-  designspace: Designspace
-): SourceRef[] => {
-  const usedIds = new Set<string>()
-  const uniqueSourceId = (name: string): string => {
-    const base = name || 'master'
-    let id = base
-    let counter = 2
-    while (usedIds.has(id)) {
-      id = `${base} (${counter})`
-      counter += 1
-    }
-    usedIds.add(id)
-    return id
-  }
-
-  const refs: SourceRef[] = []
-  for (const source of designspace.sources) {
-    const target = basename(source.filename)
-    const metadata = metadataRecords.find(
-      (record) => basename(record.relativePath) === target
-    )
-    if (!metadata) {
-      continue
-    }
-    const layer = source.layer
-      ? getLayerById(metadata, source.layer)
-      : pickDefaultLayer(metadata)
-    if (!layer) {
-      continue
-    }
-    const name = designspaceSourceName(source)
-    refs.push({
-      sourceId: uniqueSourceId(name),
+  designspace: Designspace,
+  designspacePath?: string | null
+): SourceRef[] =>
+  matchDesignspaceSources(designspace, metadataRecords, designspacePath).map(
+    ({ source, sourceId, name, ufo, layer }) => ({
+      sourceId,
       name,
       location: source.location,
-      ufoId: metadata.ufoId,
+      ufoId: ufo.ufoId,
       layerId: layer.layerId,
     })
-  }
-  return refs
-}
+  )
 
 export const resolveDefaultSourceRef = (
   refs: SourceRef[],
@@ -165,9 +132,10 @@ const uniqueLayerId = (
 export const buildMultiMasterFontData = (
   metadataRecords: UfoMetadataRecord[],
   glyphRecords: UfoGlyphRecord[],
-  designspace: Designspace
+  designspace: Designspace,
+  designspacePath?: string | null
 ): FontData => {
-  const refs = resolveSourceRefs(metadataRecords, designspace)
+  const refs = resolveSourceRefs(metadataRecords, designspace, designspacePath)
   const masters: MasterSource[] = refs.map((ref) => {
     const metadata = metadataRecords.find(
       (record) => record.ufoId === ref.ufoId

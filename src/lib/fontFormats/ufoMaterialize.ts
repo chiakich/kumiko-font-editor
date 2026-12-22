@@ -46,8 +46,8 @@ export interface MaterializeUfoTreeOptions {
   // dirty, plus the font-level files when the project itself changed — the
   // difference between touching one file and touching thirty thousand.
   scope?: MaterializeScope
-  // UFOs the target does not have yet, so 'dirty' would leave most of them out.
-  newUfoIds?: ReadonlySet<string>
+  // Of UFOs Kumiko added: what the target lacks, although nothing marks it dirty.
+  missing?: ReadonlyMap<string, { isUfo: boolean; glyphIds: Set<string> }>
   // Collects the export-clean bookkeeping the caller may want to persist.
   onExportState?: (update: KumikoUfoExportStateUpdate) => void
   // Reported once the manifest is known, before any file is yielded, so callers
@@ -120,12 +120,16 @@ export async function* materializeUfoTree(
     scope === 'dirty'
       ? new Set(await listSyncDirtyKumikoGlyphIds(options.projectId))
       : null
-  const { newUfoIds } = options
+  const { missing } = options
   const includeFontLevel = scope === 'all' || manifest.project.syncDirty === 1
 
   const glyphIdsFor = (ufo: (typeof manifest.ufos)[number]) =>
-    dirtyGlyphIds && !newUfoIds?.has(ufo.metadata.ufoId)
-      ? ufo.glyphIds.filter((glyphId) => dirtyGlyphIds.has(glyphId))
+    dirtyGlyphIds
+      ? ufo.glyphIds.filter(
+          (glyphId) =>
+            dirtyGlyphIds.has(glyphId) ||
+            missing?.get(ufo.metadata.ufoId)?.glyphIds.has(glyphId)
+        )
       : ufo.glyphIds
 
   options.onTotal?.(
@@ -134,7 +138,7 @@ export async function* materializeUfoTree(
       : manifest.totalGlyphs
   )
 
-  if (manifest.designspace && (includeFontLevel || newUfoIds?.size)) {
+  if (manifest.designspace && (includeFontLevel || missing?.size)) {
     yield {
       path: manifest.designspace.relativePath,
       text: manifest.designspace.text,
@@ -146,7 +150,7 @@ export async function* materializeUfoTree(
   for (const ufo of manifest.ufos) {
     const metadata = ufo.metadata
 
-    const isNew = newUfoIds?.has(metadata.ufoId)
+    const isNew = missing?.get(metadata.ufoId)?.isUfo
 
     for (const file of includeFontLevel || isNew
       ? buildUfoFontLevelFiles(metadata)

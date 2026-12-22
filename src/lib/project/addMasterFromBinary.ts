@@ -7,6 +7,7 @@ import {
   buildCopiedMasterLayer,
   buildEmptyMasterLayer,
 } from '@/font/masterLayerBuilders'
+import type { KumikoGlyphRecord } from '@/lib/project/kumikoProjectTypes'
 import { nameFirstMaster } from '@/font/firstMaster'
 import { seedMasterKerningEntries } from '@/lib/kerning/kerningPairSets'
 import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
@@ -118,13 +119,15 @@ export const addMasterToProject = async (
   let matchedCount = 0
   const unmatchedGlyphIds: string[] = []
 
-  const toRecord = (glyph: GlyphData) =>
+  // The master gets a UFO of its own, so files that exist need no new version.
+  const hasOwnUfo = Boolean(project.sourceData?.ufo?.ufos?.length)
+  const toRecord = (glyph: GlyphData, syncDirty: boolean) =>
     glyphDataToKumikoGlyphRecord({
       projectId: options.projectId,
       glyph,
       updatedAt: options.now,
       exportDirty: true,
-      syncDirty: true,
+      syncDirty,
       projectOutlineType: project.settings?.outlineType,
     })
 
@@ -133,7 +136,7 @@ export const addMasterToProject = async (
     const records = await loadKumikoGlyphRecords(
       batchIds.map((glyphId) => makeKumikoGlyphKey(options.projectId, glyphId))
     )
-    const changed: GlyphData[] = []
+    const changed: KumikoGlyphRecord[] = []
     for (const record of records) {
       const glyph = kumikoGlyphRecordToGlyphData(record)
       const layer = deriveMasterLayer(glyph, options, index, usedImported)
@@ -142,18 +145,23 @@ export const addMasterToProject = async (
         continue
       }
       matchedCount += 1
-      changed.push({
-        ...glyph,
-        layers: { ...glyph.layers, [options.source.id]: layer },
-        layerOrder: glyph.layerOrder?.includes(options.source.id)
-          ? glyph.layerOrder
-          : [
-              ...(glyph.layerOrder ?? Object.keys(glyph.layers ?? {})),
-              options.source.id,
-            ],
-      })
+      changed.push(
+        toRecord(
+          {
+            ...glyph,
+            layers: { ...glyph.layers, [options.source.id]: layer },
+            layerOrder: glyph.layerOrder?.includes(options.source.id)
+              ? glyph.layerOrder
+              : [
+                  ...(glyph.layerOrder ?? Object.keys(glyph.layers ?? {})),
+                  options.source.id,
+                ],
+          },
+          !hasOwnUfo || record.syncDirty === 1
+        )
+      )
     }
-    await saveKumikoGlyphRecordBatch(changed.map(toRecord))
+    await saveKumikoGlyphRecordBatch(changed)
   }
 
   const createdGlyphs: GlyphData[] = []
@@ -170,7 +178,9 @@ export const addMasterToProject = async (
       createdGlyphs.push(newGlyph)
       project.glyphOrder = [...(project.glyphOrder ?? []), newGlyph.id]
     }
-    await saveKumikoGlyphRecordBatch(createdGlyphs.map(toRecord))
+    await saveKumikoGlyphRecordBatch(
+      createdGlyphs.map((glyph) => toRecord(glyph, true))
+    )
   }
 
   await saveKumikoProjectRecord(project)

@@ -137,7 +137,8 @@ const readImportedLib = async (
       ? buildMultiMasterFontData(
           records,
           [],
-          parseDesignspace(await readText(worktree, oid), path)
+          parseDesignspace(await readText(worktree, oid), path),
+          path
         )
       : buildUfoFontLevelFontData(records[0]!)
   return asPlistDict(
@@ -219,6 +220,11 @@ export const collectLocalChanges = async (input: {
   const storedProject = await loadKumikoProjectRecord(projectId)
   const project = await withBackgroundNames(worktree, storedProject, headOids)
   const manifest = await buildKumikoUfoExportManifest(projectId, project)
+  if (manifest.hasMisplacedOutlines) {
+    throw new Error(
+      '舊版 Kumiko 更新這個專案時，把部分外框放錯了 master，現在送出會蓋掉儲存庫裡的內容。請重新匯入這個專案；還沒送出的修改請先匯出備份。'
+    )
+  }
   const adapters = await buildProjectAdapters(projectId, project)
   const scope = input.head.isTrusted ? 'dirty' : 'all'
   const oids = new Map<string, string | null>()
@@ -248,14 +254,18 @@ export const collectLocalChanges = async (input: {
       `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}/contents.plist`
     )
 
-  const newUfoIds = new Set(
-    manifest.ufos
-      .filter(
-        (ufo) =>
-          findAddedMaster(manifest.project, ufo.metadata.ufoId) &&
-          !isUfoInHead(ufo)
+  const missing = new Map(
+    manifest.ufos.flatMap((ufo) => {
+      if (!findAddedMaster(manifest.project, ufo.metadata.ufoId)) return []
+      const dir = `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}`
+      const glyphIds = new Set(
+        ufo.glyphIds.filter((id) => !headOids.has(`${dir}/${ufo.contents[id]}`))
       )
-      .map((ufo) => ufo.metadata.ufoId)
+      const isUfo = !isUfoInHead(ufo)
+      return isUfo || glyphIds.size > 0
+        ? [[ufo.metadata.ufoId, { isUfo, glyphIds }] as const]
+        : []
+    })
   )
 
   // Rewriting a font-level file whose values are unchanged would only restyle
@@ -294,7 +304,7 @@ export const collectLocalChanges = async (input: {
     projectId,
     scope,
     manifest,
-    newUfoIds,
+    missing,
   })) {
     materializedPaths.add(file.path)
     if (file.path.endsWith('/contents.plist') || libPaths.has(file.path)) {

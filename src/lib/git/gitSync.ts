@@ -52,6 +52,11 @@ import {
   listProjectUfoSources,
   makeContents,
 } from '@/lib/github/sync/kumikoUfoSync'
+import {
+  findAddedMaster,
+  listNewMasterUfos,
+  withAddedMastersRecorded,
+} from '@/lib/github/sync/ufoExportSources'
 import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
 import type { ParsedUfoFolder } from '@/lib/fontFormats/ufoFormat'
 import type {
@@ -832,7 +837,11 @@ export const switchGitProjectBranch = async (input: {
   const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(
     input.target.projectId
   )
-  if (dirtyGlyphIds.length > 0 || project.syncDirty === 1) {
+  if (
+    dirtyGlyphIds.length > 0 ||
+    project.syncDirty === 1 ||
+    listNewMasterUfos(project).length > 0
+  ) {
     throw new Error('請先送出、暫存或放棄本機修改，再切換版本')
   }
 
@@ -1110,17 +1119,21 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
   const glyphs = await listKumikoGlyphSyncMetadataForProject(projectId)
 
   // Loaded last, so a draft saved while the push ran is not written over.
-  const project = await loadKumikoProjectRecord(projectId)
-  if (!project) {
+  const storedProject = await loadKumikoProjectRecord(projectId)
+  if (!storedProject) {
     return
   }
+  const writtenPaths = new Set(input.writtenPaths)
+  const project = withAddedMastersRecorded(storedProject, (path) =>
+    writtenPaths.has(path)
+  )
   // A held-back glyph edit stays unsent on its own record. Marking the project
   // for it too would offer font settings nobody touched. Font-level files carry
   // no glyph id, so only the project can keep those unsent.
   const hasPendingChanges =
     (input.isProjectHeldBack ?? (input.excludedPaths ?? []).length > 0) ||
     (input.projectRevision !== undefined &&
-      input.projectRevision !== projectRevisionOf(project))
+      input.projectRevision !== projectRevisionOf(storedProject))
 
   const timestamp = Date.now()
   const syncedTarget = {
@@ -1177,13 +1190,21 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
                   ) ?? ufo.layers[0]
                 )?.glyphDir
               }`
+              const isAdded = Boolean(findAddedMaster(project, ufo.ufoId))
               const liveContents = Object.fromEntries(
-                glyphs.map((glyph) => [
-                  glyph.glyphId,
-                  committedNames.get(layerDir)?.[glyph.glyphId] ??
-                    derived[glyph.glyphId] ??
-                    `${glyph.glyphId}.glif`,
-                ])
+                glyphs.flatMap(({ glyphId }) => {
+                  const committed = committedNames.get(layerDir)?.[glyphId]
+                  // Not every glyph has to be drawn in an added master.
+                  if (isAdded && !committed && !(glyphId in ufo.contents)) {
+                    return []
+                  }
+                  return [
+                    [
+                      glyphId,
+                      committed ?? derived[glyphId] ?? `${glyphId}.glif`,
+                    ],
+                  ]
+                })
               )
               const liveFiles = new Set(Object.values(liveContents))
               // A deletion that was held back, or made while the push ran, is

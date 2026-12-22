@@ -54,6 +54,7 @@ import {
 import {
   getSourceUfoId,
   getUfoSource,
+  listDesignspaceMasters,
   listProjectUfoSources,
   resolvePulledLayerId,
   type KumikoProjectUfoSource,
@@ -170,7 +171,13 @@ const pickPulledDesignspaceFields = (
   const identify = (sources: typeof next.sources) =>
     JSON.stringify(
       sources
-        .map(({ filename, layer, name }) => [filename, layer ?? null, name])
+        // Masters of the same name are told apart by their order.
+        .map(({ filename, layer, name }, index) => [
+          filename,
+          layer ?? null,
+          name,
+          sources.slice(0, index).filter((item) => item.name === name).length,
+        ])
         .sort()
     )
   // Glyph layers are keyed by master, so another set of masters needs the whole
@@ -180,8 +187,12 @@ const pickPulledDesignspaceFields = (
       `遠端的「${path}」增減或重新命名了母版，無法直接套用，請重新匯入這個專案。`
     )
   }
-  const locationByName = new Map(
-    next.sources.map((source) => [source.name, source.location])
+  const ufo = project.sourceData?.ufo
+  const locationById = new Map(
+    listDesignspaceMasters({
+      ...project,
+      sourceData: { ...project.sourceData, ufo: { ...ufo, designspace: next } },
+    }).map(({ sourceId, source }) => [sourceId, source.location])
   )
   return {
     project: {
@@ -194,7 +205,7 @@ const pickPulledDesignspaceFields = (
             id,
             {
               ...source,
-              location: locationByName.get(source.name) ?? source.location,
+              location: locationById.get(id) ?? source.location,
             },
           ])
         ),
@@ -812,7 +823,8 @@ export const applyKumikoRemoteSnapshot = async (input: {
           const remoteUfo = parsedUfos.find(
             (ufo) => ufo.relativePath === entry.relativePath
           )
-          if (!remoteUfo) {
+          // Only this project has an added master until it is merged.
+          if (!remoteUfo || Object.keys(remoteUfo.files).length === 0) {
             return []
           }
           return [
