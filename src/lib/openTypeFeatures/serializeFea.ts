@@ -425,7 +425,10 @@ function serializeNode(
       pushLine(context, `${indent}script ${node.script};`)
       return
     case 'LanguageStatement':
-      pushLine(context, `${indent}language ${node.language};`)
+      pushLine(
+        context,
+        `${indent}language ${node.language}${node.excludesDefault ? ' exclude_dflt' : ''};`
+      )
       return
     case 'Substitution':
       serializeSubstitution(node, context, indent)

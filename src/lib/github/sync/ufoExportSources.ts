@@ -10,6 +10,7 @@ import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
 import { isAddedSourceId } from '@/font/firstMaster'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
+import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
 import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
 import { isUfoBackgroundLayer } from '@/lib/fontFormats/ufoFontData'
@@ -46,7 +47,9 @@ export const makeProjectFontDataFromMetadata = (
   axes: project.axes,
   sources: project.sources,
   exportInstances: project.exportInstances,
-  openTypeFeatures: project.openTypeFeatures,
+  openTypeFeatures:
+    project.openTypeFeatures &&
+    upgradeRawFeatureRules(project.openTypeFeatures),
   kerningGroups: project.kerningGroups,
   kerningPairs: project.kerningPairs,
   kerningPairsByMaster: project.kerningPairsByMaster,

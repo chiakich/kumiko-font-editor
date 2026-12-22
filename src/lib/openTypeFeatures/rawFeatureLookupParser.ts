@@ -424,11 +424,14 @@ export const parseLookupStatements = (
   let lookupFlag: LookupFlagIR = {}
   let markAttachmentClassId: string | undefined
   let markFilteringSetClassId: string | undefined
+  let startsSubtable = false
 
   for (const [index, statement] of splitStatements(body).entries()) {
     if (isSubtableBreakStatement(statement)) {
+      startsSubtable = rules.length > 0
       continue
     }
+    const ruleCount = rules.length
 
     const lookupFlagStatement = parseLookupFlagStatement(
       statement,
@@ -496,6 +499,14 @@ export const parseLookupStatements = (
     } else {
       unsupportedStatements.push(statement)
     }
+
+    const firstRule = rules[ruleCount]
+    if (startsSubtable && firstRule) {
+      if (firstRule.kind === 'pairPositioning') {
+        firstRule.meta = { ...firstRule.meta, startsSubtable }
+      }
+      startsSubtable = false
+    }
   }
 
   return {
@@ -516,9 +527,13 @@ const referencedLookupIdsForRules = (rules: Rule[]) =>
   )
 
 export const partitionLookupCandidates = <T extends LookupDependencyCandidate>(
-  candidates: T[]
+  candidates: T[],
+  knownIds: readonly string[] = []
 ) => {
-  const validIds = new Set(candidates.map((candidate) => candidate.record.id))
+  const validIds = new Set([
+    ...knownIds,
+    ...candidates.map((candidate) => candidate.record.id),
+  ])
   let changed = true
 
   while (changed) {

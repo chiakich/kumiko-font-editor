@@ -64,6 +64,7 @@ export interface ScriptStatementNode {
 export interface LanguageStatementNode {
   kind: 'LanguageStatement'
   language: string
+  excludesDefault?: boolean
 }
 
 export interface SubstitutionNode {
