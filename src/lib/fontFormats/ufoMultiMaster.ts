@@ -12,7 +12,11 @@ import {
   type Designspace,
 } from '@/lib/fontFormats/designspace'
 import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
-import { sortRulesAsLayers } from '@/lib/fontFormats/bracketAlternates'
+import {
+  sortRulesAsLayers,
+  toAxisRules,
+  toGlyphName,
+} from '@/lib/fontFormats/bracketAlternates'
 import { parseUfoColor } from '@/lib/color/kumikoColor'
 import { KUMIKO_VERTICAL_KERNING_LIB_KEY } from '@/lib/fontFormats/fontInfoSettings'
 import {
@@ -85,20 +89,7 @@ const isBraceSource = (master: Pick<MasterSource, 'metadata' | 'ufoId'>) =>
   /\.brace\.ufo$/i.test(basename(master.metadata.relativePath)) ||
   /\.brace\.ufo$/i.test(basename(master.ufoId))
 
-const ruleConditionsToBracketAxisRules = (
-  conditions: NonNullable<Designspace['rules']>[number]['conditions']
-): NonNullable<GlyphLayerData['bracketAxisRules']> =>
-  Object.fromEntries(
-    Object.entries(conditions).map(([axis, condition]) => [
-      axis,
-      {
-        ...(condition.minimum !== undefined ? { min: condition.minimum } : {}),
-        ...(condition.maximum !== undefined ? { max: condition.maximum } : {}),
-      },
-    ])
-  )
-
-const getBracketLayerId = (
+export const getBracketLayerId = (
   rule: NonNullable<Designspace['rules']>[number],
   substitution: NonNullable<
     Designspace['rules']
@@ -122,7 +113,7 @@ const isSameDrawing = (
   JSON.stringify([a.advance.width, a.contours, a.components, a.anchors]) ===
   JSON.stringify([b?.advance.width, b?.contours, b?.components, b?.anchors])
 
-const uniqueLayerId = (
+export const uniqueLayerId = (
   layers: Record<string, GlyphLayerData>,
   preferredId: string
 ) => {
@@ -239,6 +230,7 @@ export const buildMultiMasterFontData = (
     }
   }
 
+  const axes = designspaceToFontAxes(designspace)
   const glyphs: Record<string, GlyphData> = {}
   for (const glyphId of orderedNames) {
     const layers: Record<string, GlyphLayerData> = {}
@@ -336,7 +328,8 @@ export const buildMultiMasterFontData = (
       bracketSubstitutions.filter(
         ({ substitution }) => substitution.name === glyphId
       ),
-      ({ rule }) => ruleConditionsToBracketAxisRules(rule.conditions)
+      ({ rule }) => toAxisRules(rule.conditions),
+      axes.axes
     )
     for (const { rule, substitution } of ownSubstitutions) {
       const drawnMasters = regularMasters.filter((master) =>
@@ -359,14 +352,16 @@ export const buildMultiMasterFontData = (
         const record = master.recordsByName.get(substitution.with)!
         const layerId = uniqueLayerId(
           layers,
-          index === 0 ? bracketId : `${bracketId} (${master.sourceId})`
+          index === 0
+            ? bracketId
+            : toGlyphName(`${bracketId}.${master.sourceId}`)
         )
         layers[layerId] = {
           id: layerId,
-          name: layerId,
+          name: index === 0 ? layerId : `${bracketId} (${master.name})`,
           type: 'bracket',
           associatedMasterId: master.sourceId,
-          bracketAxisRules: ruleConditionsToBracketAxisRules(rule.conditions),
+          bracketAxisRules: toAxisRules(rule.conditions),
           sourceData: {
             ufo: {
               ufoId: record.ufoId,
@@ -378,6 +373,7 @@ export const buildMultiMasterFontData = (
               note: record.note,
               lib: record.lib,
               glifStyle: record.glifStyle ?? null,
+              glyphName: substitution.with,
             },
           },
           image: record.image
@@ -456,7 +452,7 @@ export const buildMultiMasterFontData = (
   return {
     ...base,
     glyphs,
-    axes: designspaceToFontAxes(designspace),
+    axes,
     sources,
     kerningGroups,
     ...(Object.keys(kerningPairsByMaster).length > 0

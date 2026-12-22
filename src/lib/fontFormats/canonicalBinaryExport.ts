@@ -615,9 +615,16 @@ export const exportCanonicalProjectAsVariableOtf = async (
   }
   const variableSources = getVariableMasterSources(regularSources, glyphs, axes)
   const masterIds = regularSources.map(({ id }) => id)
+  const usedAlternates = new Map<string, BracketAlternate>()
+  const exportedGlyphIds = new Set(glyphs.map(({ id }) => id))
   const brackets = glyphs.map((glyph) => ({
     glyph,
-    ...listBracketAlternates(glyph, masterIds),
+    ...listBracketAlternates(glyph, masterIds, {
+      axes,
+      isGlyph: (name) => exportedGlyphIds.has(name),
+      usedAlternates,
+      isBuild: true,
+    }),
   }))
   const bracketAlternates = brackets.flatMap(({ alternates }) => alternates)
   const glyphsWithAlternates = [

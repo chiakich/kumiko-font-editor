@@ -350,3 +350,36 @@ it('keeps the files of bracket layers that older versions wrote apart', async ()
   // The first rule won in fonts built from these files.
   expect(previewWidths(imported.fontData, 'A').slice(-2)).toEqual([110, 110])
 })
+
+it('writes the one outline that older versions read to every master', async () => {
+  const alt = bracket('alt', 'Light', 600, 110)
+  const files = await exportFiles(
+    'older',
+    makeFontData({ A: [{ ...alt, sourceData: { ufo: { ufoId: 'Light' } } }] })
+  )
+  for (const ufo of ['Light.ufo', 'Black.ufo']) {
+    expect(widthsIn(files, ufo)['A.bracket.alt']).toBe(110)
+  }
+})
+
+it('gives substitutes names that features can use', async () => {
+  const fontData = makeFontData({
+    A: [
+      bracket('[600]', 'Light', 600, 110),
+      bracket('(600)', 'Light', 700, 120),
+      bracket('long '.repeat(20), 'Light', 800, 130),
+    ],
+  })
+  const files = await exportFiles('names', fontData)
+  const names = Object.keys(widthsIn(files, 'Light.ufo')).filter((name) =>
+    name.includes('bracket')
+  )
+  expect(names).toHaveLength(3)
+  for (const name of names) {
+    expect(name).toMatch(/^[A-Za-z_][A-Za-z0-9_.-]{0,62}$/)
+  }
+  const imported = await importFiles(files)
+  expect(summarize(await exportAgain('names again', imported))).toEqual(
+    summarize(files)
+  )
+})

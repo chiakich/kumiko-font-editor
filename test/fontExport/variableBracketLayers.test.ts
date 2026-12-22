@@ -166,9 +166,14 @@ for weight in ${JSON.stringify(WEIGHTS)}:
         glyphs[name].draw(pen)
         assert abs(pen.bounds[2] - glyphs[name].width) <= 1
         widths.setdefault(base, []).append(round(glyphs[name].width))
-json.dumps({"widths": widths, "order": order})
+kerned = set()
+if "GPOS" in font:
+    for lookup in font["GPOS"].table.LookupList.Lookup:
+        for table in lookup.SubTable:
+            kerned.update(getattr(table, "ExtSubTable", table).Coverage.glyphs)
+json.dumps({"widths": widths, "order": order, "kerned": sorted(kerned)})
 `) as string
-  ) as { widths: Record<string, number[]>; order: string[] }
+  ) as { widths: Record<string, number[]>; order: string[]; kerned: string[] }
 }
 
 const previewWidths = (fontData: FontData, id: string) =>
@@ -254,4 +259,51 @@ it('keeps the outline of a bracket layer that does not fit the masters', async (
     makeFontData({ A: [bracket('alt', 'Light', [600], 110, 4)] })
   )
   expect(widths.A).toEqual([500, 525, 550, 575, 600, 110, 110, 110, 110])
+}, 180000)
+
+it('keeps the outline that older versions read for all masters', async () => {
+  const alt = bracket('alt', 'Light', [600], 110)
+  const { widths } = await readExport(
+    'older',
+    makeFontData({
+      A: [{ ...alt, sourceData: { ufo: { ufoId: 'Light' } } }],
+    })
+  )
+  expect(widths.A).toEqual([500, 525, 550, 575, 600, 110, 110, 110, 110])
+}, 180000)
+
+it('names substitutes so that they are kerned like their glyph', async () => {
+  const { order, kerned } = await readExport('kerned', {
+    ...makeFontData({
+      A: [
+        bracket('x (Bold)', 'Light', [300, 700], 110),
+        bracket('x [Bold]', 'Black', [500], 510),
+      ],
+      B: [],
+    }),
+    kerningPairs: [
+      {
+        left: { kind: 'glyph', glyph: 'A' },
+        right: { kind: 'glyph', glyph: 'B' },
+        value: -50,
+      },
+    ],
+  } as FontData)
+  const names = order.filter((name) => name.includes('bracket'))
+  expect(names).toHaveLength(3)
+  for (const name of names) {
+    expect(name).toMatch(/^[A-Za-z_][A-Za-z0-9_.-]{0,62}$/)
+  }
+  expect(kerned).toEqual(['A', ...names].sort())
+}, 180000)
+
+it('takes limits of the axis for no limits', async () => {
+  const fontData = makeFontData({
+    A: [
+      bracket('open', 'Light', [100], 110),
+      bracket('closed', 'Light', [100, 900], 100),
+    ],
+  })
+  const { widths } = await readExport('limits', fontData)
+  expect(widths.A).toEqual([100, 175, 250, 325, 400, 475, 550, 625, 700])
 }, 180000)

@@ -132,6 +132,8 @@ export interface KumikoLayerSourceData {
     // Producers disagree within one UFO (a font can carry glyphs written by
     // both Glyphs and fontTools), so this is remembered per file.
     glifStyle?: GlifFileStyle | null
+    // The substitute glyph a bracket layer was read from.
+    glyphName?: string
   }
 }
 

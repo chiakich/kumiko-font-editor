@@ -1,10 +1,11 @@
-import type { GlyphData, GlyphLayerData } from '@/domain'
+import type { FontAxis, GlyphData, GlyphLayerData } from '@/domain'
 import {
   getGlyphMasterLayerForSource,
   getOrderedGlyphLayers,
 } from '@/font/designspaceLocation'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import type { DesignspaceRule } from '@/lib/fontFormats/designspace'
+import { hashString } from '@/lib/hash'
 
 type AxisRules = NonNullable<GlyphLayerData['bracketAxisRules']>
 
@@ -15,13 +16,58 @@ export interface BracketAlternate {
   layerByMasterId: Map<string, GlyphLayerData | undefined>
 }
 
-const sanitizeGlyphNamePart = (value: string) =>
-  Array.from(value.trim() || 'layer', (char) =>
-    char.charCodeAt(0) < 32 || /[\s<>:"/\\|?*]/.test(char) ? '_' : char
-  ).join('')
+const MAX_GLYPH_NAME_LENGTH = 63
+
+// Feature code takes no other names. The hash keeps changed ones apart.
+export const toGlyphName = (value: string) => {
+  const cleaned = value.replace(/[^A-Za-z0-9_.-]/g, '_')
+  const name = /^[A-Za-z_]/.test(cleaned) ? cleaned : `_${cleaned}`
+  return name === value && name.length <= MAX_GLYPH_NAME_LENGTH
+    ? name
+    : `${name.slice(0, MAX_GLYPH_NAME_LENGTH - 9)}.${hashString(value)}`
+}
+
+const ufoSourceOf = (layer: GlyphLayerData) =>
+  layer.sourceData?.ufo as { glyphName?: string } | undefined
+
+export const readSubstituteName = (layer: GlyphLayerData) =>
+  ufoSourceOf(layer)?.glyphName
+
+// Older versions read one layer for each rule, so other masters may have a
+// drawing of their own that the project does not know.
+export const isIncompleteBracketLayer = (layer: GlyphLayerData) =>
+  layer.type === 'bracket' &&
+  Boolean(ufoSourceOf(layer)) &&
+  !readSubstituteName(layer)
 
 const minOf = (rules: AxisRules, axis: string) => rules[axis]?.min ?? -Infinity
 const maxOf = (rules: AxisRules, axis: string) => rules[axis]?.max ?? Infinity
+
+// Axes run in user units, while rules use those of the design.
+const designValue = (axis: FontAxis, value: number) =>
+  axis.mapping?.length
+    ? axis.mapping.find(([user]) => user === value)?.[1]
+    : value
+
+// Without the limits that the axis has anyway.
+const clampRules = (rules: AxisRules, axes: FontAxis[]): AxisRules =>
+  Object.fromEntries(
+    Object.entries(rules).flatMap(([name, { min, max }]) => {
+      const axis = axes.find((item) => item.name === name)
+      const start = axis && designValue(axis, axis.minValue)
+      const end = axis && designValue(axis, axis.maxValue)
+      const hasMin = min !== undefined && !(start !== undefined && min <= start)
+      const hasMax = max !== undefined && !(end !== undefined && max >= end)
+      return hasMin || hasMax
+        ? [
+            [
+              name,
+              { ...(hasMin ? { min } : {}), ...(hasMax ? { max } : {}) },
+            ] as const,
+          ]
+        : []
+    })
+  )
 
 const rulesKey = (rules: AxisRules) =>
   JSON.stringify(
@@ -58,14 +104,17 @@ const getBracketLayers = (glyph: GlyphData) =>
       Object.keys(layer.bracketAxisRules ?? {}).length > 0
   )
 
-const rulesOf = (layer: GlyphLayerData) => layer.bracketAxisRules!
-
 // Designspace rules in the order of layers, where the last one that applies
 // wins: narrow ones last, and of those for the same place the first one last.
 export const sortRulesAsLayers = <T>(
   items: T[],
-  getRules: (item: T) => AxisRules
+  getItemRules: (item: T) => AxisRules,
+  axes: FontAxis[]
 ): T[] => {
+  const clamped = new Map(
+    items.map((item) => [item, clampRules(getItemRules(item), axes)])
+  )
+  const getRules = (item: T) => clamped.get(item)!
   const keys = items.map((item) => rulesKey(getRules(item)))
   return items
     .map((item, index) => ({
@@ -84,10 +133,8 @@ export const sortRulesAsLayers = <T>(
 }
 
 // Every place where another set of layers applies, wider ones first.
-const listRegions = (layers: GlyphLayerData[]) => {
-  const byKey = new Map(
-    layers.map((layer) => [rulesKey(rulesOf(layer)), rulesOf(layer)])
-  )
+const listRegions = (allRules: AxisRules[]) => {
+  const byKey = new Map(allRules.map((rules) => [rulesKey(rules), rules]))
   // Overlaps are added while iterating, so theirs are found too.
   for (const rules of byKey.values()) {
     for (const other of [...byKey.values()]) {
@@ -97,22 +144,45 @@ const listRegions = (layers: GlyphLayerData[]) => {
       }
     }
   }
-  return sortRulesAsLayers([...byKey.values()], (rules) => rules)
+  return sortRulesAsLayers([...byKey.values()], (rules) => rules, [])
 }
 
-// A master has one layer in each set.
-const splitByMaster = (layers: GlyphLayerData[]) => {
+// A master has one layer in each set, and a set has one name.
+const splitIntoSets = (
+  layers: GlyphLayerData[],
+  getSubstituteName: typeof readSubstituteName
+) => {
   const sets: GlyphLayerData[][] = []
   for (const layer of layers) {
-    const isNew = (sets.at(-1) ?? [layer]).some(
-      ({ associatedMasterId }) =>
-        associatedMasterId === layer.associatedMasterId
+    const set = sets.find(
+      (items) =>
+        getSubstituteName(items[0]!) === getSubstituteName(layer) &&
+        items.every(
+          ({ associatedMasterId }) =>
+            associatedMasterId !== layer.associatedMasterId
+        )
     )
-    if (isNew) sets.push([])
-    sets.at(-1)!.push(layer)
+    if (set) {
+      set.push(layer)
+    } else {
+      sets.push([layer])
+    }
   }
   return sets
 }
+
+export const toAxisRules = (
+  conditions: DesignspaceRule['conditions']
+): AxisRules =>
+  Object.fromEntries(
+    Object.entries(conditions).map(([axis, { minimum, maximum }]) => [
+      axis,
+      {
+        ...(minimum !== undefined ? { min: minimum } : {}),
+        ...(maximum !== undefined ? { max: maximum } : {}),
+      },
+    ])
+  )
 
 const toConditions = (rules: AxisRules): DesignspaceRule['conditions'] =>
   Object.fromEntries(
@@ -125,82 +195,198 @@ const toConditions = (rules: AxisRules): DesignspaceRule['conditions'] =>
     ])
   )
 
+const isSameDrawing = (
+  a: GlyphLayerData | undefined,
+  b: GlyphLayerData | undefined
+) => {
+  const toText = (layer: GlyphLayerData | undefined) =>
+    JSON.stringify(
+      layer && [
+        layer.metrics.width,
+        layer.paths,
+        layer.componentRefs,
+        layer.anchors,
+      ],
+      (key, value) => (key === 'id' ? undefined : value)
+    )
+  return a === b || toText(a) === toText(b)
+}
+
 // The glyphs that stand for the bracket layers in a font, drawn as the editor
 // shows them: the last layer of a master that applies, else its normal layer.
 export const listBracketAlternates = (
   glyph: GlyphData,
-  masterIds: string[]
+  masterIds: string[],
+  options: {
+    axes: FontAxis[]
+    isGlyph?: (name: string) => boolean
+    // By name, as a copied glyph brings the names of the original along.
+    usedAlternates?: Map<string, BracketAlternate>
+    getSubstituteName?: typeof readSubstituteName
+    // Masters have to match in a font, while files keep what was drawn.
+    isBuild?: boolean
+  }
 ): { alternates: BracketAlternate[]; rules: DesignspaceRule[] } => {
-  const bracketLayers = getBracketLayers(glyph)
+  const {
+    axes,
+    isGlyph,
+    usedAlternates = new Map(),
+    getSubstituteName = readSubstituteName,
+    isBuild,
+  } = options
+  const stored = getBracketLayers(glyph)
+  const isIncomplete = stored.some(isIncompleteBracketLayer)
+  // Older versions stored them in the order of the rules.
+  const bracketLayers = isIncomplete
+    ? sortRulesAsLayers(stored, (layer) => layer.bracketAxisRules!, axes)
+    : stored
+  const rulesByLayer = new Map(
+    bracketLayers.map((layer) => [
+      layer,
+      clampRules(layer.bracketAxisRules!, axes),
+    ])
+  )
   const alternates: BracketAlternate[] = []
 
-  // One for each master, or the fallback for all where they cannot be mixed.
+  const lastOf = (applied: GlyphLayerData[], masterId: string) =>
+    applied.findLast((layer) => layer.associatedMasterId === masterId)
+
+  // The fallback stands in where a master has nothing that fits.
   const draw = (applied: GlyphLayerData[], fallback: GlyphLayerData) => {
-    const brackets = masterIds.map((masterId) =>
-      applied.findLast((layer) => layer.associatedMasterId === masterId)
-    )
+    const brackets = masterIds.map((masterId) => lastOf(applied, masterId))
     const mixed = masterIds.map(
       (masterId, index) =>
         brackets[index] ??
-        getGlyphMasterLayerForSource(glyph, masterId) ??
-        undefined
+        (isIncomplete
+          ? fallback
+          : (getGlyphMasterLayerForSource(glyph, masterId) ?? undefined))
     )
-    return brackets.some(Boolean) &&
+    if (
+      brackets.some(Boolean) &&
       checkGlyphInterpolationCompatibility(mixed).compatible
-      ? mixed
-      : masterIds.map(() => fallback)
+    ) {
+      return mixed
+    }
+    return brackets.map((layer) => (isBuild ? fallback : (layer ?? fallback)))
   }
 
   const addAlternate = (
-    label: string,
+    preferredName: string,
     drawn: (GlyphLayerData | undefined)[]
   ) => {
-    const name = `${glyph.id}.bracket.${sanitizeGlyphNamePart(label)}`
-    alternates.push({
-      glyphId: glyph.id,
-      name,
-      layerByMasterId: new Map(masterIds.map((id, i) => [id, drawn[i]])),
-    })
+    let name = preferredName
+    for (let counter = 2; ; counter += 1) {
+      const known = usedAlternates.get(name)
+      if (!known && !isGlyph?.(name)) {
+        const alternate = {
+          glyphId: glyph.id,
+          name,
+          layerByMasterId: new Map(masterIds.map((id, i) => [id, drawn[i]])),
+        }
+        alternates.push(alternate)
+        usedAlternates.set(name, alternate)
+        return name
+      }
+      if (
+        known &&
+        masterIds.every((id, index) =>
+          isSameDrawing(known.layerByMasterId.get(id), drawn[index])
+        )
+      ) {
+        return name
+      }
+      name = toGlyphName(`${preferredName}.${counter}`)
+    }
+  }
+
+  const prefix = `${glyph.id}.bracket.`
+  const getName = (layer: GlyphLayerData) => {
+    const name = getSubstituteName(layer)
     return name
+      ? isBuild
+        ? toGlyphName(name)
+        : name
+      : toGlyphName(`${prefix}${layer.id}`)
+  }
+  const getLabel = (layer: GlyphLayerData) => {
+    const name = getSubstituteName(layer)
+    return name?.startsWith(prefix) ? name.slice(prefix.length) : layer.id
   }
 
   const shown: { region: AxisRules; name: string }[] = []
-  const rules = listRegions(bracketLayers).flatMap((region) => {
-    const makeRule = (label: string, from: string[], name: string) => ({
+  const rules = listRegions([...rulesByLayer.values()]).flatMap((region) => {
+    const makeRule = (
+      label: string,
+      conditions: AxisRules,
+      from: Iterable<string>,
+      name: string
+    ) => ({
       name: `${glyph.id}.${label}`,
-      conditions: toConditions(region),
-      substitutions: from.map((id) => ({ name: id, with: name })),
+      conditions: toConditions(conditions),
+      substitutions: [...from].map((id) => ({ name: id, with: name })),
     })
     const applied = bracketLayers.filter((layer) =>
-      containsRules(rulesOf(layer), region)
+      containsRules(rulesByLayer.get(layer)!, region)
     )
     const own = applied.filter(
-      (layer) => rulesKey(rulesOf(layer)) === rulesKey(region)
+      (layer) => rulesKey(rulesByLayer.get(layer)!) === rulesKey(region)
     )
-    const drawn = draw(applied, own[0] ?? applied.at(-1)!)
-    const label =
-      own.find((layer) => drawn.includes(layer))?.id ??
-      applied.map(({ id }) => id).join('.')
-    const name = addAlternate(label, drawn)
+    const used = masterIds.map((masterId) => lastOf(applied, masterId))
+    const main = own.find((layer) => used.includes(layer))
+    const drawn = draw(applied, main ?? applied.at(-1)!)
+    const label = main
+      ? getLabel(main)
+      : [...new Set(applied.map(getLabel))].join('.')
+    const name = addAlternate(
+      main ? getName(main) : toGlyphName(`${prefix}${label}`),
+      drawn
+    )
     // Compilers do not keep the order of rules, so one for a wider place may
     // already have replaced the glyph.
-    const replaced = [
+    const replaced = new Set([
       glyph.id,
       ...shown
-        .filter((outer) => containsRules(outer.region, region))
+        .filter(
+          (outer) => outer.name !== name && containsRules(outer.region, region)
+        )
         .map((outer) => outer.name),
-    ]
+    ])
     shown.push({ region, name })
 
     // Never shown, as the first rule for a place wins, but kept in the files.
-    const hidden = splitByMaster(own.filter((layer) => !drawn.includes(layer)))
+    const hidden = splitIntoSets(
+      own.filter((layer) => !used.includes(layer)),
+      getSubstituteName
+    )
       .reverse()
       .map((layers) => {
-        const { id } = layers[0]!
-        const hiddenName = addAlternate(id, draw(layers, layers[0]!))
-        return makeRule(id, [glyph.id], hiddenName)
+        const [first] = layers
+        return makeRule(
+          getLabel(first!),
+          first!.bracketAxisRules!,
+          [glyph.id],
+          addAlternate(getName(first!), draw(layers, first!))
+        )
       })
-    return [makeRule(label, replaced, name), ...hidden]
+    return [
+      makeRule(label, main?.bracketAxisRules ?? region, replaced, name),
+      ...hidden,
+    ]
   })
   return { alternates, rules }
 }
+
+// What rules do, however they are written.
+export const describeSubstitutions = (
+  rules: DesignspaceRule[],
+  axes: FontAxis[]
+) =>
+  rules
+    .flatMap(({ conditions, substitutions }) => {
+      const key = rulesKey(clampRules(toAxisRules(conditions), axes))
+      return substitutions.map((item) =>
+        JSON.stringify([key, item.name, item.with])
+      )
+    })
+    .sort()
+    .join('\n')
