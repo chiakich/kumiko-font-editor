@@ -24,7 +24,7 @@ const isDismissed = (reason: RadarReason, before: number | undefined) => {
   if (before === undefined) return false
   const { value, median, p90, zScore } = reason
   return isDrift(reason)
-    ? Math.abs(value - before) <= REAPPEAR_Z * (p90 - median)
+    ? value - before <= REAPPEAR_Z * (p90 - median)
     : Math.sign(before) === Math.sign(zScore) &&
         Math.abs(zScore) <= Math.abs(before) + REAPPEAR_Z
 }
