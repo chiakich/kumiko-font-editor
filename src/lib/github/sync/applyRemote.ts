@@ -17,6 +17,7 @@ import type {
 } from '@/lib/github/sync/types'
 import {
   deleteKumikoGlyphRecordBatch,
+  listKumikoGlyphIds,
   loadKumikoProjectRecord,
   listKumikoGlyphExportScanForProject,
   loadKumikoGlyphRecords,
@@ -416,9 +417,10 @@ export const applyKumikoRemoteSnapshot = async (input: {
     )
   }
 
-  const projectGlyphIds = new Set(project.glyphOrder)
+  const projectGlyphIds = await listKumikoGlyphIds(input.projectId)
   const substitutes = findProjectSubstitutes(
     project,
+    projectGlyphIds,
     input.remoteDesignspace ?? null
   )
 

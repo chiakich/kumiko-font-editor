@@ -4,6 +4,7 @@ import {
   type DesignspaceSourceOut,
 } from '@/lib/fontFormats/designspace'
 import {
+  defaultSubstituteName,
   describeSubstitutions,
   isIncompleteBracketLayer,
   listBracketAlternates,
@@ -188,15 +189,20 @@ const listBrackets = (input: {
       Object.entries(contents).map(([name, file]) => [`${ufoId}/${file}`, name])
     )
   )
-  // Layers read by older versions only tell the file they came from.
-  const getSubstituteName = (layer: GlyphLayerData) => {
+  // Layers read by older versions only tell the file they came from, which may
+  // have got the name of the layer since.
+  const getSubstituteNameOf = (glyphId: string) => (layer: GlyphLayerData) => {
     const ufo = layer.sourceData?.ufo as
       | { ufoId?: string; fileName?: string }
       | undefined
     const name =
       readSubstituteName(layer) ??
       nameByFile.get(`${ufo?.ufoId}/${ufo?.fileName}`)
-    return name && !isGlyph(name) ? name : readSubstituteName(layer)
+    if (name && !isGlyph(name)) return name
+    const own = defaultSubstituteName(glyphId, layer.id)
+    return (
+      readSubstituteName(layer) ?? (known.isSubstitute(own) ? own : undefined)
+    )
   }
   const masters = ufos
     .filter((source) => !isBraceUfo(source))
@@ -226,6 +232,10 @@ const listBrackets = (input: {
     }
   }
   const usedAlternates = new Map<string, BracketAlternate>()
+  const replacedNames = new Set(
+    rules.flatMap(({ substitutions }) => substitutions.map(({ name }) => name))
+  )
+  const isListed = (name: string) => ufos.some(({ contents }) => contents[name])
   const isEditedGlyph = ({ id }: GlyphData) =>
     !scope || scope.editedGlyphIds.has(id)
   // The others keep their names, so they come first.
@@ -233,12 +243,21 @@ const listBrackets = (input: {
     (a, b) => Number(isEditedGlyph(a)) - Number(isEditedGlyph(b))
   )
   for (const glyph of orderedGlyphs) {
+    const getSubstituteName = getSubstituteNameOf(glyph.id)
     const layers = getOrderedGlyphLayers(glyph).filter(
       ({ type }) => type === 'bracket'
     )
     const isIncomplete = layers.some(isIncompleteBracketLayer)
     const isEdited = isEditedGlyph(glyph)
-    if (isEdited && !(scope && isIncomplete)) {
+    const ownRules = rulesOf(glyph.id)
+    const names = new Set(
+      ownRules.flatMap(({ substitutions }) =>
+        substitutions.map((item) => item.with)
+      )
+    )
+    // Nothing unknown is left where an older version removed the files.
+    const isPartlyKnown = isIncomplete && [...names].some(isListed)
+    if (isEdited && !(scope && isPartlyKnown)) {
       const made = listBracketAlternates(glyph, masterIds, {
         axes,
         isGlyph,
@@ -249,18 +268,13 @@ const listBrackets = (input: {
       setRules(glyph.id, made.rules)
       continue
     }
-    const ownRules = rulesOf(glyph.id)
     const layerNames = new Set(layers.map(getSubstituteName))
-    const names = new Set(
-      ownRules.flatMap(({ substitutions }) =>
-        substitutions.map((item) => item.with)
-      )
-    )
     for (const name of names) {
       if (usedAlternates.has(name)) continue
       const alternate = {
         glyphId: glyph.id,
         name,
+        isReplaced: replacedNames.has(name),
         layerByMasterId: new Map(
           masters.map(({ id, isAdded }) => [
             id,
