@@ -47,6 +47,9 @@ export class CanvasController {
    */
   onViewportChange: ((viewport: Readonly<Viewport>) => void) | null = null
 
+  // iOS fires Safari's gesture events for touches as well.
+  isTouching = false
+
   private _viewport: Viewport = { zoom: 1, pan: { x: 0, y: 0 } }
   private _resizeObserver: ResizeObserver | null = null
   private _initialScrollTarget: EventTarget | null = null
@@ -157,6 +160,19 @@ export class CanvasController {
     this._viewport.pan.y += deltaY
     this.requestUpdate()
     this._notifyViewportChange()
+  }
+
+  /** Follow two fingers; centers are page coordinates. */
+  pinch(
+    from: { center: Point; distance: number },
+    to: { center: Point; distance: number }
+  ) {
+    this._viewport.pan.x += to.center.x - from.center.x
+    this._viewport.pan.y += to.center.y - from.center.y
+    this._doPinchMagnify(
+      { pageX: to.center.x, pageY: to.center.y },
+      to.distance / from.distance
+    )
   }
 
   // -- Computed origin (internal) ------------------------------------------
@@ -314,6 +330,9 @@ export class CanvasController {
 
   handleSafariGestureStart(event: Event) {
     event.preventDefault()
+    if (this.isTouching) {
+      return
+    }
     const gestureEvent = event as unknown as { scale: number }
     this._initialZoom = this._viewport.zoom
     this._doPinchMagnify(
@@ -324,6 +343,9 @@ export class CanvasController {
 
   handleSafariGestureChange(event: Event) {
     event.preventDefault()
+    if (this.isTouching || !this._initialZoom) {
+      return
+    }
     const gestureEvent = event as unknown as { scale: number }
     const zoomFactor =
       (this._initialZoom * gestureEvent.scale) / this._viewport.zoom

@@ -16,6 +16,7 @@ import { HandTool } from '@/features/editor/tools/HandTool'
 import { TextTool } from '@/features/editor/tools/TextTool'
 import { EllipseTool, RectangleTool } from '@/features/editor/tools/ShapeTool'
 import { KnifeTool } from '@/features/editor/tools/KnifeTool'
+import { TouchGesture } from '@/features/editor/tools/touchGesture'
 import { PowerRulerTool } from '@/features/editor/tools/PowerRulerTool'
 import type { BaseTool, ToolEvent } from '@/features/editor/tools/BaseTool'
 import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
@@ -53,6 +54,18 @@ export interface SceneControllerOptions {
 }
 
 type IndexedPoint = Point & { index: number }
+
+interface TouchInput extends Point {
+  id: number
+  source: PointerEvent
+}
+
+const MOUSE_CLICK_MARGIN = 10
+const TOUCH_CLICK_MARGIN = 22
+const MULTI_TAP_MS = 400
+// Mouse and pen presses further apart than this are separate clicks.
+const CLICK_SLOP = 4
+
 export class SceneController {
   canvasController: CanvasController
   sceneModel: SceneModel
@@ -62,7 +75,7 @@ export class SceneController {
   selectedPathHit?: PathHitInfo
   hoverPathHit?: PathHitInfo
 
-  mouseClickMargin = 10
+  mouseClickMargin = MOUSE_CLICK_MARGIN
 
   private tools: Map<string, BaseTool> = new Map()
   private activeTool: BaseTool | null = null
@@ -82,6 +95,15 @@ export class SceneController {
   onPreviewGlyphMetrics: SceneControllerOptions['onPreviewGlyphMetrics']
   onClearPreviewGlyphMetrics: SceneControllerOptions['onClearPreviewGlyphMetrics']
   private activePointerId: number | null = null
+  private lastTap:
+    | (Point & { time: number; count: number; target: string })
+    | null = null
+  private readonly touchGesture = new TouchGesture<TouchInput>({
+    onPinch: (from, to) => this.canvasController.pinch(from, to),
+    onDragStart: ({ source }) => this.startTool(source),
+    onDragMove: ({ source }) => this.pushToTool(source),
+    onDragEnd: ({ source }) => this.finishTool(source),
+  })
 
   constructor(options: SceneControllerOptions) {
     this.canvasController = options.canvasController
@@ -140,6 +162,7 @@ export class SceneController {
     if (this.activeTool) {
       this.activeTool.deactivate()
     }
+    this.lastTap = null
 
     this.sceneModel.selectionRect = undefined
     this.sceneModel.selectionTransformBounds = undefined
@@ -208,58 +231,146 @@ export class SceneController {
     canvas.removeEventListener('pointercancel', this.boundHandlePointerUp)
     canvas.removeEventListener('dblclick', this.boundHandleDoubleClick)
     canvas.removeEventListener('contextmenu', this.boundPreventContextMenu)
+    this.touchGesture.reset()
     this._eventStream?.end()
     this._eventStream = null
   }
 
   private handlePointerDown(event: PointerEvent) {
-    if (!this.activeTool) return
-    if (
-      event.button !== 0 ||
-      !event.isPrimary ||
-      this.activePointerId !== null
-    ) {
-      return
+    if (!this.activeTool || event.button !== 0) return
+    const isTouch = event.pointerType === 'touch'
+    if (isTouch) {
+      event.preventDefault()
+      // A palm must not end the stroke of a pen or mouse.
+      if (this.activePointerId !== null && !this.touchGesture.isActive) return
+      this.mouseClickMargin = TOUCH_CLICK_MARGIN
+      this.canvasController.canvas.setPointerCapture(event.pointerId)
+      this.canvasController.isTouching = true
+      this.touchGesture.down(this.touchInputOf(event))
+    } else if (event.isPrimary && this.activePointerId === null) {
+      event.preventDefault()
+      this.touchGesture.reset()
+      this.canvasController.isTouching = false
+      this.mouseClickMargin = MOUSE_CLICK_MARGIN
+      this.canvasController.canvas.setPointerCapture(event.pointerId)
+      this.startTool(event)
     }
-
-    event.preventDefault()
-    this.activePointerId = event.pointerId
-    this.canvasController.canvas.setPointerCapture(event.pointerId)
-    const toolEvent = this.pointerEventToToolEvent(event)
-    this._eventStream = new EventStreamImpl()
-    this.activeTool
-      .handleDrag(this._eventStream, toolEvent)
-      .catch(console.error)
   }
 
   private handlePointerMove(event: PointerEvent) {
     if (!this.activeTool) return
 
-    if (this._eventStream && !this._eventStream.done_) {
+    if (event.pointerType === 'touch') {
+      event.preventDefault()
+      for (const pointerEvent of coalescedEventsOf(event)) {
+        this.touchGesture.move(this.touchInputOf(pointerEvent))
+      }
+    } else if (this._eventStream && !this._eventStream.done_) {
       if (event.pointerId !== this.activePointerId) return
       event.preventDefault()
-      const coalesced = event.getCoalescedEvents?.() ?? []
-      const events = coalesced.length > 0 ? coalesced : [event]
-      for (const pointerEvent of events) {
-        this._eventStream.push(this.pointerEventToToolEvent(pointerEvent))
-      }
+      coalescedEventsOf(event).forEach((item) => this.pushToTool(item))
     } else {
+      this.mouseClickMargin = MOUSE_CLICK_MARGIN
       this.activeTool.handleHover(this.pointerEventToToolEvent(event))
     }
   }
 
   private handlePointerUp(event: PointerEvent) {
-    if (event.pointerId !== this.activePointerId) return
-    event.preventDefault()
-    if (this._eventStream) {
-      this._eventStream.push(this.pointerEventToToolEvent(event))
-      this._eventStream.end()
-      this._eventStream = null
+    if (event.pointerType === 'touch') {
+      event.preventDefault()
+      const input = this.touchInputOf(event)
+      if (event.type === 'pointercancel') {
+        this.touchGesture.cancel(input)
+      } else {
+        this.touchGesture.up(input)
+      }
+      this.canvasController.isTouching = this.touchGesture.isActive
+    } else if (event.pointerId === this.activePointerId) {
+      event.preventDefault()
+      this.finishTool(event)
     }
     if (this.canvasController.canvas.hasPointerCapture(event.pointerId)) {
       this.canvasController.canvas.releasePointerCapture(event.pointerId)
     }
+  }
+
+  private touchInputOf(event: PointerEvent): TouchInput {
+    return {
+      id: event.pointerId,
+      x: event.pageX,
+      y: event.pageY,
+      source: event,
+    }
+  }
+
+  private startTool(event: PointerEvent) {
+    // A tool that is still finishing would mix two strokes.
+    if (!this.activeTool || this.activePointerId !== null) return
+    this.activePointerId = event.pointerId
+    this._eventStream = new EventStreamImpl()
+    this.activeTool
+      .handleDrag(this._eventStream, {
+        ...this.pointerEventToToolEvent(event),
+        myTapCount: this.countTap(event),
+      })
+      .catch(console.error)
+  }
+
+  private pushToTool(event: PointerEvent) {
+    if (event.pointerId !== this.activePointerId) return
+    if (
+      this.lastTap &&
+      distance(this.lastTap, { x: event.pageX, y: event.pageY }) > CLICK_SLOP
+    ) {
+      this.lastTap = null
+    }
+    this._eventStream?.push(this.pointerEventToToolEvent(event))
+  }
+
+  private finishTool(event: PointerEvent) {
+    if (event.pointerId !== this.activePointerId) return
+    if (event.type === 'pointercancel') {
+      // Its position means nothing, so the stroke ends at the last move.
+      this.lastTap = null
+    } else {
+      this.pushToTool(event)
+    }
+    this._eventStream?.end()
+    this._eventStream = null
     this.activePointerId = null
+  }
+
+  // Pointer events always report a click count of zero.
+  private countTap(event: PointerEvent) {
+    const { pageX: x, pageY: y, timeStamp: time } = event
+    const slop = event.pointerType === 'touch' ? TOUCH_CLICK_MARGIN : CLICK_SLOP
+    const target = this.tapTargetAt(event)
+    const isRepeat =
+      this.lastTap !== null &&
+      time - this.lastTap.time < MULTI_TAP_MS &&
+      distance(this.lastTap, { x, y }) <= slop &&
+      this.lastTap.target === target
+    const count = isRepeat && this.lastTap ? this.lastTap.count + 1 : 1
+    this.lastTap = { x, y, time, count, target }
+    return count
+  }
+
+  private tapTargetAt(event: PointerEvent) {
+    const point = this.localPoint(event)
+    const hit = this.hitTestAtPoint(
+      {
+        x: point.x - (this.sceneModel.glyph?.x ?? 0),
+        y: point.y - (this.sceneModel.glyph?.y ?? 0),
+      },
+      this.mouseClickMargin
+    )
+    const target =
+      'pointIndex' in hit
+        ? hit.pointIndex
+        : 'pathHit' in hit
+          ? hit.pathHit.segment.key
+          : ''
+    return `${this.sceneModel.glyph?.glyphId ?? ''}|${hit.type}|${target}`
   }
 
   private handleDoubleClick() {
@@ -459,17 +570,22 @@ export class SceneController {
       }
     }
 
+    let nearest: IndexedPoint | null = null
+    let nearestDistance = Number.POSITIVE_INFINITY
     for (const hitPoint of path.iterPoints()) {
-      if (distance(point, hitPoint) <= threshold) {
-        return {
-          type: hitPoint.type === 'onCurve' ? 'point' : 'handle',
-          pointIndex: hitPoint.index,
-          selection: new Set([pointSelectionKey(hitPoint.index)]),
-        }
+      const hitDistance = distance(point, hitPoint)
+      if (hitDistance <= threshold && hitDistance < nearestDistance) {
+        nearest = hitPoint
+        nearestDistance = hitDistance
       }
     }
-
-    return null
+    return nearest
+      ? {
+          type: nearest.type === 'onCurve' ? 'point' : 'handle',
+          pointIndex: nearest.index,
+          selection: new Set([pointSelectionKey(nearest.index)]),
+        }
+      : null
   }
 
   private nearestPointOnSegment(
@@ -534,6 +650,11 @@ export class SceneController {
 
 function distance(a: { x: number; y: number }, b: { x: number; y: number }) {
   return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+const coalescedEventsOf = (event: PointerEvent) => {
+  const coalesced = event.getCoalescedEvents?.() ?? []
+  return coalesced.length > 0 ? coalesced : [event]
 }
 
 class EventStreamImpl {

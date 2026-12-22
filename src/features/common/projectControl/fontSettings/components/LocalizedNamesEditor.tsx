@@ -94,7 +94,13 @@ export function LocalizedNamesEditor({
                 +
               </Button>
             </HStack>
-            <Grid templateColumns="240px 1fr min-content" gap={2}>
+            <Grid
+              templateColumns={{
+                base: '1fr 1fr min-content',
+                md: '240px 1fr min-content',
+              }}
+              gap={2}
+            >
               {entries.map(([language, value]) => (
                 <Fragment key={`${nameKey}-${language}`}>
                   <Field.Root>

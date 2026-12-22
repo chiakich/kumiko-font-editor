@@ -125,7 +125,8 @@ export class PointerTool extends BaseTool {
     const transformHandle = getTransformHandleAtPoint(
       point,
       this.sceneModel.selectionTransformBounds,
-      this.canvasController.magnification
+      this.canvasController.magnification,
+      initialEvent.pointerType === 'touch' ? 14 : undefined
     )
     const hit = this.sceneController.hitTestAtPoint(
       point,

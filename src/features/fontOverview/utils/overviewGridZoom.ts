@@ -17,6 +17,7 @@ export interface ParsedOverviewGridSizeInput {
 }
 
 export const DEFAULT_OVERVIEW_GRID_SIZE_PX = 120
+export const NARROW_OVERVIEW_GRID_SIZE_PX = 80
 export const MIN_OVERVIEW_GRID_SIZE_PX = 12
 export const MAX_OVERVIEW_GRID_SIZE_PX = 280
 export const OVERVIEW_GRID_SIZE_STEP_BY_UNIT: Record<

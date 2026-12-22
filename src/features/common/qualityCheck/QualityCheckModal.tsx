@@ -299,7 +299,7 @@ function QualityCheckDialog({
               <Stack gap={4}>
                 <SimpleGrid
                   columns={{
-                    base: 1,
+                    base: 2,
                     md: summary.deletedCount === null ? 5 : 6,
                   }}
                   gap={3}
@@ -413,7 +413,7 @@ function SummaryTile({
     <Box
       borderWidth={1}
       borderColor="border"
-      bg={tone ? `${tone}.50` : 'card'}
+      bg={tone ? `${tone}.subtle` : 'card'}
       p={3}
     >
       <Text fontSize="xs" color="mutedForeground" fontWeight="800">

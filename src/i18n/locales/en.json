@@ -1172,5 +1172,15 @@
     "kernHorizontal": "Horizontal kern",
     "kernVertical": "Vertical vkrn",
     "kernVerticalChipHint": "This project has vertical kerning. HarfBuzz does not apply vkrn on its own — enable the vkrn feature above to see it."
+  },
+  "workspaceLayout": {
+    "navigation": "Switch panels",
+    "overviewLeft": "Search and groups",
+    "overviewCenter": "Glyphs",
+    "overviewRight": "Project and info",
+    "editorLeft": "Components",
+    "editorCenter": "Canvas",
+    "editorRight": "Properties",
+    "openEditor": "Edit {{glyph}}"
   }
 }

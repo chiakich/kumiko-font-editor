@@ -73,6 +73,7 @@ interface OverviewSearchInputProps {
   overviewSearchOptions: OverviewSearchOptionsState
   onSearchOptionsChange: (options: Partial<OverviewSearchOptionsState>) => void
   onSearchQueryChange: (value: string) => void
+  onSubmit: () => void
 }
 
 export function OverviewSearchInput({
@@ -80,6 +81,7 @@ export function OverviewSearchInput({
   overviewSearchOptions,
   onSearchOptionsChange,
   onSearchQueryChange,
+  onSubmit,
 }: OverviewSearchInputProps) {
   const { t } = useTranslation()
   // One button triggers both, so they have to look it up by the same id.
@@ -256,7 +258,19 @@ export function OverviewSearchInput({
           pr={11}
           placeholder={t('fontOverview.searchPlaceholder')}
           value={displayedSearchQuery}
+          enterKeyHint="search"
           onChange={(event) => setLocalSearchQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter also confirms a character in an input method, which Safari
+            // reports only through the key code.
+            if (
+              event.key === 'Enter' &&
+              !event.nativeEvent.isComposing &&
+              event.keyCode !== 229
+            ) {
+              onSubmit()
+            }
+          }}
         />
       </InputGroup>
     </Box>

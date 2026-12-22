@@ -26,6 +26,7 @@ interface OverviewSidebarProps {
   onSearchQueryChange: (value: string) => void
   onSearchOptionsChange: (options: Partial<OverviewSearchOptionsState>) => void
   onSectionSelect: (sectionId: string) => void
+  onSearchSubmit: () => void
 }
 
 export function OverviewSidebar({
@@ -41,6 +42,7 @@ export function OverviewSidebar({
   onSearchQueryChange,
   onSearchOptionsChange,
   onSectionSelect,
+  onSearchSubmit,
 }: OverviewSidebarProps) {
   const { t } = useTranslation()
 
@@ -96,6 +98,7 @@ export function OverviewSidebar({
           overviewSearchOptions={overviewSearchOptions}
           onSearchOptionsChange={onSearchOptionsChange}
           onSearchQueryChange={onSearchQueryChange}
+          onSubmit={onSearchSubmit}
         />
 
         <Text fontSize="sm" color="mutedForeground" fontFamily="mono">

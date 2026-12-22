@@ -108,6 +108,8 @@ export const GlyphCard = memo(function GlyphCard({
       boxShadow="none"
       transition="background 60ms ease"
       userSelect="none"
+      // Without this a double tap zooms the page instead of opening the glyph.
+      touchAction="manipulation"
       onClick={handleClick}
       onContextMenu={handleContextMenu}
       onDoubleClick={handleDoubleClick}

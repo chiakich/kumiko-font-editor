@@ -57,7 +57,12 @@ export function RecentProjectsList({
           {t('home.noRecentProjects')}
         </Text>
       ) : (
-        <VStack align="stretch" gap={2} maxHeight="300px" overflowY="auto">
+        <VStack
+          align="stretch"
+          gap={2}
+          maxHeight={{ base: 'none', md: '300px' }}
+          overflowY="auto"
+        >
           {projects.map((project) => {
             const isEditing = editingId === project.id
             return (
@@ -69,8 +74,9 @@ export function RecentProjectsList({
                 borderRadius="sm"
                 justify="space-between"
                 bg="background"
+                wrap={{ base: 'wrap', md: 'nowrap' }}
               >
-                <Box flex="1" minW={0}>
+                <Box flex={{ base: '1 0 100%', md: '1' }} minW={0}>
                   {isEditing ? (
                     <Input
                       size="sm"
