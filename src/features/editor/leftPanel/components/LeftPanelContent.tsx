@@ -9,6 +9,7 @@ import { ComponentSearchSection } from '@/features/editor/leftPanel/components/C
 import { GlyphPreviewCard } from '@/features/editor/leftPanel/components/GlyphPreviewCard'
 import { GlyphPreviewStrip } from '@/features/editor/leftPanel/components/GlyphPreviewStrip'
 import { LeftPanelHeader } from '@/features/editor/leftPanel/components/LeftPanelHeader'
+import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
 import { useGlyphReferenceSearch } from '@/features/editor/leftPanel/hooks/useGlyphReferenceSearch'
 
 interface LeftPanelContentProps {
@@ -104,7 +105,7 @@ export function LeftPanelContent({
 
   return (
     <>
-      <VStack align="stretch" gap={3} mb={4}>
+      <VStack align="stretch" gap={3} mb={4} flexShrink={0}>
         <LeftPanelHeader
           hasSelectedGlyph={Boolean(selectedGlyph)}
           isCjkGlyph={isCjkGlyph}
@@ -119,6 +120,13 @@ export function LeftPanelContent({
             onSelectComponent={setSelectedComponent}
           />
         ) : null}
+        {isCjkGlyph && selectedGlyph ? (
+          <PartFormSection
+            key={selectedComponent ?? searchState.activeComponent}
+            component={selectedComponent ?? searchState.activeComponent}
+            glyph={selectedGlyph}
+          />
+        ) : null}
 
         <HStack justify="space-between" align="center">
           <Text fontSize="sm" color="mutedForeground" fontFamily="mono">
@@ -127,8 +135,8 @@ export function LeftPanelContent({
           </Text>
         </HStack>
       </VStack>
-      <Separator mb={4} borderColor="haze" opacity={0.55} />
-      <Stack height="100%" minH={0} gap={3}>
+      <Separator mb={4} flexShrink={0} borderColor="haze" opacity={0.55} />
+      <Stack flex="1 0 auto" gap={3}>
         <GlyphPreviewStrip
           glyphMap={glyphMap}
           previewGlyphId={previewGlyph?.id ?? null}

@@ -34,7 +34,7 @@ const PREVIEW_ASCENDER = 900
 const PREVIEW_DESCENDER = -220
 const PREVIEW_FLIP_BASELINE = 800
 
-const buildPathSvg = (layer: GlyphLayerData) => {
+export const buildPathSvg = (layer: Pick<GlyphLayerData, 'paths'>) => {
   const contours = layer.paths.map((path) => ({
     isClosed: path.closed,
     points: path.nodes.map((node, index) => {

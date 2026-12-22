@@ -116,6 +116,8 @@ export interface GlobalState {
   previewGlyphMetrics: { glyphId: string; metrics: GlyphMetrics } | null
   // Ghost outline previewed in the editor before inserting a component copy.
   componentGhostPaths: PathData[] | null
+  // Outlines a part replacement would add and remove, shown before it applies.
+  partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
   // Destination region of the searched component, in glyph font units.
   componentTargetRect: {
     xMin: number
@@ -344,6 +346,11 @@ export interface GlobalState {
   ) => void
   updateGlyphMetrics: (glyphId: string, metrics: Partial<GlyphMetrics>) => void
   createPath: (glyphId: string, path: PathData) => void
+  replacePaths: (
+    glyphId: string,
+    removedPathIds: string[],
+    paths: PathData[]
+  ) => string[]
   appendNodesToPath: (
     glyphId: string,
     pathId: string,
@@ -442,6 +449,9 @@ export interface GlobalState {
   }) => void
   setPreviewGlyphMetrics: (glyphId: string, metrics: GlyphMetrics) => void
   setComponentGhostPaths: (paths: PathData[] | null) => void
+  setPartReplacementPreview: (
+    preview: GlobalState['partReplacementPreview']
+  ) => void
   setComponentTargetRect: (
     rect: { xMin: number; yMin: number; xMax: number; yMax: number } | null
   ) => void

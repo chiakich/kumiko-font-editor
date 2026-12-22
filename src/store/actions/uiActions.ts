@@ -454,6 +454,11 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.componentGhostPaths = paths
     }),
 
+  setPartReplacementPreview: (preview: GlobalState['partReplacementPreview']) =>
+    set((state) => {
+      state.partReplacementPreview = preview
+    }),
+
   setComponentTargetRect: (
     rect: { xMin: number; yMin: number; xMax: number; yMax: number } | null
   ) =>

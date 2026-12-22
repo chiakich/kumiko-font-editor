@@ -63,6 +63,9 @@ export function CanvasWorkspace() {
 
   const fontData = useStore((state) => state.fontData)
   const componentGhostPaths = useStore((state) => state.componentGhostPaths)
+  const partReplacementPreview = useStore(
+    (state) => state.partReplacementPreview
+  )
   const componentTargetRect = useStore((state) => state.componentTargetRect)
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
   const filteredGlyphList = useStore((state) => state.filteredGlyphList)
@@ -511,6 +514,7 @@ export function CanvasWorkspace() {
     canvasControllerRef,
     canvasSize,
     componentGhostPaths,
+    partReplacementPreview,
     componentTargetRect,
     didCenterInitialGlyphRef,
     editorTextCursorIndex,
