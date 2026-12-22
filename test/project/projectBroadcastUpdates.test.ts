@@ -173,3 +173,18 @@ it('holds saving after a conflict until the user decides', async () => {
   store().updateGlyphMetrics('A', { width: 720 })
   expect(store().persistenceStatus).toBe('queued')
 })
+
+it('does not undo past a version from another tab', async () => {
+  const history = () => useStore.temporal.getState()
+  history().clear()
+  store().updateGlyphMetrics('B', { width: 700 })
+  store().updateGlyphMetrics('C', { width: 710 })
+  store().updateGlyphMetrics('A', { width: 720 })
+  await flushCurrentDraft()
+  await saveInOtherTab([makeGlyph('C', 640, 'A')])
+  await applyProjectBroadcast(message({ glyphIds: ['C'] }))
+  expect(history().pastStates).toHaveLength(1)
+
+  history().undo(3)
+  expect([widthOf('A'), widthOf('B'), widthOf('C')]).toEqual([500, 700, 640])
+})

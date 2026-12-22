@@ -16,14 +16,16 @@ const nextPersistenceRevision = (state: GlobalState) => {
   return state.persistenceQueue.revision
 }
 
-const addUnique = (values: string[], value: string) => {
-  if (!values.includes(value)) {
-    values.push(value)
-  }
+const addAll = (values: string[], added: readonly string[]) => {
+  const known = new Set(values)
+  const missing = added.filter((value) => !known.has(value))
+  return missing.length > 0 ? [...values, ...missing] : values
 }
 
-const removeValue = (values: string[], value: string) =>
-  values.filter((item) => item !== value)
+const removeAll = (values: string[], removed: ReadonlySet<string>) =>
+  values.some((value) => removed.has(value))
+    ? values.filter((value) => !removed.has(value))
+    : values
 
 export const markProjectDirty = (state: GlobalState) => {
   const revision = nextPersistenceRevision(state)
@@ -40,46 +42,76 @@ export const markUiStateDirty = (state: GlobalState) => {
   state.persistenceQueue.uiStateRevision = revision
 }
 
-export const markGlyphDirty = (state: GlobalState, glyphId: string) => {
+export const markGlyphsDirty = (
+  state: GlobalState,
+  glyphIds: readonly string[]
+) => {
+  if (glyphIds.length === 0) {
+    return
+  }
   const revision = nextPersistenceRevision(state)
   markPersistenceQueued(state)
   state.hasLocalChanges = true
-  state.glyphEditTimes[glyphId] = Date.now()
-  addUnique(state.dirtyGlyphIds, glyphId)
-  addUnique(state.localDirtyGlyphIds, glyphId)
-  addUnique(state.persistenceQueue.glyphIds, glyphId)
-  state.persistenceQueue.glyphRevisions[glyphId] = revision
-  state.persistenceQueue.deletedGlyphIds = removeValue(
-    state.persistenceQueue.deletedGlyphIds,
-    glyphId
-  )
-  delete state.persistenceQueue.deletedGlyphRevisions[glyphId]
+  const queue = state.persistenceQueue
+  const editedAt = Date.now()
+  for (const glyphId of glyphIds) {
+    state.glyphEditTimes[glyphId] = editedAt
+    queue.glyphRevisions[glyphId] = revision
+    delete queue.deletedGlyphRevisions[glyphId]
+  }
+  state.dirtyGlyphIds = addAll(state.dirtyGlyphIds, glyphIds)
+  state.localDirtyGlyphIds = addAll(state.localDirtyGlyphIds, glyphIds)
+  queue.glyphIds = addAll(queue.glyphIds, glyphIds)
+  queue.deletedGlyphIds = removeAll(queue.deletedGlyphIds, new Set(glyphIds))
 }
+
+export const markGlyphDirty = (state: GlobalState, glyphId: string) =>
+  markGlyphsDirty(state, [glyphId])
 
 // An added glyph is dirty and must drop any pending deletion of the same id.
-export const markGlyphAdded = (state: GlobalState, glyphId: string) => {
-  markGlyphDirty(state, glyphId)
+export const markGlyphsAdded = (
+  state: GlobalState,
+  glyphIds: readonly string[]
+) => {
+  if (glyphIds.length === 0) {
+    return
+  }
+  markGlyphsDirty(state, glyphIds)
   markProjectDirty(state)
-  state.deletedGlyphIds = removeValue(state.deletedGlyphIds, glyphId)
-  state.localDeletedGlyphIds = removeValue(state.localDeletedGlyphIds, glyphId)
+  const added = new Set(glyphIds)
+  state.deletedGlyphIds = removeAll(state.deletedGlyphIds, added)
+  state.localDeletedGlyphIds = removeAll(state.localDeletedGlyphIds, added)
 }
 
+export const markGlyphAdded = (state: GlobalState, glyphId: string) =>
+  markGlyphsAdded(state, [glyphId])
+
 // A deleted glyph drops its dirty/edit-time tracking and is queued for removal.
-export const markGlyphDeleted = (state: GlobalState, glyphId: string) => {
+export const markGlyphsDeleted = (
+  state: GlobalState,
+  glyphIds: readonly string[]
+) => {
+  if (glyphIds.length === 0) {
+    return
+  }
   const revision = nextPersistenceRevision(state)
   markPersistenceQueued(state)
   state.hasLocalChanges = true
-  delete state.glyphEditTimes[glyphId]
-  state.dirtyGlyphIds = removeValue(state.dirtyGlyphIds, glyphId)
-  state.localDirtyGlyphIds = removeValue(state.localDirtyGlyphIds, glyphId)
-  state.persistenceQueue.glyphIds = removeValue(
-    state.persistenceQueue.glyphIds,
-    glyphId
-  )
-  delete state.persistenceQueue.glyphRevisions[glyphId]
-  addUnique(state.deletedGlyphIds, glyphId)
-  addUnique(state.localDeletedGlyphIds, glyphId)
-  addUnique(state.persistenceQueue.deletedGlyphIds, glyphId)
-  state.persistenceQueue.deletedGlyphRevisions[glyphId] = revision
+  const queue = state.persistenceQueue
+  for (const glyphId of glyphIds) {
+    delete state.glyphEditTimes[glyphId]
+    delete queue.glyphRevisions[glyphId]
+    queue.deletedGlyphRevisions[glyphId] = revision
+  }
+  const deleted = new Set(glyphIds)
+  state.dirtyGlyphIds = removeAll(state.dirtyGlyphIds, deleted)
+  state.localDirtyGlyphIds = removeAll(state.localDirtyGlyphIds, deleted)
+  queue.glyphIds = removeAll(queue.glyphIds, deleted)
+  state.deletedGlyphIds = addAll(state.deletedGlyphIds, glyphIds)
+  state.localDeletedGlyphIds = addAll(state.localDeletedGlyphIds, glyphIds)
+  queue.deletedGlyphIds = addAll(queue.deletedGlyphIds, glyphIds)
   markProjectDirty(state)
 }
+
+export const markGlyphDeleted = (state: GlobalState, glyphId: string) =>
+  markGlyphsDeleted(state, [glyphId])

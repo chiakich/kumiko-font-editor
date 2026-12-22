@@ -187,7 +187,7 @@ describe('glyph geometry eviction', () => {
     loadFont()
     useStore.getState().setWorkspaceView('editor')
     useStore.temporal.getState().clear()
-    useStore.getState().deleteGlyph('B')
+    useStore.getState().deleteGlyphs(['B'])
     const listed = () =>
       useStore.getState().filteredGlyphList.map((glyph) => glyph.id)
     expect(listed()).not.toContain('B')

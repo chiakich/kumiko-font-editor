@@ -7,6 +7,7 @@ import type { ProjectDraftSavedMessage } from '@/lib/project/projectBroadcast'
 import { getProjectBroadcastAction } from '@/lib/project/projectBroadcastPolicy'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { useStore } from '@/store'
+import { forgetGlyphHistory } from '@/store/history'
 
 const MAX_RELOAD_TRIES = 3
 
@@ -45,6 +46,10 @@ const mergeSavedGlyphs = async (message: ProjectDraftSavedMessage) => {
     { geometryOnly: true }
   )
   store.hydrateExternalGlyphDeletions(message.deletedGlyphIds)
+  forgetGlyphHistory(useStore.temporal, [
+    ...message.glyphIds,
+    ...message.deletedGlyphIds,
+  ])
   store.hydratePersistedLocalChanges(
     [...new Set([...store.localDirtyGlyphIds, ...unsentGlyphIds])],
     store.localDeletedGlyphIds

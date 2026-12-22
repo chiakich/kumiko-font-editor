@@ -64,8 +64,6 @@ export const reloadProjectFromPersistence = async (
     sanitizeGlyphEditTimes(glyphEditTimes)
   )
   store.hydrateGlyphGeometry(openGlyphs)
-  // Undoing past this point would bring back the version just replaced.
-  useStore.temporal.getState().clear()
 
   // Loading a project opens its overview; the user was in the middle of this.
   const glyphs = project.fontData!.glyphs
