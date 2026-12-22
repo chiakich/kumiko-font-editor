@@ -10,7 +10,10 @@ export interface RuleContextValue {
   advanceField: 'xAdvance' | 'yAdvance'
   classById: ReadonlyMap<string, GlyphClass>
   fontData: FontData | null
+  // The glyph being looked at, drawn for every class that contains it.
+  focusGlyphId?: string
   state: OpenTypeFeaturesState
+  onStateChange: (next: OpenTypeFeaturesState) => void
   isIncomplete: (rule: Rule) => boolean
 }
 

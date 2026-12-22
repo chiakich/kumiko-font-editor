@@ -9,6 +9,7 @@ import {
 } from '@/lib/openTypeFeatures'
 import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import { registerLookup } from '@/lib/openTypeFeatures/languageSystems'
+import { getNestedLookupReferences } from '@/lib/openTypeFeatures/ruleReferences'
 
 // The rule kinds the visual editor can author from scratch. Everything else
 // still enters through FEA code or import.
@@ -17,6 +18,7 @@ export type CreatableRuleKind =
   | 'ligatureSubstitution'
   | 'pairPositioning'
   | 'singlePositioning'
+  | 'contextualSubstitution'
 
 interface RuleShape {
   table: 'GSUB' | 'GPOS'
@@ -70,6 +72,19 @@ const RULE_SHAPES: Record<CreatableRuleKind, RuleShape> = {
       meta: { origin: 'manual', userOverridden: true, dirty: true },
     }),
   },
+  contextualSubstitution: {
+    table: 'GSUB',
+    lookupType: 'chainingContextSubst',
+    makeBlankRule: (id) => ({
+      id,
+      kind: 'contextualSubstitution',
+      mode: 'chaining',
+      backtrack: [],
+      input: [{ selector: { kind: 'glyph', glyph: '' }, lookupIds: [] }],
+      lookahead: [],
+      meta: { origin: 'manual', userOverridden: true, dirty: true },
+    }),
+  },
 }
 
 export const isCreatableRuleKind = (
@@ -80,12 +95,26 @@ export const VALID_FEATURE_TAG = /^[a-z][a-z0-9]{3}$/
 
 // Ids only need to be unique within the state; a numeric suffix over the
 // existing set keeps them readable and deterministic per call.
-const uniqueId = (prefix: string, existing: ReadonlySet<string>) => {
+export const uniqueId = (prefix: string, existing: ReadonlySet<string>) => {
   let index = 1
   while (existing.has(`${prefix}_${index}`)) {
     index += 1
   }
   return `${prefix}_${index}`
+}
+
+export const nextNumberedTag = (
+  prefix: 'ss' | 'cv',
+  used: ReadonlySet<string>
+) => {
+  const last = prefix === 'ss' ? 20 : 99
+  for (let number = 1; number <= last; number += 1) {
+    const tag = `${prefix}${String(number).padStart(2, '0')}`
+    if (!used.has(tag)) {
+      return tag
+    }
+  }
+  return null
 }
 
 const collectRuleIds = (state: OpenTypeFeaturesState) =>
@@ -162,9 +191,11 @@ export function deleteLookupRule(
   lookupId: string,
   ruleId: string
 ): OpenTypeFeaturesState {
-  return {
-    ...state,
-    lookups: state.lookups.map((lookup) =>
+  const deleted = state.lookups
+    .find((lookup) => lookup.id === lookupId)
+    ?.rules.find((rule) => rule.id === ruleId)
+  const lookups = state.lookups.map(
+    (lookup): LookupRecord =>
       lookup.id === lookupId
         ? {
             ...lookup,
@@ -172,6 +203,22 @@ export function deleteLookupRule(
             rules: lookup.rules.filter((rule) => rule.id !== ruleId),
           }
         : lookup
+  )
+  // Lookups written only for this rule go with it.
+  const helperIds = new Set(deleted ? getNestedLookupReferences(deleted) : [])
+  const usedIds = new Set([
+    ...state.features.flatMap((feature) =>
+      feature.entries.flatMap((entry) => entry.lookupIds)
+    ),
+    ...lookups.flatMap((lookup) =>
+      lookup.rules.flatMap(getNestedLookupReferences)
+    ),
+  ])
+  return {
+    ...state,
+    lookups: lookups.filter(
+      ({ id, origin }) =>
+        !helperIds.has(id) || usedIds.has(id) || origin !== 'manual'
     ),
   }
 }

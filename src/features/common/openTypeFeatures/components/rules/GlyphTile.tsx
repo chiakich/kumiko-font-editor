@@ -33,15 +33,18 @@ export function GlyphTile({
   isCompact = false,
 }: GlyphTileProps) {
   const { t } = useTranslation()
-  const { classById, fontData, state } = useRuleContext()
+  const { classById, focusGlyphId, fontData, state } = useRuleContext()
   const openGlyphInEditor = useOpenGlyphInEditor()
   const [isPickerOpen, setIsPickerOpen] = useState(false)
 
   const isEmpty = value.kind === 'glyph' && !value.glyph
-  const sampleId = getSampleGlyph(value, state, fontData)
-  const glyph = sampleId ? fontData?.glyphs[sampleId] : undefined
   const glyphClass =
     value.kind === 'class' ? classById.get(value.classId) : undefined
+  const sampleId =
+    focusGlyphId && glyphClass?.glyphs.includes(focusGlyphId)
+      ? focusGlyphId
+      : getSampleGlyph(value, state, fontData)
+  const glyph = sampleId ? fontData?.glyphs[sampleId] : undefined
   const name = isEmpty
     ? t('featureWorkspace.chooseGlyph')
     : selectorToText(value, state)

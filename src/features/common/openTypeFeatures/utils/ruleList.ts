@@ -42,7 +42,7 @@ export const listFeatureLookups = (
     .filter((lookup): lookup is LookupRecord => Boolean(lookup))
 }
 
-const describeLanguages = (feature: FeatureRecord, lookupId: string) => {
+export const describeLanguages = (feature: FeatureRecord, lookupId: string) => {
   const entries = feature.entries.filter((entry) =>
     entry.lookupIds.includes(lookupId)
   )
@@ -123,6 +123,7 @@ const MOVES_SINGLE_GLYPHS = new Set(
   'palt halt vpal vhal valt cpsp lfbd rtbd'.split(' ')
 )
 const HAS_NO_RULE_EDITOR = new Set('mark mkmk abvm blwm curs'.split(' '))
+const CONTEXTUAL = new Set(['calt', 'rclt'])
 const FRACTIONS = new Set(['frac', 'afrc'])
 
 const getUsualRuleKinds = (tag: string): CreatableRuleKind[] => {
@@ -136,7 +137,11 @@ const getUsualRuleKinds = (tag: string): CreatableRuleKind[] => {
     return ['pairPositioning']
   }
   if (FRACTIONS.has(tag)) {
-    return ['singleSubstitution', 'ligatureSubstitution']
+    return [
+      'singleSubstitution',
+      'ligatureSubstitution',
+      'contextualSubstitution',
+    ]
   }
   switch (getFeatureGroup(tag)) {
     case 'ligatures':
@@ -144,13 +149,20 @@ const getUsualRuleKinds = (tag: string): CreatableRuleKind[] => {
     case 'spacing':
       return ['pairPositioning']
     case 'language':
-      return ['singleSubstitution', 'ligatureSubstitution']
+      return CONTEXTUAL.has(tag)
+        ? ['contextualSubstitution']
+        : [
+            'singleSubstitution',
+            'ligatureSubstitution',
+            'contextualSubstitution',
+          ]
     case 'other':
       return [
         'singleSubstitution',
         'ligatureSubstitution',
         'pairPositioning',
         'singlePositioning',
+        'contextualSubstitution',
       ]
     default:
       return ['singleSubstitution']

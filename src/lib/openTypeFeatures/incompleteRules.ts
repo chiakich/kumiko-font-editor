@@ -30,6 +30,18 @@ export const isRuleIncomplete = (
       return !hasContent(rule.left) || !hasContent(rule.right)
     case 'singlePositioning':
       return !hasContent(rule.target)
+    case 'contextualSubstitution':
+    case 'contextualPositioning': {
+      const context = [...rule.backtrack, ...rule.lookahead]
+      return (
+        !context.every(hasContent) ||
+        !rule.input.every((input) => hasContent(input.selector)) ||
+        // Just added. An imported one keeps later rules from applying.
+        (rule.meta.origin === 'manual' &&
+          context.length === 0 &&
+          rule.input.every((input) => !input.lookupIds?.length))
+      )
+    }
     default:
       return false
   }
