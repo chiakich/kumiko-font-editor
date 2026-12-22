@@ -507,3 +507,26 @@ it.each([2, 3] as const)(
     ])
   }
 )
+
+it('reads octal escapes and keys that are numbers', async () => {
+  expect(
+    parse(
+      '{ code = "sub a by b;\\012sub c by d;\\0121"; value = { 400 = 80; 1.0 = 2; }; }'
+    )
+  ).toEqual({
+    code: 'sub a by b;\nsub c by d;\n1',
+    value: { 400: 80, '1.0': 2 },
+  })
+
+  const mapping =
+    'customParameters = ( { name = "Axis Mappings"; value = { wght = { 400 = 80; }; }; } );'
+  const text = FILES[2]
+    .replaceAll('\\n', '\\012')
+    .replace('unitsPerEm', `${mapping}\nunitsPerEm`)
+  await save(text, 'octal')
+  const document = parse(await exportAs('octal', 2))
+  expect(document.features).toEqual(parse(FILES[2]).features)
+  expect(document.customParameters).toEqual([
+    { name: 'Axis Mappings', value: { wght: { 400: 80 } } },
+  ])
+})
