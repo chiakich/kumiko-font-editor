@@ -3,6 +3,7 @@ import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRule
 import { splitGlyphList } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import type {
   AnchorPoint,
+  GlyphSelector,
   OpenTypeFeaturesState,
   Rule,
 } from '@/lib/openTypeFeatures/types'
@@ -12,24 +13,69 @@ export const MISSING_GLYPH = 'missing-glyph'
 
 type HasGlyph = (glyphId: string) => boolean
 
+const isInFont = (name: string, hasGlyph: HasGlyph) => {
+  if (name === 'NULL' || hasGlyph(name)) return true
+  const escaped = /^\\(?:(\d+)|(.+))$/.exec(name)
+  return Boolean(
+    escaped && hasGlyph(escaped[2] ?? `cid${escaped[1].padStart(5, '0')}`)
+  )
+}
+
+// The names between the ends of a range such as a.sc-z.sc or cid1-cid9.
+const expandRange = (start: string, end: string) => {
+  if (start.length !== end.length || start === end) return null
+  let from = 0
+  while (start[from] === end[from]) from += 1
+  let to = start.length
+  while (start[to - 1] === end[to - 1]) to -= 1
+  // Digits that both ends share still belong to the number.
+  while (/\d/.test(start[from]) && /\d/.test(start[from - 1] ?? '')) from -= 1
+  while (/\d/.test(start[to - 1]) && /\d/.test(start[to] ?? '')) to += 1
+  const [first, last] = [start.slice(from, to), end.slice(from, to)]
+  const isNumber = /^\d+$/.test(first) && /^\d+$/.test(last)
+  if (!isNumber && !/^([a-z][a-z]|[A-Z][A-Z])$/.test(first + last)) return null
+  const code = (text: string) => (isNumber ? Number(text) : text.charCodeAt(0))
+  if (code(first) > code(last)) return null
+  return Array.from({ length: code(last) - code(first) + 1 }, (_, index) => {
+    const value = code(first) + index
+    const middle = isNumber
+      ? String(value).padStart(first.length, '0')
+      : String.fromCharCode(value)
+    return start.slice(0, from) + middle + start.slice(to)
+  })
+}
+
+const listRange = (name: string) => {
+  for (const { index } of name.matchAll(/-/g)) {
+    const names = expandRange(name.slice(0, index), name.slice(index + 1))
+    if (names) return names
+  }
+  return null
+}
+
+const splitMembers = (text: string) =>
+  splitGlyphList(text.replace(/\s+-\s+/g, '-'))
+
 // The names a class or rule uses can also be classes, lists and ranges.
 export const listMissingGlyphs = (
   name: string,
   hasGlyph: HasGlyph
 ): string[] => {
-  if (!name.trim() || name.startsWith('@') || hasGlyph(name)) return []
+  if (!name.trim() || name.startsWith('@') || isInFont(name, hasGlyph)) {
+    return []
+  }
   if (name.startsWith('[')) {
-    return splitGlyphList(name.slice(1, -1)).flatMap((item) =>
+    return splitMembers(name.slice(1, -1)).flatMap((item) =>
       listMissingGlyphs(item, hasGlyph)
     )
   }
-  const isRange = [...name.matchAll(/-/g)].some(
-    ({ index }) =>
-      (index === 0 && name.length === 1) ||
-      (hasGlyph(name.slice(0, index)) && hasGlyph(name.slice(index + 1)))
-  )
-  return isRange ? [] : [name]
+  return (listRange(name) ?? [name]).filter((item) => !isInFont(item, hasGlyph))
 }
+
+export const listMissingMembers = (glyphs: string[], hasGlyph: HasGlyph) =>
+  listMissingGlyphs(`[${glyphs.join(' ')}]`, hasGlyph)
+
+const BLANK: GlyphSelector = { kind: 'glyph', glyph: '' }
 
 const GLYPH_FIELDS = new Set([
   'glyph',
@@ -71,23 +117,29 @@ export const withoutMissingGlyphs = (
   hasGlyph: HasGlyph
 ): OpenTypeFeaturesState => {
   const emptyClassNames = new Set<string>()
+  const keepMembers = (text: string) =>
+    splitMembers(text).flatMap((name) => {
+      if (emptyClassNames.has(name)) return []
+      return listMissingGlyphs(name, hasGlyph).length === 0
+        ? [name]
+        : (listRange(name) ?? []).filter((item) => isInFont(item, hasGlyph))
+    })
+  const isComplete = (text: string) =>
+    listMissingGlyphs(text, hasGlyph).length === 0 &&
+    !(text.match(/@[\w.-]+/g) ?? []).some((name) => emptyClassNames.has(name))
   const keepName = (name: string): string => {
-    if (name.startsWith('[')) {
-      const kept = splitGlyphList(name.slice(1, -1))
-        .map(keepName)
-        .filter(Boolean)
-      return kept.length > 0 ? `[${kept.join(' ')}]` : ''
-    }
-    return emptyClassNames.has(name) ||
-      listMissingGlyphs(name, hasGlyph).length > 0
-      ? ''
-      : name
+    if (isComplete(name)) return name
+    if (!name.startsWith('[')) return ''
+    const kept = keepMembers(name.slice(1, -1))
+    return kept.length > 0 ? `[${kept.join(' ')}]` : ''
   }
 
   let { glyphClasses } = state
   const markClasses = state.markClasses.map((markClass) => ({
     ...markClass,
-    marks: markClass.marks.filter(({ glyph }) => keepName(glyph)),
+    marks: markClass.marks
+      .map((mark) => ({ ...mark, glyph: keepName(mark.glyph) }))
+      .filter(({ glyph }) => glyph),
   }))
   const emptyMarkClassIds = new Set(
     markClasses.filter(({ marks }) => marks.length === 0).map(({ id }) => id)
@@ -96,7 +148,9 @@ export const withoutMissingGlyphs = (
     size = emptyClassNames.size
     glyphClasses = glyphClasses.map((item) => ({
       ...item,
-      glyphs: item.glyphs.map(keepName).filter(Boolean),
+      glyphs: isComplete(`[${item.glyphs.join(' ')}]`)
+        ? item.glyphs
+        : keepMembers(item.glyphs.join(' ')),
     }))
     for (const { name, glyphs } of glyphClasses) {
       if (glyphs.length === 0) emptyClassNames.add(name)
@@ -113,24 +167,30 @@ export const withoutMissingGlyphs = (
       ? null
       : Object.fromEntries(kept)
   }
-  const keepRule = (rule: Rule): Rule[] => {
+  const keepRule = (rule: Rule): Rule => {
     const next = mapGlyphNames(rule, keepName)
-    if (next.kind === 'alternateSubstitution') {
-      return [{ ...next, alternates: next.alternates.filter(Boolean) }]
+    switch (next.kind) {
+      case 'alternateSubstitution':
+        return { ...next, alternates: next.alternates.filter(Boolean) }
+      case 'markToBase': {
+        const anchors = keepAnchors(next.anchors)
+        return anchors ? { ...next, anchors } : { ...next, baseGlyphs: BLANK }
+      }
+      case 'markToMark': {
+        const anchors = keepAnchors(next.anchors)
+        return anchors ? { ...next, anchors } : { ...next, baseMarks: BLANK }
+      }
+      case 'markToLigature': {
+        const componentAnchors = next.componentAnchors
+          .map(keepAnchors)
+          .filter((item) => item !== null)
+        return componentAnchors.length === next.componentAnchors.length
+          ? { ...next, componentAnchors }
+          : { ...next, ligatures: BLANK }
+      }
+      default:
+        return next
     }
-    if (next.kind === 'markToBase' || next.kind === 'markToMark') {
-      const anchors = keepAnchors(next.anchors)
-      return anchors ? [{ ...next, anchors }] : []
-    }
-    if (next.kind === 'markToLigature') {
-      const componentAnchors = next.componentAnchors
-        .map(keepAnchors)
-        .filter((item) => item !== null)
-      return componentAnchors.length === next.componentAnchors.length
-        ? [{ ...next, componentAnchors }]
-        : []
-    }
-    return [next]
   }
 
   const wasIncomplete = createIncompleteRuleCheck(state)
@@ -141,7 +201,7 @@ export const withoutMissingGlyphs = (
   )
   let lookups = state.lookups.map((lookup) => ({
     ...lookup,
-    rules: lookup.rules.flatMap(keepRule),
+    rules: lookup.rules.map(keepRule),
   }))
   // A contextual rule still applies, without the lookups that have no rule left.
   for (let hasChanged = true; hasChanged; ) {

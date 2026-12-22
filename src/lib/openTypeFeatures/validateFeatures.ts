@@ -4,6 +4,7 @@ import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRule
 import {
   MISSING_GLYPH,
   listMissingGlyphs,
+  listMissingMembers,
   withoutMissingGlyphs,
 } from '@/lib/openTypeFeatures/missingGlyphs'
 import {
@@ -21,6 +22,7 @@ import type {
 } from '@/lib/openTypeFeatures/types'
 import {
   isFourCharTag,
+  isPaddedTag,
   isValidGlyphClassName,
   isValidGlyphName,
   isValidLookupName,
@@ -244,13 +246,13 @@ export const validateFeatures = (
 
   for (const languageSystem of state.languagesystems) {
     if (
-      !isFourCharTag(languageSystem.script) ||
-      !isFourCharTag(languageSystem.language)
+      !isPaddedTag(languageSystem.script) ||
+      !isPaddedTag(languageSystem.language)
     ) {
       diagnostics.push(
         makeDiagnostic(
           'error',
-          'Language system script and language tags must both be 4 characters.',
+          'Language system script and language tags must be 1 to 4 characters.',
           { kind: 'global' },
           [languageSystem.id, 'tag-length']
         )
@@ -306,7 +308,7 @@ export const validateFeatures = (
         )
       )
     }
-    for (const glyph of glyphClass.glyphs.flatMap(listMissing)) {
+    for (const glyph of listMissingMembers(glyphClass.glyphs, hasGlyph)) {
       diagnostics.push(
         makeDiagnostic(
           'warning',
