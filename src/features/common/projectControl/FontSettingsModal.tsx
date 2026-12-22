@@ -186,13 +186,19 @@ export function FontSettingsModal({
     )
   }
 
-  const handleSave = () => {
-    void apply()
-    onClose()
+  const [isSaving, setIsSaving] = useState(false)
+
+  const handleSave = async () => {
+    setIsSaving(true)
+    if (await apply()) onClose()
+    setIsSaving(false)
   }
 
-  const handleClose = () =>
-    listChanges().length > 0 ? setIsAskingToDiscard(true) : onClose()
+  const handleClose = () => {
+    if (isSaving) return
+    if (listChanges().length > 0) setIsAskingToDiscard(true)
+    else onClose()
+  }
 
   return (
     <TabbedModal
@@ -206,7 +212,11 @@ export function FontSettingsModal({
           <Button variant="ghost" onClick={handleClose}>
             {t('projectControl.close')}
           </Button>
-          <Button onClick={handleSave} disabled={!fontData}>
+          <Button
+            onClick={() => void handleSave()}
+            disabled={!fontData}
+            loading={isSaving}
+          >
             {t('projectControl.apply')}
           </Button>
         </>

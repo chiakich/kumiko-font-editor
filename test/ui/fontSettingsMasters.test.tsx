@@ -61,14 +61,25 @@ const makeGlyph = (id: string, ids = ['Light', 'Bold']): GlyphData => ({
   },
 })
 
+const withBrace = (glyph: GlyphData): GlyphData => ({
+  ...glyph,
+  layerOrder: [...glyph.layerOrder!, 'mid'],
+  layers: {
+    ...glyph.layers,
+    mid: { ...layer('mid', 'brace', 'Bold'), braceLocation: { Weight: 50 } },
+  },
+})
+
 const open = async (projectId: string) => {
   const fontData: FontData = {
     glyphs: {
       A: makeGlyph('A'),
       B: makeGlyph('B'),
       C: makeGlyph('C', ['Light']),
+      D: makeGlyph('D', ['Bold']),
+      E: withBrace(makeGlyph('E')),
     },
-    glyphOrder: ['A', 'B', 'C'],
+    glyphOrder: ['A', 'B', 'C', 'D', 'E'],
     unitsPerEm: 1000,
     axes: { axes: [], mappings: [] },
     sources: {
@@ -136,17 +147,56 @@ it('removes a master from glyphs that are not loaded too', async () => {
     ])
   )
   expect(useStore.getState().activeMasterId).toBe('Light')
-  expect([...useStore.getState().dirtyGlyphIds].sort()).toEqual(['A', 'B'])
+  expect([...useStore.getState().dirtyGlyphIds].sort()).toEqual([
+    'A',
+    'B',
+    'D',
+    'E',
+  ])
   await flushCurrentDraft()
   for (const [id, layers] of [
     ['A', ['Light']],
     ['B', ['Light']],
     ['C', ['Light', 'copy']],
+    ['D', ['Light']],
+    ['E', ['Light', 'mid']],
   ] as const) {
     const glyph = (await loadProjectGlyphGeometry('remove', id))!
     expect(Object.keys(glyph.layers!)).toEqual(layers)
     expect(glyph.layerOrder).toEqual(layers)
+    expect(
+      Object.values(glyph.layers!).map((item) => item.associatedMasterId)
+    ).toEqual(layers.map(() => 'Light'))
   }
+})
+
+it('stays open until the settings are saved', async () => {
+  await open('slow')
+  const onClose = vi.fn()
+  let finish: (isSaved: boolean) => void = () => {}
+  renderWithProviders(
+    <FontSettingsModal
+      fontData={useStore.getState().fontData}
+      isOpen
+      onClose={onClose}
+      onSave={() => new Promise<boolean>((resolve) => (finish = resolve))}
+    />
+  )
+  const [family] = screen.getAllByRole('textbox')
+  await userEvent.type(family, 'New')
+  await clickButton('套用')
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  finish(false)
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '套用' })).toBeEnabled()
+  )
+  expect(onClose).not.toHaveBeenCalled()
+  expect(family).toHaveValue('New')
+
+  await clickButton('套用')
+  finish(true)
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
 })
 
 it('asks before it drops settings that were not applied', async () => {

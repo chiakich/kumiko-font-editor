@@ -1,5 +1,6 @@
 import { original } from 'immer'
 import { nameFirstMaster } from '@/font/firstMaster'
+import { buildEmptyMasterLayer } from '@/font/masterLayerBuilders'
 import {
   renameAxisKeys,
   renameLayerAxes,
@@ -630,6 +631,7 @@ export const buildProjectActions = (
         }
         if (removed.length > 0 || renamed.length > 0) {
           const removedSet = new Set(removed)
+          const [heir] = Object.values(nextSources)
           const changedGlyphIds: string[] = []
           for (const glyph of Object.values(state.fontData.glyphs)) {
             if (!glyph.layers) {
@@ -638,10 +640,25 @@ export const buildProjectActions = (
             const removedLayers = Object.entries(glyph.layers).filter(
               ([, layer]) => removed.some((id) => isLayerOfMaster(layer, id))
             )
-            for (const [id] of removedLayers) {
-              delete glyph.layers[id]
+            for (const [id, layer] of removedLayers) {
+              // Imports file these under the default master, wherever they are.
+              if (layer.type === 'brace' && heir) {
+                layer.associatedMasterId = heir.id
+              } else {
+                delete glyph.layers[id]
+              }
             }
-            if (removedLayers.length > 0) changedGlyphIds.push(glyph.id)
+            if (removedLayers.length > 0) {
+              changedGlyphIds.push(glyph.id)
+              // Without any layer it would count as not loaded.
+              if (heir && Object.keys(glyph.layers).length === 0) {
+                glyph.layers[heir.id] = buildEmptyMasterLayer(
+                  heir,
+                  removedLayers[0][1]
+                )
+                glyph.layerOrder = [heir.id]
+              }
+            }
             for (const id of renamed) {
               if (glyph.layers[id]) {
                 glyph.layers[id].name = nextSources[id].name

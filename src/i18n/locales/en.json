@@ -937,7 +937,7 @@
     "keepEditing": "Keep editing",
     "keep": "Keep",
     "removeMaster": "Remove this master?",
-    "removeMasterBody": "Once applied, every glyph loses the outlines, backup layers and special layers of {{name}}.",
+    "removeMasterBody": "Once applied, every glyph loses the outlines, backup layers and alternate layers of {{name}}.",
     "addMaster": "Add master",
     "addMasterMethod": "Method",
     "addMasterFromFont": "From a font file",

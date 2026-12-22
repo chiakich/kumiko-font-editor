@@ -937,7 +937,7 @@
     "keepEditing": "繼續編輯",
     "keep": "保留",
     "removeMaster": "要移除這個 master 嗎？",
-    "removeMasterBody": "套用後，每個字裡屬於 {{name}} 的輪廓、備份圖層和特殊圖層都會刪除。",
+    "removeMasterBody": "套用後，每個字裡屬於 {{name}} 的輪廓、備份圖層和替換圖層都會刪除。",
     "addMaster": "加入 master",
     "addMasterMethod": "方式",
     "addMasterFromFont": "從字型檔",
