@@ -22,6 +22,54 @@ import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 const origin = 'manual-input' as const
 const CLASS_DEFINITION = /@[\w.-]+\s*=[^;]*;/g
 
+const DEFINITION =
+  /@[\w.-]+\s*=[^;]*;|\blookup\s+([\w.-]+)[^{};]*\{[\s\S]*?\}\s*\1\s*;/g
+
+const listWords = (text: string) => text.match(/@?[\w.-]+/g) ?? []
+
+// A block that reads the same means something else when a class or lookup it
+// uses has changed.
+const dropChangedBlocks = (
+  known: Set<string>,
+  snippets: RawFeatureSnippet[]
+) => {
+  const readDefinitions = (text: string) => text.match(DEFINITION) ?? []
+  const knownDefinitions = new Set([...known].flatMap(readDefinitions))
+  const definitions = snippets
+    .filter(({ kind }) => kind === 'prefix')
+    .flatMap(({ text }) => readDefinitions(text))
+    .map((text) => ({
+      name: listWords(text)[text.startsWith('@') ? 0 : 1],
+      words: listWords(text),
+      isKnown: knownDefinitions.has(text),
+    }))
+  const changed = new Set(
+    definitions.filter(({ isKnown }) => !isKnown).map(({ name }) => name)
+  )
+  let previousSize = -1
+  while (previousSize !== changed.size) {
+    previousSize = changed.size
+    definitions
+      .filter(({ words }) => words.some((word) => changed.has(word)))
+      .forEach(({ name }) => changed.add(name))
+  }
+  return new Set(
+    [...known].filter(
+      (text) => !listWords(text).some((word) => changed.has(word))
+    )
+  )
+}
+
+// Read together, the last definition of a name would also count for the rules
+// that are kept.
+const hasChangedDefinitions = (
+  state: OpenTypeFeaturesState,
+  snippets: RawFeatureSnippet[]
+) => {
+  const known = new Set(state.rawFeatureSnippets?.map(({ text }) => text))
+  return dropChangedBlocks(known, snippets).size < known.size
+}
+
 const describeRules = (state: OpenTypeFeaturesState) =>
   JSON.stringify([
     state.languagesystems,
@@ -55,7 +103,10 @@ const readAdded = (
   state: OpenTypeFeaturesState,
   snippets: RawFeatureSnippet[]
 ) => {
-  const known = new Set(state.rawFeatureSnippets?.map(({ text }) => text))
+  const known = dropChangedBlocks(
+    new Set(state.rawFeatureSnippets?.map(({ text }) => text)),
+    snippets
+  )
   const text = joinRawFeatureSnippets(
     snippets.filter((snippet) => !known.has(snippet.text))
   )
@@ -121,6 +172,9 @@ export const appendRawFeatureText = (
   const added = repeated.size > 0 ? readAdded(state, snippets) : first
   if (
     !added ||
+    // A block that was left out defined something the others use.
+    (isRawFeatureTextClassified(first.state) &&
+      !isRawFeatureTextClassified(added.state)) ||
     (isRawFeatureTextClassified(added.state) &&
       describeRules(added.state) === describeRules(project))
   ) {
@@ -129,7 +183,13 @@ export const appendRawFeatureText = (
 
   const existing = getRawFeatureText(state)?.trimEnd()
   const isClassified = isRawFeatureTextClassified(state)
-  if (existing && isClassified && !sourceTextStillDescribes(state, existing)) {
+  const definesNamesAgain =
+    replaced.size < repeated.size && hasChangedDefinitions(project, snippets)
+  if (
+    existing &&
+    isClassified &&
+    (definesNamesAgain || !sourceTextStillDescribes(state, existing))
+  ) {
     return added.state
   }
   const joined = readText(

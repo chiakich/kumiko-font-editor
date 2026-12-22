@@ -453,3 +453,64 @@ it('keeps a new language when the kerning is the same', async () => {
     await shapeKerning(importFea(`${SYSTEMS} ${kern}`))
   )
 })
+
+const KERN_BLOCK = 'feature kern { pos @U a -50; } kern;'
+it.each([
+  ['a class', '@U = [x];', '@U = [x c];', KERN_BLOCK],
+  [
+    'a class inside a class',
+    '@I = [x]; @U = [@I];',
+    '@I = [x c]; @U = [@I];',
+    KERN_BLOCK,
+  ],
+  [
+    'a lookup',
+    'lookup K { pos x a -50; } K;',
+    'lookup K { pos x a -80; } K;',
+    'feature kern { lookup K; } kern;',
+  ],
+])(
+  'notices a newer file that only changes %s',
+  async (_, before, after, kern) => {
+    const old = `${SYSTEMS} ${before} ${kern}`
+    const text = `${SYSTEMS} ${after} ${kern}`
+    const state = importFea(old)
+    const edited = {
+      ...state,
+      lookups: [
+        ...state.lookups,
+        ...importFea('feature liga { sub f i by f_i; } liga;').lookups,
+      ],
+    }
+    for (const project of [state, edited]) {
+      expect(listConflictingFeatures(project, text)).toEqual(['kern'])
+      expect(await shapeKerning(appendRawFeatureText(project, text))).toEqual(
+        await shapeKerning(importFea(old))
+      )
+      expect(
+        await shapeKerning(appendRawFeatureText(project, text, ['kern']))
+      ).toEqual(await shapeKerning(importFea(text)))
+    }
+  }
+)
+
+it('uses a substitution class that grew', async () => {
+  const sub = (classes: string) =>
+    `${classes} feature ss01 { sub @F by @T; } ss01;`
+  const next = appendRawFeatureText(
+    importFea(sub('@F = [a]; @T = [x];')),
+    sub('@F = [a b]; @T = [x c];')
+  )
+  const glyphs = await run(generateFea(next).text, 'ab', { features: ['ss01'] })
+  expect(glyphs.map(({ name }) => name)).toEqual(['x', 'c'])
+})
+
+it('stays readable when the kept feature defined a lookup for others', async () => {
+  const state = importFea('feature kern { pos x a -50; } kern;')
+  const next = appendRawFeatureText(
+    state,
+    `feature kern { lookup KK { pos x a -60; } KK; } kern;
+     feature dist { lookup KK; } dist;`
+  )
+  expect(await kernOf(next)).toBe(550)
+})

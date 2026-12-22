@@ -58,12 +58,23 @@ const renameTaken = (
   ) {
     return records
   }
-  // An equal record that points at a renamed one is no longer equal.
+  // An equal record that points at a renamed one is no longer equal. A class
+  // points at the classes inside it by name.
+  const nameById = new Map(listNamed(records).map(({ id, name }) => [id, name]))
   for (let size = -1; size !== taken.size; ) {
     size = taken.size
     for (const item of incoming) {
       const text = textById.get(item.id)
-      if (text && [...taken].some((id) => text.includes(`"${id}"`))) {
+      if (
+        text &&
+        [...taken].some(
+          (id) =>
+            text.includes(`"${id}"`) ||
+            (nameById.get(id)?.startsWith('@') &&
+              item.id !== id &&
+              text.includes(`"${nameById.get(id)}"`))
+        )
+      ) {
         taken.add(item.id)
       }
     }
@@ -83,9 +94,19 @@ const renameTaken = (
         ? item
         : { ...item, name: nextFree(item.name, usedNames) }
     )
+  const glyphClasses = rename(renamed.glyphClasses)
+  const newNames = new Map(
+    glyphClasses.map(({ name }, index) => [
+      renamed.glyphClasses[index].name,
+      name,
+    ])
+  )
   return {
     ...renamed,
-    glyphClasses: rename(renamed.glyphClasses),
+    glyphClasses: glyphClasses.map((item) => ({
+      ...item,
+      glyphs: item.glyphs.map((glyph) => newNames.get(glyph) ?? glyph),
+    })),
     markClasses: rename(renamed.markClasses),
     lookups: rename(renamed.lookups).map((lookup, index) => {
       const oldId = records.lookups[index].id

@@ -34,8 +34,16 @@ export const listRepeatedFeatures = (
 ): RepeatedFeature[] => {
   const projectFeatureIds = new Set(project.features.map(({ id }) => id))
   const lookupById = new Map(merged.lookups.map((item) => [item.id, item]))
+  const classByName = new Map(
+    merged.glyphClasses.map(({ name, glyphs }) => [name, glyphs])
+  )
+  const expand = (glyphs: string[], inside: string[] = []): string[] =>
+    glyphs.flatMap((glyph) => {
+      const nested = inside.includes(glyph) ? null : classByName.get(glyph)
+      return nested ? expand(nested, [...inside, glyph]) : [glyph]
+    })
   const classById = new Map(
-    merged.glyphClasses.map(({ id, glyphs }) => [id, new Set(glyphs)])
+    merged.glyphClasses.map(({ id, glyphs }) => [id, new Set(expand(glyphs))])
   )
   const glyphsOf = (selector: GlyphSelector) =>
     selector.kind === 'glyph'
