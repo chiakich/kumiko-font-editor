@@ -207,10 +207,28 @@ describe('large font compile pipeline', () => {
         off.glyphs.map((glyph) => glyph.glyphId)
       )
 
+      // The preview keeps the outline table as it was and shapes the same.
+      const keptStart = performance.now()
+      pyodide.runPython(
+        `assert kumiko_compile_fea('/tmp/large-in.ttf', '/tmp/large.fea', '/tmp/large-kept.ttf', ["GSUB", "GPOS", "GDEF"], True)["ok"]`
+      )
+      const keptMs = performance.now() - keptStart
+      const isOutlineTableKept = pyodide.runPython(
+        `TTFont('/tmp/large-in.ttf').reader['CFF '] == TTFont('/tmp/large-kept.ttf').reader['CFF ']`
+      ) as boolean
+      expect(isOutlineTableKept).toBe(true)
+      const keptBytes = pyodide.FS.readFile('/tmp/large-kept.ttf') as Uint8Array
+      const kept = await shapeTextWithHarfBuzz(
+        new Uint8Array(keptBytes).buffer,
+        text,
+        { features: ['+kern', '+ss01'] }
+      )
+      expect(kept.glyphs).toEqual(on.glyphs)
+
       // Not assertions (CI machines vary), but visible in the test log so a
       // regression in pipeline cost is noticeable.
       console.info(
-        `large font pipeline: sfnt ${sfntMs.toFixed(0)}ms, feaLib compile ${compileMs.toFixed(0)}ms, fea ${Math.round(feaText.length / 1024)}KB`
+        `large font pipeline: sfnt ${sfntMs.toFixed(0)}ms, feaLib compile ${compileMs.toFixed(0)}ms (outlines kept ${keptMs.toFixed(0)}ms), fea ${Math.round(feaText.length / 1024)}KB`
       )
     }
   )
