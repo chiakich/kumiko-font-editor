@@ -69,13 +69,15 @@ import {
   kumikoGlyphRecordToGlyphData,
 } from '@/lib/project/kumikoFontDataAdapter'
 import {
+  buildMergedUfoFontInfo,
+  getDefaultUfoSource,
   getSourceUfoId,
   getUfoSource,
   isBraceUfo,
+  type KumikoProjectUfoSource,
   listDesignspaceMasters,
   listProjectUfoSources,
   resolvePulledLayerId,
-  type KumikoProjectUfoSource,
 } from '@/lib/github/sync/ufoExportSources'
 import { refreshCompositeMetrics } from '@/lib/github/sync/compositeMetrics'
 import { buildMetadata } from '@/lib/github/sync/ufoExportManifest'
@@ -310,7 +312,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   const project =
     (await input.completeProject?.(storedProject)) ?? storedProject
   const ufoSources = listProjectUfoSources(project)
-  const primarySource = ufoSources[0]
+  const primarySource = getDefaultUfoSource(project, ufoSources)
   if (!primarySource) {
     throw new Error('專案沒有可同步的 UFO 來源')
   }
@@ -1152,6 +1154,9 @@ export const applyKumikoRemoteSnapshot = async (input: {
     }
   }
 
+  const tookAnyFontInfo = ufoSources.some(({ ufoId }) =>
+    tookFile(ufoId, 'fontinfo.plist')
+  )
   await saveKumikoProjectRecord({
     ...project,
     ...(remoteFontData
@@ -1202,6 +1207,17 @@ export const applyKumikoRemoteSnapshot = async (input: {
                     ? nextBackgroundsByUfoId.get(ufo.ufoId)
                     : undefined,
                 glyphOrder: nextGlyphOrder,
+                // Masters are compared with each other, so all have to be as new
+                // as the one that was taken.
+                ...(tookAnyFontInfo && ufo.fontinfoExtra
+                  ? {
+                      fontinfoExtra: buildMergedUfoFontInfo(
+                        project,
+                        ufo,
+                        project.title || project.projectId
+                      ),
+                    }
+                  : {}),
                 ...(remoteMetadata
                   ? {
                       ...(tookFile(ufo.ufoId, 'metainfo.plist')
