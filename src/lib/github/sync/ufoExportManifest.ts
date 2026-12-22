@@ -1,4 +1,3 @@
-import { isAddedSourceId } from '@/font/firstMaster'
 import {
   serializeDesignspace,
   type DesignspaceRule,
@@ -300,7 +299,7 @@ const listImportedSources = (
   // A source whose file or layer is missing is written back as it was.
   return project.sourceData!.ufo!.designspace!.sources.flatMap((source) => {
     const match = masters.find((item) => item.source === source)
-    return match && isAddedSourceId(match.ufo.ufoId) && !match.master
+    return match && match.ufo.isAddedMaster && !match.master
       ? []
       : [{ ...source, location: match?.master?.location ?? source.location }]
   })

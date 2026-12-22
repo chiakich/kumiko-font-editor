@@ -462,6 +462,16 @@ export const applyKumikoRemoteSnapshot = async (input: {
 
   // A glyph is only gone once every master that had it dropped it.
   const droppedBy = new Map<string, Set<string>>()
+  const isUpstream = (source: KumikoProjectUfoSource) =>
+    parsedUfos.some(
+      ({ relativePath, files }) =>
+        relativePath === source.relativePath && Object.keys(files).length > 0
+    )
+  const hasDropped = (glyphName: string, source: KumikoProjectUfoSource) =>
+    droppedBy.get(glyphName)?.has(source.ufoId) ||
+    // Upstream may not have an added master yet, nor all glyphs in it.
+    (source.isAddedMaster &&
+      (!(glyphName in source.contents) || !isUpstream(source)))
   const countRemoteDeleted = (
     glyphName: string,
     source: KumikoProjectUfoSource
@@ -469,7 +479,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
     const dropped = droppedBy.get(glyphName) ?? new Set()
     droppedBy.set(glyphName, dropped.add(source.ufoId))
     delete nextContentsByUfoId.get(source.ufoId)?.[glyphName]
-    return dropped.size === ufoSources.length
+    return ufoSources.every((item) => hasDropped(glyphName, item))
   }
 
   // Only a whole-tree source carries these; a git pull filters leftovers itself.
@@ -780,8 +790,16 @@ export const applyKumikoRemoteSnapshot = async (input: {
   for (const glyphId of arrivedIds) {
     deletedIds.delete(glyphId)
   }
+  // An added master that upstream does not have still has to drop its file.
+  const ownUfoIds = new Set(
+    ufoSources.flatMap((source) =>
+      source.isAddedMaster && !isUpstream(source) ? [source.ufoId] : []
+    )
+  )
   for (const contents of [
-    ...nextContentsByUfoId.values(),
+    ...[...nextContentsByUfoId].flatMap(([ufoId, item]) =>
+      ownUfoIds.has(ufoId) ? [] : [item]
+    ),
     ...[...nextBackgroundsByUfoId.values()].flatMap((byDir) =>
       Object.values(byDir)
     ),

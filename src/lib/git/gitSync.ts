@@ -56,6 +56,7 @@ import {
   findAddedMaster,
   listNewMasterUfos,
   withAddedMastersRecorded,
+  type SentMasters,
 } from '@/lib/github/sync/ufoExportSources'
 import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
 import type { ParsedUfoFolder } from '@/lib/fontFormats/ufoFormat'
@@ -172,6 +173,7 @@ export interface GitCommitAndPushResult {
   glyphIdByPath: ReadonlyMap<string, string>
   glyphRevisions: ReadonlyMap<string, number>
   projectRevision: string | null
+  sentMasters: SentMasters
 }
 
 // Commits the unsent changes and pushes. Contributors push to their own fork, so
@@ -295,6 +297,7 @@ const sendUnsentChanges = async (
     glyphIdByPath: changes.glyphIdByPath,
     glyphRevisions: changes.glyphRevisions,
     projectRevision: changes.projectRevision,
+    sentMasters: changes.sentMasters,
   }
 }
 
@@ -669,6 +672,12 @@ const assertUfosExist = (
         findAddedMaster(project, ufoId) &&
         ![...baseOids.keys()].some(isIn))
     if (paths.length > 0 && !isOnlyOurs && !paths.some(isIn)) {
+      const added = project && findAddedMaster(project, ufoId)
+      if (added && !baseOids) {
+        throw new Error(
+          `那個版本還沒有在 Kumiko 新增的 master「${added.name}」，合併之後才能切換過去。`
+        )
+      }
       throw new Error(
         `遠端沒有「${relativePath}」，無法直接套用，請重新匯入這個專案。`
       )
@@ -1089,6 +1098,7 @@ export interface GitCommitSyncedInput {
   glyphIdByPath?: ReadonlyMap<string, string>
   glyphRevisions?: ReadonlyMap<string, number>
   projectRevision?: string | null
+  sentMasters?: SentMasters
 }
 
 // Canonical bookkeeping after a git commit. No blob baselines are written: with
@@ -1123,9 +1133,10 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
   if (!storedProject) {
     return
   }
-  const writtenPaths = new Set(input.writtenPaths)
-  const project = withAddedMastersRecorded(storedProject, (path) =>
-    writtenPaths.has(path)
+  const project = withAddedMastersRecorded(
+    storedProject,
+    input.sentMasters ?? { ufos: [] },
+    input.writtenPaths ?? []
   )
   // A held-back glyph edit stays unsent on its own record. Marking the project
   // for it too would offer font settings nobody touched. Font-level files carry

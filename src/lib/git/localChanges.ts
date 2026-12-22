@@ -41,7 +41,10 @@ import {
   type KumikoUfoExportManifest,
   type KumikoUfoExportManifestUfo,
 } from '@/lib/github/sync/ufoExportManifest'
-import { findAddedMaster } from '@/lib/github/sync/ufoExportSources'
+import {
+  findAddedMaster,
+  type SentMasters,
+} from '@/lib/github/sync/ufoExportSources'
 import {
   listSyncDirtyKumikoGlyphIds,
   loadKumikoGlyphRecords,
@@ -74,6 +77,7 @@ export interface LocalChanges {
   // What was read, so a later edit is not mistaken for what was sent.
   glyphRevisions: Map<string, number>
   projectRevision: string | null
+  sentMasters: SentMasters
 }
 
 const readText = async (worktree: GitWorktree, oid: string) =>
@@ -607,5 +611,11 @@ export const collectLocalChanges = async (input: {
     glyphIdByPath,
     glyphRevisions,
     projectRevision: storedProject ? projectRevisionOf(storedProject) : null,
+    sentMasters: {
+      ufos: manifest.ufos.filter(
+        ({ source }) => !source.ufoId.startsWith('brace:')
+      ),
+      designspacePath: manifest.designspace?.relativePath,
+    },
   }
 }

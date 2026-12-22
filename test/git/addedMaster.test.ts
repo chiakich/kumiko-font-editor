@@ -8,14 +8,15 @@ import {
   saveKumikoGlyphRecord,
   saveKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
-import { heads, resetRemote } from './fakeRemote'
+import { heads, pushBranch, resetRemote } from './fakeRemote'
 
 vi.mock('@/lib/git/remote', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/git/remote')>()),
   ...(await import('./fakeRemote')),
 }))
 
-const { BASE, glif, setup } = await import('./multiMasterHarness')
+const { BASE, NAMES, glif, setup } = await import('./multiMasterHarness')
+const { listing } = await import('./collaborationHarness')
 
 beforeEach(resetRemote)
 
@@ -83,9 +84,13 @@ const changedPaths = (
         : before[path] !== after[path]
     )
     .sort()
-const merge = (project: Project, sha: string) => {
+const merge = (
+  project: Project,
+  sha: string,
+  resolutions?: Parameters<Project['pull']>[0]
+) => {
   heads.set('owner/repo:main', sha)
-  return project.pull()
+  return project.pull(resolutions)
 }
 const sourceNames = (text: string) =>
   parseDesignspace(text, 'Font.designspace').sources.map(({ name }) => name)
@@ -265,4 +270,160 @@ it('has to be sent before switching to another version', async () => {
     await saveKumikoGlyphRecord({ ...glyph, syncDirty: 0 })
   }
   await expect(project.switchTo('other', false)).rejects.toThrow('請先送出')
+})
+
+it.each([true, false])(
+  'does not bring back a glyph that upstream deletes (sent: %s)',
+  async (isSent) => {
+    const id = `gone ${isSent}`
+    const project = await start(id)
+    if (isSent) await project.send()
+    await merge(
+      project,
+      await project.commit(
+        Object.fromEntries(
+          ['Light', 'Bold'].flatMap((name) => [
+            [`${name}.ufo/glyphs/C.glif`, null],
+            [
+              `${name}.ufo/glyphs/contents.plist`,
+              listing(NAMES.filter((glyph) => glyph !== 'C')),
+            ],
+          ])
+        ),
+        project.base
+      ),
+      {
+        'Light.ufo/glyphs/C.glif': 'takeRemote',
+        'Bold.ufo/glyphs/C.glif': 'takeRemote',
+      }
+    )
+    expect((await project.glyphs()).has('C')).toBe(false)
+    await project.setWidth('A', 'source-black', 998)
+    const sent = await project.filesAt(await project.send())
+    expect(Object.keys(sent).filter((path) => /C\.glif/.test(path))).toEqual([])
+  }
+)
+
+it.each([
+  ['lib.plist', ['Black.ufo/lib.plist']],
+  ['its glyphs', NAMES.map((name) => `Black.ufo/glyphs/${name}.glif`)],
+  ['the designspace', ['Font.designspace']],
+])('is listed once when %s is sent later', async (name, excluded) => {
+  const project = await start(`later ${name}`)
+  await project.send(excluded)
+  for (const width of [997, 998]) {
+    await project.setWidth('A', 'source-black', width)
+    const sent = await project.filesAt(await project.send())
+    expect(sent['Black.ufo/lib.plist']).toBeDefined()
+    expect(sourceNames(sent['Font.designspace'])).toEqual([
+      'Light',
+      'Bold',
+      'Black',
+    ])
+  }
+})
+
+it('keeps the file it was sent to when it is renamed meanwhile', async () => {
+  const project = await start('renamed')
+  const push = pushBranch.getMockImplementation()!
+  pushBranch.mockImplementationOnce(async (input) => {
+    const { sources } = (await loadKumikoProjectRecord('renamed'))!
+    await setRecord('renamed', {
+      updatedAt: 99,
+      sources: {
+        ...sources,
+        'source-black': { ...sources!['source-black'], name: 'Heavy' },
+      },
+    })
+    return push(input)
+  })
+  await project.send()
+  await project.setWidth('A', 'source-black', 998)
+  const sent = await project.filesAt(await project.send())
+  expect(widthOf(sent['Black.ufo/glyphs/A.glif'])).toBe('998')
+  expect(sent['Heavy.ufo/lib.plist']).toBeUndefined()
+  expect(sourceNames(sent['Font.designspace'])).toEqual([
+    'Light',
+    'Bold',
+    'Black',
+  ])
+})
+
+it.each([
+  [
+    'masters',
+    Object.fromEntries(
+      Object.entries(BASE).map(([path, text]) => [
+        path,
+        text
+          .replace('name="Light"', 'name="source-light"')
+          .replace('name="Bold"', 'name="source-bold"'),
+      ])
+    ),
+    'source-light',
+    'Light.ufo',
+  ],
+  [
+    'files',
+    Object.fromEntries(
+      Object.entries(BASE).map(([path, text]) => [
+        path.replace(/^(Light|Bold)/, 'source-$1'),
+        text.replace(/filename="/g, 'filename="source-'),
+      ])
+    ),
+    'Light',
+    'source-Light.ufo',
+  ],
+  [
+    'a single file',
+    Object.fromEntries(
+      Object.entries(only('Light.ufo')).map(([path, text]) => [
+        `source-${path}`,
+        text,
+      ])
+    ),
+    'source-Light.ufo',
+    'source-Light.ufo',
+  ],
+])('is not taken for %s named like one', async (name, files, layer, ufo) => {
+  const project = await setup(`named ${name}`, {}, files)
+  await project.setWidth('A', layer, 510)
+  const sent = await project.filesAt(await project.send())
+  expect(changedPaths(files, sent)).toEqual([`${ufo}/glyphs/A.glif`])
+})
+
+it('leaves imported brace files in place', async () => {
+  const files = {
+    ...BASE,
+    ...Object.fromEntries(
+      Object.entries(only('Light.ufo')).map(([path, text]) => [
+        path.replace('Light.ufo', 'Mid.brace.ufo'),
+        text,
+      ])
+    ),
+    'Font.designspace': BASE['Font.designspace'].replace(
+      '</sources>',
+      '<source filename="Mid.brace.ufo" name="Mid"><location><dimension name="Weight" xvalue="400"/></location></source></sources>'
+    ),
+  }
+  const project = await setup('brace', {}, files)
+  await merge(
+    project,
+    await project.commit(
+      { 'Mid.brace.ufo/glyphs/B.glif': glif('B', 560) },
+      project.base
+    )
+  )
+  expect((await project.glyphs()).get('B')!.layers.Mid.metrics.width).toBe(560)
+  await project.setWidth('A', 'Mid', 555)
+  const sent = await project.filesAt(await project.send())
+  expect(widthOf(sent['Mid.brace.ufo/glyphs/A.glif'])).toBe('555')
+})
+
+it('says why a version without it cannot be opened', async () => {
+  const project = await start('back')
+  await project.send()
+  await expect(project.switchTo('other', false)).rejects.toThrow(
+    '新增的 master「Black」'
+  )
 })
