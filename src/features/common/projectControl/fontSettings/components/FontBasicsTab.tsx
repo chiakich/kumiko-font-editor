@@ -18,6 +18,7 @@ import type { FontAxis } from '@/domain'
 import { NumberField } from '@/features/common/projectControl/fontSettings/components/fields'
 import { LocalizedNamesEditor } from '@/features/common/projectControl/fontSettings/components/LocalizedNamesEditor'
 import {
+  makeId,
   parseNumber,
   toArrayDraftValue,
   toDraftValue,
@@ -147,6 +148,7 @@ export function FontBasicsTab({
               onAxesChange([
                 ...axes,
                 {
+                  draftId: makeId('axis'),
                   name: 'weight',
                   label: t('projectControl.weight'),
                   tag: 'wght',
@@ -162,7 +164,7 @@ export function FontBasicsTab({
         </HStack>
         <Stack gap={3}>
           {axes.map((axis, index) => (
-            <Box key={index} borderWidth="1px" p={3}>
+            <Box key={axis.draftId} borderWidth="1px" p={3}>
               <SimpleGrid columns={{ base: 1, lg: 7 }} gap={3}>
                 <Field.Root>
                   <Field.Label textStyle="label">

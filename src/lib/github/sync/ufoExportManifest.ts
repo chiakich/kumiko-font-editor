@@ -3,7 +3,11 @@ import {
   type DesignspaceRule,
   type DesignspaceSourceOut,
 } from '@/lib/fontFormats/designspace'
-import { findRenamedAxes, renameAxisKeys } from '@/font/renameAxes'
+import {
+  describeAxes,
+  findRenamedAxes,
+  renameAxisKeys,
+} from '@/font/renameAxes'
 import { buildUfoLibFromFontData } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
@@ -294,8 +298,11 @@ const orderGlyphExportMetadata = <
 
 const findRenamedDesignspaceAxes = (project: KumikoProjectRecord) =>
   findRenamedAxes(
-    project.sourceData?.ufo?.designspace?.axes ?? [],
-    project.axes?.axes ?? []
+    (project.sourceData?.ufo?.designspace?.axes ?? []).map((axis) => ({
+      ...axis,
+      range: [axis.minimum, axis.default, axis.maximum],
+    })),
+    describeAxes(project.axes)
   )
 
 const listImportedSources = (

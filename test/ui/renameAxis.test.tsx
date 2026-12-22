@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto'
 
-import { screen, waitFor } from '@testing-library/react'
+import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { FontAxis, FontData, GlyphData } from '@/domain'
@@ -115,7 +115,11 @@ const open = async (
   })
   const draft = await loadProjectDraftMetadata(projectId)
   useStore.getState().loadProjectState(projectId, 'T', draft!.fontData)
-  useStore.setState({ editLocation: { Weight: 100, Width: 20 } })
+  useStore.getState().setActiveMasterId('Bold')
+  renderDialog()
+}
+
+const renderDialog = () =>
   renderWithProviders(
     <FontSettingsModal
       fontData={useStore.getState().fontData}
@@ -125,13 +129,20 @@ const open = async (
       onSave={saveFontSettings}
     />
   )
-}
 
 const rename = async (from: string, to: string) => {
   const user = userEvent.setup()
   const input = await screen.findAllByDisplayValue(from)
   await user.clear(input[0])
   await user.keyboard(to)
+}
+
+const openTab = (index: number) =>
+  userEvent.click(screen.getAllByRole('tab')[index])
+
+const reopen = () => {
+  cleanup()
+  renderDialog()
 }
 
 const apply = async () => {
@@ -171,6 +182,91 @@ it('keeps masters, instances and special layers in place under the new name', as
     Weight: 50,
     Width: 10,
   })
+  expect(useStore.getState().editLocation).toEqual({ Weight: 100, Width: 20 })
+  useStore.temporal.getState().redo()
+  expect(useStore.getState().editLocation).toEqual({ Dicke: 100, Width: 20 })
+})
+
+it('follows a name that changes again after the masters were edited', async () => {
+  await open('again')
+  await rename('Weight', 'Dicke')
+  await openTab(1)
+  await rename('Bold', 'Fett')
+  await openTab(0)
+  await rename('Dicke', 'Heft')
+  await apply()
+  const { fontData } = useStore.getState()
+  expect(fontData!.sources!.Bold).toMatchObject({
+    name: 'Fett',
+    location: { Heft: 100, Width: 20 },
+  })
+  expect(fontData!.glyphs.A.layers!.brace.braceLocation).toEqual({
+    Heft: 50,
+    Width: 10,
+  })
+})
+
+it('changes nothing when an edited name is changed back', async () => {
+  await open('back')
+  await rename('Weight', 'Dicke')
+  await openTab(1)
+  await rename('Bold', 'Fett')
+  await openTab(0)
+  await rename('Dicke', 'Weight')
+  await userEvent.click(screen.getByRole('button', { name: '套用' }))
+  const { sources } = useStore.getState().fontData!
+  expect(sources!.Bold.name).toBe('Fett')
+  expect(sources!.Bold.location).toEqual({ Weight: 100, Width: 20 })
+})
+
+it('loses no value when two axes have the same name for a while', async () => {
+  await open('same')
+  await rename('Weight', 'Width')
+  await openTab(1)
+  await rename('Bold', 'Fett')
+  await openTab(0)
+  await apply()
+  const { sources } = useStore.getState().fontData!
+  expect(sources!.Bold.location).toEqual({ Weight: 100, Width: 20 })
+
+  reopen()
+  await rename('Width', 'Weight')
+  await apply()
+  const { fontData } = useStore.getState()
+  expect(fontData!.sources!.Bold.location).toEqual({ Weight: 100, Width: 20 })
+  const { layers } = (await loadProjectGlyphGeometry('same', 'A'))!
+  expect(layers!.brace.braceLocation).toEqual({ Weight: 50, Width: 10 })
+})
+
+it('keeps the masters on their axis when a new one of the same name is renamed', async () => {
+  await open('added')
+  await rename('Weight', 'weight')
+  await apply()
+  reopen()
+  await userEvent.click(screen.getAllByRole('button', { name: '新增' }).at(-1)!)
+  await apply()
+  reopen()
+  const user = userEvent.setup()
+  await user.clear((await screen.findAllByDisplayValue('weight')).at(-1)!)
+  await user.keyboard('grade')
+  await apply()
+  const { axes, sources } = useStore.getState().fontData!
+  expect(axes!.axes.map(({ name }) => name)).toEqual([
+    'weight',
+    'Width',
+    'grade',
+  ])
+  expect(sources!.Bold.location).toEqual({ weight: 100, Width: 20 })
+})
+
+it('can take the name of an axis that was removed', async () => {
+  await open('removed')
+  await userEvent.click(screen.getAllByRole('button', { name: '移除' })[1])
+  await rename('Weight', 'Width')
+  await apply()
+  const { fontData } = useStore.getState()
+  expect(fontData!.sources!.Bold.location).toEqual({ Width: 100 })
+  expect(fontData!.glyphs.A.layers!.brace.braceLocation).toEqual({ Width: 50 })
 })
 
 it('can swap the names of two axes', async () => {
@@ -228,11 +324,20 @@ it('renames the axes of what a designspace says beside the masters', async () =>
 })
 
 it('finds axes that were renamed since a file was read', () => {
-  const file = [axis('Weight', 'wght'), axis('Width', 'wdth')]
-  const now = (...names: [string, string][]) =>
+  const weight = [100, 400, 900]
+  const width = [75, 100, 125]
+  const file = [
+    { name: 'Weight', tag: 'wght', range: weight },
+    { name: 'Width', tag: 'wdth', range: width },
+  ]
+  const now = (...axes: [string, string, number[]?][]) =>
     findRenamedAxes(
       file,
-      names.map(([name, tag]) => axis(name, tag))
+      axes.map(([name, tag, range = tag === 'wght' ? weight : width]) => ({
+        name,
+        tag,
+        range,
+      }))
     )
   expect(now(['Weight', 'wght'], ['Width', 'wdth'])).toEqual({})
   expect(now(['Weight', 'wght'], ['Breite', 'wdth'])).toEqual({
@@ -242,6 +347,10 @@ it('finds axes that were renamed since a file was read', () => {
     Weight: 'Width',
     Width: 'Weight',
   })
-  expect(now(['Slant', 'slnt'], ['Width', 'wdth'])).toEqual({ Weight: 'Slant' })
+  expect(now(['Weight', 'wdth', weight], ['Width', 'wght', width])).toEqual({})
+  expect(now(['Dicke', 'DICK', weight], ['Width', 'wdth'])).toEqual({
+    Weight: 'Dicke',
+  })
+  expect(now(['Slant', 'slnt', [-9, 0, 0]], ['Width', 'wdth'])).toEqual({})
   expect(now(['Width', 'wdth'])).toEqual({})
 })

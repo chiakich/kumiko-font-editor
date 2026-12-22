@@ -1,19 +1,42 @@
-import type { FontAxis } from '@/domain'
+import type { FontAxes } from '@/domain'
 
 // From the old name of an axis to its new one.
 export type RenamedAxes = Record<string, string>
-type NamedAxis = Pick<FontAxis, 'name' | 'tag'>
+
+export interface NamedAxis {
+  name: string
+  tag: string
+  /** Lowest, default and highest value */
+  range?: number[]
+}
+
+export const describeAxes = (axes: FontAxes | undefined): NamedAxis[] =>
+  (axes?.axes ?? []).map(({ name, tag, minValue, defaultValue, maxValue }) => ({
+    name,
+    tag,
+    range: [minValue, defaultValue, maxValue],
+  }))
 
 export const renameAxisKeys = <T>(
   byName: Record<string, T>,
   renamed: RenamedAxes
-): Record<string, T> =>
-  Object.fromEntries(
-    Object.entries(byName).map(([name, value]) => [
-      Object.hasOwn(renamed, name) ? renamed[name] : name,
-      value,
-    ])
+): Record<string, T> => {
+  const taken = new Set(
+    Object.keys(byName).flatMap((name) =>
+      Object.hasOwn(renamed, name) ? [renamed[name]] : []
+    )
   )
+  return Object.fromEntries(
+    Object.entries(byName).flatMap(([name, value]) =>
+      Object.hasOwn(renamed, name)
+        ? [[renamed[name], value]]
+        : // What a removed axis left behind must not replace a real value.
+          taken.has(name)
+          ? []
+          : [[name, value]]
+    )
+  )
+}
 
 // For names that were written before the axes were renamed.
 export const findRenamedAxes = (
@@ -33,11 +56,16 @@ export const findRenamedAxes = (
       }
     }
   }
+  const hasSameRange = (a: NamedAxis, b: NamedAxis) =>
+    a.range !== undefined && a.range.join() === b.range?.join()
   match((a, b) => a.name === b.name && a.tag === b.tag)
+  match((a, b) => a.tag === b.tag && hasSameRange(a, b))
+  match((a, b) => a.name === b.name && hasSameRange(a, b))
   match((a, b) => a.tag === b.tag)
   match((a, b) => a.name === b.name)
+  // Another axis in its place is not the same axis renamed.
   if (before.length === after.length && pairs.size === before.length - 1) {
-    match(() => true)
+    match(hasSameRange)
   }
   return Object.fromEntries(
     [...pairs].flatMap(([{ name: old }, { name }]) =>
