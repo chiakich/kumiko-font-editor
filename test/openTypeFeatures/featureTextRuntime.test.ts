@@ -811,3 +811,49 @@ it('reads thousands of classes that begin the same without delay', () => {
   expect(new Set(glyphClasses.map(({ id }) => id)).size).toBe(5000)
   expect(performance.now() - startedAt).toBeLessThan(3000)
 })
+
+it.each([
+  ['nothing shares an id', 'feature ss01 { sub a by b; } ss01;'],
+  [
+    'classes share an id',
+    '@x.a = [f]; @x_a = [i]; feature ss01 { sub a by b; } ss01; feature kern { pos @x.a x 5; pos @x_a x 9; } kern;',
+  ],
+])('keeps the order of lookups of a project when %s', async (_, text) => {
+  const read = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
+    { asVersion: 3 }
+  )
+  const own = importFea('feature ss02 { sub b by c; } ss02;')
+  const [section] = read.sourceSections
+  const saved: OpenTypeFeaturesState = {
+    ...read,
+    lookups: [...read.lookups, { ...own.lookups[0], id: 'own' }],
+    features: [
+      ...read.features,
+      {
+        ...own.features[0],
+        id: 'own_feature',
+        entries: own.features[0].entries.map((entry) => ({
+          ...entry,
+          lookupIds: ['own'],
+        })),
+      },
+    ],
+    sourceSections: [
+      { ...section, meta: { ...section.meta, classifierVersion: 3 } },
+    ],
+  }
+  const shaped = await run(
+    generateFea(upgradeRawFeatureRules(saved)).text,
+    'a',
+    { features: ['+ss01', '+ss02'] }
+  )
+  expect(shaped.map(({ name }) => name)).toEqual(['c'])
+})
+
+it('knows inline classes that Kumiko named in the file', () => {
+  const { glyphClasses } = importFea(
+    '@KumikoRawInline_x_c = [x c]; feature kern { pos a [x c] -80; } kern;'
+  )
+  expect(glyphClasses).toHaveLength(1)
+})

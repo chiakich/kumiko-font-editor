@@ -302,6 +302,13 @@ const parseRawFeatureText = (
     glyphClasses.push(glyphClass)
     glyphClassById.set(classId, glyphClass)
     glyphClassGlyphsByName.set(className, glyphs)
+    const key = glyphs.join(' ')
+    if (
+      className.startsWith(INLINE_CLASS_PREFIX) &&
+      !inlineGlyphClassIdByKey.has(key)
+    ) {
+      inlineGlyphClassIdByKey.set(key, classId)
+    }
     workingText = blankRange(
       workingText,
       match.index ?? 0,
