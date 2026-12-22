@@ -884,6 +884,10 @@
       "validation-errors": {
         "message": "Validation errors must be fixed before feature compilation or export can run.",
         "title": "OpenType feature state has errors"
+      },
+      "unfinished-rules": {
+        "message": "These rules are left out of the font. The feature workspace marks them.",
+        "title": "Some feature rules are not finished"
       }
     },
     "featureCodeIsOrganizedByScript": "Feature code is organized by script/language entries and the lookups they reference.",

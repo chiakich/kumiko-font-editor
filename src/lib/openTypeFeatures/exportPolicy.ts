@@ -1,4 +1,5 @@
 import type { CompilerRuntimeStatus } from '@/lib/openTypeFeatures/compilerTypes'
+import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
 import { hasRawFeatureText } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import type {
   ExportPolicy,
@@ -12,6 +13,7 @@ export type OpenTypeExportWarningSeverity = 'info' | 'warning' | 'error'
 
 export type OpenTypeExportWarningCode =
   | 'validation-errors'
+  | 'unfinished-rules'
   | 'compiler-runtime-not-configured'
   | 'unsupported-lookups'
   | 'feature-variations'
@@ -118,6 +120,22 @@ const getValidationWarning = (
     } must be fixed before feature compilation or export can run.`,
   }
 }
+
+const getUnfinishedRulesWarning = (
+  state: OpenTypeFeaturesState
+): OpenTypeExportWarning | null =>
+  state.lookups.some((lookup) =>
+    lookup.rules.some(createIncompleteRuleCheck(state))
+  )
+    ? {
+        id: 'open-type-export-unfinished-rules',
+        code: 'unfinished-rules',
+        severity: 'warning',
+        title: 'Some feature rules are not finished',
+        message:
+          'These rules are left out of the font. The feature workspace marks them.',
+      }
+    : null
 
 const getPreservePolicyWarning = (
   policy: ExportPolicy,
@@ -294,6 +312,7 @@ export const deriveOpenTypeExportWarnings = (
   const hasEdits = getManagedEdits(state, options.hasGeneratedFeatureEdits)
   return [
     getValidationWarning(options.diagnostics),
+    getUnfinishedRulesWarning(state),
     getCompilerRuntimeWarning(state, hasEdits, options.compilerRuntimeStatus),
     getPreservePolicyWarning(state.exportPolicy, hasEdits),
     getRebuildPolicyWarning(state, hasEdits),
