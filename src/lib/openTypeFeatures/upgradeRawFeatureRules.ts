@@ -123,7 +123,7 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
       rawFeatureSnippets: snippets,
       sourceSections: [{ ...section, recordRefs: [] }],
     },
-    { acceptsMisread: true }
+    { asVersion: Number(section.meta?.classifierVersion ?? 1) }
   )
   const refIds = new Set(section.recordRefs.map(({ id }) => id))
   if (

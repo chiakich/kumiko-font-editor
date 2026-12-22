@@ -193,7 +193,7 @@ it.each([
 ])('keeps the file of a project saved by version 2: %#', (text) => {
   const read = classifyRawFeatureTextSource(
     setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
-    { acceptsMisread: true }
+    { asVersion: 2 }
   )
   const upgraded = upgradeRawFeatureRules({
     ...read,
@@ -318,7 +318,7 @@ it.each(Object.entries(KEPT_AS_CODE))(
   (_, text) => {
     const read = classifyRawFeatureTextSource(
       setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
-      { acceptsMisread: true }
+      { asVersion: 2 }
     )
     expect(isRawFeatureTextClassified(read)).toBe(true)
     const [section] = read.sourceSections
@@ -369,7 +369,7 @@ it('keeps rules made by hand that use what the text defines', () => {
       `lookup Q { sub f i by f_i; } Q;
       feature ccmp { sub a by b; sub b by c c; } ccmp;`
     ),
-    { acceptsMisread: true }
+    { asVersion: 2 }
   )
   const byHand = withoutVersion({
     ...read,
@@ -772,4 +772,42 @@ feature salt { sub @x.a' lookup A x; sub @x_a' lookup B x; } salt;`)
     features: ['+salt'],
   })
   expect(shaped.map(({ name }) => name)).toEqual(['a.alt', 'x', 'b.alt', 'x'])
+})
+
+it.each([
+  '@x.a = [a]; @x_a = [b]; # mine\nfeature kern { pos @x.a x -80; pos @x_a x -20; } kern;',
+  '# mine\nmarkClass [a] <anchor 1 1> @M.a; markClass [b] <anchor 2 2> @M_a; feature mark { pos base x <anchor 1 1> mark @M.a; pos base c <anchor 1 1> mark @M_a; } mark;',
+  '@x.a = [a]; @x_a = [b]; # mine\nfeature vkrn { pos @x.a x -80; pos @x_a x -20; } vkrn;',
+])('repairs a project of version 3 whose classes shared an id: %#', (text) => {
+  const read = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
+    { asVersion: 3 }
+  )
+  expect(isRawFeatureTextClassified(read)).toBe(true)
+  expect(generateFea(read).text).not.toBe(generateFea(importFea(text)).text)
+  const upgraded = upgradeRawFeatureRules({
+    ...read,
+    sourceSections: read.sourceSections.map((section) => ({
+      ...section,
+      meta: { ...section.meta, classifierVersion: 3 },
+    })),
+  })
+  expect(generateFea(upgraded).text).toBe(generateFea(importFea(text)).text)
+  expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures: upgraded })).toBe(
+    text
+  )
+})
+
+it('reads thousands of classes that begin the same without delay', () => {
+  const start = Array.from({ length: 12 }, (_, index) => `cid1000${index}`)
+  const lines = Array.from(
+    { length: 5000 },
+    (_, index) => `sub [${start.join(' ')} g${index}]' lookup A x;`
+  )
+  const startedAt = performance.now()
+  const { glyphClasses } = importFea(
+    `lookup A { sub a by a.alt; } A; feature salt { ${lines.join('\n')} } salt;`
+  )
+  expect(new Set(glyphClasses.map(({ id }) => id)).size).toBe(5000)
+  expect(performance.now() - startedAt).toBeLessThan(3000)
 })
