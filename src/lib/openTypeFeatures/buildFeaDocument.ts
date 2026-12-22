@@ -8,6 +8,7 @@ import {
   getRawFeatureText,
   isRawFeatureTextClassified,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import { isRuleIncomplete } from '@/lib/openTypeFeatures/incompleteRules'
 import type {
   FeatureEntry,
   FeatureParamName,
@@ -70,42 +71,11 @@ const markRuleMissingAnchorsComment = (rule: Rule) => ({
   value: `Cannot serialize rule ${rule.id}: mark positioning rule has no mark anchors`,
 })
 
-const selectorHasContent = (
-  selector: GlyphSelector,
-  populatedClassIds: ReadonlySet<string>
-) =>
-  selector.kind === 'glyph'
-    ? selector.glyph.trim().length > 0
-    : populatedClassIds.has(selector.classId)
-
-// A rule the user is still filling in (blank glyph fields from the visual
-// editor's "add rule", or a reference to a still-empty class) must not reach
-// the compiler as invalid FEA.
-const isRuleIncomplete = (
-  rule: Rule,
-  populatedClassIds: ReadonlySet<string>
-): boolean => {
-  switch (rule.kind) {
-    case 'singleSubstitution':
-      return (
-        !selectorHasContent(rule.target, populatedClassIds) ||
-        !rule.replacement.trim()
-      )
-    case 'ligatureSubstitution':
-      return (
-        rule.components.length < 2 ||
-        rule.components.some((glyph) => !glyph.trim()) ||
-        !rule.replacement.trim()
-      )
-    case 'pairPositioning':
-      return (
-        !selectorHasContent(rule.left, populatedClassIds) ||
-        !selectorHasContent(rule.right, populatedClassIds)
-      )
-    default:
-      return false
-  }
-}
+const createContentCheck =
+  (populatedClassIds: ReadonlySet<string>) => (selector: GlyphSelector) =>
+    selector.kind === 'glyph'
+      ? selector.glyph.trim().length > 0
+      : populatedClassIds.has(selector.classId)
 
 const ruleToNode = (
   rule: Rule,
@@ -113,7 +83,7 @@ const ruleToNode = (
   lookupNameById: Map<string, string>,
   populatedClassIds: ReadonlySet<string>
 ): FeaNode | null => {
-  if (isRuleIncomplete(rule, populatedClassIds)) {
+  if (isRuleIncomplete(rule, createContentCheck(populatedClassIds))) {
     return null
   }
   switch (rule.kind) {

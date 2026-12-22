@@ -1,5 +1,6 @@
 import { createFontFingerprint } from '@/lib/openTypeFeatures/defaults'
 import { makeDiagnostic } from '@/lib/openTypeFeatures/diagnostics'
+import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
 import {
   getNestedLookupReferences,
   getRuleClassReferences,
@@ -219,6 +220,13 @@ export const validateFeatures = (
   )
   const lookupIds = new Set(state.lookups.map((lookup) => lookup.id))
   const lookupNames = new Set<string>()
+  const isIncomplete = createIncompleteRuleCheck(state)
+  // Naming one of these in a contextual rule would not compile.
+  const unwrittenLookupIds = new Set(
+    state.lookups
+      .filter((lookup) => lookup.editable && lookup.rules.every(isIncomplete))
+      .map((lookup) => lookup.id)
+  )
 
   for (const languageSystem of state.languagesystems) {
     if (
@@ -322,6 +330,17 @@ export const validateFeatures = (
     lookupNames.add(lookup.name)
 
     for (const rule of lookup.rules) {
+      if (isIncomplete(rule)) {
+        diagnostics.push(
+          makeDiagnostic(
+            'warning',
+            'This rule is not finished, so it is left out of the font.',
+            { kind: 'rule', ruleId: rule.id },
+            [rule.id, 'incomplete']
+          )
+        )
+        continue
+      }
       validateRuleShape(rule, lookup, diagnostics)
       validateRuleMarkAnchors(rule, markClassIds, diagnostics)
 
@@ -359,6 +378,15 @@ export const validateFeatures = (
               `Contextual rule references missing lookup "${nestedLookupId}".`,
               { kind: 'rule', ruleId: rule.id },
               [rule.id, nestedLookupId, 'missing-nested-lookup']
+            )
+          )
+        } else if (unwrittenLookupIds.has(nestedLookupId)) {
+          diagnostics.push(
+            makeDiagnostic(
+              'error',
+              `Contextual rule uses lookup "${nestedLookupId}", which has no finished rules.`,
+              { kind: 'rule', ruleId: rule.id },
+              [rule.id, nestedLookupId, 'empty-nested-lookup']
             )
           )
         }

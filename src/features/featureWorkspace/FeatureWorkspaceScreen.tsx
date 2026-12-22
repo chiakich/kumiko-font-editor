@@ -179,6 +179,18 @@ export function FeatureWorkspaceScreen() {
   }
   const openFeature = (featureId: string) =>
     openView({ kind: 'feature', featureId })
+  const openRow = (row: (typeof rows)[number]) => {
+    if (row.isProjectKerning) {
+      openView({
+        kind: 'kern',
+        orientation: row.tag === 'vkrn' ? 'vertical' : 'horizontal',
+      })
+    } else if (row.featureId) {
+      openFeature(row.featureId)
+    } else {
+      openView({ kind: 'raw', tag: row.tag })
+    }
+  }
   const commitNewFeature = (rawTag: string) => {
     const tag = rawTag.trim().toLowerCase()
     if (tag === 'kern' || tag === 'vkrn') {
@@ -191,6 +203,11 @@ export function FeatureWorkspaceScreen() {
     if (!VALID_FEATURE_TAG.test(tag)) {
       return
     }
+    const existingRow = rows.find((row) => row.tag === tag)
+    if (existingRow) {
+      openRow(existingRow)
+      return
+    }
     const created = createFeature(openTypeFeatures, tag)
     if (!created) {
       return
@@ -199,18 +216,6 @@ export function FeatureWorkspaceScreen() {
       handleChange(created.state)
     }
     openFeature(created.featureId)
-  }
-  const openRow = (row: (typeof rows)[number]) => {
-    if (row.isProjectKerning) {
-      openView({
-        kind: 'kern',
-        orientation: row.tag === 'vkrn' ? 'vertical' : 'horizontal',
-      })
-    } else if (row.featureId) {
-      openFeature(row.featureId)
-    } else {
-      openView({ kind: 'raw', tag: row.tag })
-    }
   }
 
   // The text may have been classified, or removed, since the view was opened.

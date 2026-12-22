@@ -160,6 +160,19 @@ decode`）——`toPostScriptFontName` 在匯出層消毒（`fontBinaryFormat.ts
 
 兩種開關分開：「收進匯出的字型」只在特性頁，「預覽時套用」只在試打頁。
 
+### 規則卡片（2026-12）
+
+特性頁的規則一律用字符卡片（`components/rules/`），取代先前的 `FeatureRuleEditor`、
+`RuleTableView`、`SubstitutionGridView`。同一種 `GlyphTile` 換排法：替換 `a → a.ss01`、
+連字 `f i → fi`、字對 `A V −72`、看前後文時框起會變的字形。
+
+- 點卡片換字形或選類別；看前後文與標記規則只能檢視、刪除，點字形會開編輯器。
+- `ruleList.ts` 決定分組、搜尋與能新增哪些規則。搜尋一個字就只找那個字，兩個字以上才比對名稱。
+- 卡片的輪廓由 `loadGlyphOutlines` 批次讀取，**不寫進 store**：寫進去會換掉 `fontData`，
+  預覽字型就得重編。
+- 超過 40 條才虛擬化（Public Sans 的 kern 有 1,384 條）。
+- 新特性要登記在字型用到的每個語系（`languageSystems.ts`），否則有 `latn` 表的字型打拉丁字不會套用。
+
 ### 家族化檢視與 kern 資料層（2026-08，UI 討論第二輪）
 
 「不同特性需要不同檢視」以 lookup 家族落地，而非 per-tag 面板：

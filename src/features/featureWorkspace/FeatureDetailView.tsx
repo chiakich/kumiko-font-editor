@@ -1,4 +1,4 @@
-import { Badge, HStack, Input, Stack, Text } from '@chakra-ui/react'
+import { Badge, Button, HStack, Input, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import {
   findOpenTypeSourceSectionsForRecord,
@@ -9,6 +9,7 @@ import {
 import type { FontData } from '@/domain'
 import { SourceSectionsDocument } from '@/features/common/openTypeFeatures/components/OpenTypeDocumentPrimitives'
 import { FeatureDocument } from '@/features/common/openTypeFeatures/components/OpenTypeRecordDocuments'
+import { deleteFeature } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
 import { isFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
 import {
@@ -115,6 +116,17 @@ export function FeatureDetailView({
             tag={feature.tag}
             onStateChange={onStateChange}
           />
+          {lookups.every(
+            (lookup) => lookup.editable && lookup.rules.length === 0
+          ) ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onStateChange(deleteFeature(state, feature.id))}
+            >
+              {t('featureWorkspace.deleteFeature')}
+            </Button>
+          ) : null}
           {isStylisticSetTag(feature.tag) ? (
             <MenuNameField
               value={getStylisticSetName(state, feature.id)}
