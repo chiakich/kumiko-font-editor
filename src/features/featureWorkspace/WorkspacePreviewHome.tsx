@@ -104,8 +104,21 @@ export function WorkspacePreviewHome({
   }, [afterGlyphs, fontData, isVertical])
 
   return (
-    <HStack flex={1} minH={0} gap={0} align="stretch">
-      <Stack flex={1} minW={0} p={5} gap={4} overflow="auto">
+    <HStack
+      flex={1}
+      minH={0}
+      gap={0}
+      align="stretch"
+      flexDirection={{ base: 'column', lg: 'row' }}
+    >
+      <Stack
+        flex={1}
+        minW={0}
+        minH={0}
+        p={{ base: 3, lg: 5 }}
+        gap={4}
+        overflow="auto"
+      >
         {!hasText ? (
           <Stack
             flex={1}
@@ -209,9 +222,11 @@ export function WorkspacePreviewHome({
 
       {selectedGlyph ? (
         <Stack
-          width="320px"
+          width={{ base: '100%', lg: '320px' }}
+          maxH={{ base: '45%', lg: 'none' }}
           flexShrink={0}
-          borderLeftWidth="1px"
+          borderLeftWidth={{ base: 0, lg: '1px' }}
+          borderTopWidth={{ base: '1px', lg: 0 }}
           borderColor="controlBorder"
           p={4}
           gap={3}

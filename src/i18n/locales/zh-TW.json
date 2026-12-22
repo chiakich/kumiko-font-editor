@@ -1172,5 +1172,15 @@
     "kernHorizontal": "橫排 kern",
     "kernVertical": "直排 vkrn",
     "kernVerticalChipHint": "此專案有直排字距。HarfBuzz 不會自動套用 vkrn,請在右上開啟 vkrn 特性才看得到效果。"
+  },
+  "workspaceLayout": {
+    "navigation": "切換面板",
+    "overviewLeft": "搜尋與分類",
+    "overviewCenter": "字符",
+    "overviewRight": "專案與資訊",
+    "editorLeft": "部件與參考",
+    "editorCenter": "畫布",
+    "editorRight": "屬性",
+    "openEditor": "編輯 {{glyph}}"
   }
 }

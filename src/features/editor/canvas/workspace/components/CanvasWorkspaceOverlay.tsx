@@ -42,6 +42,12 @@ export function CanvasWorkspaceOverlay({
   onUndo,
 }: CanvasWorkspaceOverlayProps) {
   const { t } = useTranslation()
+  const history = (
+    <HStack gap={1}>
+      <HistoryButton action="undo" isDisabled={!canUndo} onClick={onUndo} />
+      <HistoryButton action="redo" isDisabled={!canRedo} onClick={onRedo} />
+    </HStack>
+  )
 
   return (
     <>
@@ -81,6 +87,19 @@ export function CanvasWorkspaceOverlay({
         {nextGlyphLabel}
         <NavArrowRight width={18} height={18} aria-hidden="true" />
       </Button>
+      <Box
+        display={{ base: 'block', md: 'none' }}
+        position="absolute"
+        top={4}
+        left="50%"
+        transform="translateX(-50%)"
+        px={1}
+        py={0.5}
+        borderRadius="sm"
+        bg="rgba(8, 11, 13, 0.9)"
+      >
+        {history}
+      </Box>
       <Flex
         position="absolute"
         left="50%"
@@ -97,12 +116,10 @@ export function CanvasWorkspaceOverlay({
         backdropFilter="blur(10px)"
         boxShadow="none"
       >
-        <HStack gap={1}>
-          <HistoryButton action="undo" isDisabled={!canUndo} onClick={onUndo} />
-          <HistoryButton action="redo" isDisabled={!canRedo} onClick={onRedo} />
-        </HStack>
-
-        <Box h={6} w="1px" bg="whiteAlpha.300" />
+        <Flex display={{ base: 'none', md: 'flex' }} align="center" gap={2}>
+          {history}
+          <Box h={6} w="1px" bg="whiteAlpha.300" />
+        </Flex>
 
         <HStack gap={1} align="center">
           {AVAILABLE_TOOLS.map((tool) => (

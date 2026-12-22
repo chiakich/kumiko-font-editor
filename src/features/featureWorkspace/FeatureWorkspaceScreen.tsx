@@ -2,6 +2,7 @@ import {
   Badge,
   Box,
   Button,
+  Flex,
   HStack,
   IconButton,
   Input,
@@ -222,6 +223,7 @@ export function FeatureWorkspaceScreen() {
         borderBottomWidth="1px"
         borderColor="controlBorder"
         flexShrink={0}
+        wrap={{ base: 'wrap', lg: 'nowrap' }}
       >
         <Tooltip content={t('featureWorkspace.backToOverview')}>
           <IconButton
@@ -293,8 +295,12 @@ export function FeatureWorkspaceScreen() {
             ))}
           </select>
         ) : null}
-        <Box flex={1} />
-        <HStack gap={1} wrap="wrap" justify="flex-end">
+        <Box flex={1} display={{ base: 'none', lg: 'block' }} />
+        <HStack
+          gap={1}
+          wrap="wrap"
+          justify={{ base: 'flex-start', lg: 'flex-end' }}
+        >
           {preview.toggles.map((toggle) => {
             const enabled = preview.isFeatureEnabled(toggle.tag)
             return (
@@ -313,12 +319,21 @@ export function FeatureWorkspaceScreen() {
         </HStack>
       </HStack>
 
-      <HStack flex={1} minH={0} gap={0} align="stretch">
+      <Flex
+        flex={1}
+        minH={0}
+        direction={{ base: 'column', lg: 'row' }}
+        align="stretch"
+      >
         <Stack
-          width="180px"
+          width={{ base: '100%', lg: '180px' }}
+          direction={{ base: 'row', lg: 'column' }}
+          align={{ base: 'center', lg: 'stretch' }}
           flexShrink={0}
-          borderRightWidth="1px"
+          borderRightWidth={{ base: 0, lg: '1px' }}
+          borderBottomWidth={{ base: '1px', lg: 0 }}
           borderColor="controlBorder"
+          css={{ '& > *': { flexShrink: 0 } }}
           p={3}
           gap={1.5}
           overflow="auto"
@@ -486,7 +501,7 @@ export function FeatureWorkspaceScreen() {
             onIgnoreSuggestion={ignoreSuggestion}
           />
         )}
-      </HStack>
+      </Flex>
     </Stack>
   )
 }

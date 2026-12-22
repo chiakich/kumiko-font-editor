@@ -1,5 +1,5 @@
 import { toaster } from '@/components/ui/toaster'
-import { Grid, GridItem } from '@chakra-ui/react'
+import { InfoCircle, Search, ViewGrid } from 'iconoir-react'
 import {
   useCallback,
   useEffect,
@@ -13,6 +13,8 @@ import { useTranslation } from 'react-i18next'
 import type { ListRange } from 'react-virtuoso'
 import type { GlyphData, KumikoColor } from '@/domain'
 import { useStore } from '@/store'
+import { WorkspaceLayout } from '@/features/common/workspaceLayout/WorkspaceLayout'
+import type { WorkspacePane } from '@/features/common/workspaceLayout/workspacePane'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
@@ -53,6 +55,7 @@ import {
   formatOverviewGridSizeInput,
   MAX_OVERVIEW_GRID_SIZE_PX,
   MIN_OVERVIEW_GRID_SIZE_PX,
+  NARROW_OVERVIEW_GRID_SIZE_PX,
   OVERVIEW_GRID_SIZE_STEP_BY_UNIT,
   overviewGridSizeUnitToPx,
   overviewGridSizePxToUnit,
@@ -66,13 +69,16 @@ export function FontOverviewScreen() {
   useHistoryShortcuts()
   const { t } = useTranslation()
 
-  const [overviewGridSizePx, setOverviewGridSizePx] = useState(
-    DEFAULT_OVERVIEW_GRID_SIZE_PX
+  const [activePane, setActivePane] = useState<WorkspacePane>('center')
+  const [overviewGridSizePx, setOverviewGridSizePx] = useState(() =>
+    window.matchMedia('(max-width: 480px)').matches
+      ? NARROW_OVERVIEW_GRID_SIZE_PX
+      : DEFAULT_OVERVIEW_GRID_SIZE_PX
   )
   const [overviewGridSizeUnit, setOverviewGridSizeUnit] =
     useState<OverviewGridSizeUnit>('px')
   const [overviewGridSizeInput, setOverviewGridSizeInput] = useState(() =>
-    formatOverviewGridSizeInput(DEFAULT_OVERVIEW_GRID_SIZE_PX, 'px')
+    formatOverviewGridSizeInput(overviewGridSizePx, 'px')
   )
   const [transitioningGlyphId, setTransitioningGlyphId] = useState<
     string | null
@@ -367,6 +373,7 @@ export function FontOverviewScreen() {
   )
 
   const handleSectionSelect = (sectionId: string) => {
+    setActivePane('center')
     if (sectionId === selectedSectionId) {
       return
     }
@@ -734,67 +741,77 @@ export function FontOverviewScreen() {
 
   return (
     <>
-      <Grid
-        templateColumns="280px minmax(0, 1fr) 320px"
-        templateAreas={`"left center right"`}
-        h="100vh"
-        w="100vw"
-        overflow="hidden"
+      <WorkspaceLayout
+        activePane={activePane}
         bg="background"
-      >
-        <GridItem area="left" minW={0} minH={0}>
-          <OverviewSidebar
-            currentSearchQuery={currentSearchQuery}
-            overviewSearchOptions={overviewSearchOptions}
-            projectTitle={projectTitle}
-            selectedSectionId={selectedSectionId}
-            isClosingProject={isClosingProject}
-            totalGlyphCount={Object.keys(glyphMap).length}
-            treeNodes={treeNodes}
-            visibleGlyphCount={overviewGlyphs.length}
-            onCloseProject={closeProject}
-            onSearchQueryChange={setSearchQuery}
-            onSearchOptionsChange={setOverviewSearchOptions}
-            onSectionSelect={handleSectionSelect}
-          />
-        </GridItem>
-
-        <GridItem area="center" minW={0} minH={0}>
-          <OverviewContent
-            activeSection={activeSection}
-            gridRef={gridRef}
-            glyphMap={glyphMap}
-            glyphPreviews={overviewGlyphPreviews}
-            restoreSnapshot={overviewGridState}
-            selectedGlyphIds={selectedGlyphIdSet}
-            topGlyphId={overviewTopGlyphId}
-            transitioningGlyphId={transitioningGlyphId}
-            visibleSections={visibleSections}
-            zoomLayout={overviewGridZoom}
-            zoomSizeInputValue={overviewGridSizeInput}
-            canZoomIn={canZoomIn}
-            canZoomOut={canZoomOut}
-            onEnterEditor={handleEnterEditor}
-            onOpenGlyphContextMenu={handleOpenGlyphContextMenu}
-            onOpenAddGlyphModal={openAddGlyphModal}
-            onGridStateChange={handleGridStateChange}
-            onZoomSizeInputBlur={handleOverviewGridSizeInputBlur}
-            onZoomSizeInputChange={handleOverviewGridSizeInputChange}
-            onZoomIn={handleOverviewZoomIn}
-            onZoomOut={handleOverviewZoomOut}
-            onRangeChange={handleRangeChange}
-            onSelectGlyph={handleGlyphSelect}
-          />
-        </GridItem>
-
-        <GridItem area="right" minW={0} minH={0}>
-          <OverviewRightPanel
-            selectedGlyphIds={selectedGlyphIdList}
-            onDeleteSelectedGlyphs={handleDeleteSelectedGlyphs}
-            onEnterEditor={handleEnterEditor}
-          />
-        </GridItem>
-      </Grid>
+        leftWidth="280px"
+        navigationLabel={t('workspaceLayout.navigation')}
+        left={{
+          content: (
+            <OverviewSidebar
+              currentSearchQuery={currentSearchQuery}
+              overviewSearchOptions={overviewSearchOptions}
+              projectTitle={projectTitle}
+              selectedSectionId={selectedSectionId}
+              isClosingProject={isClosingProject}
+              totalGlyphCount={Object.keys(glyphMap).length}
+              treeNodes={treeNodes}
+              visibleGlyphCount={overviewGlyphs.length}
+              onCloseProject={closeProject}
+              onSearchQueryChange={setSearchQuery}
+              onSearchOptionsChange={setOverviewSearchOptions}
+              onSectionSelect={handleSectionSelect}
+              onSearchSubmit={() => setActivePane('center')}
+            />
+          ),
+          icon: Search,
+          label: t('workspaceLayout.overviewLeft'),
+        }}
+        center={{
+          content: (
+            <OverviewContent
+              activeSection={activeSection}
+              gridRef={gridRef}
+              glyphMap={glyphMap}
+              glyphPreviews={overviewGlyphPreviews}
+              restoreSnapshot={overviewGridState}
+              selectedGlyphIds={selectedGlyphIdSet}
+              topGlyphId={overviewTopGlyphId}
+              transitioningGlyphId={transitioningGlyphId}
+              primaryGlyph={selectedGlyph}
+              visibleSections={visibleSections}
+              zoomLayout={overviewGridZoom}
+              zoomSizeInputValue={overviewGridSizeInput}
+              canZoomIn={canZoomIn}
+              canZoomOut={canZoomOut}
+              onEnterEditor={handleEnterEditor}
+              onOpenGlyphContextMenu={handleOpenGlyphContextMenu}
+              onOpenAddGlyphModal={openAddGlyphModal}
+              onGridStateChange={handleGridStateChange}
+              onZoomSizeInputBlur={handleOverviewGridSizeInputBlur}
+              onZoomSizeInputChange={handleOverviewGridSizeInputChange}
+              onZoomIn={handleOverviewZoomIn}
+              onZoomOut={handleOverviewZoomOut}
+              onRangeChange={handleRangeChange}
+              onSelectGlyph={handleGlyphSelect}
+            />
+          ),
+          icon: ViewGrid,
+          label: t('workspaceLayout.overviewCenter'),
+        }}
+        right={{
+          content: (
+            <OverviewRightPanel
+              selectedGlyphIds={selectedGlyphIdList}
+              onDeleteSelectedGlyphs={handleDeleteSelectedGlyphs}
+              onEnterEditor={handleEnterEditor}
+            />
+          ),
+          icon: InfoCircle,
+          label: t('workspaceLayout.overviewRight'),
+        }}
+        onActivePaneChange={setActivePane}
+      />
 
       <AddGlyphModal
         glyphMap={glyphMap}

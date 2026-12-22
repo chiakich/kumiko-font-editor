@@ -159,7 +159,7 @@ export function ProjectVersionMenu({
       </Tooltip>
       <Portal>
         <Popover.Positioner>
-          <Popover.Content width="372px" p={1}>
+          <Popover.Content width="372px" maxW="calc(100vw - 16px)" p={1}>
             <Stack gap={0}>
               {sections.map((section) => (
                 <Stack key={section.label} gap={0}>

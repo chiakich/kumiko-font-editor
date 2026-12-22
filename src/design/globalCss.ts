@@ -51,6 +51,12 @@ export const globalCss = {
   canvas: {
     touchAction: 'none',
   },
+  // iOS zooms the page when a focused field has smaller text.
+  'input, textarea, select': {
+    '@media (pointer: coarse)': {
+      fontSize: '16px !important',
+    },
+  },
   '::selection': {
     bg: 'primary',
     color: 'primaryForeground',

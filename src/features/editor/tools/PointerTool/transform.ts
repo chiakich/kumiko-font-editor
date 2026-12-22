@@ -69,13 +69,14 @@ export const buildSelectionTransformBounds = (
 export const getTransformHandleAtPoint = (
   point: { x: number; y: number },
   bounds: SceneModel['selectionTransformBounds'],
-  magnification: number
+  magnification: number,
+  margin = 7
 ) => {
   if (!bounds) {
     return undefined
   }
 
-  const handleRadius = 7 / magnification
+  const handleRadius = margin / magnification
   for (const handle of bounds.handles) {
     if (
       Math.abs(point.x - handle.x) <= handleRadius &&

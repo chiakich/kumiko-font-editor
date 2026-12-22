@@ -93,7 +93,14 @@ export function FeatureIndexView({
   })
 
   return (
-    <Stack flex={1} minH={0} overflow="auto" p={5} gap={2.5} maxW="1080px">
+    <Stack
+      flex={1}
+      minH={0}
+      overflow="auto"
+      p={{ base: 3, lg: 5 }}
+      gap={2.5}
+      maxW="1080px"
+    >
       <HStack gap={2} color="mutedForeground">
         <Text fontSize="xs">{t('featureWorkspace.indexHint')}</Text>
         {specimens.isLoading ? <Spinner size="xs" /> : null}
@@ -130,6 +137,7 @@ export function FeatureIndexView({
           <HStack
             key={row.tag}
             gap={4}
+            wrap={{ base: 'wrap', lg: 'nowrap' }}
             px={4}
             py={3}
             borderWidth="1px"

@@ -11,7 +11,8 @@ import {
 } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useCallback, useEffect, useMemo, useRef, type MouseEvent } from 'react'
-import { Minus, Plus } from 'iconoir-react'
+import { EditPencil, Minus, Plus } from 'iconoir-react'
+import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { MasterSwitcher } from '@/features/fontOverview/components/MasterSwitcher'
 import {
   VirtuosoGrid,
@@ -43,6 +44,7 @@ interface OverviewContentProps {
   glyphPreviews: Record<string, GlyphPreviewData>
   restoreSnapshot: GridStateSnapshot | null
   selectedGlyphIds: Set<string>
+  primaryGlyph: GlyphData | null
   topGlyphId: string | null
   transitioningGlyphId?: string | null
   visibleSections: OverviewSection[]
@@ -68,6 +70,7 @@ export function OverviewContent({
   glyphMap,
   glyphPreviews,
   restoreSnapshot,
+  primaryGlyph,
   selectedGlyphIds,
   topGlyphId,
   transitioningGlyphId,
@@ -173,11 +176,17 @@ export function OverviewContent({
       backgroundSize="26px 26px"
       backgroundRepeat="repeat"
     >
-      <Box h="100%" overflow="auto" p={5}>
-        <Stack gap={5}>
-          <HStack justify="space-between" align="flex-start" gap={4}>
+      <Box h="100%" p={{ base: 3, lg: 5 }}>
+        <Stack gap={{ base: 3, lg: 5 }} h="100%">
+          <HStack
+            justify="space-between"
+            align={{ base: 'center', lg: 'flex-start' }}
+            gap={4}
+            wrap={{ base: 'wrap', lg: 'nowrap' }}
+          >
             <Box>
               <Text
+                display={{ base: 'none', lg: 'block' }}
                 fontSize="10px"
                 color="mutedForeground"
                 fontFamily="mono"
@@ -188,13 +197,18 @@ export function OverviewContent({
               </Text>
               <Heading
                 color="foreground"
-                fontSize="52px"
-                lineHeight="0.86"
+                fontSize={{ base: '26px', lg: '52px' }}
+                lineHeight={{ base: '1', lg: '0.86' }}
                 letterSpacing="0"
               >
                 {t('fontOverview.glyphOverview')}
               </Heading>
-              <Text fontSize="sm" color="mutedForeground" mt={2}>
+              <Text
+                display={{ base: 'none', lg: 'block' }}
+                fontSize="sm"
+                color="mutedForeground"
+                mt={2}
+              >
                 {t('fontOverview.glyphCardHint')}
               </Text>
             </Box>
@@ -222,14 +236,15 @@ export function OverviewContent({
             </Box>
           ) : (
             <Box
-              p={4}
+              p={{ base: 2, lg: 4 }}
               bg="card"
               borderRadius="sm"
-              h="calc(100vh - 140px)"
+              flex={1}
+              minH={0}
               display="flex"
               flexDirection="column"
             >
-              <HStack justify="space-between" mb={4}>
+              <HStack justify="space-between" mb={{ base: 2, lg: 4 }}>
                 <Heading size="sm" color="foreground" textTransform="uppercase">
                   {activeSection.label}
                 </Heading>
@@ -288,6 +303,26 @@ export function OverviewContent({
           )}
         </Stack>
       </Box>
+      {primaryGlyph ? (
+        <Button
+          display={{ base: 'inline-flex', lg: 'none' }}
+          position="absolute"
+          left={5}
+          bottom={5}
+          zIndex={2}
+          h="42px"
+          maxW="calc(100% - 220px)"
+          boxShadow="floating"
+          onClick={() => onEnterEditor(primaryGlyph.id)}
+        >
+          <EditPencil width={18} height={18} aria-hidden="true" />
+          <Text as="span" truncate>
+            {t('workspaceLayout.openEditor', {
+              glyph: getGlyphUnicodeChar(primaryGlyph) ?? primaryGlyph.id,
+            })}
+          </Text>
+        </Button>
+      ) : null}
       <HStack
         position="absolute"
         right={5}
