@@ -9,7 +9,7 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { Switch } from '@/components/ui/switch'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   buildRadarAdvice,
   type RadarAdvice,
@@ -75,6 +75,9 @@ export function GlyphInsightCard() {
   // Same cut as the suspect list, so the card and the modal agree.
   const isSuspect = (evaluation?.score ?? 0) >= RADAR_SUSPECT_SCORE
 
+  const [openedGlyphId, setOpenedGlyphId] = useState<string | null>(null)
+  const isOpen = isSuspect || openedGlyphId === evaluation?.glyphId
+
   if (insight.status === 'idle') {
     return null
   }
@@ -114,6 +117,20 @@ export function GlyphInsightCard() {
                 這個字的邊界、比例、墨量與重心都落在這套字的常見範圍內。
               </Text>
             )
+          ) : !isOpen ? (
+            <HStack justify="space-between">
+              <Text fontSize="xs" color="mutedForeground">
+                整體在這套字的常見範圍內。
+              </Text>
+              <Button
+                size="xs"
+                variant="ghost"
+                flexShrink={0}
+                onClick={() => setOpenedGlyphId(evaluation.glyphId)}
+              >
+                看 {advices.length} 項輕微差異
+              </Button>
+            </HStack>
           ) : (
             <Stack gap={2.5}>
               {isSuspect ? null : (

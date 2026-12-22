@@ -58,14 +58,14 @@ it('hides what was dismissed until it gets clearly worse', () => {
   ])
 })
 
-const renderCard = () =>
+const renderCard = (score = 25) =>
   renderWithProviders(
     <GlyphInsightContext.Provider
       value={{
         ...idleGlyphInsight,
         status: 'ready',
         sampleCount: 500,
-        evaluation: evaluation(reason('ink:toFace', -5)),
+        evaluation: { ...evaluation(reason('ink:toFace', -5)), score },
       }}
     >
       <GlyphInsightCard />
@@ -97,4 +97,13 @@ it('remembers a dismissal for the project and can take it back', async () => {
   expect(screen.getByText('1 項建議')).toBeInTheDocument()
   await waitFor(async () => expect(await stored('p1')).toEqual({}))
   expect(await stored('p2')).toBeNull()
+})
+
+it('shows small differences of a good glyph only when asked', async () => {
+  const user = userEvent.setup()
+  renderCard(0.4)
+  expect(screen.getByText('良好')).toBeInTheDocument()
+  expect(screen.queryByText(/^目前 /)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '看 1 項輕微差異' }))
+  expect(screen.getByText(/^目前 /)).toBeInTheDocument()
 })
