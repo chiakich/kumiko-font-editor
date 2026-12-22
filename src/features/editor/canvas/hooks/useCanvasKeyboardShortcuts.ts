@@ -8,6 +8,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   activeEditorGlyphId: string | null
   activeToolId: ToolId
   canEdit: boolean
+  canvasRef: RefObject<HTMLCanvasElement | null>
   deleteSelectedNodes: (glyphId: string, nodeIds: string[]) => void
   fontData: FontData | null
   getPreviousPenSelection: () => string | null
@@ -96,10 +97,26 @@ const getAdjacentNodeIndex = (
     : null
 }
 
+// A slider keeps the focus after a drag, so only its own keys are left to it.
+const SLIDER_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+])
+
+const isInSlider = (target: EventTarget | null) =>
+  target instanceof Element && Boolean(target.closest('[role="slider"]'))
+
 export function useCanvasKeyboardShortcuts({
   activeEditorGlyphId,
   activeToolId,
   canEdit,
+  canvasRef,
   deleteSelectedNodes,
   fontData,
   getPreviousPenSelection,
@@ -116,6 +133,19 @@ export function useCanvasKeyboardShortcuts({
   temporaryToolRef,
   updateNodePositions,
 }: UseCanvasKeyboardShortcutsOptions) {
+  useEffect(() => {
+    // A press on the canvas does not move the focus by itself.
+    const handlePointerDown = (event: PointerEvent) => {
+      const focused = document.activeElement
+      if (event.target === canvasRef.current && isInSlider(focused)) {
+        ;(focused as HTMLElement).blur()
+      }
+    }
+    window.addEventListener('pointerdown', handlePointerDown, true)
+    return () =>
+      window.removeEventListener('pointerdown', handlePointerDown, true)
+  }, [canvasRef])
+
   useEffect(() => {
     const activeGlyph =
       activeEditorGlyphId && fontData
@@ -187,27 +217,40 @@ export function useCanvasKeyboardShortcuts({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        shouldIgnoreGlobalShortcut(event.target, {
+          ignoreKumikoHiddenTextInput: activeToolId !== 'text',
+        }) ||
+        (SLIDER_KEYS.has(event.key) && isInSlider(event.target)) ||
+        // Focus can fall back to the page while a dialog is open.
+        canvasRef.current?.closest('[aria-hidden="true"]')
+      ) {
+        return
+      }
+
+      const isCommand = event.metaKey || event.ctrlKey
+      const key = event.key.toLowerCase()
+      if (isCommand && (key === 'z' || key === 'y')) {
+        event.preventDefault()
+        if (key === 'y' || event.shiftKey) {
+          onRedo()
+        } else {
+          onUndo()
+        }
+        return
+      }
+      // On narrow screens a side pane can cover the canvas.
+      if (canvasRef.current?.closest('[inert]')) {
+        return
+      }
+
       if (event.key === ' ') {
         event.preventDefault()
         event.stopPropagation()
       }
 
-      if (
-        shouldIgnoreGlobalShortcut(event.target, {
-          ignoreKumikoHiddenTextInput: activeToolId !== 'text',
-        })
-      ) {
-        return
-      }
-
-      if (event.metaKey || event.ctrlKey) {
-        if (event.key === 'z' && !event.shiftKey) {
-          event.preventDefault()
-          onUndo()
-        } else if (event.key === 'y' || (event.key === 'z' && event.shiftKey)) {
-          event.preventDefault()
-          onRedo()
-        } else if (event.key === 'c' || event.key === 'C') {
+      if (isCommand) {
+        if (event.key === 'c' || event.key === 'C') {
           event.preventDefault()
           void onCopySelection()
         } else if (canEdit && (event.key === 'x' || event.key === 'X')) {
@@ -277,15 +320,12 @@ export function useCanvasKeyboardShortcuts({
     }
 
     const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key === ' ') {
-        event.preventDefault()
-        event.stopPropagation()
-      }
-
       if (event.key !== ' ' || !temporaryToolRef.current) {
         return
       }
 
+      event.preventDefault()
+      event.stopPropagation()
       const previousTool = temporaryToolRef.current
       temporaryToolRef.current = null
       onSelectTool(previousTool)
@@ -301,6 +341,7 @@ export function useCanvasKeyboardShortcuts({
     activeEditorGlyphId,
     activeToolId,
     canEdit,
+    canvasRef,
     deleteSelectedNodes,
     fontData,
     getPreviousPenSelection,
