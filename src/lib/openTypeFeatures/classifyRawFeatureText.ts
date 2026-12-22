@@ -177,6 +177,23 @@ const toLookupRecord = (
   },
 })
 
+// Ids leave out signs and the end of a long name, so names can share one.
+const claimId = (
+  id: string,
+  name: string,
+  taken: ReadonlyMap<string, { name: string }>
+) => {
+  const isTaken = (candidate: string) => {
+    const owner = taken.get(candidate)
+    return owner !== undefined && toClassName(owner.name) !== name
+  }
+  let claimed = id
+  for (let suffix = 2; isTaken(claimed); suffix += 1) {
+    claimed = `${id}_${suffix}`
+  }
+  return claimed
+}
+
 const parseRawFeatureText = (
   rawFeatureText: string,
   sourceOrigin: RawFeatureTextOrigin,
@@ -218,8 +235,10 @@ const parseRawFeatureText = (
     if (existingClassId) return existingClassId
 
     const baseName = `@KumikoRawInline_${toStableIdPart(key)}`
+    // An id leaves out the end of a long name.
+    const baseId = makeGlyphClassId(baseName)
     let name = baseName
-    let classId = makeGlyphClassId(name)
+    let classId = baseId
     let suffix = 2
     while (glyphClassById.has(classId) || glyphClassIdByName.has(name)) {
       const existing = glyphClassById.get(classId)
@@ -228,7 +247,7 @@ const parseRawFeatureText = (
         return classId
       }
       name = `${baseName}_${suffix}`
-      classId = makeGlyphClassId(name)
+      classId = `${baseId}_${suffix}`
       suffix += 1
     }
 
@@ -255,7 +274,11 @@ const parseRawFeatureText = (
   )) {
     const className = `@${match[1]}`
     const glyphs = splitGlyphList(match[2])
-    const classId = makeGlyphClassId(className)
+    const classId = claimId(
+      makeGlyphClassId(className),
+      className,
+      glyphClassById
+    )
     // A feature may give a name its own meaning, which one class cannot hold.
     if (
       glyphClasses.some(
@@ -312,7 +335,11 @@ const parseRawFeatureText = (
     if (!glyphs || glyphs.length === 0) continue
 
     const className = match[4]
-    const classId = makeMarkClassId(className)
+    const classId = claimId(
+      makeMarkClassId(className),
+      className,
+      markClassById
+    )
     markClassIdByName.set(className, classId)
     const existing = markClassById.get(classId)
     const markClass: MarkClass = existing ?? {

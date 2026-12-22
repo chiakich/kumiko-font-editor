@@ -747,3 +747,29 @@ it.each([
   )
   expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures })).toBe(text)
 })
+
+it('keeps classes apart whose names or glyphs begin the same', async () => {
+  const long = Array.from({ length: 30 }, (_, index) => `cid${20000 + index}`)
+  const list = (glyph: string) => `[${[...long, glyph].join(' ')}]`
+  const { glyphClasses } = importFea(`
+lookup A { sub a by a.alt; } A;
+lookup B { sub b by b.alt; } B;
+feature salt { sub ${list('a')}' lookup A x; sub ${list('b')}' lookup B x; } salt;`)
+  expect(new Set(glyphClasses.map(({ id }) => id)).size).toBe(2)
+
+  const { markClasses } = importFea(`
+markClass [a] <anchor 1 1> @M.a;
+markClass [b] <anchor 2 2> @M_a;
+feature mark { pos base x <anchor 1 1> mark @M.a; pos base c <anchor 1 1> mark @M_a; } mark;`)
+  expect(markClasses.map(({ marks }) => marks.length)).toEqual([1, 1])
+
+  const state = importFea(`
+@x.a = [a]; @x_a = [b];
+lookup A { sub a by a.alt; } A;
+lookup B { sub b by b.alt; } B;
+feature salt { sub @x.a' lookup A x; sub @x_a' lookup B x; } salt;`)
+  const shaped = await run(generateFea(state).text, 'axbx', {
+    features: ['+salt'],
+  })
+  expect(shaped.map(({ name }) => name)).toEqual(['a.alt', 'x', 'b.alt', 'x'])
+})
