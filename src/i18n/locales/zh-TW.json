@@ -1183,6 +1183,10 @@
     "editorRight": "屬性",
     "openEditor": "編輯 {{glyph}}"
   },
+  "projectUpdates": {
+    "conflictTitle": "另一個視窗也改了這個專案",
+    "conflictDescription": "自動存檔已暫停。按「重試儲存」會保留這個視窗的版本；重新整理頁面則會改用另一個視窗的版本。"
+  },
   "partBatch": {
     "open": "套用到其他字…",
     "title": "把「{{part}}」套用到其他字",

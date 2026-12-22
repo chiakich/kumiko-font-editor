@@ -667,6 +667,7 @@ export function FontOverviewScreen() {
 
   const handleEnterEditor = useCallback(
     async (glyphId: string) => {
+      const { projectId } = useStore.getState()
       savePendingGridState()
       const selectedGlyphIds = new Set(overviewSelectedGlyphIds)
       if (selectedGlyphId) {
@@ -689,20 +690,6 @@ export function FontOverviewScreen() {
         activeGlyphIndex
       )
 
-      // Store the preview's font-space Rect so the canvas uses the same
-      // viewport region on first render, aligning the glyph with the SVG preview.
-      const targetGlyph = useStore.getState().fontData?.glyphs[glyphId]
-      const unitsPerEm = useStore.getState().fontData?.unitsPerEm ?? 1000
-      if (targetGlyph) {
-        const preview = buildGlyphPreviewData(
-          targetGlyph,
-          glyphMap,
-          unitsPerEm,
-          activeMasterId
-        )
-        setPendingEditorViewportRect(buildGlyphPreviewFontRect(preview))
-      }
-
       try {
         await preloadEditorLayout()
       } catch (error) {
@@ -716,8 +703,26 @@ export function FontOverviewScreen() {
         })
         return
       }
-      if (useStore.getState().workspaceView !== 'overview') {
+      const current = useStore.getState()
+      if (
+        current.projectId !== projectId ||
+        current.workspaceView !== 'overview'
+      ) {
         return
+      }
+
+      // Store the preview's font-space Rect so the canvas uses the same
+      // viewport region on first render, aligning the glyph with the SVG preview.
+      const targetGlyph = useStore.getState().fontData?.glyphs[glyphId]
+      const unitsPerEm = useStore.getState().fontData?.unitsPerEm ?? 1000
+      if (targetGlyph) {
+        const preview = buildGlyphPreviewData(
+          targetGlyph,
+          glyphMap,
+          unitsPerEm,
+          activeMasterId
+        )
+        setPendingEditorViewportRect(buildGlyphPreviewFontRect(preview))
       }
 
       if (!('startViewTransition' in document)) {

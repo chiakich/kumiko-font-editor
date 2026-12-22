@@ -12,15 +12,13 @@ import {
   useLoginGitHubMutation,
   useLogoutGitHubMutation,
 } from '@/lib/github/githubQueries'
-import { buildCurrentDraftFlushInput } from '@/store/currentDraftFlush'
-import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
+import { requireSavedDraft } from '@/hooks/useFlushCurrentDraft'
 import {
   listSyncDirtyKumikoGlyphIds,
   loadKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
-import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import {
   buildSuggestedGitHubBranchName,
   getErrorMessage,
@@ -69,45 +67,27 @@ interface UseGitHubCommitFlowInput {
   projectId: string | null
   projectTitle: string
   fontData: FontData | null
-  selectedLayerId: string | null
   hasGitHubSource: boolean
   githubRepoFullName: string | null
   canCommitToGitHub: boolean
   hasBlockingQualityIssues: boolean
   localDirtyGlyphIds: string[]
   localDeletedGlyphIds: string[]
-  glyphEditTimes: GlyphEditTimes
-  markDraftSaved: (
-    savedDirtyIds?: string[],
-    savedDeletedIds?: string[],
-    savedRevision?: number
-  ) => void
 }
 
 export const useGitHubCommitFlow = ({
   projectId,
   projectTitle,
   fontData,
-  selectedLayerId,
   hasGitHubSource,
   githubRepoFullName,
   canCommitToGitHub,
   hasBlockingQualityIssues,
   localDirtyGlyphIds,
   localDeletedGlyphIds,
-  glyphEditTimes,
-  markDraftSaved,
 }: UseGitHubCommitFlowInput) => {
   const { t } = useTranslation()
-  const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
   const persistenceStatus = useStore((state) => state.persistenceStatus)
-  const persistenceQueue = useStore((state) => state.persistenceQueue)
-  const selectedGlyphId = useStore((state) => state.selectedGlyphId)
-  const activeMasterId = useStore((state) => state.activeMasterId)
-  const editLocation = useStore((state) => state.editLocation)
-  const overviewSectionId = useStore((state) => state.overviewSectionId)
-  const overviewTopGlyphId = useStore((state) => state.overviewTopGlyphId)
-  const overviewGridState = useStore((state) => state.overviewGridState)
   const gitHubModal = useDisclosure()
   const [isPreparingGitHubCommit, setIsPreparingGitHubCommit] = useState(false)
   // The git transport does not go through a mutation, so its pending state has
@@ -243,45 +223,13 @@ export const useGitHubCommitFlow = ({
     setGitCollaboration,
   }
 
-  const flushDraft = (input: {
-    projectId: string
-    fontData: FontData
-    layerId: string | null
-  }) =>
-    flushPendingDraft(
-      buildCurrentDraftFlushInput({
-        activeMasterId,
-        deletedGlyphIds: localDeletedGlyphIds,
-        dirtyGlyphIds: localDirtyGlyphIds,
-        editLocation,
-        fontData: input.fontData,
-        glyphEditTimes,
-        markDraftSaved,
-        overviewGridState,
-        overviewSectionId,
-        overviewTopGlyphId,
-        persistenceQueue,
-        projectId: input.projectId,
-        projectTitle,
-        selectedGlyphId,
-        selectedLayerId: input.layerId,
-        setPersistenceStatus,
-      })
-    )
-
-  const flushOpenDraft = async () => {
-    if (projectId && fontData) {
-      await flushDraft({ projectId, fontData, layerId: selectedLayerId })
-    }
-  }
-
   const handleSwitchGitBranch = (target: { repo: string; branch: string }) =>
     switchGitBranch(flowContext, {
       projectId,
       target,
       isSwitchingGitBranch,
       setIsSwitchingGitBranch,
-      flushDraft: flushOpenDraft,
+      flushDraft: requireSavedDraft,
     })
 
   const handleLoginGitHub = () =>
@@ -314,8 +262,7 @@ export const useGitHubCommitFlow = ({
       persistenceStatus,
       localDirtyGlyphIds,
       setIsPreparingGitHubCommit,
-      flushDraft: () =>
-        flushDraft({ projectId, fontData, layerId: selectedLayerId }),
+      flushDraft: requireSavedDraft,
     })
   }
 
@@ -331,8 +278,6 @@ export const useGitHubCommitFlow = ({
       return
     }
 
-    const activeLayerId = selectedLayerId ?? 'public.default'
-
     await createGitHubCommit(flowContext, {
       projectId,
       projectTitle,
@@ -347,8 +292,7 @@ export const useGitHubCommitFlow = ({
       hasBlockingQualityIssues,
       changeReceipt,
       voidedLineKeys,
-      flushDraft: () =>
-        flushDraft({ projectId, fontData, layerId: activeLayerId }),
+      flushDraft: requireSavedDraft,
       // Read back rather than cleared: struck-out changes and edits made while
       // the push ran are still unsent.
       refreshUnsentChanges: async (heldBackGlyphIds) => {
@@ -383,7 +327,7 @@ export const useGitHubCommitFlow = ({
       gitHubBranchName,
       isPending: isUpdatingGitDraft,
       setIsPending: setIsUpdatingGitDraft,
-      flushDraft: flushOpenDraft,
+      flushDraft: requireSavedDraft,
     })
 
   const changeReceipt = buildChangeReceipt({
