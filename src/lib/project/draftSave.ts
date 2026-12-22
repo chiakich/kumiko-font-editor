@@ -2,7 +2,6 @@ import {
   getProjectArchiveMetadata,
   getProjectArchiveSourceFormat,
 } from '@/lib/project/projectArchive'
-import { PROJECT_UI_STATE_KEY } from '@/lib/project/projectRepository'
 import {
   fontDataToKumikoProjectRecord,
   glyphDataToKumikoGlyphRecord,
@@ -16,7 +15,10 @@ import {
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import type { FontData, GlyphData } from '@/domain'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
-import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
+import {
+  PROJECT_UI_STATE_KEY,
+  type KumikoProjectUiState,
+} from '@/lib/project/projectTypes'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import {
   UFO_GLYPH_EDIT_TIMES_KEY,

@@ -7,6 +7,9 @@ import {
   buildCopiedMasterLayer,
   buildEmptyMasterLayer,
 } from '@/font/masterLayerBuilders'
+import { nameFirstMaster } from '@/font/firstMaster'
+import { seedMasterKerningEntries } from '@/lib/kerning/kerningPairSets'
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
 import { getGlyphMasterLayerForSource } from '@/font/designspaceLocation'
 import {
   listKumikoGlyphMetadataForProject,
@@ -86,11 +89,20 @@ export const addMasterToProject = async (
     throw new Error('找不到 Kumiko 專案')
   }
 
+  const metadata = await listKumikoGlyphMetadataForProject(options.projectId)
+  Object.assign(project, nameFirstMaster(project, metadata))
   const existingSources = Object.values(project.sources ?? {})
   project.sources = {
     ...(project.sources ?? {}),
     [options.source.id]: options.source,
   }
+  // Not only in memory: the window may be closed before the next save.
+  seedMasterKerningEntries(project, options.source.id, {
+    kerningPairs:
+      options.method === 'copy' && options.baseSourceId
+        ? structuredClone(getMasterKerningPairs(project, options.baseSourceId))
+        : undefined,
+  })
   project.updatedAt = options.now
   project.exportDirty = 1
   project.syncDirty = 1
@@ -101,7 +113,6 @@ export const addMasterToProject = async (
       : null
   const usedImported = new Set<GlyphData>()
 
-  const metadata = await listKumikoGlyphMetadataForProject(options.projectId)
   const glyphIds = metadata.map((record) => record.glyphId)
   const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE
   let matchedCount = 0
