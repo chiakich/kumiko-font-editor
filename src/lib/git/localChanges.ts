@@ -33,6 +33,7 @@ import {
   buildProjectAdapters,
   listProjectedLayers,
 } from '@/lib/git/projectAdapters'
+import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
 import { hashString } from '@/lib/hash'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { GitWorktree } from '@/lib/git/worktree'
@@ -44,6 +45,7 @@ import {
 import {
   findAddedMaster,
   listDeletedMasterUfos,
+  listNewMasterUfos,
   type SentMasters,
 } from '@/lib/github/sync/ufoExportSources'
 import {
@@ -198,6 +200,33 @@ export const withBackgroundNames = async <
   }
 }
 
+// One that others added is unknown here, and writing ours would undo it.
+const assertDesignspaceIsOurs = async (
+  worktree: GitWorktree,
+  manifest: KumikoUfoExportManifest,
+  headOids: ReadonlyMap<string, string>
+) => {
+  const { designspacePath, ufos } = manifest.project.sourceData?.ufo ?? {}
+  if (!ufos?.length || designspacePath || !manifest.designspace) {
+    return
+  }
+  for (const [path, oid] of headOids) {
+    if (!path.endsWith('.designspace')) continue
+    const theirs = parseDesignspace(await readText(worktree, oid), path)
+    if (
+      matchDesignspaceSources(theirs, ufos, path).length > 0 &&
+      !isSamePlistValue(
+        theirs,
+        parseDesignspace(manifest.designspace.text, path)
+      )
+    ) {
+      throw new Error(
+        `儲存庫裡已經有「${path}」，但這個專案還沒有它的內容，現在送出新增的 master 會蓋掉它。請重新匯入這個專案；還沒送出的修改請先匯出備份。`
+      )
+    }
+  }
+}
+
 // The unsent part of the project, as the exact edits a commit on top of the
 // head would make. The report and the commit both read this, so what the user
 // is shown is what gets sent.
@@ -211,7 +240,7 @@ export const collectLocalChanges = async (input: {
   // Unsent glyphs the user was shown. One that turned up later is held back.
   reviewedGlyphIds?: readonly string[]
 }): Promise<LocalChanges> => {
-  const { worktree, projectId, headOids } = input
+  const { worktree, projectId, headOids: treeOids } = input
   // Read before anything is serialized: an edit landing in between then counts
   // as newer than this send, never as part of it.
   const dirtyGlyphIds = new Set(await listSyncDirtyKumikoGlyphIds(projectId))
@@ -223,13 +252,24 @@ export const collectLocalChanges = async (input: {
     ).map((glyph) => [glyph.glyphId, glyph.updatedAt])
   )
   const storedProject = await loadKumikoProjectRecord(projectId)
-  const project = await withBackgroundNames(worktree, storedProject, headOids)
+  const project = await withBackgroundNames(worktree, storedProject, treeOids)
   const manifest = await buildKumikoUfoExportManifest(projectId, project)
   if (manifest.hasMisplacedOutlines) {
     throw new Error(
       '舊版 Kumiko 更新這個專案時，把部分外框放錯了 master，現在送出會蓋掉儲存庫裡的內容。請重新匯入這個專案；還沒送出的修改請先匯出備份。'
     )
   }
+  await assertDesignspaceIsOurs(worktree, manifest, treeOids)
+  // Whatever is where a new master goes has nothing to do with it.
+  const newUfoDirs = listNewMasterUfos(manifest.project).map(
+    ({ relativePath }) => `${relativePath}/`
+  )
+  const isInNewUfo = (path: string) =>
+    newUfoDirs.some((dir) => path.startsWith(dir))
+  const headOids =
+    newUfoDirs.length > 0
+      ? new Map([...treeOids].filter(([path]) => !isInNewUfo(path)))
+      : treeOids
   const adapters = await buildProjectAdapters(projectId, project)
   const scope = input.head.isTrusted ? 'dirty' : 'all'
   const oids = new Map<string, string | null>()
@@ -600,6 +640,17 @@ export const collectLocalChanges = async (input: {
       before
     )
     await setDerived(libPath, before, value, ufo)
+  }
+
+  if (newUfoDirs.length > 0) {
+    for (const [path, oid] of treeOids) {
+      if (!isInNewUfo(path) || excludedPaths.includes(path)) continue
+      if (!oids.has(path)) {
+        oids.set(path, null)
+      } else if (oids.get(path) === oid) {
+        oids.delete(path)
+      }
+    }
   }
 
   const liveGlyphIds = new Set(manifest.ufos.flatMap((ufo) => ufo.glyphIds))

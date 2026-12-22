@@ -548,6 +548,19 @@ export const applyGitRemoteChanges = async (input: {
     comparison.remoteOids,
     comparison.baseOids
   )
+  const addedDesignspace = [...comparison.remoteOids.keys()].find(
+    (path) => path.endsWith('.designspace') && !comparison.baseOids.has(path)
+  )
+  if (
+    addedDesignspace &&
+    comparison.project &&
+    !comparison.project.sourceData?.ufo?.designspacePath &&
+    listNewMasterUfos(comparison.project).length > 0
+  ) {
+    throw new Error(
+      `遠端也新增了 master（「${addedDesignspace}」），和這裡新增的無法自動合併。請先送出修改，再重新匯入這個專案。`
+    )
+  }
   const remoteUfos = await readRemoteUfoFolders({
     worktree,
     remoteHeadSha,

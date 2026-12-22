@@ -494,3 +494,59 @@ describe.each([
     isGone(await project.filesAt(await project.send()))
   })
 })
+
+describe('when others add a master to a single UFO', () => {
+  const theirs = {
+    ...Object.fromEntries(
+      Object.entries(only('Light.ufo')).map(([path, text]) => [
+        path.replace('Light.ufo', 'Black.ufo'),
+        text,
+      ])
+    ),
+    'Black.ufo/glyphs/A.glif': glif('A', 900),
+    'Font.designspace': BASE['Font.designspace'].replaceAll('Bold', 'Black'),
+  }
+
+  it('does not write over their designspace', async () => {
+    const project = await setup('theirs first', {}, only('Light.ufo'))
+    const sha = await project.commit(theirs, project.base)
+    await merge(project, sha)
+    await project.setWidth('A', 'Light.ufo', 510)
+    const sent = await project.filesAt(await project.send())
+    expect(sent['Font.designspace']).toBe(theirs['Font.designspace'])
+    await addBlack('theirs first')
+    await expect(project.send()).rejects.toThrow('請重新匯入')
+  })
+
+  it('does not take theirs in while ours is unsent', async () => {
+    const project = await start('both', only('Light.ufo'))
+    const sha = await project.commit(theirs, project.base)
+    await expect(merge(project, sha)).rejects.toThrow('請先送出修改')
+    const sent = await project.filesAt(await project.send())
+    expect(widthOf(sent['Black.ufo/glyphs/A.glif'])).toBe('999')
+  })
+})
+
+it('replaces what is left in its folder', async () => {
+  const project = await setup('leftover', {}, { ...BASE, 'README.md': 'x' })
+  await merge(
+    project,
+    await project.commit(
+      {
+        'Black.ufo/glyphs/A.glif': glif('A', 432),
+        'Black.ufo/glyphs/Old.glif': glif('Old', 432),
+        'Black.ufo/glyphs/contents.plist': listing(['A', 'Old']),
+        'Black.ufo2/keep.txt': 'x',
+      },
+      project.base
+    )
+  )
+  await addBlack('leftover')
+  const sent = await project.filesAt(await project.send())
+  expect(widthOf(sent['Black.ufo/glyphs/A.glif'])).toBe('500')
+  expect(widthOf(sent['Black.ufo/glyphs/B.glif'])).toBe('500')
+  expect(sent['Black.ufo/glyphs/Old.glif']).toBeUndefined()
+  expect(sent['Black.ufo/glyphs/contents.plist']).not.toContain('Old')
+  expect(sent['Black.ufo2/keep.txt']).toBe('x')
+  expect(sent['README.md']).toBe('x')
+})
