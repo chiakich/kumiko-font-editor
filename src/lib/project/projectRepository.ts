@@ -1,4 +1,3 @@
-import { repairFirstMaster } from '@/font/firstMaster'
 import {
   deleteKumikoProjectRecord,
   loadKumikoGlyphRecord,
@@ -10,7 +9,6 @@ import {
   makeKumikoGlyphKey,
   replaceKumikoProjectDataInBatches,
   saveKumikoUiValue,
-  patchUnchangedKumikoProjectRecord,
   renameKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import {
@@ -20,7 +18,11 @@ import {
   kumikoGlyphRecordToGlyphMetadata,
   kumikoRecordsToFontData,
 } from '@/lib/project/kumikoFontDataAdapter'
-import { toProjectSummary } from '@/lib/project/projectTypes'
+import { repairStoredFirstMaster } from '@/lib/project/repairStoredFirstMaster'
+import {
+  PROJECT_UI_STATE_KEY,
+  toProjectSummary,
+} from '@/lib/project/projectTypes'
 import type {
   KumikoProjectDraft,
   KumikoProjectSummary,
@@ -28,7 +30,6 @@ import type {
 
 export const PROJECT_METADATA_UI_KEY = 'projectMetadata'
 export const GLYPHS_PACKAGE_UI_KEY = 'glyphsPackage'
-export const PROJECT_UI_STATE_KEY = 'projectUiState'
 const PROJECT_DRAFT_GLYPH_BATCH_SIZE = 256
 
 export type ProjectDraft = KumikoProjectDraft
@@ -95,16 +96,6 @@ const projectRecordToDraft = async (
     }
   }
 
-  const repaired = repairFirstMaster(fontData, Object.values(fontData.glyphs))
-  if (repaired) {
-    Object.assign(fontData, repaired)
-    await patchUnchangedKumikoProjectRecord(record, {
-      ...repaired,
-      exportDirty: 1,
-      syncDirty: 1,
-    })
-  }
-
   return {
     id: record.projectId,
     title: record.title,
@@ -155,12 +146,18 @@ export const listProjectSummaries = async () => {
 
 export const loadProjectDraft = async (projectId: string) => {
   const record = await loadKumikoProjectRecord(projectId)
-  return record ? projectRecordToDraft(record) : null
+  return record
+    ? projectRecordToDraft(await repairStoredFirstMaster(record))
+    : null
 }
 
 export const loadProjectDraftMetadata = async (projectId: string) => {
   const record = await loadKumikoProjectRecord(projectId)
-  return record ? projectRecordToDraft(record, { metadataOnly: true }) : null
+  return record
+    ? projectRecordToDraft(await repairStoredFirstMaster(record), {
+        metadataOnly: true,
+      })
+    : null
 }
 
 export const saveProjectUiState = async (

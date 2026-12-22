@@ -10,13 +10,17 @@ import {
 } from '@/lib/github/sync/ufoExportSources'
 import { addMasterToProject } from '@/lib/project/addMasterFromBinary'
 import {
-  loadKumikoProjectRecord,
-  saveKumikoProjectRecord,
-} from '@/lib/project/kumikoProjectPersistence'
-import {
   loadProjectDraft,
   loadProjectDraftMetadata,
+  saveProjectUiState,
 } from '@/lib/project/projectRepository'
+import {
+  loadKumikoGlyphRecord,
+  loadKumikoProjectRecord,
+  makeKumikoGlyphKey,
+  saveKumikoGlyphRecordBatch,
+  saveKumikoProjectRecord,
+} from '@/lib/project/kumikoProjectPersistence'
 import { useStore } from '@/store'
 
 const bold: FontSource = {
@@ -132,4 +136,81 @@ it('leaves other sources alone', async () => {
   await saveKumikoProjectRecord({ ...project, sources })
   const { fontData } = (await loadProjectDraftMetadata(projectId))!
   expect(fontData.sources).toEqual(sources)
+})
+
+it('keeps the first master deleted', async () => {
+  const project = (await loadKumikoProjectRecord(projectId))!
+  const sources = { [bold.id]: bold }
+  await saveKumikoProjectRecord({
+    ...project,
+    sources,
+    kerningPairsByMaster: { [bold.id]: [] },
+  })
+  const { fontData } = (await loadProjectDraftMetadata(projectId))!
+  expect(fontData.sources).toEqual(sources)
+})
+
+it('moves outlines and the selection of the old first master along', async () => {
+  const project = (await loadKumikoProjectRecord(projectId))!
+  await saveKumikoProjectRecord({
+    ...project,
+    sources: { default: { id: 'default', name: 'Light', location: {} } },
+  })
+  const notdef = (await loadKumikoGlyphRecord(
+    makeKumikoGlyphKey(projectId, '.notdef')
+  ))!
+  const first = notdef.layers['public.default']
+  const path = { id: 'p', closed: true, nodes: [] }
+  const drawn = {
+    ...first,
+    id: 'default',
+    associatedMasterId: 'default',
+    paths: [path],
+    metrics: { ...first.metrics, width: 555 },
+  }
+  await saveKumikoGlyphRecordBatch([
+    {
+      ...notdef,
+      layers: { 'public.default': first, default: drawn },
+      layerOrder: ['public.default', 'default'],
+    },
+    {
+      ...notdef,
+      glyphId: 'only',
+      layers: { default: drawn },
+      layerOrder: ['default'],
+    },
+    {
+      ...notdef,
+      glyphId: 'blank',
+      layers: { 'public.default': first, default: { ...drawn, paths: [] } },
+      layerOrder: ['public.default', 'default'],
+    },
+  ])
+  await saveProjectUiState(projectId, {
+    selectedLayerId: 'default',
+    activeMasterId: 'default',
+  })
+
+  const { fontData, projectUiState } =
+    (await loadProjectDraftMetadata(projectId))!
+  expect(projectUiState).toEqual({
+    selectedLayerId: 'public.default',
+    activeMasterId: 'public.default',
+  })
+  expect(fontData.glyphs['.notdef'].layerOrder).toEqual([
+    'public.default',
+    'default-backup',
+  ])
+  const read = async (glyphId: string) =>
+    Object.values(
+      (await loadKumikoGlyphRecord(makeKumikoGlyphKey(projectId, glyphId)))!
+        .layers
+    ).map(({ id, type, metrics }) => [id, type, metrics.width])
+  expect(await read('.notdef')).toEqual([
+    ['public.default', 'master', 555],
+    ['default-backup', 'backup', 1000],
+  ])
+  expect(await read('only')).toEqual([['public.default', 'master', 555]])
+  expect(await read('blank')).toEqual([['public.default', 'master', 1000]])
 })

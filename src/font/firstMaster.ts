@@ -17,7 +17,7 @@ const UNNAMED_LAYER_ID = 'public.default'
 
 // Font Settings used to show the first master of such a font under this id, and
 // saved it with the others, though no layer has it.
-const OLD_FIRST_SOURCE_ID = 'default'
+export const OLD_FIRST_SOURCE_ID = 'default'
 const ADDED_SOURCE_PREFIX = 'source-'
 
 const findFirstLayerId = (glyphs: Iterable<GlyphLayers>) => {
@@ -59,22 +59,31 @@ const omit = <T>(record: Record<string, T> | undefined, id: string) =>
   record &&
   Object.fromEntries(Object.entries(record).filter(([key]) => key !== id))
 
+// Cheap enough to ask at every opening, unlike reading all glyphs.
+export const mayMissFirstMaster = (fontData: MasterRecords) => {
+  const ids = Object.keys(fontData.sources ?? {})
+  return (
+    ids.includes(OLD_FIRST_SOURCE_ID) ||
+    (ids.length > 0 &&
+      ids.every((id) => id.startsWith(ADDED_SOURCE_PREFIX)) &&
+      // A master added next to a named one has kerning of its own, so the
+      // named one was deleted.
+      ids.some((id) => !fontData.kerningPairsByMaster?.[id]))
+  )
+}
+
 // Gives the first master the id of the layer its outlines are in. Returns null
 // when there is nothing to repair.
 export const repairFirstMaster = (
   fontData: MasterRecords,
   glyphs: Iterable<GlyphLayers>
 ): MasterRecords | null => {
+  if (!mayMissFirstMaster(fontData)) {
+    return null
+  }
   const sources = fontData.sources ?? {}
   const sourceIds = Object.keys(sources)
   const old = sources[OLD_FIRST_SOURCE_ID]
-  if (
-    !old &&
-    (sourceIds.length === 0 ||
-      !sourceIds.every((id) => id.startsWith(ADDED_SOURCE_PREFIX)))
-  ) {
-    return null
-  }
   const layerId = findFirstLayerId(glyphs)
   if (sources[layerId]) {
     return null
