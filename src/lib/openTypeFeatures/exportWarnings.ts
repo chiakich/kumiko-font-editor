@@ -1,5 +1,6 @@
 import type { CompilerRuntimeStatus } from '@/lib/openTypeFeatures/compilerTypes'
 import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
+import { MISSING_GLYPH } from '@/lib/openTypeFeatures/missingGlyphs'
 import { hasRawFeatureText } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import type {
   FeatureDiagnostic,
@@ -11,6 +12,7 @@ export type OpenTypeExportWarningSeverity = 'info' | 'warning' | 'error'
 export type OpenTypeExportWarningCode =
   | 'validation-errors'
   | 'unfinished-rules'
+  | 'missing-glyphs'
   | 'compiler-runtime-not-configured'
   | 'unsupported-lookups'
   | 'feature-variations'
@@ -94,6 +96,20 @@ const getUnfinishedRulesWarning = (
       }
     : null
 
+const getMissingGlyphsWarning = (
+  diagnostics: FeatureDiagnostic[]
+): OpenTypeExportWarning | null =>
+  diagnostics.some(({ id }) => id.endsWith(MISSING_GLYPH))
+    ? {
+        id: 'open-type-export-missing-glyphs',
+        code: 'missing-glyphs',
+        severity: 'warning',
+        title: 'Some feature rules name glyphs the font does not have',
+        message:
+          'The font is exported without these glyphs in its rules. Rules that need them are left out.',
+      }
+    : null
+
 const getCompilerRuntimeWarning = (
   state: OpenTypeFeaturesState,
   hasEdits: boolean,
@@ -168,6 +184,7 @@ export const deriveOpenTypeExportWarnings = (
   return [
     getValidationWarning(options.diagnostics),
     getUnfinishedRulesWarning(state),
+    getMissingGlyphsWarning(options.diagnostics),
     getCompilerRuntimeWarning(state, hasEdits, options.compilerRuntimeStatus),
     getUnsupportedWarning(state),
     getFeatureVariationWarning(options.diagnostics),

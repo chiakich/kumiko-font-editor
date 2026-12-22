@@ -171,9 +171,10 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         features?.gdef &&
         !(sourceText && sourceTextStillDescribes(current(features), sourceText))
       ) {
-        features.gdef = keepGdefGlyphs(
-          current(features.gdef),
-          (id) => !deletedIds.has(id)
+        features.gdef = keepGdefGlyphs(current(features.gdef), (glyphs) =>
+          glyphs.some((id) => deletedIds.has(id))
+            ? glyphs.filter((id) => !deletedIds.has(id))
+            : glyphs
         )
       }
       if (fontData.glyphOrder) {

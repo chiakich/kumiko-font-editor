@@ -2,6 +2,13 @@ import { createFontFingerprint } from '@/lib/openTypeFeatures/defaults'
 import { makeDiagnostic } from '@/lib/openTypeFeatures/diagnostics'
 import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
 import {
+  MISSING_GLYPH,
+  listMissingGlyphs,
+  listMissingMembers,
+  listMissingRuleGlyphs,
+  withoutMissingGlyphs,
+} from '@/lib/openTypeFeatures/missingGlyphs'
+import {
   getNestedLookupReferences,
   getRuleClassReferences,
   getRuleGlyphReferences,
@@ -16,6 +23,7 @@ import type {
 } from '@/lib/openTypeFeatures/types'
 import {
   isFourCharTag,
+  isPaddedTag,
   isValidGlyphClassName,
   isValidGlyphName,
   isValidLookupName,
@@ -221,6 +229,15 @@ export const validateFeatures = (
   const lookupIds = new Set(state.lookups.map((lookup) => lookup.id))
   const lookupNames = new Set<string>()
   const isIncomplete = createIncompleteRuleCheck(state)
+  const hasGlyph = (id: string) => glyphIds.has(id)
+  const listMissing = (name: string) => listMissingGlyphs(name, hasGlyph)
+  const written = withoutMissingGlyphs(state, hasGlyph)
+  const isIncompleteInFont = createIncompleteRuleCheck(written)
+  const writtenRuleIds = new Set(
+    written.lookups.flatMap(({ rules }) =>
+      rules.filter((rule) => !isIncompleteInFont(rule)).map(({ id }) => id)
+    )
+  )
   // Naming one of these in a contextual rule would not compile.
   const unwrittenLookupIds = new Set(
     state.lookups
@@ -230,13 +247,13 @@ export const validateFeatures = (
 
   for (const languageSystem of state.languagesystems) {
     if (
-      !isFourCharTag(languageSystem.script) ||
-      !isFourCharTag(languageSystem.language)
+      !isPaddedTag(languageSystem.script) ||
+      !isPaddedTag(languageSystem.language)
     ) {
       diagnostics.push(
         makeDiagnostic(
           'error',
-          'Language system script and language tags must both be 4 characters.',
+          'Language system script and language tags must be 1 to 4 characters.',
           { kind: 'global' },
           [languageSystem.id, 'tag-length']
         )
@@ -292,17 +309,15 @@ export const validateFeatures = (
         )
       )
     }
-    for (const glyph of glyphClass.glyphs) {
-      if (!glyphIds.has(glyph)) {
-        diagnostics.push(
-          makeDiagnostic(
-            'error',
-            `Glyph class "${glyphClass.name}" references missing glyph "${glyph}".`,
-            { kind: 'class', classId: glyphClass.id },
-            [glyphClass.id, glyph, 'missing-glyph']
-          )
+    for (const glyph of listMissingMembers(glyphClass.glyphs, hasGlyph)) {
+      diagnostics.push(
+        makeDiagnostic(
+          'warning',
+          `Glyph class "${glyphClass.name}" names "${glyph}", which is not in the font.`,
+          { kind: 'class', classId: glyphClass.id },
+          [glyphClass.id, glyph, MISSING_GLYPH]
         )
-      }
+      )
     }
   }
 
@@ -341,17 +356,40 @@ export const validateFeatures = (
         )
         continue
       }
+      const missing = listMissingRuleGlyphs(rule, hasGlyph)
+      for (const glyph of missing) {
+        diagnostics.push(
+          makeDiagnostic(
+            'warning',
+            `This rule names "${glyph}", which is not in the font.`,
+            { kind: 'rule', ruleId: rule.id },
+            [rule.id, glyph, MISSING_GLYPH]
+          )
+        )
+      }
+      const isLeftOut = !writtenRuleIds.has(rule.id)
+      if (isLeftOut) {
+        diagnostics.push(
+          makeDiagnostic(
+            'warning',
+            'This rule needs glyphs that are not in the font, so it is left out.',
+            { kind: 'rule', ruleId: rule.id },
+            [rule.id, 'left-out']
+          )
+        )
+        continue
+      }
       validateRuleShape(rule, lookup, diagnostics)
       validateRuleMarkAnchors(rule, markClassIds, diagnostics)
 
       for (const glyphName of getRuleGlyphReferences(rule)) {
-        if (!isValidGlyphName(glyphName) || !glyphIds.has(glyphName)) {
+        if (glyphIds.has(glyphName) && !isValidGlyphName(glyphName)) {
           diagnostics.push(
             makeDiagnostic(
               'error',
-              `Rule references missing or invalid glyph "${glyphName}".`,
+              `Rule references invalid glyph "${glyphName}".`,
               { kind: 'rule', ruleId: rule.id },
-              [rule.id, glyphName, 'missing-glyph']
+              [rule.id, glyphName, 'invalid-glyph']
             )
           )
         }
@@ -417,13 +455,13 @@ export const validateFeatures = (
       )
     }
     for (const mark of markClass.marks) {
-      if (!glyphIds.has(mark.glyph)) {
+      for (const glyph of listMissing(mark.glyph)) {
         diagnostics.push(
           makeDiagnostic(
-            'error',
-            `Mark class "${markClass.name}" references missing glyph "${mark.glyph}".`,
+            'warning',
+            `Mark class "${markClass.name}" names "${glyph}", which is not in the font.`,
             { kind: 'global' },
-            [markClass.id, mark.glyph, 'missing-mark']
+            [markClass.id, glyph, MISSING_GLYPH]
           )
         )
       }

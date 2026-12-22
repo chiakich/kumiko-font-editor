@@ -775,6 +775,10 @@
         "message": "Some rules or classes have errors. Fix them before exporting; the feature workspace marks them.",
         "title": "Features have errors"
       },
+      "missing-glyphs": {
+        "message": "The font is exported without them, and rules that need them are left out. The feature workspace marks them.",
+        "title": "Some feature rules use glyphs the font does not have"
+      },
       "unfinished-rules": {
         "message": "These rules are left out of the font. The feature workspace marks them.",
         "title": "Some feature rules are not finished"

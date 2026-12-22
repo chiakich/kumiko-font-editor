@@ -1,21 +1,21 @@
-import type { GdefState } from '@/lib/openTypeFeatures/types'
+import type { GdefState, LigatureCaret } from '@/lib/openTypeFeatures/types'
 
 // GDEF may only name glyphs that are in the font.
 export const keepGdefGlyphs = (
   gdef: GdefState | null,
-  isKept: (glyphId: string) => boolean
+  // Returns the same list when all of it can stay.
+  keepGlyphs: (glyphs: string[]) => string[]
 ): GdefState | null => {
   if (!gdef) {
     return null
   }
   let hasChanged = false
-  const keep = <T>(items: T[], getGlyph: (item: T) => string) => {
-    const kept = items.filter((item) => isKept(getGlyph(item)))
-    if (kept.length === items.length) return items
-    hasChanged = true
-    return kept
+  const note = <T>(before: T[], after: T[]) => {
+    hasChanged ||= after !== before
+    return after
   }
-  const keepIds = (ids: string[]) => keep(ids, (id) => id)
+  const keepIds = (ids: string[]) => note(ids, keepGlyphs(ids))
+  const isWhole = ({ glyph }: LigatureCaret) => keepGlyphs([glyph]).length > 0
   const { glyphClasses, markGlyphSets, markAttachClasses, ligatureCarets } =
     gdef
   const next: GdefState = {
@@ -41,7 +41,9 @@ export const keepGdefGlyphs = (
       })),
     }),
     ...(ligatureCarets && {
-      ligatureCarets: keep(ligatureCarets, (caret) => caret.glyph),
+      ligatureCarets: ligatureCarets.every(isWhole)
+        ? ligatureCarets
+        : note(ligatureCarets, ligatureCarets.filter(isWhole)),
     }),
   }
   return hasChanged ? next : gdef
