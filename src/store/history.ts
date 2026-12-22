@@ -184,3 +184,22 @@ export const createHistoryActions = (
     redo: move('futureStates', 'pastStates', 'after'),
   }
 }
+
+// Undoing these steps would bring back glyphs that were since replaced, and the
+// steps before them can only be reached through them.
+export const forgetGlyphHistory = (
+  history: Pick<StoreApi<History>, 'getState' | 'setState'>,
+  glyphIds: readonly string[]
+) => {
+  const keepReachable = (entries: History['pastStates']) =>
+    entries.slice(
+      entries.findLastIndex(({ step }) =>
+        glyphIds.some((glyphId) => step?.glyphs?.has(glyphId))
+      ) + 1
+    )
+  const { pastStates, futureStates } = history.getState()
+  history.setState({
+    pastStates: keepReachable(pastStates),
+    futureStates: keepReachable(futureStates),
+  })
+}

@@ -8,6 +8,7 @@ vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 const mocks = vi.hoisted(() => ({
   applied: [] as string[],
+  saveError: null as Error | null,
 }))
 vi.mock('@/lib/github/sync', () => ({
   buildProjectSyncReport: async () => ({ conflicts: [] }),
@@ -18,6 +19,9 @@ vi.mock('@/lib/github/sync', () => ({
 }))
 vi.mock('@/lib/project/draftSaveWorkerClient', () => ({
   saveDraftSnapshotInWorker: async () => {
+    if (mocks.saveError) {
+      throw mocks.saveError
+    }
     mocks.applied.push('save')
   },
   saveProjectUiStateInWorker: async () => {},
@@ -52,6 +56,8 @@ const renderStatus = async () => {
 describe('applying remote changes with an unsaved draft', () => {
   beforeEach(() => {
     mocks.applied.length = 0
+    mocks.saveError = null
+    useStore.getState().closeProjectState()
     useStore.getState().loadProjectState('p', 'P', { glyphs: {} })
     useStore.getState().updateFontInfo({ fontInfo: { familyName: 'Mine' } })
   })
@@ -62,15 +68,23 @@ describe('applying remote changes with an unsaved draft', () => {
     expect(mocks.applied).toEqual(['save', 'apply'])
   })
 
-  it('refuses when the last save failed', async () => {
-    useStore.getState().setPersistenceStatus('error', 'updated elsewhere')
+  const expectRefusal = async (reason: string) => {
     const status = await renderStatus()
     await act(async () => {
-      await expect(status.current.applyRemote()).rejects.toThrow(
-        '有修改還沒存好'
-      )
+      await expect(status.current.applyRemote()).rejects.toThrow(reason)
     })
     expect(mocks.applied).toEqual([])
+  }
+
+  it('refuses while a save conflict is open', async () => {
+    useStore.getState().setSaveConflict('updated elsewhere')
+    await expectRefusal('updated elsewhere')
+  })
+
+  it('refuses when the draft still cannot be saved', async () => {
+    mocks.saveError = new Error('disk full')
+    useStore.getState().setPersistenceStatus('error', 'disk full')
+    await expectRefusal('disk full')
   })
 })
 

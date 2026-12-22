@@ -1,48 +1,37 @@
 import type { ProjectDraftSavedMessage } from '@/lib/project/projectBroadcast'
 
-interface ProjectBroadcastConflictState {
-  isDirty: boolean
-  localDirtyGlyphIds?: string[]
-  localDeletedGlyphIds?: string[]
+export interface ProjectBroadcastLocalState {
+  dirtyGlyphIds: string[]
+  deletedGlyphIds: string[]
+  persistenceQueue: { projectQueued: boolean }
 }
 
-export const projectBroadcastHasCanonicalChanges = (
-  message: ProjectDraftSavedMessage
-) =>
-  message.projectChanged ||
-  message.glyphIds.length > 0 ||
-  message.deletedGlyphIds.length > 0
+export type ProjectBroadcastAction = 'ignore' | 'conflict' | 'merge' | 'reload'
 
-export const getProjectBroadcastLocalGlyphOverlap = (
-  state: ProjectBroadcastConflictState,
+export const getProjectBroadcastAction = (
+  {
+    dirtyGlyphIds,
+    deletedGlyphIds,
+    persistenceQueue,
+  }: ProjectBroadcastLocalState,
   message: ProjectDraftSavedMessage
-) => {
-  const locallyChangedGlyphIds = new Set([
-    ...(state.localDirtyGlyphIds ?? []),
-    ...(state.localDeletedGlyphIds ?? []),
-  ])
-  if (locallyChangedGlyphIds.size === 0) {
-    return []
+): ProjectBroadcastAction => {
+  const savedGlyphIds = [...message.glyphIds, ...message.deletedGlyphIds]
+  if (!message.projectChanged && savedGlyphIds.length === 0) {
+    return 'ignore'
   }
 
-  return [...new Set([...message.glyphIds, ...message.deletedGlyphIds])].filter(
-    (glyphId) => locallyChangedGlyphIds.has(glyphId)
-  )
+  const unsavedGlyphIds = new Set([...dirtyGlyphIds, ...deletedGlyphIds])
+  if (savedGlyphIds.some((glyphId) => unsavedGlyphIds.has(glyphId))) {
+    return 'conflict'
+  }
+  if (!message.projectChanged) {
+    return 'merge'
+  }
+  // A sync replaces the project without naming the glyphs it changed.
+  const isReplacement = message.revision === null
+  return persistenceQueue.projectQueued ||
+    (isReplacement && unsavedGlyphIds.size > 0)
+    ? 'conflict'
+    : 'reload'
 }
-
-export const canMergeProjectBroadcastWhileDirty = (
-  state: ProjectBroadcastConflictState,
-  message: ProjectDraftSavedMessage
-) =>
-  state.isDirty &&
-  !message.projectChanged &&
-  (message.glyphIds.length > 0 || message.deletedGlyphIds.length > 0) &&
-  getProjectBroadcastLocalGlyphOverlap(state, message).length === 0
-
-export const shouldBlockProjectBroadcastReload = (
-  state: ProjectBroadcastConflictState,
-  message: ProjectDraftSavedMessage
-) =>
-  state.isDirty &&
-  projectBroadcastHasCanonicalChanges(message) &&
-  !canMergeProjectBroadcastWhileDirty(state, message)

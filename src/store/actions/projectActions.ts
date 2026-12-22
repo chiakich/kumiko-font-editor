@@ -123,6 +123,7 @@ export const buildProjectActions = (
         state.isDirty = false
         state.persistenceStatus = 'idle'
         state.persistenceError = null
+        state.hasSaveConflict = false
         state.persistenceQueue = createEmptyPersistenceQueue()
         state.dirtyGlyphIds = []
         state.deletedGlyphIds = []
@@ -218,6 +219,42 @@ export const buildProjectActions = (
     // Undoing past this point would bring back a replaced version.
     clearTemporal()
   },
+
+  // Puts unsaved glyphs back after a newer version of the project was loaded.
+  restoreUnsavedGlyphs: (
+    unsaved: Pick<
+      GlobalState,
+      'fontData' | 'glyphEditTimes' | 'persistenceQueue'
+    >
+  ) =>
+    withTemporalPaused(() =>
+      set((state) => {
+        if (!state.fontData) {
+          return
+        }
+        for (const glyphId of unsaved.persistenceQueue.glyphIds) {
+          const glyph = unsaved.fontData?.glyphs[glyphId]
+          if (!glyph) {
+            continue
+          }
+          state.fontData.glyphs[glyphId] = glyph
+          state.glyphEditTimes[glyphId] = unsaved.glyphEditTimes[glyphId]
+          if (!state.localDirtyGlyphIds.includes(glyphId)) {
+            state.localDirtyGlyphIds.push(glyphId)
+          }
+          state.glyphGeometryAccessCounter += 1
+          state.glyphGeometryAccess[glyphId] = state.glyphGeometryAccessCounter
+        }
+        state.persistenceQueue = {
+          ...unsaved.persistenceQueue,
+          lastError: null,
+        }
+        syncDirtyListsFromQueue(state)
+        state.persistenceStatus = state.isDirty ? 'queued' : 'saved'
+        state.persistenceQueue.status = state.persistenceStatus
+        state.hasLocalChanges ||= state.isDirty
+      })
+    ),
 
   hydratePersistedLocalChanges: (
     dirtyGlyphIds: string[],
@@ -479,11 +516,24 @@ export const buildProjectActions = (
       }
     }),
 
+  setSaveConflict: (message: string) =>
+    set((state) => {
+      state.hasSaveConflict = true
+      state.persistenceStatus = 'error'
+      state.persistenceError = message
+      state.persistenceQueue.status = 'error'
+      state.persistenceQueue.lastError = message
+    }),
+
   setPersistenceStatus: (
     status: GlobalState['persistenceStatus'],
     error: string | null = null
   ) =>
     set((state) => {
+      // Only loading the stored version settles a conflict.
+      if (state.hasSaveConflict) {
+        return
+      }
       if (status === 'saved' && hasQueuedPersistence(state)) {
         state.persistenceStatus = 'queued'
         state.persistenceError = null
