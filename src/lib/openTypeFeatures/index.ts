@@ -63,6 +63,7 @@ export {
   setRawFeatureSnippetsSource,
   setRawFeatureTextSource,
 } from '@/lib/openTypeFeatures/featureSourceSections'
+export { appendRawFeatureText } from '@/lib/openTypeFeatures/appendRawFeatureText'
 export { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
 export {
   getRawFeatureText,

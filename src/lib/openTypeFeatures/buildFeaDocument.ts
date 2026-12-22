@@ -322,6 +322,7 @@ const lookupToBlock = (
 
 const featureEntryStatements = (
   entry: FeatureEntry,
+  feature: FeatureRecord,
   lookupById: Map<string, LookupRecord>,
   emittedLookupIds: ReadonlySet<string>
 ): FeaNode[] => {
@@ -340,9 +341,23 @@ const featureEntryStatements = (
   if (lookupStatements.length === 0) {
     return []
   }
+  // A language takes over the rules of its script unless told not to.
+  const inheritsAll = feature.entries
+    .filter((other) =>
+      isSameLanguageSystem(other, { script: entry.script, language: 'dflt' })
+    )
+    .every((other) =>
+      other.lookupIds.every(
+        (id) => !emittedLookupIds.has(id) || entry.lookupIds.includes(id)
+      )
+    )
   return [
     { kind: 'ScriptStatement', script: entry.script },
-    { kind: 'LanguageStatement', language: entry.language },
+    {
+      kind: 'LanguageStatement',
+      language: entry.language,
+      excludesDefault: !inheritsAll,
+    },
     ...lookupStatements,
   ]
 }
@@ -423,7 +438,7 @@ const featureStatements = (
 ): FeaNode[] => {
   if (feature.tag !== 'aalt') {
     return feature.entries.flatMap((entry) =>
-      featureEntryStatements(entry, lookupById, emittedLookupIds)
+      featureEntryStatements(entry, feature, lookupById, emittedLookupIds)
     )
   }
 

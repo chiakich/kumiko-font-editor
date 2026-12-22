@@ -11,10 +11,8 @@ import {
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  classifyRawFeatureTextSource,
-  getRawFeatureText,
+  appendRawFeatureText,
   groupByFeature,
-  setRawFeatureTextSource,
   type AutoFeatureSuggestion,
   type FeatureDiagnostic,
   type OpenTypeFeaturesState,
@@ -72,18 +70,7 @@ export function FeatureIndexView({
     if (!text.trim()) {
       return
     }
-    // Appended manual FEA joins the raw snippet source: parseable blocks are
-    // classified into the IR, the rest compiles verbatim.
-    const existing = getRawFeatureText(state) ?? ''
-    const joined = existing
-      ? `${existing.replace(/\s+$/, '')}\n\n${text}`
-      : text
-    onStateChange(
-      classifyRawFeatureTextSource(
-        setRawFeatureTextSource(state, joined, { origin: 'manual-input' }),
-        { origin: 'manual-input' }
-      )
-    )
+    onStateChange(appendRawFeatureText(state, text))
   }
   const rows = listWorkspaceFeatures(state, diagnostics, {
     // The count next to the synthesized kern row follows the active master,

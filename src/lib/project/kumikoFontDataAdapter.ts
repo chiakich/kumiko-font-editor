@@ -21,7 +21,7 @@ import type {
   PathSegmentType,
 } from '@/domain'
 import { hashString } from '@/lib/hash'
-import { normalizeRawFeatureSnippets } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
 import { deterministicStringify } from '@/domain/deterministicStringify'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
 import {
@@ -708,7 +708,7 @@ export const kumikoRecordsToFontData = (
   sources: project.sources,
   exportInstances: project.exportInstances,
   openTypeFeatures: project.openTypeFeatures
-    ? normalizeRawFeatureSnippets(project.openTypeFeatures)
+    ? upgradeRawFeatureRules(project.openTypeFeatures)
     : project.openTypeFeatures,
   kerningGroups: project.kerningGroups,
   kerningPairs: project.kerningPairs,

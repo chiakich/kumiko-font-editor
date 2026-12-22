@@ -181,7 +181,7 @@ it.each([
 })
 
 const UNSUPPORTED =
-  'feature ss05 { sub a by a.ss05; language DEU exclude_dflt; } ss05;'
+  'feature ss05 { sub a by a.ss05; language DEU required; } ss05;'
 
 it('compiles text that declares its own language systems', async () => {
   const state = importFea(`${HEADER}${LIGA}\n${UNSUPPORTED}`)
