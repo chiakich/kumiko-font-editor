@@ -188,7 +188,27 @@ it('moves outlines and the selection of the old first master along', async () =>
     {
       ...notdef,
       glyphId: 'blank',
-      layers: { 'public.default': first, default: { ...drawn, paths: [] } },
+      layers: {
+        'public.default': { ...first, paths: [path] },
+        default: {
+          ...drawn,
+          paths: [],
+          metrics: { ...first.metrics, width: 777 },
+        },
+      },
+      layerOrder: ['public.default', 'default'],
+    },
+    {
+      ...notdef,
+      glyphId: 'space',
+      layers: {
+        'public.default': first,
+        default: {
+          ...drawn,
+          paths: [],
+          metrics: { ...first.metrics, width: 222 },
+        },
+      },
       layerOrder: ['public.default', 'default'],
     },
   ])
@@ -217,5 +237,12 @@ it('moves outlines and the selection of the old first master along', async () =>
     ['default-backup', 'backup', 1000],
   ])
   expect(await read('only')).toEqual([['public.default', 'master', 555]])
-  expect(await read('blank')).toEqual([['public.default', 'master', 1000]])
+  expect(await read('blank')).toEqual([
+    ['public.default', 'master', 1000],
+    ['default-backup', 'backup', 777],
+  ])
+  expect(await read('space')).toEqual([
+    ['public.default', 'master', 222],
+    ['default-backup', 'backup', 1000],
+  ])
 })

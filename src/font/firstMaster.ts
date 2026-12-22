@@ -89,7 +89,7 @@ export const repairFirstMaster = (
     return null
   }
   const first: FontSource = old
-    ? { ...old, id: layerId, ufoId: old.ufoId ?? OLD_FIRST_SOURCE_ID }
+    ? { ...old, id: layerId }
     : makeFirstSource(fontData, glyphs)
   const otherIds = sourceIds.filter((id) => id !== OLD_FIRST_SOURCE_ID)
   // Masters added before the first one had an id shared its kerning.
