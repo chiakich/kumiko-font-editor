@@ -161,6 +161,7 @@ function PairPreview({
   orientation: 'horizontal' | 'vertical'
 }) {
   const { t } = useTranslation()
+  const activeMasterId = useStore((store) => store.activeMasterId)
   const [runs, setRuns] = useState<{
     key: string
     before: ShapingPreviewRun
@@ -169,7 +170,7 @@ function PairPreview({
   const groups = useMemo(() => buildGroupIndex(fontData), [fontData])
   const leftGlyph = selectorSampleGlyph(pair.left, groups, fontData)
   const rightGlyph = selectorSampleGlyph(pair.right, groups, fontData)
-  const key = `${leftGlyph}|${rightGlyph}|${pair.value}`
+  const key = `${activeMasterId}|${leftGlyph}|${rightGlyph}|${pair.value}`
 
   useEffect(() => {
     if (!leftGlyph || !rightGlyph) {
@@ -179,7 +180,8 @@ function PairPreview({
     const run = async () => {
       const buffer = await getShapingPreviewFontBuffer(
         fontData,
-        fontData.openTypeFeatures
+        fontData.openTypeFeatures,
+        activeMasterId
       )
       const text = PREVIEW_GLYPH_PLACEHOLDER.repeat(2)
       // Tokens sit outside GPOS, so the pair is shaped as real characters
@@ -227,7 +229,7 @@ function PairPreview({
     return () => {
       cancelled = true
     }
-  }, [fontData, state, leftGlyph, rightGlyph, key, orientation])
+  }, [activeMasterId, fontData, state, leftGlyph, rightGlyph, key, orientation])
 
   if (!leftGlyph || !rightGlyph) {
     return (

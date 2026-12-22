@@ -4,7 +4,9 @@ import {
   type GlyphSelector,
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
-import type { FontData } from '@/domain'
+import type { FontData, KerningPair } from '@/domain'
+import { getMasterKerningPairs } from '@/lib/kerning/resolveKerning'
+import { useStore } from '@/store'
 import { getShapingPreviewFontBuffer } from '@/features/common/openTypeFeatures/utils/shapingPreviewFont'
 import {
   buildDisabledFeatureList,
@@ -20,7 +22,10 @@ import { findShapingLanguage } from '@/features/common/openTypeFeatures/utils/sh
 import type { ShapingPreviewRun } from '@/features/common/openTypeFeatures/hooks/useShapingPreview'
 
 // The first kerning pair whose two sides are characters.
-const sampleProjectKerningPair = (fontData: FontData): string => {
+const sampleProjectKerningPair = (
+  fontData: FontData,
+  kerningPairs: KerningPair[]
+): string => {
   const groupByKey = new Map(
     (fontData.kerningGroups ?? []).flatMap((group) => [
       [group.id, group.glyphs] as const,
@@ -37,7 +42,7 @@ const sampleProjectKerningPair = (fontData: FontData): string => {
         Number.parseInt(fontData.glyphs[id]?.unicodes?.[0] ?? '', 16)
       )
       .find(Number.isFinite)
-  for (const pair of fontData.kerningPairs ?? []) {
+  for (const pair of kerningPairs) {
     const left = resolve(pair.left)
     const right = resolve(pair.right)
     if (left !== undefined && right !== undefined && pair.value !== 0) {
@@ -63,8 +68,10 @@ export const useFeatureSpecimens = (input: {
   enabled: boolean
 }) => {
   const { fontData, openTypeFeatures, enabled } = input
+  const activeMasterId = useStore((state) => state.activeMasterId)
   const [result, setResult] = useState<{
     state: OpenTypeFeaturesState | undefined
+    masterId: string | null
     byTag: Map<string, FeatureSpecimen>
     error: string | null
   } | null>(null)
@@ -73,11 +80,11 @@ export const useFeatureSpecimens = (input: {
     if (!openTypeFeatures) {
       return []
     }
-    const hasProjectKerning = (fontData?.kerningPairs?.length ?? 0) > 0
+    const kerningPairs = getMasterKerningPairs(fontData ?? {}, activeMasterId)
     return listPreviewFeatureToggles(
       openTypeFeatures,
       'ltr',
-      hasProjectKerning ? ['kern'] : []
+      kerningPairs.length > 0 ? ['kern'] : []
     ).map((toggle) => {
       const sample = fontData
         ? buildFeatureSample(fontData, openTypeFeatures, toggle.tag)
@@ -87,12 +94,12 @@ export const useFeatureSpecimens = (input: {
         text:
           sample.text ||
           (toggle.tag === 'kern' && fontData
-            ? sampleProjectKerningPair(fontData)
+            ? sampleProjectKerningPair(fontData, kerningPairs)
             : ''),
         language: findShapingLanguage(openTypeFeatures, sample.language),
       }
     })
-  }, [openTypeFeatures, fontData])
+  }, [activeMasterId, openTypeFeatures, fontData])
 
   useEffect(() => {
     if (!enabled || !fontData || !openTypeFeatures) {
@@ -103,7 +110,8 @@ export const useFeatureSpecimens = (input: {
       try {
         const buffer = await getShapingPreviewFontBuffer(
           fontData,
-          openTypeFeatures
+          openTypeFeatures,
+          activeMasterId
         )
         const allOff = buildDisabledFeatureList(
           listPreviewFeatureToggles(openTypeFeatures)
@@ -148,12 +156,18 @@ export const useFeatureSpecimens = (input: {
           })
         }
         if (!cancelled) {
-          setResult({ state: openTypeFeatures, byTag, error: null })
+          setResult({
+            state: openTypeFeatures,
+            masterId: activeMasterId,
+            byTag,
+            error: null,
+          })
         }
       } catch (error) {
         if (!cancelled) {
           setResult({
             state: openTypeFeatures,
+            masterId: activeMasterId,
             byTag: new Map(),
             error: error instanceof Error ? error.message : String(error),
           })
@@ -164,9 +178,12 @@ export const useFeatureSpecimens = (input: {
     return () => {
       cancelled = true
     }
-  }, [enabled, fontData, openTypeFeatures, samples])
+  }, [activeMasterId, enabled, fontData, openTypeFeatures, samples])
 
-  const current = result && result.state === openTypeFeatures ? result : null
+  const current =
+    result?.state === openTypeFeatures && result?.masterId === activeMasterId
+      ? result
+      : null
   return {
     byTag: current?.byTag ?? null,
     error: current?.error ?? null,

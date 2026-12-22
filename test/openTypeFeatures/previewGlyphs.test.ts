@@ -78,7 +78,7 @@ describe('preview font glyphs', () => {
   it('shapes glyphs whose outlines are not in memory', async () => {
     const buffer = buildExportSfntBuffer({
       fontData: { unitsPerEm: 1000 },
-      glyphs: await completePreviewGlyphs('preview', Object.values(glyphs)),
+      glyphs: await completePreviewGlyphs('preview', Object.values(glyphs), []),
     })
     const run = await shapeTextWithHarfBuzz(buffer, 'AV', {
       includeGlyphShapes: true,
@@ -89,12 +89,62 @@ describe('preview font glyphs', () => {
 
   it('keeps unsaved edits', async () => {
     const edited = makeGlyph('A', '0041', 800)
-    const [first, second] = await completePreviewGlyphs('preview', [
-      edited,
-      { ...glyphs.V!, unicodes: ['0057'] },
-    ])
+    const [first, second] = await completePreviewGlyphs(
+      'preview',
+      [edited, { ...glyphs.V!, unicodes: ['0057'] }],
+      []
+    )
     expect(first).toBe(edited)
     expect(second!.unicodes).toEqual(['0057'])
     expect(second!.layers![LAYER]!.metrics.width).toBe(500)
+  })
+
+  it('draws every glyph from the same master, wherever each was left', async () => {
+    const withMasters = (
+      id: string,
+      unicode: string,
+      activeLayerId: string
+    ) => {
+      const layerOf = (master: string, width: number) => ({
+        ...makeGlyph(id, unicode, width).layers![LAYER]!,
+        id: master,
+        name: master,
+        associatedMasterId: master,
+      })
+      return {
+        ...makeGlyph(id, unicode, 0),
+        activeLayerId,
+        layerOrder: ['light', 'bold', 'backup'],
+        layers: {
+          light: layerOf('light', 400),
+          bold: layerOf('bold', 700),
+          backup: { ...layerOf('backup', 100), type: 'backup' as const },
+        },
+      }
+    }
+    await saveProjectDraft({
+      id: 'masters',
+      title: 'Masters',
+      lastModified: 1,
+      fontData: {
+        glyphOrder: ['A', 'V'],
+        glyphs: {
+          A: withMasters('A', '0041', 'light'),
+          V: withMasters('V', '0056', 'backup'),
+        },
+      },
+    })
+    const saved = (await loadProjectDraftMetadata('masters'))!.fontData!.glyphs
+    const widths = async (glyphList: GlyphData[], masterIds: string[]) =>
+      (await completePreviewGlyphs('masters', glyphList, masterIds)).map(
+        (glyph) => glyph.layers![glyph.activeLayerId!]!.metrics.width
+      )
+    expect(await widths(Object.values(saved), ['bold'])).toEqual([700, 700])
+    expect(await widths(Object.values(saved), ['gone', 'light'])).toEqual([
+      400, 400,
+    ])
+    expect(
+      await widths([saved.A!, withMasters('V', '0056', 'backup')], ['bold'])
+    ).toEqual([700, 700])
   })
 })
