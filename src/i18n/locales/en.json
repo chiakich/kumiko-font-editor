@@ -1182,5 +1182,10 @@
     "editorCenter": "Canvas",
     "editorRight": "Properties",
     "openEditor": "Edit {{glyph}}"
+  },
+  "screenError": {
+    "title": "This screen could not be opened",
+    "description": "The site may have just been updated, or the connection dropped. Your changes are saved before the page reloads.",
+    "reload": "Save and reload"
   }
 }

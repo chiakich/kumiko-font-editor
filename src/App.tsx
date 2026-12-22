@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { ScreenErrorBoundary } from '@/features/common/screenError/ScreenErrorBoundary'
 import { preloadEditorLayout } from '@/features/common/viewTransition/preloadEditorLayout'
 import { preloadFontOverview } from '@/features/common/viewTransition/preloadFontOverview'
 import { OverviewReturnHeroOverlay } from '@/features/common/viewTransition/OverviewReturnHeroOverlay'
@@ -24,6 +25,14 @@ const FeatureWorkspaceScreen = lazy(() =>
   )
 )
 
+function Screen({ children }: { children: ReactNode }) {
+  return (
+    <ScreenErrorBoundary>
+      <Suspense fallback={null}>{children}</Suspense>
+    </ScreenErrorBoundary>
+  )
+}
+
 function App() {
   const fontData = useStore((state) => state.fontData)
   const workspaceView = useStore((state) => state.workspaceView)
@@ -34,36 +43,29 @@ function App() {
 
   if (!fontData) {
     return (
-      <Suspense fallback={null}>
+      <Screen>
         <Home />
-      </Suspense>
+      </Screen>
     )
   }
 
   if (workspaceView === 'features') {
     return (
-      <Suspense fallback={null}>
+      <Screen>
         <FeatureWorkspaceScreen />
-      </Suspense>
-    )
-  }
-
-  if (workspaceView === 'overview') {
-    return (
-      <>
-        <Suspense fallback={null}>
-          <FontOverviewScreen />
-        </Suspense>
-        <OverviewReturnHeroOverlay />
-      </>
+      </Screen>
     )
   }
 
   return (
     <>
-      <Suspense fallback={null}>
-        <EditorLayout />
-      </Suspense>
+      <Screen>
+        {workspaceView === 'overview' ? (
+          <FontOverviewScreen />
+        ) : (
+          <EditorLayout />
+        )}
+      </Screen>
       <OverviewReturnHeroOverlay />
     </>
   )

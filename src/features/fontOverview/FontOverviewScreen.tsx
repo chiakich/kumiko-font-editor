@@ -708,7 +708,13 @@ export function FontOverviewScreen() {
         return
       }
 
-      await preloadEditorLayout()
+      try {
+        await preloadEditorLayout()
+      } catch {
+        // The editor screen tries again and reports the failure.
+        setWorkspaceView('editor')
+        return
+      }
 
       flushSync(() => {
         setEditorViewTransitionLandingGlyphId(glyphId)

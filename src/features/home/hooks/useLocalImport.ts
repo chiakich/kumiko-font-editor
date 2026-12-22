@@ -182,13 +182,12 @@ export const useLocalImport = (input: {
     event.preventDefault()
     localDragDepthRef.current = 0
     setIsDraggingLocal(false)
-    const files = await getFilesFromDataTransfer(event.dataTransfer)
-    if (files.length === 0) {
-      return
-    }
     setIsLoadingLocal(true)
     try {
-      await importFiles(files)
+      const files = await getFilesFromDataTransfer(event.dataTransfer)
+      if (files.length > 0) {
+        await importFiles(files)
+      }
     } catch (error: unknown) {
       console.error(error)
       showImportError('拖曳匯入失敗', error)

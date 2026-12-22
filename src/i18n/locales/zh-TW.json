@@ -1182,5 +1182,10 @@
     "editorCenter": "畫布",
     "editorRight": "屬性",
     "openEditor": "編輯 {{glyph}}"
+  },
+  "screenError": {
+    "title": "這個畫面打不開",
+    "description": "可能是網站剛更新過，或網路中斷。重新整理前會先儲存你的修改。",
+    "reload": "儲存並重新整理"
   }
 }
