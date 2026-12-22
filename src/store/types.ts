@@ -90,6 +90,14 @@ export interface ReferenceFontResidualSummary {
   entryCount: number
 }
 
+export interface GlyphPathReplacement {
+  glyphId: string
+  layerId: string
+  expectedPaths: PathData[]
+  removedPathIds: string[]
+  paths: PathData[]
+}
+
 export interface GlobalState {
   fontData: FontData | null
   projectId: string | null
@@ -223,7 +231,7 @@ export interface GlobalState {
   setOverviewSectionId: (sectionId: string) => void
   setOverviewGridState: (state: unknown | null) => void
   setOverviewTopGlyphId: (glyphId: string | null) => void
-  deleteGlyph: (glyphId: string) => void
+  deleteGlyphs: (glyphIds: string[]) => void
   renameGlyph: (oldGlyphId: string, newGlyphId: string) => boolean
   setGlyphColor: (glyphId: string, color: KumikoColor | null) => void
   setLayerColor: (
@@ -346,6 +354,8 @@ export interface GlobalState {
   ) => void
   updateGlyphMetrics: (glyphId: string, metrics: Partial<GlyphMetrics>) => void
   createPath: (glyphId: string, path: PathData) => void
+  // Skips glyphs whose outlines are no longer the expected ones.
+  replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => string[]
   replacePaths: (
     glyphId: string,
     removedPathIds: string[],

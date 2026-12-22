@@ -75,13 +75,14 @@ const syncDirtyListsFromQueue = (state: GlobalState) => {
 // A lazy load reads the saved glyph, and unsaved edits here are ahead of it.
 const withLoadedGeometry = (
   existing: GlyphData,
-  loaded: GlyphData
+  loaded: GlyphData,
+  isUnsaved: boolean
 ): GlyphData => {
   if (isGlyphGeometryLoaded(existing)) {
     return existing
   }
   const known = Object.entries(existing).filter(
-    ([, value]) => value !== undefined
+    ([, value]) => isUnsaved || value !== undefined
   )
   return {
     ...loaded,
@@ -107,105 +108,116 @@ export const buildProjectActions = (
     projectSourceFormat: ProjectSourceFormat | null = null,
     projectRoundTripFormat: ProjectRoundTripFormat | null = null,
     projectUiState: KumikoProjectUiState | null = null
-  ) =>
-    set((state) => {
-      const hotFontData = ingestProjectData(
-        fontData,
-        projectMetadata,
-        projectSourceFormat,
-        projectRoundTripFormat
-      )
-      state.projectId = id
-      state.projectTitle = title
-      state.fontData = hotFontData
-      state.isDirty = false
-      state.persistenceStatus = 'idle'
-      state.persistenceError = null
-      state.persistenceQueue = createEmptyPersistenceQueue()
-      state.dirtyGlyphIds = []
-      state.deletedGlyphIds = []
-      state.hasLocalChanges = false
-      state.localDirtyGlyphIds = []
-      state.localDeletedGlyphIds = []
-      state.glyphEditTimes = getProjectGlyphEditTimes(projectMetadata)
-      state.glyphGeometryAccess = {}
-      state.glyphGeometryAccessCounter = 0
-      state.editorGlyphIds = []
-      state.editorText = ''
-      state.editorTextCursorIndex = 0
-      state.editorActiveGlyphIndex = 0
-      state.workspaceView = 'overview'
-      state.overviewGroupBy = 'script'
-      state.overviewSectionId = projectUiState?.overviewSectionId ?? 'all'
-      state.overviewGridState = projectUiState?.overviewGridState ?? null
-      state.overviewTopGlyphId = projectUiState?.overviewTopGlyphId ?? null
-      const firstGlyph = Object.values(hotFontData.glyphs)[0]
-      const firstMasterId = getProjectArchiveFirstMasterId()
-      const firstMasterLayerId =
-        firstMasterId && firstGlyph && getGlyphLayer(firstGlyph, firstMasterId)
-          ? firstMasterId
-          : null
-      state.selectedLayerId =
-        projectUiState?.selectedLayerId ??
-        (firstMasterLayerId ||
-          (firstGlyph ? getActiveLayerId(firstGlyph) : null) ||
-          null)
-      const storedEditLocation = projectUiState?.editLocation ?? null
-      // Multi-master: editLocation is the source of truth. A saved location may
-      // be between masters, in which case activeMasterId stays null.
-      state.activeMasterId = storedEditLocation
-        ? findSourceIdAtLocation(hotFontData, storedEditLocation)
-        : projectUiState?.activeMasterId &&
-            hotFontData.sources?.[projectUiState.activeMasterId]
-          ? projectUiState.activeMasterId
-          : null
-      state.activeMasterId =
-        !storedEditLocation &&
-        state.selectedLayerId &&
-        hotFontData.sources?.[state.selectedLayerId]
-          ? state.selectedLayerId
-          : state.activeMasterId
-      const activeSource = state.activeMasterId
-        ? hotFontData.sources?.[state.activeMasterId]
-        : null
-      state.editLocation = storedEditLocation
-        ? { ...storedEditLocation }
-        : activeSource
-          ? { ...activeSource.location }
-          : {}
-      syncFilteredGlyphList(state)
-
-      for (const glyph of Object.values(hotFontData.glyphs)) {
-        if (isGlyphGeometryLoaded(glyph)) {
-          state.glyphGeometryAccessCounter += 1
-          state.glyphGeometryAccess[glyph.id] = state.glyphGeometryAccessCounter
-        }
-      }
-
-      const storedSelectedGlyphId = projectUiState?.selectedGlyphId ?? null
-      if (storedSelectedGlyphId && hotFontData.glyphs[storedSelectedGlyphId]) {
-        state.selectedGlyphId = storedSelectedGlyphId
-      } else if (
-        state.selectedGlyphId &&
-        !hotFontData.glyphs[state.selectedGlyphId]
-      ) {
-        state.selectedGlyphId = Object.keys(hotFontData.glyphs)[0] ?? null
-        state.selectedNodeIds = []
-        state.selectedSegment = null
-      } else if (!state.selectedGlyphId) {
-        state.selectedGlyphId = Object.keys(hotFontData.glyphs)[0] ?? null
-      }
-      if (state.selectedGlyphId) {
-        state.editorGlyphIds = [state.selectedGlyphId]
-        syncEditorTextFromGlyphIds(state)
-        state.editorTextCursorIndex = 1
-        state.editorActiveGlyphIndex = 0
-        setGlyphActiveLayer(
-          state.fontData?.glyphs[state.selectedGlyphId],
-          state.selectedLayerId
+  ) => {
+    withTemporalPaused(() =>
+      set((state) => {
+        const hotFontData = ingestProjectData(
+          fontData,
+          projectMetadata,
+          projectSourceFormat,
+          projectRoundTripFormat
         )
-      }
-    }),
+        state.projectId = id
+        state.projectTitle = title
+        state.fontData = hotFontData
+        state.isDirty = false
+        state.persistenceStatus = 'idle'
+        state.persistenceError = null
+        state.persistenceQueue = createEmptyPersistenceQueue()
+        state.dirtyGlyphIds = []
+        state.deletedGlyphIds = []
+        state.hasLocalChanges = false
+        state.localDirtyGlyphIds = []
+        state.localDeletedGlyphIds = []
+        state.glyphEditTimes = getProjectGlyphEditTimes(projectMetadata)
+        state.glyphGeometryAccess = {}
+        state.glyphGeometryAccessCounter = 0
+        state.editorGlyphIds = []
+        state.editorText = ''
+        state.editorTextCursorIndex = 0
+        state.editorActiveGlyphIndex = 0
+        state.workspaceView = 'overview'
+        state.overviewGroupBy = 'script'
+        state.overviewSectionId = projectUiState?.overviewSectionId ?? 'all'
+        state.overviewGridState = projectUiState?.overviewGridState ?? null
+        state.overviewTopGlyphId = projectUiState?.overviewTopGlyphId ?? null
+        const firstGlyph = Object.values(hotFontData.glyphs)[0]
+        const firstMasterId = getProjectArchiveFirstMasterId()
+        const firstMasterLayerId =
+          firstMasterId &&
+          firstGlyph &&
+          getGlyphLayer(firstGlyph, firstMasterId)
+            ? firstMasterId
+            : null
+        state.selectedLayerId =
+          projectUiState?.selectedLayerId ??
+          (firstMasterLayerId ||
+            (firstGlyph ? getActiveLayerId(firstGlyph) : null) ||
+            null)
+        const storedEditLocation = projectUiState?.editLocation ?? null
+        // Multi-master: editLocation is the source of truth. A saved location may
+        // be between masters, in which case activeMasterId stays null.
+        state.activeMasterId = storedEditLocation
+          ? findSourceIdAtLocation(hotFontData, storedEditLocation)
+          : projectUiState?.activeMasterId &&
+              hotFontData.sources?.[projectUiState.activeMasterId]
+            ? projectUiState.activeMasterId
+            : null
+        state.activeMasterId =
+          !storedEditLocation &&
+          state.selectedLayerId &&
+          hotFontData.sources?.[state.selectedLayerId]
+            ? state.selectedLayerId
+            : state.activeMasterId
+        const activeSource = state.activeMasterId
+          ? hotFontData.sources?.[state.activeMasterId]
+          : null
+        state.editLocation = storedEditLocation
+          ? { ...storedEditLocation }
+          : activeSource
+            ? { ...activeSource.location }
+            : {}
+        syncFilteredGlyphList(state)
+
+        for (const glyph of Object.values(hotFontData.glyphs)) {
+          if (isGlyphGeometryLoaded(glyph)) {
+            state.glyphGeometryAccessCounter += 1
+            state.glyphGeometryAccess[glyph.id] =
+              state.glyphGeometryAccessCounter
+          }
+        }
+
+        const storedSelectedGlyphId = projectUiState?.selectedGlyphId ?? null
+        if (
+          storedSelectedGlyphId &&
+          hotFontData.glyphs[storedSelectedGlyphId]
+        ) {
+          state.selectedGlyphId = storedSelectedGlyphId
+        } else if (
+          state.selectedGlyphId &&
+          !hotFontData.glyphs[state.selectedGlyphId]
+        ) {
+          state.selectedGlyphId = Object.keys(hotFontData.glyphs)[0] ?? null
+          state.selectedNodeIds = []
+          state.selectedSegment = null
+        } else if (!state.selectedGlyphId) {
+          state.selectedGlyphId = Object.keys(hotFontData.glyphs)[0] ?? null
+        }
+        if (state.selectedGlyphId) {
+          state.editorGlyphIds = [state.selectedGlyphId]
+          syncEditorTextFromGlyphIds(state)
+          state.editorTextCursorIndex = 1
+          state.editorActiveGlyphIndex = 0
+          setGlyphActiveLayer(
+            state.fontData?.glyphs[state.selectedGlyphId],
+            state.selectedLayerId
+          )
+        }
+      })
+    )
+    // Undoing past this point would bring back a replaced version.
+    clearTemporal()
+  },
 
   hydratePersistedLocalChanges: (
     dirtyGlyphIds: string[],
@@ -233,13 +245,14 @@ export const buildProjectActions = (
           return
         }
 
+        const unsavedGlyphIds = new Set(state.dirtyGlyphIds)
         for (const glyph of glyphs) {
           const existing = state.fontData.glyphs[glyph.id]
           if (!existing) {
             continue
           }
           const merged = options?.geometryOnly
-            ? withLoadedGeometry(existing, glyph)
+            ? withLoadedGeometry(existing, glyph, unsavedGlyphIds.has(glyph.id))
             : { ...existing, ...glyph }
           const activeLayerId =
             existing.activeLayerId && merged.layers?.[existing.activeLayerId]
