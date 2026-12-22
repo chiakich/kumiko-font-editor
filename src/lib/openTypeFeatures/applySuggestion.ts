@@ -26,9 +26,18 @@ export const applyAutoFeatureSuggestion = (
   const existingFeature = state.features.find(
     (feature) => feature.tag === suggestion.featureTag
   )
-  const lookupIds = new Set(state.lookups.map((lookup) => lookup.id))
-  const nextLookup = lookupIds.has(suggestion.lookup.id)
-    ? state.lookups
+  const existingLookup = state.lookups.find(
+    (lookup) => lookup.id === suggestion.lookup.id
+  )
+  const nextLookup = existingLookup
+    ? state.lookups.map((lookup) =>
+        lookup === existingLookup
+          ? {
+              ...lookup,
+              rules: mergeById(lookup.rules, suggestion.lookup.rules),
+            }
+          : lookup
+      )
     : [...state.lookups, suggestion.lookup]
 
   const nextFeatures = existingFeature
@@ -37,17 +46,17 @@ export const applyAutoFeatureSuggestion = (
           ? {
               ...feature,
               origin: feature.origin === 'manual' ? 'mixed' : feature.origin,
-              entries: [
-                ...feature.entries,
-                ...(getLocalizedEntries(suggestion) ?? [
+              entries: mergeById(
+                feature.entries,
+                getLocalizedEntries(suggestion) ?? [
                   {
                     id: `entry_${suggestion.featureTag}_${suggestion.lookup.id}`,
                     script: 'DFLT',
                     language: 'dflt',
                     lookupIds: [suggestion.lookup.id],
                   },
-                ]),
-              ],
+                ]
+              ),
             }
           : feature
       )

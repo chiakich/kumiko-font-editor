@@ -523,7 +523,7 @@ function LookupCard({
   const disabled = !lookup.editable
 
   return (
-    <Stack gap={2} borderWidth="1px" borderRadius="md" p={3}>
+    <Stack gap={2} borderWidth="1px" borderRadius="md" p={3} bg="card">
       <HStack gap={2} wrap="wrap">
         <Text fontSize="xs" fontWeight={700} fontFamily="mono">
           {lookup.name}

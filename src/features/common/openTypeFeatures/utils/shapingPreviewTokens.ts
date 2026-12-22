@@ -8,6 +8,8 @@ export type PreviewSegment =
   | { kind: 'glyph'; name: string }
 
 const GLYPH_NAME_CHAR = /[A-Za-z0-9_.-]/
+// Glyph names do not start with a digit, and 1/2 has to stay a fraction.
+const GLYPH_NAME_START = /[A-Za-z_.]/
 
 export const parsePreviewSegments = (input: string): PreviewSegment[] => {
   const segments: PreviewSegment[] = []
@@ -23,7 +25,12 @@ export const parsePreviewSegments = (input: string): PreviewSegment[] => {
     const char = input[index]
     if (char === '/') {
       let end = index + 1
-      while (end < input.length && GLYPH_NAME_CHAR.test(input[end])) {
+      while (
+        end < input.length &&
+        (end === index + 1 ? GLYPH_NAME_START : GLYPH_NAME_CHAR).test(
+          input[end]
+        )
+      ) {
         end += 1
       }
       const name = input.slice(index + 1, end)

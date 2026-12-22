@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { applyAutoFeatureSuggestion } from '@/lib/openTypeFeatures/applySuggestion'
+import { buildAutoFeatureSuggestions } from '@/lib/openTypeFeatures/buildAutoFeatureSuggestions'
+import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
 import {
   findSuggestion,
   makeFontData,
@@ -100,5 +103,37 @@ describe('OpenType auto feature suggestions', () => {
     expect(
       singleSubstitutionPairs(findSuggestion(suggestions, 'pnum').lookup)
     ).toEqual(['zero->zero.pnum', 'one->one.pnum'])
+  })
+
+  it('suggests vertical forms but not features that only move glyphs', () => {
+    const tags = makeSuggestions(
+      makeFontData(['comma', 'comma.vert', 'comma.palt', 'comma.alt'])
+    ).map((suggestion) => suggestion.featureTag)
+    expect(tags).toEqual(['vert'])
+  })
+
+  it('stops suggesting accepted rules and adds later ones to them', () => {
+    const accept = (
+      names: string[],
+      state = createEmptyOpenTypeFeaturesState()
+    ) =>
+      buildAutoFeatureSuggestions(makeFontData(names), state).reduce(
+        applyAutoFeatureSuggestion,
+        state
+      )
+    const first = ['a', 'a.ss01']
+    const accepted = accept(first)
+    expect(buildAutoFeatureSuggestions(makeFontData(first), accepted)).toEqual(
+      []
+    )
+
+    const extended = accept([...first, 'b', 'b.ss01'], accepted)
+    expect(extended.features).toHaveLength(1)
+    expect(extended.features[0].entries).toHaveLength(2)
+    expect(extended.lookups).toHaveLength(1)
+    expect(singleSubstitutionPairs(extended.lookups[0])).toEqual([
+      'a->a.ss01',
+      'b->b.ss01',
+    ])
   })
 })

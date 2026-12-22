@@ -82,6 +82,15 @@ export {
   type ShapingTraceStep,
 } from '@/lib/openTypeFeatures/traceShaping'
 export { getGlyphCatalog } from '@/lib/openTypeFeatures/harfbuzzGlyphCatalog'
+export {
+  FEATURE_GROUPS,
+  getFeatureGroup,
+  getNumberedAlternate,
+  groupByFeature,
+  isVerticalFeature,
+  REGISTERED_FEATURE_TAGS,
+  type FeatureGroup,
+} from '@/lib/openTypeFeatures/featureCatalog'
 export { validateFeatures } from '@/lib/openTypeFeatures/validateFeatures'
 export {
   applyAutoFeatureSuggestion,

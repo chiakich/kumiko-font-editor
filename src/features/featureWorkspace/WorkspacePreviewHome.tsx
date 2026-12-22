@@ -3,18 +3,32 @@ import {
   Box,
   Button,
   HStack,
+  Input,
   Spinner,
   Stack,
   Text,
 } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import {
+  groupByFeature,
+  isVerticalFeature,
+  type OpenTypeFeaturesState,
+} from '@/lib/openTypeFeatures'
 import type { FontData } from '@/domain'
 import { ShapedRunSvg } from '@/features/common/openTypeFeatures/components/ShapedRunSvg'
 import type { useShapingPreview } from '@/features/common/openTypeFeatures/hooks/useShapingPreview'
 import { useShapingTrace } from '@/features/common/openTypeFeatures/hooks/useShapingTrace'
 import { findRulesForTraceStep } from '@/features/common/openTypeFeatures/utils/traceRuleLookup'
+import { Checkbox } from '@/components/ui/checkbox'
+import { NativeSelect } from '@/components/ui/native-select'
+import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
+import { buildFeatureSample } from '@/features/common/openTypeFeatures/utils/featureSpecimen'
+import {
+  SidePanelCard,
+  WorkspaceCenter,
+  WorkspaceSidePanel,
+} from '@/features/featureWorkspace/WorkspaceFrame'
 import { useOpenGlyphInEditor } from '@/features/common/navigation/useOpenInEditor'
 
 interface WorkspacePreviewHomeProps {
@@ -22,18 +36,18 @@ interface WorkspacePreviewHomeProps {
   state: OpenTypeFeaturesState
   fontData: FontData
   onOpenFeature: (featureId: string) => void
+  onShowSidePanel: () => void
 }
 
 const AFTER_SIZE = 96
 const BEFORE_SIZE = 56
 
-// The workspace's front door: type text, watch the compiled font shape it,
-// click any output glyph to see the rule chain that produced it.
 export function WorkspacePreviewHome({
   preview,
   state,
   fontData,
   onOpenFeature,
+  onShowSidePanel,
 }: WorkspacePreviewHomeProps) {
   const { t } = useTranslation()
   const openGlyphInEditor = useOpenGlyphInEditor()
@@ -103,22 +117,43 @@ export function WorkspacePreviewHome({
     return [...names].slice(0, 8)
   }, [afterGlyphs, fontData, isVertical])
 
+  const samples = useMemo(
+    () =>
+      hasText
+        ? []
+        : groupByFeature(preview.toggles, (toggle) => toggle.tag)
+            .flatMap((entry) => entry.items)
+            .map(({ tag, defaultOn }) => ({
+              tag,
+              defaultOn,
+              text: buildFeatureSample(fontData, state, tag).text,
+            }))
+            .filter((sample) => sample.text),
+    [fontData, hasText, preview.toggles, state]
+  )
+  const startWithSample = (sample: (typeof samples)[number]) => {
+    preview.setText(sample.text)
+    preview.setDirection(isVerticalFeature(sample.tag) ? 'ttb' : 'ltr')
+    if (!preview.isFeatureEnabled(sample.tag)) {
+      preview.toggleFeature(sample.tag)
+    }
+  }
+
   return (
-    <HStack
-      flex={1}
-      minH={0}
-      gap={0}
-      align="stretch"
-      flexDirection={{ base: 'column', lg: 'row' }}
-    >
-      <Stack
-        flex={1}
-        minW={0}
-        minH={0}
-        p={{ base: 3, lg: 5 }}
-        gap={4}
-        overflow="auto"
-      >
+    <>
+      <WorkspaceCenter title={t('featureWorkspace.tryOut')}>
+        <Input
+          size="lg"
+          flexShrink={0}
+          fontFamily="glyph"
+          value={preview.text}
+          placeholder={t('projectControl.shapingPreviewPlaceholder')}
+          aria-label={t('featureWorkspace.comparisonText')}
+          onChange={(event) => {
+            setSelectedIndex(null)
+            preview.setText(event.target.value)
+          }}
+        />
         {!hasText ? (
           <Stack
             flex={1}
@@ -128,9 +163,26 @@ export function WorkspacePreviewHome({
             gap={2}
           >
             <Text fontSize="sm">{t('featureWorkspace.homeEmpty')}</Text>
-            <Text fontSize="xs" fontFamily="mono">
-              {t('featureWorkspace.homeEmptyHint')}
-            </Text>
+            <Text fontSize="xs">{t('featureWorkspace.homeEmptyHint')}</Text>
+            {samples.length > 0 ? (
+              <>
+                <Text fontSize="xs" mt={4}>
+                  {t('featureWorkspace.trySample')}
+                </Text>
+                <HStack gap={1} wrap="wrap" justify="center" maxW="560px">
+                  {samples.map((sample) => (
+                    <Button
+                      key={sample.tag}
+                      size="xs"
+                      variant="outline"
+                      onClick={() => startWithSample(sample)}
+                    >
+                      {getFeatureName(t, sample.tag)}
+                    </Button>
+                  ))}
+                </HStack>
+              </>
+            ) : null}
           </Stack>
         ) : preview.fontStatus.state === 'error' ? (
           <Text fontSize="xs" color="red.600" fontFamily="mono">
@@ -184,11 +236,12 @@ export function WorkspacePreviewHome({
                   direction={preview.direction}
                   selectedIndex={selectedIndex}
                   highlightIndices={changedIndices}
-                  onSelectGlyph={(index) =>
-                    setSelectedIndex((current) =>
-                      current === index ? null : index
-                    )
-                  }
+                  onSelectGlyph={(index) => {
+                    setSelectedIndex(selectedIndex === index ? null : index)
+                    if (selectedIndex !== index) {
+                      onShowSidePanel()
+                    }
+                  }}
                 />
               ) : preview.fontStatus.state === 'compiling' ? (
                 <HStack gap={2} color="mutedForeground">
@@ -218,132 +271,194 @@ export function WorkspacePreviewHome({
             {t('featureWorkspace.kernVerticalHint')}
           </Text>
         ) : null}
-      </Stack>
+      </WorkspaceCenter>
 
-      {selectedGlyph ? (
-        <Stack
-          width={{ base: '100%', lg: '320px' }}
-          maxH={{ base: '45%', lg: 'none' }}
-          flexShrink={0}
-          borderLeftWidth={{ base: 0, lg: '1px' }}
-          borderTopWidth={{ base: '1px', lg: 0 }}
-          borderColor="controlBorder"
-          p={4}
-          gap={3}
-          overflow="auto"
-        >
-          <HStack gap={2.5}>
-            <Box
-              borderWidth="1px"
-              borderColor="controlBorder"
-              borderRadius="md"
-              p={1.5}
-            >
-              <ShapedRunSvg
-                glyphs={[{ ...selectedGlyph, xOffset: 0, yOffset: 0 }]}
-                unitsPerEm={preview.after?.unitsPerEm ?? 1000}
-                size={34}
-              />
-            </Box>
-            <Stack gap={0} minW={0}>
-              <Text fontSize="sm" fontWeight={700}>
-                {t('featureWorkspace.traceTitle')}
-              </Text>
-              <Text fontSize="10px" fontFamily="mono" color="mutedForeground">
+      <WorkspaceSidePanel>
+        {selectedGlyph ? (
+          <SidePanelCard isPrimary title={t('featureWorkspace.traceTitle')}>
+            <HStack gap={2.5}>
+              <Box
+                borderWidth="1px"
+                borderColor="controlBorder"
+                borderRadius="md"
+                p={1.5}
+              >
+                <ShapedRunSvg
+                  glyphs={[{ ...selectedGlyph, xOffset: 0, yOffset: 0 }]}
+                  unitsPerEm={preview.after?.unitsPerEm ?? 1000}
+                  size={34}
+                />
+              </Box>
+              <Text fontSize="sm" fontFamily="mono">
                 {selectedGlyph.glyphName ?? selectedGlyph.glyphId}
               </Text>
-            </Stack>
-          </HStack>
-
-          {trace.isTracing ? (
-            <HStack gap={2} color="mutedForeground">
-              <Spinner size="xs" />
-              <Text fontSize="xs">{t('featureWorkspace.tracing')}</Text>
             </HStack>
-          ) : selectedSteps.length === 0 ? (
-            <Text fontSize="xs" color="mutedForeground">
-              {t('featureWorkspace.traceEmpty')}
-            </Text>
-          ) : (
-            selectedSteps.map((step, index) => {
-              const match = findRulesForTraceStep(state, step)[0] ?? null
-              return (
-                <Stack
-                  key={`${step.phase}-${step.lookupIndex}-${index}`}
-                  gap={1.5}
-                  borderWidth="1px"
-                  borderColor="controlBorder"
-                  borderRadius="md"
-                  bg="card"
-                  p={2.5}
-                >
-                  <HStack gap={2}>
-                    <Text
-                      fontSize="xs"
-                      fontWeight={700}
-                      fontFamily="mono"
-                      color="yellow.500"
-                    >
-                      {index + 1} · {step.featureTag}
-                    </Text>
-                    <Badge size="sm" variant="outline" fontFamily="mono">
-                      {step.phase}
-                    </Badge>
-                  </HStack>
-                  <Text fontSize="11px" fontFamily="mono" lineClamp={2}>
-                    {step.positional
-                      ? step.beforeNames.join(' ')
-                      : `${step.beforeNames.join(' ')} → ${step.afterNames.join(' ')}`}
-                  </Text>
-                  <HStack gap={3}>
-                    {match ? (
-                      <Button
-                        size="2xs"
-                        variant="plain"
-                        color="yellow.500"
-                        onClick={() => onOpenFeature(match.featureId)}
-                      >
-                        {t('featureWorkspace.editRule')}
-                      </Button>
-                    ) : null}
-                    {selectedGlyph.glyphName &&
-                    fontData.glyphs[selectedGlyph.glyphName] ? (
-                      <Button
-                        size="2xs"
-                        variant="plain"
-                        color="mutedForeground"
-                        onClick={() =>
-                          openGlyphInEditor(selectedGlyph.glyphName!)
-                        }
-                      >
-                        {t('featureWorkspace.openGlyph')}
-                      </Button>
-                    ) : null}
-                  </HStack>
-                </Stack>
-              )
-            })
-          )}
 
-          {missingVerticalForms.length > 0 ? (
-            <Stack
-              gap={1}
-              borderWidth="1px"
-              borderColor="controlBorder"
-              borderRadius="md"
-              p={2.5}
-              color="mutedForeground"
+            {trace.isTracing ? (
+              <HStack gap={2} color="mutedForeground">
+                <Spinner size="xs" />
+                <Text fontSize="xs">{t('featureWorkspace.tracing')}</Text>
+              </HStack>
+            ) : selectedSteps.length === 0 ? (
+              <Text fontSize="xs" color="mutedForeground">
+                {t('featureWorkspace.traceEmpty')}
+              </Text>
+            ) : (
+              selectedSteps.map((step, index) => {
+                const match = findRulesForTraceStep(state, step)[0] ?? null
+                return (
+                  <Stack
+                    key={`${step.phase}-${step.lookupIndex}-${index}`}
+                    gap={1.5}
+                    borderWidth="1px"
+                    borderColor="controlBorder"
+                    borderRadius="md"
+                    bg="card"
+                    p={2.5}
+                  >
+                    <HStack gap={2}>
+                      <Text
+                        fontSize="xs"
+                        fontWeight={700}
+                        fontFamily="mono"
+                        color="yellow.500"
+                      >
+                        {index + 1} · {getFeatureName(t, step.featureTag)}
+                      </Text>
+                      <Badge size="sm" variant="outline" fontFamily="mono">
+                        {step.phase}
+                      </Badge>
+                    </HStack>
+                    <Text fontSize="11px" fontFamily="mono" lineClamp={2}>
+                      {step.positional
+                        ? step.beforeNames.join(' ')
+                        : `${step.beforeNames.join(' ')} → ${step.afterNames.join(' ')}`}
+                    </Text>
+                    <HStack gap={3}>
+                      {match ? (
+                        <Button
+                          size="2xs"
+                          variant="plain"
+                          color="yellow.500"
+                          onClick={() => onOpenFeature(match.featureId)}
+                        >
+                          {t('featureWorkspace.editRule')}
+                        </Button>
+                      ) : null}
+                      {selectedGlyph.glyphName &&
+                      fontData.glyphs[selectedGlyph.glyphName] ? (
+                        <Button
+                          size="2xs"
+                          variant="plain"
+                          color="mutedForeground"
+                          onClick={() =>
+                            openGlyphInEditor(selectedGlyph.glyphName!)
+                          }
+                        >
+                          {t('featureWorkspace.openGlyph')}
+                        </Button>
+                      ) : null}
+                    </HStack>
+                  </Stack>
+                )
+              })
+            )}
+
+            {missingVerticalForms.length > 0 ? (
+              <Stack
+                gap={1}
+                borderWidth="1px"
+                borderColor="controlBorder"
+                borderRadius="md"
+                p={2.5}
+                color="mutedForeground"
+              >
+                <Text fontSize="xs" fontWeight={700} color="foreground">
+                  {t('featureWorkspace.missingVertTitle')}
+                </Text>
+                <Text fontSize="11px" fontFamily="mono" lineClamp={2}>
+                  {missingVerticalForms.join(' · ')}
+                </Text>
+              </Stack>
+            ) : null}
+          </SidePanelCard>
+        ) : null}
+        <SidePanelCard
+          isPrimary={!selectedGlyph}
+          title={t('featureWorkspace.previewOptions')}
+        >
+          <HStack
+            gap={1}
+            role="group"
+            aria-label={t('featureWorkspace.writingDirection')}
+          >
+            {(['ltr', 'ttb'] as const).map((direction) => (
+              <Button
+                key={direction}
+                flex={1}
+                size="sm"
+                variant={preview.direction === direction ? 'solid' : 'outline'}
+                aria-pressed={preview.direction === direction}
+                onClick={() => preview.setDirection(direction)}
+              >
+                {t(
+                  direction === 'ltr'
+                    ? 'projectControl.shapingHorizontal'
+                    : 'projectControl.shapingVertical'
+                )}
+              </Button>
+            ))}
+          </HStack>
+          {preview.languageOptions.length > 0 ? (
+            <NativeSelect
+              size="sm"
+              fieldProps={{
+                'aria-label': t('featureWorkspace.languageSelect'),
+                value: preview.languageOptionId ?? '',
+                onChange: (event) =>
+                  preview.setLanguageOptionId(event.target.value || null),
+              }}
             >
-              <Text fontSize="xs" fontWeight={700} color="foreground">
-                {t('featureWorkspace.missingVertTitle')}
-              </Text>
-              <Text fontSize="11px" fontFamily="mono" lineClamp={2}>
-                {missingVerticalForms.join(' · ')}
-              </Text>
-            </Stack>
+              <option value="">{t('featureWorkspace.languageAuto')}</option>
+              {preview.languageOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
           ) : null}
-        </Stack>
-      ) : null}
-    </HStack>
+          <Text fontSize="xs" color="mutedForeground">
+            {t('featureWorkspace.previewOptionsHint')}
+          </Text>
+          {groupByFeature(preview.toggles, (toggle) => toggle.tag).map(
+            ({ group, items }) => (
+              <Stack key={group} gap={2}>
+                <Text fontSize="xs" color="mutedForeground">
+                  {t(`featureNames.groups.${group}`)}
+                </Text>
+                {items.map(({ tag }) => (
+                  <Checkbox
+                    key={tag}
+                    size="sm"
+                    checked={preview.isFeatureEnabled(tag)}
+                    onCheckedChange={() => preview.toggleFeature(tag)}
+                  >
+                    {getFeatureName(t, tag)}{' '}
+                    <Text
+                      as="span"
+                      fontFamily="mono"
+                      fontSize="xs"
+                      color="mutedForeground"
+                    >
+                      {tag}
+                    </Text>
+                  </Checkbox>
+                ))}
+              </Stack>
+            )
+          )}
+        </SidePanelCard>
+      </WorkspaceSidePanel>
+    </>
   )
 }

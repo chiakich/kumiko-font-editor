@@ -1,4 +1,8 @@
 import {
+  getFeatureGroup,
+  isAlternateFormFeature,
+} from '@/lib/openTypeFeatures/featureCatalog'
+import {
   createLookupSuggestion,
   makeSingleSubstitutionRule,
 } from '@/lib/openTypeFeatures/autoFeatureLookup'
@@ -16,16 +20,11 @@ import type {
 import type { FontData, GlyphData } from '@/domain'
 
 const featureForSuffix = (suffix: string) => {
-  if (/^\.ss\d\d$/.test(suffix)) return suffix.slice(1)
-  if (suffix === '.salt') return 'salt'
   if (suffix === '.osf') return 'onum'
   if (suffix === '.lf') return 'lnum'
   if (suffix === '.tf') return 'tnum'
-  if (suffix === '.pnum') return 'pnum'
-  if (suffix === '.sups') return 'sups'
-  if (suffix === '.subs') return 'subs'
-  if (suffix === '.ordn') return 'ordn'
-  return null
+  const tag = suffix.slice(1)
+  return isAlternateFormFeature(tag) ? tag : null
 }
 
 const smallCapsFeatureForGlyph = (
@@ -39,7 +38,7 @@ const smallCapsFeatureForGlyph = (
 }
 
 const acceptsFeature = (state: OpenTypeFeaturesState, featureTag: string) => {
-  if (/^ss\d\d$/.test(featureTag)) {
+  if (getFeatureGroup(featureTag) !== 'figures') {
     return state.autoFeatureConfig.stylisticSets
   }
   return Boolean(
@@ -75,7 +74,7 @@ export const buildSuffixSuggestions = (
         generator:
           featureTag === 'smcp' || featureTag === 'c2sc'
             ? 'small-caps'
-            : /^ss\d\d$/.test(featureTag)
+            : getFeatureGroup(featureTag) !== 'figures'
               ? 'glyph-suffix'
               : 'numerals',
         reason: `Glyph suffix "${suffix}" maps "${sourceName}" to "${glyph.name}".`,
@@ -94,7 +93,7 @@ export const buildSuffixSuggestions = (
       generator:
         featureTag === 'smcp' || featureTag === 'c2sc'
           ? 'small-caps'
-          : /^ss\d\d$/.test(featureTag)
+          : getFeatureGroup(featureTag) !== 'figures'
             ? 'glyph-suffix'
             : 'numerals',
     })
