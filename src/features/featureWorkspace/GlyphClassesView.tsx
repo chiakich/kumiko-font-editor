@@ -236,7 +236,14 @@ export function GlyphClassesView({
   }
 
   return (
-    <Stack flex={1} minH={0} overflow="auto" p={5} gap={3} maxW="1080px">
+    <Stack
+      flex={1}
+      minH={0}
+      overflow="auto"
+      p={{ base: 3, lg: 5 }}
+      gap={3}
+      maxW="1080px"
+    >
       <HStack gap={3} wrap="wrap">
         <Text fontSize="sm" fontWeight={800}>
           {t('featureWorkspace.classesTitle')}

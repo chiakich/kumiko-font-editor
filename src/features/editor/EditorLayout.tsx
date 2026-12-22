@@ -1,5 +1,10 @@
 import '@/lib/registerPaper'
-import { Grid, GridItem, useBreakpointValue } from '@chakra-ui/react'
+import { ControlSlider, DesignPencil, Puzzle } from 'iconoir-react'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { WorkspaceLayout } from '@/features/common/workspaceLayout/WorkspaceLayout'
+import type { WorkspacePane } from '@/features/common/workspaceLayout/workspacePane'
+import { useStore } from '@/store'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { EditorViewTransitionLanding } from '@/features/editor/EditorViewTransitionLanding'
 import { GlyphInsightProvider } from '@/features/editor/insight/GlyphInsightProvider'
@@ -7,37 +12,58 @@ import { LeftPanel } from '@/features/editor/leftPanel/LeftPanel'
 import { EditorRightPanel } from '@/features/editor/rightPanel/EditorRightPanel'
 
 export function EditorLayout() {
-  const isDesktop = useBreakpointValue({ base: false, lg: true })
+  const { t } = useTranslation()
+  const [activePane, setActivePane] = useState<WorkspacePane>(() =>
+    useStore.getState().editorRightPanelTabRequest === null ? 'center' : 'right'
+  )
+
+  // On a phone the change would otherwise happen behind the open pane.
+  useEffect(
+    () =>
+      useStore.subscribe((state, previous) => {
+        const hasRenamedGlyph = previous.editorGlyphIds.some(
+          (glyphId) => !state.fontData?.glyphs[glyphId]
+        )
+        if (
+          !hasRenamedGlyph &&
+          state.editorGlyphIds.join() !== previous.editorGlyphIds.join()
+        ) {
+          setActivePane('center')
+        } else if (
+          state.editorRightPanelTabRequest !== null &&
+          state.editorRightPanelTabRequest !==
+            previous.editorRightPanelTabRequest
+        ) {
+          setActivePane('right')
+        }
+      }),
+    []
+  )
 
   return (
     <GlyphInsightProvider>
-      <Grid
-        templateColumns={isDesktop ? '300px minmax(0, 1fr) 320px' : '1fr'}
-        templateRows={
-          isDesktop ? '1fr' : 'minmax(280px, 36vh) minmax(420px, 1fr) auto'
-        }
-        templateAreas={
-          isDesktop
-            ? `"left canvas right"`
-            : `"left"
-             "canvas"
-             "right"`
-        }
-        h="100vh"
-        w="100vw"
-        overflow="hidden"
+      <WorkspaceLayout
+        activePane={activePane}
         bg="foreground"
-      >
-        <GridItem area="left" minW={0} minH={0}>
-          <LeftPanel />
-        </GridItem>
-        <GridItem area="canvas" minW={0} minH={0}>
-          <CanvasWorkspace />
-        </GridItem>
-        <GridItem area="right" minW={0} minH={0}>
-          <EditorRightPanel />
-        </GridItem>
-      </Grid>
+        leftWidth="300px"
+        navigationLabel={t('workspaceLayout.navigation')}
+        left={{
+          content: <LeftPanel />,
+          icon: Puzzle,
+          label: t('workspaceLayout.editorLeft'),
+        }}
+        center={{
+          content: <CanvasWorkspace />,
+          icon: DesignPencil,
+          label: t('workspaceLayout.editorCenter'),
+        }}
+        right={{
+          content: <EditorRightPanel />,
+          icon: ControlSlider,
+          label: t('workspaceLayout.editorRight'),
+        }}
+        onActivePaneChange={setActivePane}
+      />
       <EditorViewTransitionLanding />
     </GlyphInsightProvider>
   )

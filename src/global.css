@@ -5,10 +5,10 @@
 }
 
 /*
- * This file holds STATIC css only — the local font face and the View
- * Transition animations below. The Google fonts are linked in index.html. Token-driven global styles (bg, colors,
- * ::selection, overlays, corner-shape, reduced-motion) live in
- * src/design/globalCss.ts.
+ * This file holds STATIC css only — the local font face and the View Transition
+ * animations below. The Google fonts are linked in index.html. Token-driven
+ * global styles (bg, colors, ::selection, overlays, corner-shape,
+ * reduced-motion) live in src/design/globalCss.ts.
  */
 
 /* View Transition: root cross-fade */

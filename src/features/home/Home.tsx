@@ -60,8 +60,8 @@ export function Home() {
 
   return (
     <Box
-      w="100vw"
-      minH="100vh"
+      w="100%"
+      minH="100dvh"
       display="flex"
       alignItems="center"
       justifyContent="center"

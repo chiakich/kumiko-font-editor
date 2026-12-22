@@ -355,7 +355,14 @@ export function KernPairView({
   )
 
   return (
-    <Stack flex={1} minH={0} overflow="hidden" p={5} gap={3} maxW="1080px">
+    <Stack
+      flex={1}
+      minH={0}
+      overflow="hidden"
+      p={{ base: 3, lg: 5 }}
+      gap={3}
+      maxW="1080px"
+    >
       <HStack gap={3} wrap="wrap">
         <Text fontSize="sm" fontWeight={800}>
           {t('featureWorkspace.kernTitle')}
