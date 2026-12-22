@@ -111,13 +111,13 @@ export const buildWorkspaceFileMapFromEntries = (
   )
 }
 
-const dirname = (path: string) => {
+export const dirname = (path: string) => {
   const normalized = normalizePath(path)
   const lastSlash = normalized.lastIndexOf('/')
   return lastSlash >= 0 ? normalized.slice(0, lastSlash) : ''
 }
 
-const joinRelativePath = (baseDir: string, path: string) => {
+export const joinRelativePath = (baseDir: string, path: string) => {
   const parts = normalizePath(`${baseDir ? `${baseDir}/` : ''}${path}`)
     .split('/')
     .filter(Boolean)
