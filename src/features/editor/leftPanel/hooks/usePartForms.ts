@@ -7,7 +7,6 @@ import {
 } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
-import { getFontVerticalBox } from '@/lib/components/componentAssembly'
 import {
   canShareLayer,
   cutPartFromDonor,
@@ -31,7 +30,11 @@ import {
   canonicalizeComponent,
   getGlyphwikiVariantMap,
 } from '@/lib/glyph/glyphwikiVariants'
-import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
+import {
+  donorLayerOf,
+  frameOf,
+  loadGlyphs,
+} from '@/features/editor/leftPanel/utils/partGlyphs'
 import { useStore } from '@/store'
 
 const MAX_SOURCES = 6
@@ -41,6 +44,15 @@ const EMPTY_PATHS: PathData[] = []
 
 // A swapped-in form may not fill the slot, so its outlines are remembered.
 const swappedPathIds = new Map<string, string[]>()
+
+export interface PartBatchSource {
+  character: string
+  layerId: string
+  advanceWidth: number
+  slot: PartSlot
+  paths: PathData[]
+  targets: PartDonor[]
+}
 
 interface PartDatasets {
   compositionMap: Map<string, GlyphwikiPartPlacement[]>
@@ -71,41 +83,6 @@ const usePartDatasets = () => {
     }
   }, [])
   return datasets
-}
-
-const frameOf = (
-  fontData: Pick<FontData, 'unitsPerEm' | 'lineMetricsHorizontalLayout'>,
-  advanceWidth: number
-) => ({
-  advanceWidth: advanceWidth || (fontData.unitsPerEm ?? 1000),
-  verticalBox: getFontVerticalBox(fontData),
-})
-
-const loadGlyphs = async (projectId: string, glyphIds: string[]) => {
-  const inMemory = useStore.getState().fontData?.glyphs ?? {}
-  const missing = glyphIds.filter(
-    (id) => inMemory[id] && !isGlyphGeometryLoaded(inMemory[id])
-  )
-  const loaded = new Map(
-    (missing.length > 0
-      ? await loadProjectGlyphGeometryClosure(projectId, missing)
-      : []
-    ).map((glyph) => [glyph.id, glyph])
-  )
-  return glyphIds.map((id) => loaded.get(id) ?? inMemory[id])
-}
-
-// With several masters, another master's outline would have the wrong weight.
-const donorLayerOf = (
-  glyph: GlyphData | undefined,
-  layerId: string,
-  fontData: FontData
-) => {
-  if (!glyph || !isGlyphGeometryLoaded(glyph)) {
-    return null
-  }
-  const isMultiMaster = Object.keys(fontData.sources ?? {}).length > 1
-  return glyph.layers?.[layerId] ?? (isMultiMaster ? null : activeLayer(glyph))
 }
 
 const findSources = async (input: {
@@ -324,7 +301,21 @@ export function usePartForms(
     return () => setPreview(null)
   }, [removed, selectedSource, setPreview])
 
+  const batchTargets = slot ? donorsByForm.get(slot.form) : undefined
+  const batchSource =
+    slot && glyphId && layerId && removed.length > 0 && batchTargets
+      ? {
+          character: character ?? '',
+          layerId,
+          advanceWidth,
+          slot,
+          paths: removed,
+          targets: batchTargets,
+        }
+      : null
+
   return {
+    batchSource,
     isEditable,
     isSeparable: replaceable !== null,
     forms: (matcher?.forms ?? []).map((value) => ({

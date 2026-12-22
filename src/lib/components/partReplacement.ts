@@ -125,6 +125,52 @@ export const placePart = (
   })
 }
 
+// Keeps the position a designer gave the part that is there now.
+const placeOver = (paths: PathData[], existing: PathData[]) => {
+  const from = centerOf(getPathsBounds(paths)!)
+  const to = centerOf(getPathsBounds(existing)!)
+  return transformPaths(paths, {
+    scaleX: 1,
+    scaleY: 1,
+    offsetX: Math.round(to.x - from.x),
+    offsetY: Math.round(to.y - from.y),
+  })
+}
+
+const outlineKeyOf = (paths: PathData[]) =>
+  paths
+    .map((path) =>
+      path.nodes.map((node) => `${node.kind},${node.x},${node.y}`).join(' ')
+    )
+    .sort()
+    .join('|')
+
+export interface PartCopyPlan {
+  kept: PathData[]
+  removed: PathData[]
+  added: PathData[]
+}
+
+// Null when the part cannot be placed safely or is already the same.
+export const planPartCopy = (
+  part: { paths: PathData[]; slot: PartSlot; frame: PartFrame },
+  target: { paths: PathData[]; slot: PartSlot; frame: PartFrame }
+): PartCopyPlan | null => {
+  const removed = findReplaceablePart(target.paths, target.slot, target.frame)
+  if (!removed || part.paths.length === 0) {
+    return null
+  }
+  const kept = target.paths.filter((path) => !removed.includes(path))
+  const added =
+    removed.length > 0
+      ? placeOver(part.paths, removed)
+      : placePart(part.paths, part, target)
+  return canShareLayer(kept, added) &&
+    outlineKeyOf(added) !== outlineKeyOf(removed)
+    ? { kept, removed, added }
+    : null
+}
+
 const curveKindsOf = (paths: PathData[]) =>
   new Set(
     paths

@@ -13,7 +13,7 @@ import {
   type OutlineOffsetOptions,
 } from '@/lib/outlineOffset'
 import type { PathData, PathNode } from '@/domain'
-import type { GlobalState } from '@/store/types'
+import type { GlobalState, GlyphPathReplacement } from '@/store/types'
 import {
   findPath,
   generateId,
@@ -83,6 +83,13 @@ const expandSelectionWithAttachedHandles = (
   return expandedSelection
 }
 
+const withNewIds = (paths: PathData[]) =>
+  paths.map((path) => ({
+    ...path,
+    id: generateId('path'),
+    nodes: path.nodes.map((node) => ({ ...node, id: generateId('node') })),
+  }))
+
 export const buildPathActions = (set: ImmerSet) => ({
   createPath: (glyphId: string, path: Omit<PathData, 'id'> & { id?: string }) =>
     set((state) => {
@@ -103,16 +110,38 @@ export const buildPathActions = (set: ImmerSet) => ({
       markGlyphDirty(state, glyphId)
     }),
 
+  replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => {
+    const changedGlyphIds: string[] = []
+    set((state) => {
+      for (const replacement of replacements) {
+        const { glyphId, expectedPathIds } = replacement
+        const layer =
+          state.fontData?.glyphs[glyphId]?.layers?.[replacement.layerId]
+        if (
+          !layer ||
+          layer.paths.length !== expectedPathIds.length ||
+          layer.paths.some((path, index) => path.id !== expectedPathIds[index])
+        ) {
+          continue
+        }
+        const removed = new Set(replacement.removedPathIds)
+        layer.paths = [
+          ...layer.paths.filter((path) => !removed.has(path.id)),
+          ...withNewIds(replacement.paths),
+        ]
+        markGlyphDirty(state, glyphId)
+        changedGlyphIds.push(glyphId)
+      }
+    })
+    return changedGlyphIds
+  },
+
   replacePaths: (
     glyphId: string,
     removedPathIds: string[],
     paths: PathData[]
   ) => {
-    const added = paths.map((path) => ({
-      ...path,
-      id: generateId('path'),
-      nodes: path.nodes.map((node) => ({ ...node, id: generateId('node') })),
-    }))
+    const added = withNewIds(paths)
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
       const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined

@@ -180,3 +180,45 @@ it('offers nothing for a glyph whose strokes are merged', async () => {
   expect(await screen.findByText(/沒辦法只換這一個/)).toBeVisible()
   expect(screen.queryByRole('button')).toBeNull()
 })
+
+it('copies the part to the glyphs that miss it in one undo step', async () => {
+  const user = userEvent.setup()
+  const shi = rect('shi', 305, 15, 935, 785)
+  useStore.setState((state) => ({
+    fontData: {
+      ...state.fontData!,
+      glyphs: { ...state.fontData!.glyphs, 仕: glyph('仕', [shi]) },
+    },
+  }))
+  useStore.temporal.getState().clear()
+  const pathsOf = (id: string) =>
+    useStore.getState().fontData!.glyphs[id]!.layers!.m!.paths
+  renderWithProviders(<Section />)
+
+  await user.click(await screen.findByRole('button', { name: '套用到其他字…' }))
+  const apply = await screen.findByRole('button', { name: '套用到 1 個字' })
+  await waitFor(() => expect(apply).toBeEnabled())
+  await user.click(apply)
+
+  await waitFor(() => expect(pathsOf('仕')).toHaveLength(2))
+  expect(pathsOf('仕')[0]!.id).toBe('shi')
+  expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
+  expect(useStore.getState().dirtyGlyphIds).toEqual(['仕'])
+
+  act(() => useStore.temporal.getState().undo())
+  expect(pathsOf('仕').map(({ id }) => id)).toEqual(['shi'])
+})
+
+it('does not touch a glyph that changed after it was compared', () => {
+  const changed = useStore.getState().replacePathsInGlyphs([
+    {
+      glyphId: '仕',
+      layerId: 'm',
+      expectedPathIds: ['ren2'],
+      removedPathIds: ['ren2'],
+      paths: [rect('new', 0, 0, 10, 10)],
+    },
+  ])
+  expect(changed).toEqual([])
+  expect(useStore.getState().dirtyGlyphIds).toEqual([])
+})

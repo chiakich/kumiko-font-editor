@@ -1182,5 +1182,25 @@
     "editorCenter": "Canvas",
     "editorRight": "Properties",
     "openEditor": "Edit {{glyph}}"
+  },
+  "partBatch": {
+    "open": "Copy to other glyphs…",
+    "title": "Copy “{{part}}” to other glyphs",
+    "description": "Copies this component from “{{character}}”. It is moved into place, never scaled, and each glyph stays independent afterwards.",
+    "missing": "Missing ({{count}})",
+    "existing": "Already drawn ({{count}})",
+    "selectAll": "Select all",
+    "clearAll": "Clear all",
+    "planning": "Comparing the other glyphs…",
+    "planFailed": "The other glyphs could not be read. Close this and try again.",
+    "empty": "No suitable glyphs.",
+    "legend": "Blue is added, red is removed.",
+    "apply": "Apply ({{count}})",
+    "applied": "Glyphs changed: {{count}}",
+    "skipped": "Glyphs skipped because they changed in the meantime: {{count}}",
+    "undoHint": "You can undo this in one step.",
+    "failed": "The component could not be copied. Try again.",
+    "check": "Check first ({{count}})",
+    "checkHint": "In these glyphs the component differs from most others or sits in a different place. Look at each one before you select it."
   }
 }

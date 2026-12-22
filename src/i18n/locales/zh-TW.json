@@ -1182,5 +1182,25 @@
     "editorCenter": "畫布",
     "editorRight": "屬性",
     "openEditor": "編輯 {{glyph}}"
+  },
+  "partBatch": {
+    "open": "套用到其他字…",
+    "title": "把「{{part}}」套用到其他字",
+    "description": "複製「{{character}}」裡的這個部件。只移動位置、不縮放；之後各字互不影響。",
+    "missing": "缺這個部件（{{count}}）",
+    "existing": "已經有了（{{count}}）",
+    "selectAll": "全選",
+    "clearAll": "全不選",
+    "planning": "正在比對其他字…",
+    "planFailed": "讀取其他字的時候出錯，請關閉後再試一次。",
+    "empty": "沒有適合的字。",
+    "legend": "藍色會加入，紅色會移除。",
+    "apply": "套用到 {{count}} 個字",
+    "applied": "已套用到 {{count}} 個字",
+    "skipped": "{{count}} 個字在這段時間被改過，沒有套用。",
+    "undoHint": "可以一次復原。",
+    "failed": "沒有套用成功，請再試一次。",
+    "check": "請先確認（{{count}}）",
+    "checkHint": "這些字的部件和多數字不太一樣，或位置差得比較多，請逐一看過再勾選。"
   }
 }
