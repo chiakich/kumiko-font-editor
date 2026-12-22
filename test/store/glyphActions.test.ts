@@ -57,7 +57,7 @@ describe('glyph actions', () => {
     }
     useStore.getState().loadProjectState('project-a', 'Project A', fontData)
 
-    useStore.getState().deleteGlyph('B')
+    useStore.getState().deleteGlyphs(['B'])
 
     expect(useStore.getState().fontData?.glyphOrder).toEqual(['A', 'C'])
     expect(useStore.getState().fontData?.glyphs.B).toBeUndefined()
@@ -97,7 +97,7 @@ describe('glyph actions', () => {
     useStore.getState().loadProjectState('project-a', 'Project A', fontData)
     useStore.setState({ dirtyGlyphIds: ['A'], localDirtyGlyphIds: ['A'] })
 
-    useStore.getState().deleteGlyph('A')
+    useStore.getState().deleteGlyphs(['A'])
 
     expect(useStore.getState().dirtyGlyphIds).not.toContain('A')
     expect(useStore.getState().deletedGlyphIds).toContain('A')
@@ -109,7 +109,7 @@ describe('glyph actions', () => {
       glyphs: { A: makeGlyph('A', '0041') },
     }
     useStore.getState().loadProjectState('project-a', 'Project A', fontData)
-    useStore.getState().deleteGlyph('A')
+    useStore.getState().deleteGlyphs(['A'])
 
     useStore.getState().addGlyphs([{ id: 'A', name: 'A', unicode: '0041' }])
 

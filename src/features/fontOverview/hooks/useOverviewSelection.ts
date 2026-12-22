@@ -2,6 +2,7 @@ import { toaster } from '@/components/ui/toaster'
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
+import { deleteGlyphsWithUndo } from '@/features/common/glyphInspector/utils/deleteGlyphs'
 import { useStore } from '@/store'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 
@@ -16,7 +17,6 @@ export function useOverviewSelection({
 }: UseOverviewSelectionOptions) {
   const { t } = useTranslation()
   const setSelectedGlyphId = useStore((state) => state.setSelectedGlyphId)
-  const deleteGlyph = useStore((state) => state.deleteGlyph)
   const flushCurrentDraft = useFlushCurrentDraft()
   const selectionAnchorGlyphIdRef = useRef<string | null>(selectedGlyphId)
   const [overviewSelectedGlyphIds, setOverviewSelectedGlyphIds] = useState<
@@ -142,9 +142,7 @@ export function useOverviewSelection({
       }
 
       try {
-        for (const glyphId of uniqueGlyphIds) {
-          deleteGlyph(glyphId)
-        }
+        await deleteGlyphsWithUndo(uniqueGlyphIds)
         await flushCurrentDraft()
         selectGlyphs([], null)
         selectionAnchorGlyphIdRef.current = null
@@ -168,7 +166,7 @@ export function useOverviewSelection({
         console.warn('Flush after glyph selection deletion failed.', error)
       }
     },
-    [deleteGlyph, flushCurrentDraft, selectGlyphs, t]
+    [flushCurrentDraft, selectGlyphs, t]
   )
 
   const handleDeleteSelectedGlyphs = useCallback(async () => {

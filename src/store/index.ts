@@ -14,9 +14,11 @@ import { buildPathActions } from '@/store/actions/pathActions'
 import { buildProjectActions } from '@/store/actions/projectActions'
 import { buildBehaviorActions } from '@/store/actions/behaviorActions'
 import { buildKerningActions } from '@/store/actions/kerningActions'
+import { createHistoryStep, recordHistoryChange } from '@/store/history'
 import {
   areTemporalTrackedStatesEqual,
   partializeTemporalState,
+  type TemporalTrackedState,
 } from '@/store/temporalSnapshot'
 
 export type {
@@ -173,9 +175,43 @@ export const useStore = create<GlobalState>()(
       // restores fontData = null, which routes the app back to the Home screen.
       equality: areTemporalTrackedStatesEqual,
       limit: 50,
+      handleSet: (handleSet) => (pastState, replace, currentState) =>
+        handleSet(
+          recordHistoryChange(
+            pastState as TemporalTrackedState,
+            currentState as TemporalTrackedState
+          ) as typeof pastState,
+          replace
+        ),
     }
   )
 )
+
+const withoutHistory = {
+  getState: useStore.getState,
+  setState: (update: (state: GlobalState) => void) => {
+    useStore.temporal.getState().pause()
+    try {
+      useStore.setState(update)
+    } finally {
+      useStore.temporal.getState().resume()
+    }
+  },
+}
+useStore.temporal.setState({
+  undo: createHistoryStep(
+    withoutHistory,
+    useStore.temporal,
+    'pastStates',
+    'futureStates'
+  ),
+  redo: createHistoryStep(
+    withoutHistory,
+    useStore.temporal,
+    'futureStates',
+    'pastStates'
+  ),
+})
 
 export const useTemporalStore = <T>(
   selector: (state: TemporalState<unknown>) => T

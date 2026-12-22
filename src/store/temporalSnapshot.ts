@@ -3,7 +3,7 @@ import { getGlyphLayer } from '@/domain/glyphLayer'
 import type { FontData, GlyphData } from '@/domain'
 import type { GlobalState } from '@/store/types'
 
-type TemporalTrackedState = Pick<GlobalState, 'fontData'>
+export type TemporalTrackedState = Pick<GlobalState, 'fontData'>
 
 const temporalSnapshotCache = new WeakMap<
   FontData,
@@ -57,7 +57,7 @@ const addGlyphGeometryClosure = (
   }
 }
 
-const getTemporalGeometryGlyphIds = (state: GlobalState) => {
+export const getTemporalGeometryGlyphIds = (state: GlobalState) => {
   const glyphIds = new Set<string>()
 
   for (const glyphId of state.editorGlyphIds) {
@@ -120,7 +120,12 @@ const getTemporalFontDataSnapshot = (
   return snapshot
 }
 
-const getTemporalFontDataSource = (fontData: FontData) =>
+export const rememberTemporalFontDataSource = (
+  snapshot: FontData,
+  source: FontData
+) => temporalSnapshotSources.set(snapshot, source)
+
+export const getTemporalFontDataSource = (fontData: FontData) =>
   temporalSnapshotSources.get(fontData) ?? fontData
 
 export const areTemporalTrackedStatesEqual = (
