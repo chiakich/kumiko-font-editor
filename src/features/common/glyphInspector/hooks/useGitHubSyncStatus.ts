@@ -7,6 +7,7 @@ import {
 } from '@/lib/github/sync'
 import { replaceOpenProject } from '@/features/common/glyphInspector/utils/reloadProject'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
+import { useStore } from '@/store'
 
 export const githubSyncReportQueryKey = (projectId: string | null) => [
   'githubSyncReport',
@@ -20,7 +21,7 @@ export const useGitHubSyncStatus = (input: {
   enabled: boolean
 }) => {
   const queryClient = useQueryClient()
-  const flushCurrentDraft = useFlushCurrentDraft({ allowErrorRetry: true })
+  const flushCurrentDraft = useFlushCurrentDraft()
   const [resolutions, setResolutions] = useState<
     Record<string, SyncConflictResolution>
   >({})
@@ -46,7 +47,10 @@ export const useGitHubSyncStatus = (input: {
         throw new Error('目前沒有可套用的遠端更新')
       }
       const { projectId } = input
-      // The reload drops anything that was not saved.
+      // Another tab may have moved on; retrying would save over its version.
+      if (useStore.getState().persistenceStatus === 'error') {
+        throw new Error('有修改還沒存好，請先重新儲存，再套用遠端更新。')
+      }
       await flushCurrentDraft()
       return replaceOpenProject(projectId, () =>
         applyRemoteSnapshot({ projectId, report, resolutions })
