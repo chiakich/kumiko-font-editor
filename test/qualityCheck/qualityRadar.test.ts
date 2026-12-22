@@ -83,6 +83,51 @@ describe('computeInkMoments', () => {
   })
 })
 
+describe('stroke width estimate', () => {
+  it('recovers the width of a bar and of a closed ring', () => {
+    const bar = computeInkMoments([squarePolygon(0, 0, 600, 80)])!
+    const ring = computeInkMoments([
+      squarePolygon(0, 0, 600, 600),
+      squarePolygon(80, 80, 520, 520),
+    ])!
+    expect(bar.strokeWidth).toBeCloseTo(80)
+    expect(ring.strokeWidth).toBeCloseTo(80)
+  })
+
+  it('does not depend on how many separate strokes there are', () => {
+    const bars = computeInkMoments([
+      squarePolygon(0, 0, 600, 80),
+      squarePolygon(0, 200, 600, 280),
+      squarePolygon(0, 400, 600, 480),
+    ])!
+    expect(bars.strokeWidth).toBeCloseTo(80)
+  })
+})
+
+describe('messy outlines', () => {
+  it('counts a contour pasted twice once', () => {
+    const bar = squarePolygon(0, 0, 600, 80)
+    expect(computeInkArea([bar, bar.map((point) => ({ ...point }))])).toBe(
+      48000
+    )
+  })
+
+  it('keeps a part solid when it pokes slightly past its counter', () => {
+    const frame = [
+      squarePolygon(0, 0, 1000, 1000),
+      squarePolygon(100, 100, 900, 900),
+    ]
+    const part = [
+      { x: 300, y: 300 },
+      { x: 500, y: 90 },
+      { x: 700, y: 300 },
+      { x: 700, y: 700 },
+      { x: 300, y: 700 },
+    ]
+    expect(computeInkArea([...frame, part])).toBe(360000 + 202000)
+  })
+})
+
 describe('buildRobustStat / radarZScore', () => {
   it('computes median and robust scale', () => {
     const stat = buildRobustStat([10, 12, 11, 9, 10, 50])!
@@ -104,6 +149,17 @@ describe('buildRobustStat / radarZScore', () => {
     // 同樣距離的偏離：往緊密側是大事，往長尾側是常態
     expect(Math.abs(radarZScore(6, stat))).toBeGreaterThan(3)
     expect(radarZScore(14, stat)).toBeLessThan(2)
+  })
+
+  it('takes a long tail as ordinary, but not a batch of wrong glyphs', () => {
+    const statWithTailAt = (tail: number) =>
+      buildRobustStat(
+        Array.from({ length: 100 }, (_, index) =>
+          index < 85 ? 40 + (index % 11) : tail
+        )
+      )!
+    expect(radarZScore(60, statWithTailAt(60))).toBeLessThan(2)
+    expect(radarZScore(90, statWithTailAt(90))).toBeGreaterThan(3)
   })
 })
 
@@ -230,6 +286,22 @@ describe('buildRadarAnalysis', () => {
     )
   })
 
+  it('leaves side forms such as 艹 out of the comparison', () => {
+    const glyphs = Array.from({ length: 25 }, (_, index) =>
+      makeHanGlyph(index, makeSquarePath(60 + (index % 5), -60, 940, 820))
+    )
+    glyphs.push(
+      normalizeGlyphToLayers({
+        ...makeHanGlyph(25, makeSquarePath(60, 600, 940, 820)),
+        id: 'grass',
+        unicodes: ['8279'],
+      })
+    )
+    const radar = analyzeFontPopulation(makeFontData(glyphs)).radar!
+    expect(radar.sampleCount).toBe(25)
+    expect(radar.evaluationByGlyphId.has('grass')).toBe(false)
+  })
+
   it('returns null when there are not enough Han samples', () => {
     const glyphs = [makeHanGlyph(0, makeSquarePath(50, -50, 950, 820))]
     expect(analyzeFontPopulation(makeFontData(glyphs)).radar).toBeNull()
@@ -287,6 +359,7 @@ const makeStratumSample = (
       spreadY: 100,
       gapX: null,
       gapY: null,
+      strokeWidth: 70,
     },
   }
 }
@@ -588,6 +661,48 @@ describe('projection gap detection', () => {
   })
 })
 
+describe('gaps when most glyphs have none', () => {
+  const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+  const withGap = (id: string, gapRatio: number): GlyphGeometrySample => {
+    const sample = makeStratumSample(id, 700, 100000, 0)
+    return { ...sample, ink: { ...sample.ink, gapX: 700 * gapRatio } }
+  }
+  const peers = Array.from({ length: 60 }, (_, index) =>
+    withGap(`peer${index}`, index % 6 ? 0 : 0.06 + index * 0.001)
+  )
+  const gapReason = (
+    radar: ReturnType<typeof computeRadarFromSamples>,
+    id: string
+  ) =>
+    radar!.evaluationByGlyphId
+      .get(id)!
+      .reasons.find((reason) => reason.key === 'gap:x')
+
+  it('accepts an ordinary gap and still flags a wide one', () => {
+    const radar = computeRadarFromSamples(
+      [...peers, withGap('ordinary', 0.1), withGap('wide', 0.45)],
+      bodyBox
+    )
+    expect(gapReason(radar, 'ordinary')).toBeUndefined()
+    expect(gapReason(radar, 'wide')?.zScore).toBeGreaterThan(3)
+  })
+
+  it('does not call overlapping parts too tight', () => {
+    const radar = computeRadarFromSamples(
+      [...peers, withGap('touching', 0)],
+      bodyBox,
+      undefined,
+      {
+        source: 'Synthetic residuals',
+        residualsByCharacter: {
+          touching: { 'gap:x': { value: 0.3, confidence: 1 } },
+        },
+      }
+    )
+    expect(gapReason(radar, 'touching')).toBeUndefined()
+  })
+})
+
 describe('semantic part-interface gap detection', () => {
   it('uses the same leading-part cohort, then falls back to the axis cohort', () => {
     const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
@@ -655,6 +770,227 @@ describe('semantic part-interface gap detection', () => {
       evaluation.reasons.find((reason) => reason.key === 'part-gap:x')?.basis
     ).toBe('baseline')
     expect(evaluation.score).toBeGreaterThanOrEqual(RADAR_SUSPECT_SCORE)
+  })
+})
+
+describe('stroke weight detection', () => {
+  const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+  const withWeight = (
+    sample: GlyphGeometrySample,
+    strokeWidth: number
+  ): GlyphGeometrySample => ({
+    ...sample,
+    ink: { ...sample.ink, strokeWidth },
+  })
+  const peers = (count: number) =>
+    Array.from({ length: count }, (_, index) => {
+      const strokeWidth = 70 + ((index % 5) - 2)
+      return withWeight(
+        makeStratumSample(
+          `peer${index}`,
+          700,
+          strokeWidth * 2000,
+          ((index % 7) - 3) * 4
+        ),
+        strokeWidth
+      )
+    })
+
+  it.each([
+    ['thin', 52, -1],
+    ['heavy', 90, 1],
+  ])('flags a %s glyph', (id, strokeWidth, sign) => {
+    const radar = computeRadarFromSamples(
+      [
+        ...peers(60),
+        withWeight(
+          makeStratumSample(id, 700, strokeWidth * 2000, 0),
+          strokeWidth
+        ),
+      ],
+      bodyBox
+    )!
+    expect(radar.suspects.map((suspect) => suspect.glyphId)).toEqual([id])
+    const reason = radar.suspects[0].reasons.find(
+      (entry) => entry.key === 'ink:stroke'
+    )
+    expect(Math.sign(reason?.zScore ?? 0)).toBe(sign)
+  })
+
+  it('flags two parts drawn at different weights', () => {
+    const withParts = (
+      sample: GlyphGeometrySample,
+      strokeWidths: [number, number]
+    ): GlyphGeometrySample => ({
+      ...sample,
+      partSpacing: {
+        axis: 'horizontal',
+        firstCharacter: '訁',
+        secondCharacter: 'X',
+        splitRatio: 0.45,
+        gapRatio: 0.05,
+        overlapRatio: 0,
+        sampleCount: 64,
+        strokeWidths,
+      },
+    })
+    const radar = computeRadarFromSamples(
+      [
+        ...peers(60).map((sample, index) =>
+          withParts(sample, [70 + (index % 3), 70])
+        ),
+        withParts(peers(1)[0], [50, 70]),
+      ].map((sample, index) => ({ ...sample, glyphId: `g${index}` })),
+      bodyBox
+    )!
+    expect(
+      radar.evaluationByGlyphId.get('g60')!.reasons.map((reason) => reason.key)
+    ).toContain('part-stroke:x')
+  })
+
+  it('does not call a lighter glyph drifted apart while it is edited', () => {
+    const radar = computeRadarFromSamples(peers(40), bodyBox)!
+    const baseline = {
+      axis: 'horizontal' as const,
+      firstCharacter: '訁',
+      secondCharacter: '吾',
+      splitRatio: 0.45,
+      gapRatio: 0.05,
+      overlapRatio: 0,
+      sampleCount: 64,
+      strokeWidths: [70, 70] as [number, number],
+    }
+    const evaluate = (gapRatio: number, stroke: number) =>
+      evaluateSampleAgainstRadar(
+        {
+          ...peers(1)[0],
+          partSpacing: {
+            ...baseline,
+            gapRatio,
+            strokeWidths: [stroke, stroke],
+          },
+        },
+        radar,
+        bodyBox,
+        baseline
+      ).reasons.map((reason) => reason.key)
+    // 14 units lighter on a 700-unit face opens the gap by 0.02.
+    expect(evaluate(0.07, 56)).not.toContain('part-gap:x')
+    expect(evaluate(0.07, 70)).toContain('part-gap:x')
+  })
+})
+
+describe('reference interval', () => {
+  it('accepts anything between the peers and the full reference offset', () => {
+    const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+    const samples = Array.from({ length: 60 }, (_, index) =>
+      makeStratumSample(`peer${index}`, 700 + ((index % 5) - 2) * 4, 140000, 0)
+    )
+    const faceWidths = { full: 560, partial: 610, beyond: 420 }
+    const residualsByCharacter: RadarReferenceData['residualsByCharacter'] = {}
+    for (const [id, faceWidth] of Object.entries(faceWidths)) {
+      samples.push(makeStratumSample(id, faceWidth, 140000, 0))
+      residualsByCharacter[id] = {
+        'face:widthRatio': { value: -0.14, confidence: 0.6 },
+      }
+    }
+    const radar = computeRadarFromSamples(samples, bodyBox, undefined, {
+      source: 'Synthetic residuals',
+      residualsByCharacter,
+    })!
+    const flagsWidth = (id: string) =>
+      radar.evaluationByGlyphId
+        .get(id)!
+        .reasons.some((reason) => reason.key === 'face:widthRatio')
+    expect(flagsWidth('full')).toBe(false)
+    expect(flagsWidth('partial')).toBe(false)
+    expect(flagsWidth('beyond')).toBe(true)
+  })
+})
+
+describe('characters that are extreme by nature', () => {
+  const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+
+  it('allows more variation the further a character is from its peers', () => {
+    const samples = Array.from({ length: 60 }, (_, index) =>
+      makeStratumSample(`peer${index}`, 700 + ((index % 5) - 2) * 4, 140000, 0)
+    )
+    samples.push(
+      makeStratumSample('narrow', 230, 140000, 0),
+      makeStratumSample('ordinary', 630, 140000, 0)
+    )
+    const radar = computeRadarFromSamples(samples, bodyBox, undefined, {
+      source: 'Synthetic residuals',
+      residualsByCharacter: {
+        narrow: { 'face:widthRatio': { value: -0.4, confidence: 1 } },
+        ordinary: { 'face:widthRatio': { value: 0, confidence: 1 } },
+      },
+    })!
+    const flagsWidth = (id: string) =>
+      radar.evaluationByGlyphId
+        .get(id)!
+        .reasons.some((reason) => reason.key === 'face:widthRatio')
+    expect(flagsWidth('narrow')).toBe(false)
+    expect(flagsWidth('ordinary')).toBe(true)
+  })
+
+  it('does not judge a flat glyph by its aspect ratio', () => {
+    const makeBar = (id: string, height: number): GlyphGeometrySample => {
+      const sample = makeStratumSample(id, 900, 80000, 0)
+      const bounds = {
+        ...sample.bounds,
+        yMin: 380 - height / 2,
+        yMax: 380 + height / 2,
+      }
+      return {
+        ...sample,
+        bounds,
+        ink: { ...sample.ink, bounds },
+      }
+    }
+    const radar = computeRadarFromSamples(
+      [
+        ...Array.from({ length: 40 }, (_, index) =>
+          makeBar(`bar${index}`, 88 + (index % 5))
+        ),
+        makeBar('一', 76),
+      ],
+      bodyBox
+    )!
+    expect(radar.suspects.some((suspect) => suspect.glyphId === '一')).toBe(
+      false
+    )
+  })
+
+  it('finds a misplaced glyph among peers with uneven natural balance', () => {
+    const residualsByCharacter: RadarReferenceData['residualsByCharacter'] = {}
+    const makePlaced = (id: string, natural: number, drift: number) => {
+      residualsByCharacter[id] = {
+        'balance:centroidY': { value: natural, confidence: 1 },
+      }
+      return makeStratumSample(
+        id,
+        700,
+        100000,
+        0,
+        'branching',
+        380 + (natural + drift) * 1000
+      )
+    }
+    const samples = Array.from({ length: 60 }, (_, index) =>
+      makePlaced(
+        `peer${index}`,
+        ((index % 7) - 3) * 0.03,
+        ((index % 5) - 2) * 0.002
+      )
+    )
+    samples.push(makePlaced('一', 0, 0.08), makePlaced('下', 0.09, 0))
+    const radar = computeRadarFromSamples(samples, bodyBox, undefined, {
+      source: 'Synthetic residuals',
+      residualsByCharacter,
+    })!
+    const suspects = radar.suspects.map((suspect) => suspect.glyphId)
+    expect(suspects).toEqual(['一'])
   })
 })
 

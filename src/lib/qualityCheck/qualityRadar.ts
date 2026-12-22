@@ -25,12 +25,14 @@ export type {
   RadarStrata,
 } from '@/lib/qualityCheck/radarTypes'
 import {
+  ANY_COHORT,
   collectGlyphFeatures,
   featureStatKeys,
   isPlacementFeature,
 } from '@/lib/qualityCheck/radarFeatureCollection'
 import {
   buildStrata,
+  correctedStatKey,
   glyphComplexity,
   nearestWindow,
   radarZScore,
@@ -38,7 +40,7 @@ import {
 import {
   buildReferenceStyleScales,
   referenceFeatureKeyOf,
-  referenceResidualValue,
+  referenceResidualRange,
   shiftStat,
 } from '@/lib/qualityCheck/radarReferenceModel'
 export {
@@ -128,8 +130,11 @@ export const RADAR_REASON_Z = 2
 export const RADAR_OUTLIER_Z = 2.5
 /** 風險分數達此值才列入可疑字（單維度 z≥3 或多維度中度偏離） */
 export const RADAR_SUSPECT_SCORE = 1
+
+// Below this, many cohorts are still too small to judge and misses are common.
+export const RADAR_RELIABLE_SAMPLES = 300
 /** 單一特徵計分時 |z| 封頂，避免極端字以天文數字霸佔排名 */
-const RADAR_Z_CAP = 8
+export const RADAR_Z_CAP = 8
 const MIN_RADAR_SAMPLES = 20
 /**
  * peer-mismatch 折扣強度：字的複雜度在視窗內 |z| 每超出 1 一個單位，
@@ -138,10 +143,44 @@ const MIN_RADAR_SAMPLES = 20
  */
 const PEER_MISMATCH_RATE = 0.5
 
+// The coarse fallback mixes frame types, so trust it less.
+const COARSE_COHORT_SHRINK = 0.8
+
+// The more unusual a glyph is by nature, the more fonts disagree about it.
+const NATURAL_OFFSET_SPREAD = 0.35
+
 /** 批次同儕檢查較保守；小幅移動由編輯階段的同字 baseline 負責。 */
-const PART_GAP_PEER_Z_OFFSET = 1.5
+const PART_GAP_PEER_Z_OFFSET = 0.75
+// No reference residual covers stroke width, so allow for natural variation.
+const STROKE_Z_OFFSET = 0.5
 const PART_GAP_DRIFT_FLOOR = 0.004
 const PART_SEPARATION_DRIFT_FLOOR = 0.002
+
+const meanStroke = ({ strokeWidths }: PartSpacingMetrics) =>
+  strokeWidths ? (strokeWidths[0] + strokeWidths[1]) / 2 : 0
+
+// The facing strokes rarely change by exactly the part's mean stroke change.
+const STROKE_CHANGE_SLACK = 0.4
+
+// Changing the weight moves the facing edges although the parts stay put.
+const partGapDrift = (
+  { bounds }: GlyphGeometrySample,
+  current: PartSpacingMetrics,
+  baseline: PartSpacingMetrics
+) => {
+  const faceSize =
+    current.axis === 'horizontal'
+      ? bounds.xMax - bounds.xMin
+      : bounds.yMax - bounds.yMin
+  const strokeChange =
+    (meanStroke(current) - meanStroke(baseline)) / Math.max(1, faceSize)
+  return (
+    current.gapRatio -
+    baseline.gapRatio +
+    strokeChange -
+    STROKE_CHANGE_SLACK * Math.abs(strokeChange)
+  )
+}
 
 const RADAR_DIMENSIONS: RadarDimension[] = [
   'boundary',
@@ -192,7 +231,7 @@ const evaluateFeatures = (
     if (!statKey || !peerStat) {
       continue
     }
-    const referenceResidual = referenceResidualValue(
+    const residualRange = referenceResidualRange(
       referenceData,
       referenceStyleScales,
       sample.character,
@@ -200,42 +239,63 @@ const evaluateFeatures = (
       unitsPerEm
     )
     const floor = feature.scaleFloor ?? 0
-    const placement = isPlacementFeature(feature)
+    const shrink = feature.dimension === 'balance' ? 1 : peerShrink
+    const correctedStat = window.statsByKey.get(correctedStatKey(feature.key))
     let basis: RadarBasis = 'peers'
     let stat: RadarRobustStat = peerStat
-    let zScore =
-      radarZScore(feature.value, peerStat, floor) *
-      (feature.dimension === 'balance' ? 1 : peerShrink)
-    if (referenceResidual !== null) {
-      const referenceKey = referenceFeatureKeyOf(feature.key)
-      const referenceStat = shiftStat(
-        peerStat,
-        referenceResidual,
-        referenceKey ? (referenceStyleErrors[referenceKey] ?? 0) : 0
-      )
-      const referenceZ = radarZScore(feature.value, referenceStat, floor)
-      if (placement) {
-        // 放置類：兩把尺同向才算異常，取偏離較小者。
-        // 單一參考字體的特異排印慣例（如部件置中方式）不足以定罪，
-        // 天生放置特殊的字也不因偏離同儕被誤殺。
-        if (zScore * referenceZ <= 0) {
-          zScore = 0
-        } else if (Math.abs(referenceZ) < Math.abs(zScore)) {
-          basis = 'reference'
-          stat = referenceStat
-          zScore = referenceZ
-        }
-      } else {
-        // 形狀類：以 style scale 與映射誤差校正後的參考期待值取代同儕
+    let zScore = 0
+    if (!residualRange) {
+      zScore = radarZScore(feature.value, peerStat, floor) * shrink
+    } else {
+      const [nearOffset, fullOffset] = residualRange
+      const spread = NATURAL_OFFSET_SPREAD * Math.abs(fullOffset)
+      if (correctedStat) {
         basis = 'reference'
-        stat = referenceStat
-        zScore = referenceZ
+        stat = shiftStat(correctedStat, fullOffset, 0, spread)
+        zScore = radarZScore(feature.value, stat, floor)
+      } else {
+        const referenceKey = referenceFeatureKeyOf(feature.key)
+        const styleError = referenceKey
+          ? (referenceStyleErrors[referenceKey] ?? 0)
+          : 0
+        const against = (offset: number) => {
+          const shifted = shiftStat(peerStat, offset, styleError, spread)
+          return {
+            basis: 'reference' as const,
+            stat: shifted,
+            zScore: radarZScore(feature.value, shifted, floor),
+          }
+        }
+        const far = against(fullOffset)
+        // One reference font's placement habits alone must not flag a glyph.
+        const peers = shiftStat(peerStat, 0, 0, spread)
+        const conservative = isPlacementFeature(feature)
+          ? {
+              basis,
+              stat: peers,
+              zScore: radarZScore(feature.value, peers, floor) * shrink,
+            }
+          : against(nearOffset)
+        ;({ basis, stat, zScore } =
+          Math.abs(far.zScore) < Math.abs(conservative.zScore)
+            ? far
+            : conservative)
+        if (far.zScore * conservative.zScore <= 0) {
+          zScore = 0
+        }
       }
     }
-    if (feature.key.startsWith('part-gap:') && zScore < 0) {
+    if (statKey.endsWith(`@${ANY_COHORT}`)) {
+      zScore *= COARSE_COHORT_SHRINK
+    }
+    // A gap of 0 cannot tell how tight the parts are.
+    if (/^(part-)?gap:/.test(feature.key) && zScore < 0) {
       zScore = 0
     } else if (feature.key.startsWith('part-gap:')) {
       zScore = Math.max(0, zScore - PART_GAP_PEER_Z_OFFSET)
+    } else if (feature.key.includes('stroke')) {
+      zScore =
+        Math.sign(zScore) * Math.max(0, Math.abs(zScore) - STROKE_Z_OFFSET)
     }
     const excess = Math.min(Math.abs(zScore), RADAR_Z_CAP) - RADAR_REASON_Z
     if (excess > 0) {
@@ -318,7 +378,7 @@ export const evaluateSampleAgainstRadar = (
     partSpacing.gapRatio >= 0 &&
     partSpacingBaseline.gapRatio >= 0
   ) {
-    const gapDelta = partSpacing.gapRatio - partSpacingBaseline.gapRatio
+    const gapDelta = partGapDrift(sample, partSpacing, partSpacingBaseline)
     const separationDelta =
       partSpacing.separationRatio !== undefined &&
       partSpacingBaseline.separationRatio !== undefined
@@ -422,7 +482,18 @@ export const computeRadarFromSamples = (
     ),
   }))
 
-  const strata = buildStrata(glyphFeatures)
+  // Balance is compared after removing each character's natural offset.
+  const strata = buildStrata(glyphFeatures, (character, feature) =>
+    feature.dimension === 'balance'
+      ? (referenceResidualRange(
+          referenceData,
+          {},
+          character,
+          feature,
+          unitsPerEm
+        )?.[1] ?? null)
+      : null
+  )
   const referenceStyleModel = buildReferenceStyleScales(
     glyphFeatures,
     strata,

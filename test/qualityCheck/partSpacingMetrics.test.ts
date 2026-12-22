@@ -88,6 +88,20 @@ describe('part interface spacing', () => {
     expect(widened?.gapRatio).toBeCloseTo(0.4)
   })
 
+  it('keeps a counter with the part whose outline it is cut from', () => {
+    const metrics = computePartSpacingMetrics(
+      [
+        square(0, 0, 20, 100),
+        square(30, 0, 100, 100),
+        // Centered left of the split, although it belongs to the right part.
+        square(40, 10, 54, 90),
+      ],
+      { xMin: 0, xMax: 100, yMin: 0, yMax: 100 },
+      horizontal
+    )
+    expect(metrics?.gapRatio).toBeCloseTo(0.1)
+  })
+
   it('stays useful when a minority of scanlines cross the interface', () => {
     const metrics = computePartSpacingMetrics(
       [

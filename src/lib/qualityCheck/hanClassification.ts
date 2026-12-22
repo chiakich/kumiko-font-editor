@@ -41,6 +41,14 @@ const DEFAULT_ASCENDER_RATIO = 0.88
 export const isHanCodePoint = (codePoint: number) =>
   HAN_RANGES.some(([start, end]) => codePoint >= start && codePoint <= end)
 
+// Side forms sit off-center by nature and never stand alone in text.
+const PART_FORMS = new Set(
+  '丨丶丿乀乁乚乛亅亠亻冂冖冚冫凵刂勹匚匸卝卩厶囗夂夊宀巛巜廴廾彐彑彡彳忄扌攴攵氵氺灬爫牜犭疒癶礻禸罒罓艹虍衤襾覀訁讠糹纟釒钅阝飠饣髟龴丷㣺㔾龹'
+)
+
+export const isPartFormCharacter = (character: string) =>
+  PART_FORMS.has(character)
+
 export const getGlyphCodePoint = (glyph: UnicodeBearer) => {
   const primaryUnicode = getPrimaryGlyphUnicode(glyph)
   if (!primaryUnicode) {

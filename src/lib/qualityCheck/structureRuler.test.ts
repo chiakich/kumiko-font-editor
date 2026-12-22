@@ -42,6 +42,7 @@ const makeSample = (
       spreadY: null,
       gapX: null,
       gapY: null,
+      strokeWidth: null,
     },
   }
 }
