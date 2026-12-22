@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphData } from '@/domain'
 import { deleteGlyphsWithUndo } from '@/features/common/glyphInspector/utils/deleteGlyphs'
 import { saveDraftSnapshot } from '@/lib/project/draftSave'
@@ -53,9 +53,24 @@ const savedWidths = async (ids: string[]) =>
     (glyph) => glyph.layers![LAYER]!.metrics.width
   )
 
-afterEach(() => useStore.getState().closeProjectState())
+afterEach(() => store().closeProjectState())
 
-it('undoes a saved deletion of glyphs that were never opened', async () => {
+const store = () => useStore.getState()
+const history = () => useStore.temporal.getState()
+// What a commit and a long scroll through the overview leave behind.
+const commitAndEvict = () => {
+  history().pause()
+  useStore.setState((state) => {
+    state.localDirtyGlyphIds = []
+    for (const glyph of Object.values(state.fontData!.glyphs)) {
+      delete glyph.layers
+      glyph.activeLayerId = null
+    }
+  })
+  history().resume()
+}
+
+beforeEach(async () => {
   await saveProjectDraft({
     id: 'p',
     title: 'P',
@@ -72,7 +87,8 @@ it('undoes a saved deletion of glyphs that were never opened', async () => {
   const draft = await loadProjectDraftMetadata('p')
   useStore.getState().loadProjectState('p', 'P', draft!.fontData!)
   useStore.temporal.getState().clear()
-
+})
+it('undoes a saved deletion of glyphs that were never opened', async () => {
   await deleteGlyphsWithUndo(['A', 'B'])
   await save()
   expect(await savedWidths(['A', 'B', 'C'])).toEqual([700])
@@ -82,4 +98,32 @@ it('undoes a saved deletion of glyphs that were never opened', async () => {
   expect(await savedWidths(['A', 'B', 'C'])).toEqual([500, 600, 700])
   const reloaded = await loadProjectDraftMetadata('p')
   expect(reloaded!.fontData!.glyphOrder).toEqual(['A', 'B', 'C'])
+})
+
+it('redoes a committed edit whose outlines were evicted', async () => {
+  store().hydrateGlyphGeometry([makeGlyph('A', 500)])
+  store().updateGlyphMetrics('A', { width: 900 })
+  await save()
+  commitAndEvict()
+
+  history().undo()
+  await save()
+  expect(await savedWidths(['A'])).toEqual([500])
+  commitAndEvict()
+  history().redo()
+  await save()
+  expect(await savedWidths(['A'])).toEqual([900])
+})
+
+it('redoes a committed paste whose outlines were evicted', async () => {
+  const [pastedId] = store().pasteGlyphCopies([makeGlyph('N', 800)])
+  await save()
+  commitAndEvict()
+
+  history().undo()
+  await save()
+  expect(await savedWidths([pastedId!])).toEqual([])
+  history().redo()
+  await save()
+  expect(await savedWidths([pastedId!])).toEqual([800])
 })

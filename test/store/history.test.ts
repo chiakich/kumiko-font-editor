@@ -30,6 +30,14 @@ const store = () => useStore.getState()
 const history = () => useStore.temporal.getState()
 const widthOf = (id: string) =>
   store().fontData!.glyphs[id]?.layers?.m?.metrics.width
+const evict = (id: string) => {
+  history().pause()
+  useStore.setState((state) => {
+    state.localDirtyGlyphIds = []
+    state.fontData!.glyphs[id] = shellOf(state.fontData!.glyphs[id]!)
+  })
+  history().resume()
+}
 const save = () => store().markDraftSaved()
 
 beforeEach(() => {
@@ -114,5 +122,58 @@ describe('undo and redo', () => {
     history().redo()
     expect(store().fontData!.glyphs.A).toBeUndefined()
     expect(store().deletedGlyphIds).toEqual(['A', 'B'])
+  })
+
+  it('restore every version after the outlines were evicted', () => {
+    store().updateGlyphMetrics('B', { width: 900 })
+    save()
+    evict('B')
+    history().undo()
+    expect(widthOf('B')).toBe(1000)
+    history().redo()
+    expect(widthOf('B')).toBe(900)
+  })
+
+  it('do not treat showing another layer as a change', () => {
+    const glyph = makeGlyph('A')
+    glyph.layers!.bold = { ...glyph.layers!.m!, id: 'bold', name: 'bold' }
+    store().hydrateGlyphGeometry([glyph])
+    useStore.setState({ selectedLayerId: 'bold' })
+    store().setSelectedGlyphId('A')
+    expect(store().fontData!.glyphs.A!.activeLayerId).toBe('bold')
+    expect(history().pastStates).toHaveLength(0)
+  })
+
+  it('cannot go back past a reload of the project', () => {
+    store().updateGlyphMetrics('A', { width: 900 })
+    store().loadProjectState('project-a', 'Project A', {
+      glyphs: { A: makeGlyph('A', 700) },
+    })
+    history().undo()
+    expect(widthOf('A')).toBe(700)
+    expect(store().dirtyGlyphIds).toEqual([])
+  })
+
+  it('keep an undone colour when the outlines load before it is saved', () => {
+    store().setGlyphColor('C', [1, 0, 0, 1])
+    save()
+    history().undo()
+    store().hydrateGlyphGeometry([{ ...makeGlyph('C'), color: [1, 0, 0, 1] }], {
+      geometryOnly: true,
+    })
+    expect(store().fontData!.glyphs.C!.color).toBeUndefined()
+  })
+
+  it('stay fast when a large font is deleted and restored', () => {
+    const ids = Array.from({ length: 15_000 }, (_, index) => `g${index}`)
+    store().loadProjectState('project-a', 'Project A', {
+      glyphOrder: ids,
+      glyphs: Object.fromEntries(ids.map((id) => [id, makeGlyph(id)])),
+    })
+    const startedAt = performance.now()
+    store().deleteGlyphs(ids.slice(1))
+    history().undo()
+    expect(performance.now() - startedAt).toBeLessThan(5_000)
+    expect(store().dirtyGlyphIds).toHaveLength(ids.length - 1)
   })
 })
