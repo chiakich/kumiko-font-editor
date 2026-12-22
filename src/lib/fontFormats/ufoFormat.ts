@@ -305,7 +305,12 @@ export const importUfoWorkspaceEntries = async (
   )
 
   const fontData = designspace
-    ? buildMultiMasterFontData(metadataRecords, glyphRecords, designspace)
+    ? buildMultiMasterFontData(
+        metadataRecords,
+        glyphRecords,
+        designspace,
+        designspaceEntry?.relativePath
+      )
     : activeMetadata
       ? buildFontDataFromUfoGlyphs(activeGlyphs, activeMetadata, glyphRecords)
       : { glyphs: {} }

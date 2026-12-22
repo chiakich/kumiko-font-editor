@@ -528,7 +528,10 @@ const toGlyphLayerPresence = (
   layers: Object.fromEntries(
     Object.entries(record.layers).map(([layerId, layer]) => [
       layerId,
-      { hasBackground: Boolean(layer.background) },
+      {
+        hasBackground: Boolean(layer.background),
+        ufoId: layer.sourceData?.ufo?.ufoId,
+      },
     ])
   ),
 })

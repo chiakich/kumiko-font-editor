@@ -258,7 +258,8 @@ export interface KumikoGlyphSpecialLayerMetadata {
 // actually write, and it must answer that without loading any outline.
 export interface KumikoGlyphLayerPresence {
   layerOrder: string[]
-  layers: Record<string, { hasBackground: boolean }>
+  // ufoId is set when the outlines came from a UFO.
+  layers: Record<string, { hasBackground: boolean; ufoId?: string }>
 }
 
 export interface KumikoUiStateRecord {
