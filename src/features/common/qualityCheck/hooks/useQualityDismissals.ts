@@ -20,12 +20,22 @@ const useDismissalStore = create<{
   dismissals: QualityDismissals
 }>(() => ({ projectId: null, dismissals: NONE }))
 
+let saving = Promise.resolve()
+
 const change = (update: (before: QualityDismissals) => QualityDismissals) => {
   const { projectId, dismissals } = useDismissalStore.getState()
-  if (!projectId) return
-  const next = update(dismissals)
-  useDismissalStore.setState({ dismissals: next })
-  saveKumikoUiValue(projectId, UI_KEY, next).catch(console.warn)
+  if (!projectId || projectId !== useStore.getState().projectId) return
+  useDismissalStore.setState({ dismissals: update(dismissals) })
+  // Another tab may have saved its own since they were loaded.
+  saving = saving
+    .then(async () => {
+      const stored = await loadKumikoUiValue<QualityDismissals>(
+        projectId,
+        UI_KEY
+      )
+      await saveKumikoUiValue(projectId, UI_KEY, update(stored ?? NONE))
+    })
+    .catch(console.warn)
 }
 
 export const dismissEvaluation = (evaluation: RadarGlyphEvaluation) =>
@@ -51,7 +61,8 @@ export const useQualityDismissals = (): QualityDismissals => {
       return
     }
     // Set after loading, so that nothing is saved over what is stored.
-    loadKumikoUiValue<QualityDismissals>(projectId, UI_KEY)
+    saving
+      .then(() => loadKumikoUiValue<QualityDismissals>(projectId, UI_KEY))
       .then((stored) => {
         if (useStore.getState().projectId === projectId) {
           useDismissalStore.setState({ projectId, dismissals: stored ?? NONE })

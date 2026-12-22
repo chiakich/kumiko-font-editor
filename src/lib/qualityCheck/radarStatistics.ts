@@ -29,6 +29,7 @@ const quantileOf = (sorted: number[], q: number) => {
 
 /** 單側 MAD 樣本少於此數時不可信，退回整體尺度 */
 const MIN_SIDE_SAMPLES = 5
+const MAX_TAIL_STRETCH = 2
 
 const oneSidedScale = (
   sorted: number[],
@@ -45,11 +46,13 @@ const oneSidedScale = (
   }
   const sideMad = quantileOf(deviations, 0.5)
   if (sideMad > 0) {
-    // The MAD misses long tails; the middle 80% of peers is ordinary.
+    // The MAD misses long tails; the middle 80% of peers is ordinary, unless
+    // so many glyphs are wrong that they reach into it.
     const tail = quantileOf(sorted, side === 'below' ? 0.1 : 0.9)
-    return Math.max(
-      sideMad * MAD_TO_SIGMA,
-      Math.abs(tail - median) * DECILE_TO_SIGMA
+    const usual = sideMad * MAD_TO_SIGMA
+    return Math.min(
+      MAX_TAIL_STRETCH * usual,
+      Math.max(usual, Math.abs(tail - median) * DECILE_TO_SIGMA)
     )
   }
   // Most peers share one value (no gap at all); ask the ones that differ.

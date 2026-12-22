@@ -11,7 +11,10 @@ import {
   idleGlyphInsight,
 } from '@/features/editor/insight/glyphInsight'
 import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
-import { loadKumikoUiValue } from '@/lib/project/kumikoProjectPersistence'
+import {
+  loadKumikoUiValue,
+  saveKumikoUiValue,
+} from '@/lib/project/kumikoProjectPersistence'
 import {
   dismissReasons,
   withoutDismissed,
@@ -58,6 +61,22 @@ it('hides what was dismissed until it gets clearly worse', () => {
   ])
 })
 
+it('shows a part again that drifts on after it was dismissed', () => {
+  const drift = (value: number, median: number): RadarReason => ({
+    ...reason('part-gap:x', 7),
+    basis: 'baseline',
+    value,
+    median,
+    p90: median + 0.004,
+  })
+  const marks = dismissReasons(evaluation(drift(0.03, 0)))
+  const isShown = (item: RadarReason) =>
+    withoutDismissed(evaluation(item), marks).reasons.length > 0
+  expect(isShown(drift(0.032, 0))).toBe(false)
+  expect(isShown(drift(0.045, 0.03))).toBe(true)
+  expect(isShown({ ...reason('part-gap:x', 4), value: 0.03 })).toBe(true)
+})
+
 const renderCard = (score = 25) =>
   renderWithProviders(
     <GlyphInsightContext.Provider
@@ -97,6 +116,29 @@ it('remembers a dismissal for the project and can take it back', async () => {
   expect(screen.getByText('1 項建議')).toBeInTheDocument()
   await waitFor(async () => expect(await stored('p1')).toEqual({}))
   expect(await stored('p2')).toBeNull()
+})
+
+it('keeps what another tab dismissed and stays within the open project', async () => {
+  const user = userEvent.setup()
+  const stored = (projectId: string) =>
+    loadKumikoUiValue(projectId, 'qualityDismissals')
+  act(() => useStore.setState({ projectId: 'p3' }))
+  renderCard()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  await saveKumikoUiValue('p3', 'qualityDismissals', { two: { x: 3 } })
+  await user.click(screen.getByRole('button', { name: '這不是問題' }))
+  await waitFor(async () =>
+    expect(await stored('p3')).toEqual({
+      one: { 'ink:toFace': -5 },
+      two: { x: 3 },
+    })
+  )
+
+  act(() => useStore.setState({ projectId: 'p4' }))
+  screen.getByRole('button', { name: '這不是問題' }).click()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  expect(await stored('p4')).toBeNull()
+  expect(await stored('p3')).toHaveProperty('two')
 })
 
 it('shows small differences of a good glyph only when asked', async () => {
