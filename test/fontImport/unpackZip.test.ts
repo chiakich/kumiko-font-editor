@@ -90,6 +90,12 @@ it('reads every file when the ZIP states fewer', async () => {
   expect(await unpackZip([zip])).toHaveLength(2)
 })
 
+it('reads a ZIP with bytes after its end', async () => {
+  const zip = makeZip('A.zip', ['A.ttf'])
+  const padded = new File([zip, new Uint8Array(500)], 'A.zip')
+  expect(await unpackZip([padded])).toHaveLength(1)
+})
+
 it('says that a ZIP has a password', async () => {
   const zip = await editDirectory(
     makeZip('A.zip', ['A.ttf']),

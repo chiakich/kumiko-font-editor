@@ -34,13 +34,16 @@ const decodeName = (bytes: Uint8Array) =>
   new TextDecoder('latin1').decode(bytes)
 
 const findEnd = (view: DataView) => {
+  let padded: number | null = null
   for (let at = view.byteLength - END_SIZE; at >= 0; at -= 1) {
-    const isEnd =
-      view.getUint32(at, true) === END &&
-      at + END_SIZE + view.getUint16(at + 20, true) === view.byteLength
-    if (isEnd) return at
+    if (view.getUint32(at, true) !== END) continue
+    const end = at + END_SIZE + view.getUint16(at + 20, true)
+    if (end === view.byteLength) return at
+    // Tools that write to a pipe add bytes after it.
+    padded ??= at
   }
-  throw new Error('No end of central directory')
+  if (padded === null) throw new Error('No end of central directory')
+  return padded
 }
 
 const findDirectory = (view: DataView) => {
