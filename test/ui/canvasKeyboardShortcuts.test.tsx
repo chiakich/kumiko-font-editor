@@ -13,6 +13,7 @@ const actions = {
   onPasteSelection: vi.fn(),
   onRedo: vi.fn(),
   onSelectTool: vi.fn(),
+  onSwitchTool: vi.fn(),
   onUndo: vi.fn(),
   setSelectedNodeIds: vi.fn(),
   setSelectedSegment: vi.fn(),
@@ -70,9 +71,19 @@ it('deletes the selected nodes and pans while space is held', () => {
   press('Backspace')
   expect(actions.deleteSelectedNodes).toHaveBeenCalledWith('A', ['p:n'])
   expect(press(' ')).toBe(false)
-  expect(actions.onSelectTool).toHaveBeenLastCalledWith('hand')
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('hand')
   fireEvent.keyUp(document.body, { key: ' ' })
-  expect(actions.onSelectTool).toHaveBeenLastCalledWith('pointer')
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('pointer')
+  expect(actions.onSelectTool).not.toHaveBeenCalled()
+})
+
+it('stops to pan when another window gets the focus', () => {
+  render(<Canvas toolId="pen" />)
+  press(' ')
+  fireEvent.blur(window)
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('pen')
+  fireEvent.keyUp(document.body, { key: ' ' })
+  expect(actions.onSwitchTool).toHaveBeenCalledTimes(2)
 })
 
 it('only undoes and redoes while a side pane covers the canvas', () => {
@@ -110,7 +121,7 @@ it('leaves only the arrow keys to a slider', () => {
   expect(actions.deleteSelectedNodes).toHaveBeenCalledTimes(1)
   expect(actions.onSelectTool).toHaveBeenLastCalledWith('pointer')
   press(' ', slider)
-  expect(actions.onSelectTool).toHaveBeenLastCalledWith('hand')
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('hand')
   ;(slider as HTMLElement).focus()
   fireEvent.pointerDown(query('canvas'))
   expect(document.activeElement).toBe(document.body)
