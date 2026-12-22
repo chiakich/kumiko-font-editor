@@ -59,6 +59,48 @@ const createValueReader = (pairs: KerningPair[], maps: KerningGroupMaps) => {
   }
 }
 
+// `a @R` hides `@L x` for these two glyphs, also in a master that only has the
+// latter. They need a pair of their own there.
+const addCrossingPairs = (
+  templateByKey: Map<string, KerningPair>,
+  pairsBySource: KerningPair[][],
+  maps: KerningGroupMaps
+) => {
+  const keysBySource = pairsBySource.map(
+    (pairs) => new Set(pairs.map((pair) => pairKey(pair, maps)))
+  )
+  const templates = [...templateByKey]
+  const groupGlyphPairs = new Map<string, [string, GlyphSelector][]>()
+  for (const [key, { left, right }] of templates) {
+    if (left.kind !== 'class' || right.kind !== 'glyph') continue
+    const group = selectorKey(left, maps)
+    groupGlyphPairs.set(group, [
+      ...(groupGlyphPairs.get(group) ?? []),
+      [key, right],
+    ])
+  }
+  for (const [key, { left, right }] of templates) {
+    if (left.kind !== 'glyph' || right.kind !== 'class') continue
+    const leftGroup = maps.leftGroupByGlyph.get(left.glyph)
+    const sourcesWithout = keysBySource.filter((keys) => !keys.has(key))
+    if (!leftGroup || sourcesWithout.length === 0) continue
+    const rightGroup = maps.groupByReference.get(right.classId)
+    for (const [otherKey, glyph] of groupGlyphPairs.get(`c:${leftGroup.id}`) ??
+      []) {
+      if (
+        glyph.kind !== 'glyph' ||
+        maps.rightGroupByGlyph.get(glyph.glyph) !== rightGroup ||
+        !sourcesWithout.some((keys) => keys.has(otherKey))
+      ) {
+        continue
+      }
+      const pair = { left, right: glyph, value: 0 }
+      const crossingKey = pairKey(pair, maps)
+      if (!templateByKey.has(crossingKey)) templateByKey.set(crossingKey, pair)
+    }
+  }
+}
+
 // Every pair of any master, with the values for a location. Null when there is
 // no kerning per master to interpolate.
 export const createKerningInterpolation = (
@@ -87,6 +129,7 @@ export const createKerningInterpolation = (
       templateByKey.set(key, pair)
     }
   }
+  addCrossingPairs(templateByKey, pairsBySource, groupMaps)
   const templates = [...templateByKey.values()]
   const valuesBySource = pairsBySource.map((pairs) =>
     templates.map(createValueReader(pairs, groupMaps))

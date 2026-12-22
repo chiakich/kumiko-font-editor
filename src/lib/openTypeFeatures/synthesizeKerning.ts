@@ -2,11 +2,10 @@ import type {
   GlyphSelector,
   OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures/types'
+import { isValidGlyphName } from '@/lib/openTypeFeatures/validationNames'
+import { createKerningClasses } from '@/lib/kerning/kerningClasses'
 import type { KerningGroup, KerningPair } from '@/domain'
 
-// FEA identifier grammar (feaLib): names and glyph names may carry letters,
-// digits, underscore and dots, and must not start with a digit.
-const VALID_GLYPH_NAME = /^\.?[A-Za-z_][A-Za-z0-9._]*$/
 const sanitizeClassName = (name: string) => {
   const cleaned = name.replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, '_')
   return /^[A-Za-z_]/.test(cleaned) ? cleaned : `kumiko_${cleaned}`
@@ -84,11 +83,6 @@ const collectIrKernPairKeys = (state: OpenTypeFeaturesState | undefined) => {
   return keysByTag
 }
 
-// UFO lookup order. The first rule for two glyphs wins, and a rule between two
-// classes hides whatever comes after it, so mixed ones are written per glyph.
-const getRank = ({ left, right }: KerningPair) =>
-  (left.kind === 'class' ? 2 : 0) + (right.kind === 'class' ? 1 : 0)
-
 // Projects the project's kerning data (UFO kerning.plist model: groups +
 // pairs) into a FEA kern feature, so kerning reaches every compiled binary —
 // exports and the shaping preview alike — without a manual conversion step.
@@ -102,9 +96,12 @@ export const synthesizeKerningFea = (
     return null
   }
 
+  const isAvailable = (glyphId: string) =>
+    input.availableGlyphIds.has(glyphId) && isValidGlyphName(glyphId)
+
   // Group references arrive as ids or names; both map to one FEA class name.
   const classNameByRef = new Map<string, string>()
-  const membersByClassName = new Map<string, string[]>()
+  const groupByRef = new Map<string, KerningGroup>()
   const usedNames = new Set<string>()
   for (const group of groups) {
     let className = sanitizeClassName(group.name)
@@ -112,36 +109,34 @@ export const synthesizeKerningFea = (
       className = `${className}_`
     }
     usedNames.add(className)
-    const members = group.glyphs.filter(
-      (glyphId) =>
-        input.availableGlyphIds.has(glyphId) && VALID_GLYPH_NAME.test(glyphId)
-    )
-    classNameByRef.set(group.id, className)
-    classNameByRef.set(group.name, className)
-    classNameByRef.set(`@${group.name}`, className)
-    membersByClassName.set(className, members)
+    const members = { ...group, glyphs: group.glyphs.filter(isAvailable) }
+    for (const reference of [group.id, group.name, `@${group.name}`]) {
+      if (groupByRef.has(reference)) continue
+      classNameByRef.set(reference, className)
+      groupByRef.set(reference, members)
+    }
   }
 
+  const classLines: string[] = []
+  const classNameByMembers = new Map<string, string>()
   const usedClassNames = new Set<string>()
-  let skippedPairCount = 0
-
-  const selectorText = (selector: GlyphSelector): string | null => {
-    if (selector.kind === 'glyph') {
-      return input.availableGlyphIds.has(selector.glyph) &&
-        VALID_GLYPH_NAME.test(selector.glyph)
-        ? selector.glyph
-        : null
-    }
-    const className =
-      classNameByRef.get(selector.classId) ??
-      // A pair can reference a class the group list does not carry.
-      null
-    if (!className || (membersByClassName.get(className)?.length ?? 0) === 0) {
-      return null
+  const nameClass = (name: string, glyphs: string[]) => {
+    const members = glyphs.join(' ')
+    const known = classNameByMembers.get(members)
+    if (known) return known
+    const base = sanitizeClassName(name)
+    let className = base
+    for (let copy = 1; usedClassNames.has(className); copy += 1) {
+      className = `${base}_${copy}`
     }
     usedClassNames.add(className)
-    return `@${className}`
+    classNameByMembers.set(members, className)
+    classLines.push(`@${className} = [${members}];`)
+    return className
   }
+
+  let pairCount = 0
+  let skippedPairCount = 0
 
   const irPairKeysByTag = collectIrKernPairKeys(input.state)
   const buildRules = (
@@ -149,40 +144,37 @@ export const synthesizeKerningFea = (
     tag: 'kern' | 'vkrn'
   ): string[] => {
     const irPairKeys = irPairKeysByTag.get(tag) ?? new Set<string>()
-    const ruleLines: string[] = []
-    const sorted = pairList.toSorted(
-      (left, right) => getRank(left) - getRank(right)
-    )
-    for (const pair of sorted) {
-      // A zero keeps a glyph out of the kerning of its group.
-      if (!Number.isFinite(pair.value)) {
-        skippedPairCount += 1
-        continue
-      }
-      if (
-        irPairKeys.has(
+    const isUsable = (selector: GlyphSelector) =>
+      selector.kind === 'glyph'
+        ? isAvailable(selector.glyph)
+        : (groupByRef.get(selector.classId)?.glyphs.length ?? 0) > 0
+    const usable = pairList.filter(
+      (pair) =>
+        Number.isFinite(pair.value) &&
+        !irPairKeys.has(
           `${selectorKey(pair.left, classNameByRef)}|${selectorKey(pair.right, classNameByRef)}`
-        )
-      ) {
-        skippedPairCount += 1
-        continue
-      }
-      const left = selectorText(pair.left)
-      const right = selectorText(pair.right)
-      if (!left || !right) {
-        skippedPairCount += 1
-        continue
-      }
-      const value = Math.round(pair.value)
-      // vkrn adjusts the y-advance: spell out the value record so the
-      // semantics never depend on feaLib's single-value special-casing.
-      const amount = tag === 'vkrn' ? `<0 0 0 ${value}>` : value
-      const isMixed = pair.left.kind !== pair.right.kind
-      ruleLines.push(
-        `    ${isMixed ? 'enum ' : ''}pos ${left} ${right} ${amount};`
-      )
-    }
-    return ruleLines
+        ) &&
+        isUsable(pair.left) &&
+        isUsable(pair.right)
+    )
+    pairCount += usable.length
+    skippedPairCount += pairList.length - usable.length
+
+    // vkrn adjusts the y-advance: spell out the value record so the
+    // semantics never depend on feaLib's single-value special-casing.
+    const formatValue = (value: number) =>
+      tag === 'vkrn' ? `<0 0 0 ${Math.round(value)}>` : Math.round(value)
+    const { glyphRules, classRules } = createKerningClasses(usable, groupByRef)
+    return [
+      ...glyphRules.map(
+        ({ left, right, value }) =>
+          `    pos ${left} ${right} ${formatValue(value)};`
+      ),
+      ...classRules.map(
+        ({ left, right, value }) =>
+          `    pos @${nameClass(left.name, left.glyphs)} @${nameClass(right.name, right.glyphs)} ${formatValue(value)};`
+      ),
+    ]
   }
 
   const rules = buildRules(pairs, 'kern')
@@ -191,13 +183,6 @@ export const synthesizeKerningFea = (
   if (rules.length === 0 && verticalRules.length === 0) {
     return null
   }
-
-  const classLines = [...usedClassNames]
-    .sort()
-    .map(
-      (className) =>
-        `@${className} = [${(membersByClassName.get(className) ?? []).join(' ')}];`
-    )
 
   const text = [
     '# Kumiko: kerning features synthesized from project kerning data.',
@@ -209,9 +194,5 @@ export const synthesizeKerningFea = (
     '',
   ].join('\n')
 
-  return {
-    text,
-    pairCount: rules.length + verticalRules.length,
-    skippedPairCount,
-  }
+  return { text, pairCount, skippedPairCount }
 }

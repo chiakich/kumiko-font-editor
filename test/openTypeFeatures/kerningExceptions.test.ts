@@ -4,9 +4,10 @@ import { synthesizeKerningFea } from '@/lib/openTypeFeatures/synthesizeKerning'
 import type { KerningGroup, KerningPair } from '@/domain'
 import { loadShapingRuntime } from './helpers/shapingRuntime'
 
-const NAMES = ['a', 'b', 'c', 'x', 'y', 'z']
+const NAMES = ['a', 'b', 'c', 'd', 'x', 'y', 'z']
 const kerningGroups: KerningGroup[] = [
   { id: 'L', name: 'L', side: 'left', glyphs: ['a', 'b', 'c'] },
+  { id: 'M', name: 'M', side: 'left', glyphs: ['c', 'd'] },
   { id: 'R', name: 'R', side: 'right', glyphs: ['x', 'y', 'z'] },
 ]
 const select = (name: string) =>
@@ -34,6 +35,9 @@ it.each([
   '@L x -20, @L @R -50',
   '@L x -20, a @R -30, @L @R -50',
   '@L @R -50, a x -5, @L x -20, a @R 0',
+  '@L @R -5, @L @R -9, a @R -7, a @R -8',
+  '@L y -20, a @R -30, b @R -40, @L z -7, a z 3',
+  'a @R -30, @L x -20, @M @R -4, c x 0',
 ])('kerns in the font as in the editor: %s', async (text) => {
   const kerningPairs = pairs(text)
   const fea = synthesizeKerningFea({
@@ -42,7 +46,7 @@ it.each([
     verticalKerningPairs: kerningPairs,
     availableGlyphIds: new Set(NAMES),
   })!.text
-  const words = ['a', 'b', 'c'].flatMap((left) =>
+  const words = ['a', 'b', 'c', 'd'].flatMap((left) =>
     ['x', 'y', 'z'].map((right) => [left, right])
   )
   const shaped = await Promise.all(
@@ -54,4 +58,23 @@ it.each([
         resolveKerningPair({ kerningGroups, kerningPairs }, left, right).value
     )
   )
+})
+
+it('does not write a pair for each glyph of a large group', () => {
+  const many = (prefix: string) =>
+    Array.from({ length: 5000 }, (_, index) => `${prefix}${index}`)
+  const { text } = synthesizeKerningFea({
+    kerningGroups: [
+      { id: 'L', name: 'L', side: 'left', glyphs: many('l') },
+      { id: 'R', name: 'R', side: 'right', glyphs: many('r') },
+    ],
+    kerningPairs: pairs(
+      ['@L @R -5', ...many('l').slice(0, 100)]
+        .map((item, index) => (index ? `${item} @R ${index}` : item))
+        .join(', ')
+    ),
+    availableGlyphIds: new Set([...many('l'), ...many('r')]),
+  })!
+  expect(text.match(/pos /g)).toHaveLength(101)
+  expect(text.length).toBeLessThan(100000)
 })

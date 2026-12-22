@@ -115,14 +115,14 @@ const makeFontData = (): FontData => ({
   unitsPerEm: 1000,
 })
 
-const withBracket = (fontData: FontData) => {
+const withBracket = (fontData: FontData, id = 'alt') => {
   const { a } = fontData.glyphs
-  a!.layers!.alt = makeLayer('Light', 300, {
-    id: 'alt',
+  a!.layers![id] = makeLayer('Light', 300, {
+    id,
     type: 'bracket',
     bracketAxisRules: { Weight: { min: 60 } },
   })
-  a!.layerOrder!.push('alt')
+  a!.layerOrder!.push(id)
   return fontData
 }
 
@@ -169,15 +169,25 @@ it('kerns each weight with the kerning of its masters', async () => {
   expect(await shape(50, 'abx')).toEqual(['a_b 0', 'x 0'])
 }, 180000)
 
-it('keeps bracket layers and kerns them like their glyph', async () => {
-  const shape = await exportFont('bracket', {
-    ...withBracket(makeFontData()),
-    kerningPairs: pairs('@L @R -20, a x -5'),
-  })
-  expect(await shape(0, 'ax')).toEqual(['a -5', 'x 0'])
-  expect(await shape(100, 'ax')).toEqual(['a.bracket.alt -5', 'x 0'])
-  expect(await shape(100, 'ay')).toEqual(['a.bracket.alt -20', 'y 0'])
-}, 180000)
+it.each([
+  ['alt', 'alt'],
+  [
+    '3F2A9C10-1B2C-4D5E-8F90-A1B2C3D4E5F6',
+    '3F2A9C10-1B2C-4D5E-8F90-A1B2C3D4E5F6',
+  ],
+])(
+  'kerns the bracket layer %s like its glyph',
+  async (id, name) => {
+    const shape = await exportFont(`bracket-${id}`, {
+      ...withBracket(makeFontData(), id),
+      kerningPairs: pairs('@L @R -20, a x -5'),
+    })
+    expect(await shape(0, 'ax')).toEqual(['a -5', 'x 0'])
+    expect(await shape(100, 'ax')).toEqual([`a.bracket.${name} -5`, 'x 0'])
+    expect(await shape(100, 'ay')).toEqual([`a.bracket.${name} -20`, 'y 0'])
+  },
+  180000
+)
 
 it('keeps kerning that only one master has', async () => {
   const shape = await exportFont('one', {
@@ -187,4 +197,16 @@ it('keeps kerning that only one master has', async () => {
   })
   expect(await shape(0, 'ax')).toEqual(['a -30', 'x 0'])
   expect(await shape(100, 'ax')).toEqual(['a 0', 'x 0'])
+}, 180000)
+
+it('kerns glyphs with exceptions of both kinds in different masters', async () => {
+  const shape = await exportFont('crossing', {
+    ...makeFontData(),
+    kerningPairs: pairs('a @R -30, @L @R -7'),
+    kerningPairsByMaster: { Bold: pairs('@L x -20') },
+  })
+  expect(await shape(0, 'ax')).toEqual(['a -30', 'x 0'])
+  expect(await shape(100, 'ax')).toEqual(['a -20', 'x 0'])
+  expect(await shape(100, 'ay')).toEqual(['a 0', 'y 0'])
+  expect(await shape(0, 'bx')).toEqual(['b -7', 'x 0'])
 }, 180000)
