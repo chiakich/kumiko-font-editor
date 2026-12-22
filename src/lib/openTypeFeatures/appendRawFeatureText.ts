@@ -1,4 +1,5 @@
 import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
+import { dropRepeatedPositioning } from '@/lib/openTypeFeatures/repeatedPositioning'
 import {
   RAW_FEATURE_TEXT_SOURCE_ID,
   setRawFeatureTextSource,
@@ -13,6 +14,17 @@ import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures/types'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 
 const origin = 'manual-input' as const
+const CLASS_DEFINITION = /@[\w.-]+\s*=[^;]*;/g
+
+const describeRules = (state: OpenTypeFeaturesState) =>
+  JSON.stringify([
+    state.languagesystems,
+    state.glyphClasses.map(({ id }) => id),
+    state.markClasses.map(({ id }) => id),
+    state.lookups.map(({ id, rules }) => [id, rules]),
+    state.features.map(({ id }) => id),
+    state.gdef,
+  ])
 
 const readText = (state: OpenTypeFeaturesState, text: string) =>
   classifyRawFeatureTextSource(
@@ -51,21 +63,30 @@ export const appendRawFeatureText = (
     ),
   }
   const withPrefix = readText(withoutText, textWithPrefix)
-  const separate = isRawFeatureTextClassified(withPrefix)
+  const added = isRawFeatureTextClassified(withPrefix)
     ? withPrefix
-    : readText(withoutText, text)
+    : readText(
+        withoutText,
+        [...(textWithPrefix.match(CLASS_DEFINITION) ?? []), text].join('\n')
+      )
+  const isClassified = isRawFeatureTextClassified(state)
+  const isUnedited =
+    Boolean(existing) &&
+    isClassified &&
+    sourceTextStillDescribes(state, existing!)
+  const { state: separate, hasRepeats } = dropRepeatedPositioning(
+    withoutText,
+    added,
+    isUnedited
+  )
   if (
     isRawFeatureTextClassified(separate) &&
-    separate.sourceSections.every(
-      ({ id, recordRefs }) =>
-        id !== RAW_FEATURE_TEXT_SOURCE_ID || recordRefs.length === 0
-    )
+    describeRules(separate) === describeRules(state)
   ) {
     return state
   }
 
-  const isClassified = isRawFeatureTextClassified(state)
-  if (existing && isClassified && !sourceTextStillDescribes(state, existing)) {
+  if (isClassified && (hasRepeats || (existing && !isUnedited))) {
     return separate
   }
   const joined = readText(state, existing ? `${existing}\n\n${text}` : text)

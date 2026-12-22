@@ -9,6 +9,7 @@ import {
   selectUfoFeatureText,
   type LigatureSubstitutionRule,
   type OpenTypeFeaturesState,
+  type PairPositioningRule,
   type SingleSubstitutionRule,
 } from '@/lib/openTypeFeatures'
 import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
@@ -359,4 +360,83 @@ it('recognises an imported file that was laid out differently', async () => {
   expect(imported.lookups[0].origin).toBe('imported')
   const next = appendRawFeatureText(imported, KERN.replaceAll(';', ';\n'))
   expect(await kernOf(next)).toBe(550)
+})
+
+const shapeKerning = async (state: OpenTypeFeaturesState) => {
+  const { text } = generateFea(state)
+  const lines: string[] = []
+  for (const language of [undefined, 'tr']) {
+    const glyphs = await run(text, 'xaxbcacbfafbfi', { language })
+    lines.push(glyphs.map((g) => `${g.name}:${g.xAdvance}`).join(' '))
+  }
+  return lines
+}
+
+it.each([
+  ['a comment and a new feature', '# v2\npos x a -50;'],
+  ['one more pair', 'pos x a -50; pos x b -20;'],
+  ['another value', 'pos x a -70; pos x b -20;'],
+  ['a class around the pair', 'pos x a -50; pos [x c] [a b] -20;'],
+  ['a class instead of the pair', 'pos [x c] [a b] -20;'],
+])('adds a newer version of a file with %s', async (_, rules) => {
+  const prefix = 'languagesystem DFLT dflt; languagesystem latn dflt;'
+  const state = importFea(`${prefix} feature kern { pos x a -50; } kern;`)
+  const newer = `${prefix} languagesystem latn TRK;
+    feature kern { ${rules} } kern;
+    feature liga { sub f i by f_i; } liga;
+    table GDEF { GlyphClassDef [a b x], , , ; } GDEF;`
+  const next = appendRawFeatureText(state, newer)
+  const wanted = await shapeKerning(importFea(newer))
+  expect(await shapeKerning(next)).toEqual(wanted)
+  expect(await shapeKerning(appendRawFeatureText(next, `${newer}\n`))).toEqual(
+    wanted
+  )
+})
+
+it.each([
+  [
+    'a bigger class',
+    '[x c] [a b] -50',
+    '[x c f] [a b] -50',
+    '[x c f] [a b] -50',
+  ],
+  ['a smaller class', '[x c] [a b] -50', '[x] [a b] -30', '[x] [a b] -30'],
+  [
+    'an exception',
+    '[x c] [a b] -50',
+    'x a -10',
+    '[x c] [a b] -50; pos x a -10',
+  ],
+  [
+    'other pairs',
+    '[x c] [a b] -50',
+    '[f] [a b] -30',
+    '[x c] [a b] -50; pos [f] [a b] -30',
+  ],
+])('adds kerning with %s', async (_, known, added, wanted) => {
+  const kern = (rules: string) =>
+    `${SYSTEMS} feature kern { pos ${rules}; } kern;`
+  expect(
+    await shapeKerning(
+      appendRawFeatureText(importFea(kern(known)), kern(added))
+    )
+  ).toEqual(await shapeKerning(importFea(kern(wanted))))
+})
+
+it.each([
+  ['the same pair', 'pos x a -50; pos x b -20;', [520, 580, 600]],
+  ['a class around it', 'pos [x c] [a b] -20;', [520, 580, 580]],
+])('keeps edited kerning when %s is added', async (_, rules, expected) => {
+  const state = importFea(KERN)
+  const [lookup] = state.lookups
+  const edited = updateLookupRule(state, lookup.id, {
+    ...(lookup.rules[0] as PairPositioningRule),
+    firstValue: { xAdvance: -80 },
+  })
+  const next = appendRawFeatureText(
+    edited,
+    `${SYSTEMS} feature kern { ${rules} } kern;`
+  )
+  const glyphs = await run(generateFea(next).text, 'xaxbca')
+  expect([0, 2, 4].map((index) => glyphs[index].xAdvance)).toEqual(expected)
 })
