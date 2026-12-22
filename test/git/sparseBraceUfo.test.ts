@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { parseDesignspace } from '@/lib/fontFormats/designspace'
 import {
   loadKumikoProjectRecord,
+  saveKumikoGlyphRecord,
   saveKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import { heads, resetRemote } from './fakeRemote'
@@ -120,4 +121,36 @@ it('does not keep a glyph that is gone from every master', async () => {
   )
   await project.pull()
   expect([...(await project.glyphs()).keys()].sort()).toEqual(names)
+})
+
+it('takes in a brace layer drawn in Kumiko at its location', async () => {
+  const project = await setup('drawn', {}, FILES)
+  const glyphs = await project.glyphs()
+  const glyph = glyphs.get('C')!
+  const drawn = {
+    ...glyphs.get('A')!.layers.Mid!,
+    id: 'own',
+    name: 'own',
+    sourceData: undefined,
+  }
+  await saveKumikoGlyphRecord({
+    ...glyph,
+    syncDirty: 1,
+    layers: { ...glyph.layers, own: drawn },
+    layerOrder: [...glyph.layerOrder, 'own'],
+  })
+  const sha = await project.send()
+  const sent = await project.filesAt(sha)
+  expect(sent[`${MID}/glyphs/C.glif`]).toContain('width="550"')
+  expect(sent[`${MID}/glyphs/contents.plist`]).toContain('<key>C</key>')
+  expect(parseDesignspace(sent['Font.designspace']!).sources).toHaveLength(3)
+
+  heads.set(
+    'owner/repo:main',
+    await project.commit({ [`${MID}/glyphs/C.glif`]: glif('C', 560) }, sha)
+  )
+  await project.pull()
+  const { layers, layerOrder } = (await project.glyphs()).get('C')!
+  expect(layerOrder).toEqual([...glyph.layerOrder, 'own'])
+  expect(layers.own!.metrics.width).toBe(560)
 })
