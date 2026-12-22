@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseDesignspace } from '@/lib/fontFormats/designspace'
 import {
+  deleteKumikoGlyphRecordBatch,
   loadKumikoProjectRecord,
   makeKumikoGlyphKey,
   patchKumikoProjectData,
@@ -16,7 +17,7 @@ vi.mock('@/lib/git/remote', async (importOriginal) => ({
   ...(await import('./fakeRemote')),
 }))
 
-const { BASE, MASTERS, fileMap, glif, setup } =
+const { BASE, MASTERS, fileMap, glif, lib, setup } =
   await import('./multiMasterHarness')
 const { listing } = await import('./collaborationHarness')
 
@@ -359,6 +360,135 @@ describe('files of substitutes', () => {
     expect(expectComplete(sent)).toEqual(['A.bracket.x'])
     expect(widthOf(sent['Light.ufo/glyphs/A.glif'])).toBe(510)
     expect(widthOf(sent[`Light.ufo/${SUBSTITUTE}`])).toBe(111)
+  })
+
+  it('are told apart again where the rules know another name', async () => {
+    const orphaned = {
+      ...ONE,
+      'Font.designspace': ONE['Font.designspace']!.replace(
+        'with="A.bracket.x"',
+        'with="A.rvrn"'
+      ),
+    }
+    const project = await setup('orphaned', {}, orphaned)
+    const stored = (await loadKumikoProjectRecord('orphaned'))!
+    for (const { contents } of stored.sourceData!.ufo!.ufos!) {
+      contents.A = 'A_.bracket.x.glif'
+      delete contents['A.bracket.x']
+    }
+    await saveKumikoProjectRecord(stored)
+    const { layers } = (
+      await setup('source', {}, ONE).then((source) => source.glyphs())
+    ).get('A')!
+    const { sourceData, ...layer } = Object.values(layers).find(
+      ({ type }) => type === 'bracket'
+    )!
+    const ufo = { ...(sourceData!.ufo as Record<string, unknown>) }
+    delete ufo.glyphName
+    await deleteKumikoGlyphRecordBatch([
+      makeKumikoGlyphKey('orphaned', 'A.bracket.x'),
+    ])
+    await saveEdited(project, (glyph) => {
+      glyph.syncDirty = 0
+      glyph.layers.x = {
+        ...layer,
+        id: 'x',
+        sourceData: { ufo: { ...ufo, fileName: 'A_.rvrn.glif' } },
+      }
+      glyph.layerOrder.push('x')
+    })
+
+    await project.setWidth('A', 'Light', 510)
+    const sent = await sendFiles(project)
+    expectComplete(sent)
+    expect(widthOf(sent['Light.ufo/glyphs/A.glif'])).toBe(510)
+    expect(widthOf(sent[`Light.ufo/${SUBSTITUTE}`])).toBe(111)
+    await project.setWidth('A', 'Light', 520)
+    expect(changedPaths(sent, await sendFiles(project))).toEqual([
+      'Light.ufo/glyphs/A.glif',
+    ])
+  })
+
+  it.each(['A.bracket.x', 'A.alt'])(
+    'are no glyphs when the glyph order lists them as %s',
+    async (name) => {
+      const file = `${name.replace('A', 'A_')}.glif`
+      const files = makeRepo({ [name]: [file, 111, 511] }, [
+        rule('A.x', 'minimum="600"', { A: name }),
+      ])
+      for (const ufo of MASTERS) {
+        files[`${ufo}/lib.plist`] = lib(['A', name, 'B', 'C', 'D'])
+      }
+      const project = await setup(`listed ${name}`, {}, files)
+      const changed = Object.fromEntries(
+        MASTERS.map((ufo, master) => [
+          `${ufo}/glyphs/${file}`,
+          glif(name, 150 + master),
+        ])
+      )
+      const pulled = await project.commit(changed, project.base)
+      heads.set('owner/repo:main', pulled)
+      await project.pull()
+      expect([...(await project.glyphs()).keys()]).toEqual(['A', 'B', 'C', 'D'])
+      expect((await bracketsOf(project)).map(([, width]) => width)).toEqual([
+        151, 150,
+      ])
+
+      await project.setWidth('A', 'Light', 510)
+      const sent = await sendFiles(project)
+      expect(sent['Font.designspace']).toBe(files['Font.designspace'])
+      expect(new Set(Object.keys(sent))).toEqual(new Set(Object.keys(files)))
+      expect(
+        MASTERS.map((ufo) => widthOf(sent[`${ufo}/glyphs/${file}`]))
+      ).toEqual([150, 151])
+    }
+  )
+
+  it('take their layers along when listed ones are gone upstream', async () => {
+    const files = { ...ONE }
+    for (const ufo of MASTERS) {
+      files[`${ufo}/lib.plist`] = lib(['A', 'A.bracket.x', 'B', 'C', 'D'])
+    }
+    const project = await setup('listed gone', {}, files)
+    const gone = MASTERS.map((ufo) => [`${ufo}/${SUBSTITUTE}`, null])
+    heads.set(
+      'owner/repo:main',
+      await project.commit(
+        { ...BASE, ...Object.fromEntries(gone) },
+        project.base
+      )
+    )
+    await project.pull()
+    expect(await bracketsOf(project)).toEqual([])
+    await project.setWidth('A', 'Light', 530)
+    const sent = await sendFiles(project)
+    expect(expectComplete(sent)).toEqual([])
+  })
+
+  it('stay as they are for another glyph when one replaces them again', async () => {
+    const files = makeRepo(
+      { 's.alt': ['s.alt.glif', 111, 211], 'A.z': ['A_.z.glif', 311, 411] },
+      [
+        rule('shared', 'minimum="300"', { A: 's.alt', B: 's.alt' }),
+        rule('A.z', 'minimum="600"', { A: 'A.z' }),
+      ]
+    )
+    const project = await setup('replaced again', {}, files)
+    await project.setWidth('A', 'Light', 510)
+    const first = await sendFiles(project)
+    expectComplete(first)
+    const uses = parseDesignspace(first['Font.designspace']!).rules!.flatMap(
+      ({ substitutions }) =>
+        substitutions.map((item) => `${item.name} ${item.with}`)
+    )
+    expect(uses).toContain('B s.alt')
+    expect(uses.filter((use) => use.startsWith('s.alt '))).toEqual([])
+    expect(widthOf(first['Bold.ufo/glyphs/s.alt.glif'])).toBe(211)
+
+    await project.setWidth('A', 'Light', 520)
+    expect(changedPaths(first, await sendFiles(project))).toEqual([
+      'Light.ufo/glyphs/A.glif',
+    ])
   })
 
   it('survive when other tools made them', async () => {

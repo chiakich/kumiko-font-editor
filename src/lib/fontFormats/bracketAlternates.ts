@@ -14,6 +14,8 @@ export interface BracketAlternate {
   name: string
   // Undefined where the master does not draw the glyph.
   layerByMasterId: Map<string, GlyphLayerData | undefined>
+  // A rule puts another one in its place, for every glyph that uses it.
+  isReplaced?: boolean
 }
 
 const MAX_GLYPH_NAME_LENGTH = 63
@@ -39,6 +41,11 @@ export const isIncompleteBracketLayer = (layer: GlyphLayerData) =>
   layer.type === 'bracket' &&
   Boolean(ufoSourceOf(layer)) &&
   !readSubstituteName(layer)
+
+const bracketPrefix = (glyphId: string) => `${glyphId}.bracket.`
+
+export const defaultSubstituteName = (glyphId: string, layerId: string) =>
+  toGlyphName(`${bracketPrefix(glyphId)}${layerId}`)
 
 const minOf = (rules: AxisRules, axis: string) => rules[axis]?.min ?? -Infinity
 const maxOf = (rules: AxisRules, axis: string) => rules[axis]?.max ?? Infinity
@@ -272,7 +279,8 @@ export const listBracketAlternates = (
 
   const addAlternate = (
     preferredName: string,
-    drawn: (GlyphLayerData | undefined)[]
+    drawn: (GlyphLayerData | undefined)[],
+    isReplaced: boolean
   ) => {
     let name = preferredName
     for (let counter = 2; ; counter += 1) {
@@ -282,6 +290,7 @@ export const listBracketAlternates = (
           glyphId: glyph.id,
           name,
           layerByMasterId: new Map(masterIds.map((id, i) => [id, drawn[i]])),
+          isReplaced,
         }
         alternates.push(alternate)
         usedAlternates.set(name, alternate)
@@ -289,24 +298,26 @@ export const listBracketAlternates = (
       }
       if (
         known &&
+        (known.glyphId === glyph.id || !(known.isReplaced || isReplaced)) &&
         masterIds.every((id, index) =>
           isSameDrawing(known.layerByMasterId.get(id), drawn[index])
         )
       ) {
+        known.isReplaced ||= isReplaced
         return name
       }
       name = toGlyphName(`${preferredName}.${counter}`)
     }
   }
 
-  const prefix = `${glyph.id}.bracket.`
+  const prefix = bracketPrefix(glyph.id)
   const getName = (layer: GlyphLayerData) => {
     const name = getSubstituteName(layer)
     return name
       ? isBuild
         ? toGlyphName(name)
         : name
-      : toGlyphName(`${prefix}${layer.id}`)
+      : defaultSubstituteName(glyph.id, layer.id)
   }
   const getLabel = (layer: GlyphLayerData) => {
     const name = getSubstituteName(layer)
@@ -314,7 +325,8 @@ export const listBracketAlternates = (
   }
 
   const shown: { region: AxisRules; name: string }[] = []
-  const rules = listRegions([...rulesByLayer.values()]).flatMap((region) => {
+  const regions = listRegions([...rulesByLayer.values()])
+  const rules = regions.flatMap((region) => {
     const makeRule = (
       label: string,
       conditions: AxisRules,
@@ -339,7 +351,8 @@ export const listBracketAlternates = (
       : [...new Set(applied.map(getLabel))].join('.')
     const name = addAlternate(
       main ? getName(main) : toGlyphName(`${prefix}${label}`),
-      drawn
+      drawn,
+      regions.some((inner) => inner !== region && containsRules(region, inner))
     )
     // Compilers do not keep the order of rules, so one for a wider place may
     // already have replaced the glyph.
@@ -365,7 +378,7 @@ export const listBracketAlternates = (
           getLabel(first!),
           first!.bracketAxisRules!,
           [glyph.id],
-          addAlternate(getName(first!), draw(layers, first!))
+          addAlternate(getName(first!), draw(layers, first!), false)
         )
       })
     return [

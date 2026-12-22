@@ -42,14 +42,14 @@ export const findSubstitutes = (
 // Those of the project and of another version of its designspace.
 export const findProjectSubstitutes = (
   project: KumikoProjectRecord | undefined,
+  // Those with a record: a glyph order can list substitutes as well.
+  glyphIds: ReadonlySet<string>,
   otherDesignspace: string | null
-) => {
-  const glyphIds = new Set(project?.glyphOrder)
-  return findSubstitutes(
+) =>
+  findSubstitutes(
     [
       ...(project?.sourceData?.ufo?.designspace?.rules ?? []),
       ...((otherDesignspace && parseDesignspace(otherDesignspace).rules) || []),
     ],
     (name) => glyphIds.has(name)
   )
-}

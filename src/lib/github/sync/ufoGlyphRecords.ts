@@ -226,13 +226,13 @@ const listNamedBracketLayers = (
     const contents = contentsByUfoId.get(ufo?.ufoId ?? '') ?? {}
     const name =
       readSubstituteName(layer) ??
-      (ufo
-        ? Object.keys(contents).find((key) => contents[key] === ufo.fileName)
-        : alternates.find(
-            (item) =>
-              filedNames.has(item.name) &&
-              item.layerByMasterId.get(layer.associatedMasterId ?? '') === layer
-          )?.name)
+      (ufo &&
+        Object.keys(contents).find((key) => contents[key] === ufo.fileName)) ??
+      alternates.find(
+        (item) =>
+          filedNames.has(item.name) &&
+          item.layerByMasterId.get(layer.associatedMasterId ?? '') === layer
+      )?.name
     return name ? [{ layer, name }] : []
   })
 }

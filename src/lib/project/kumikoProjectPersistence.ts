@@ -666,6 +666,18 @@ export const listSyncDirtyKumikoGlyphRecords = async (projectId: string) => {
   return records.map(normalizeKumikoGlyphRecord)
 }
 
+export const listKumikoGlyphIds = async (
+  projectId: string
+): Promise<Set<string>> => {
+  const database = await openDatabase()
+  const transaction = database.transaction(KUMIKO_GLYPHS_STORE, 'readonly')
+  const index = transaction.objectStore(KUMIKO_GLYPHS_STORE).index('byProject')
+  const keys = (await requestToPromise(
+    index.getAllKeys(projectId)
+  )) as KumikoGlyphPrimaryKey[]
+  return new Set(keys.map(([, glyphId]) => glyphId))
+}
+
 const listDirtyKumikoGlyphIds = async (
   projectId: string,
   indexName: 'byProjectExportDirty' | 'byProjectSyncDirty'
