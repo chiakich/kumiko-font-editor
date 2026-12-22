@@ -1450,11 +1450,11 @@ it('writes a designspace source that is only a layer as an intermediate layer', 
       projectId: 'layer-source',
       formatVersion,
     })
-    const read = importGlyphsFile(await blob.text(), 'T.glyphs').fontData
-    expect(Object.keys(read.sources!)).toEqual(['Light', 'Bold'])
-    expect(Object.keys(read.glyphs.A!.layers!)).toEqual(['Light', 'Bold'])
+    const { fontData: exported } = await read(await blob.text())
+    expect(Object.keys(exported.sources!)).toEqual(['Light', 'Bold'])
+    expect(Object.keys(exported.glyphs.A!.layers!)).toEqual(['Light', 'Bold'])
     expect(
-      Object.values(read.glyphs.B!.layers!).filter(
+      Object.values(exported.glyphs.B!.layers!).filter(
         ({ type }) => type === 'brace'
       )
     ).toMatchObject([
