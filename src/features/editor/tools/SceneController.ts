@@ -66,6 +66,9 @@ const MULTI_TAP_MS = 400
 // Mouse and pen presses further apart than this are separate clicks.
 const CLICK_SLOP = 4
 
+export const getClickSlop = ({ pointerType }: PointerEvent) =>
+  pointerType === 'touch' ? TOUCH_CLICK_MARGIN : CLICK_SLOP
+
 export class SceneController {
   canvasController: CanvasController
   sceneModel: SceneModel
@@ -343,7 +346,7 @@ export class SceneController {
   // Pointer events always report a click count of zero.
   private countTap(event: PointerEvent) {
     const { pageX: x, pageY: y, timeStamp: time } = event
-    const slop = event.pointerType === 'touch' ? TOUCH_CLICK_MARGIN : CLICK_SLOP
+    const slop = getClickSlop(event)
     const target = this.tapTargetAt(event)
     const isRepeat =
       this.lastTap !== null &&

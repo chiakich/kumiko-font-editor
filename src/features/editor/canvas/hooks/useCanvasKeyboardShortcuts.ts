@@ -110,6 +110,15 @@ const SLIDER_KEYS = new Set([
   'PageDown',
 ])
 
+const EDITING_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Backspace',
+  'Delete',
+])
+
 const isInSlider = (target: EventTarget | null) =>
   target instanceof Element && Boolean(target.closest('[role="slider"]'))
 
@@ -248,6 +257,14 @@ export function useCanvasKeyboardShortcuts({
       if (event.key === ' ') {
         event.preventDefault()
         event.stopPropagation()
+      }
+      // The hand tool hides the nodes these keys would change.
+      if (
+        temporaryToolRef.current &&
+        (isCommand ? 'acvx'.includes(key) : EDITING_KEYS.has(event.key))
+      ) {
+        event.preventDefault()
+        return
       }
 
       if (isCommand) {
