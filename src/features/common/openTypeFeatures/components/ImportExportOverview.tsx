@@ -25,9 +25,6 @@ export function ImportExportOverview({ state }: ImportExportOverviewProps) {
             {t('projectControl.importedTablesAreTreatedAsPreserved')}
           </Text>
         </Stack>
-        <Badge colorPalette="cyan" flexShrink={0}>
-          {t(`projectControl.exportMode.${state.exportPolicy}.label`)}
-        </Badge>
       </HStack>
       <SimpleGrid columns={{ base: 1, md: 4 }} gap={3}>
         <OverviewTile
@@ -80,9 +77,6 @@ export function ImportExportOverview({ state }: ImportExportOverviewProps) {
           tone={summary.unsupportedLookups > 0 ? 'orange' : 'gray'}
         />
       </SimpleGrid>
-      <Text fontSize="sm" color="mutedForeground">
-        {t(`projectControl.exportMode.${state.exportPolicy}.description`)}
-      </Text>
     </Stack>
   )
 }

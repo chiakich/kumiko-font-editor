@@ -10,7 +10,7 @@ export type OpenTypeWorkbenchSelection =
   | { kind: 'table'; table: OpenTypeTableTag }
   | {
       kind: 'build'
-      view: 'generated-fea' | 'export-policy' | 'diagnostics' | 'suggestions'
+      view: 'generated-fea' | 'overview' | 'diagnostics' | 'suggestions'
     }
 
 export const DEFAULT_OPEN_TYPE_SELECTION: OpenTypeWorkbenchSelection = {

@@ -98,7 +98,6 @@ export const createEmptyOpenTypeFeaturesState = (
   sourceSections: [],
   autoFeatureConfig: DEFAULT_AUTO_FEATURE_CONFIG,
   ignoredSuggestionIds: [],
-  exportPolicy: 'rebuild-managed-layout-tables',
   diagnostics: [],
 })
 

@@ -1,7 +1,7 @@
 import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
 import { generateFea } from '@/lib/openTypeFeatures/generateFea'
-import { hasManagedFeatureEdits } from '@/lib/openTypeFeatures/exportPolicy'
+import { hasManagedFeatureEdits } from '@/lib/openTypeFeatures/exportWarnings'
 import {
   readRawFeatureVerbatimText,
   setRawFeatureTextSource,
