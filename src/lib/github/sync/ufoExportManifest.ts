@@ -531,7 +531,8 @@ const orderGlyphExportMetadata = <
   const byGlyphId = new Map(glyphs.map((glyph) => [glyph.glyphId, glyph]))
   const orderedGlyphIds = new Set(project.glyphOrder)
   return [
-    ...project.glyphOrder
+    // Some fonts list a glyph twice.
+    ...[...orderedGlyphIds]
       .map((glyphId) => byGlyphId.get(glyphId))
       .filter((glyph): glyph is T => Boolean(glyph)),
     ...glyphs.filter((glyph) => !orderedGlyphIds.has(glyph.glyphId)),
