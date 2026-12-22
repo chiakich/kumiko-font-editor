@@ -208,6 +208,7 @@ export function EditorRightPanel() {
       <ExportErrorModal
         report={fontExport.exportErrorReport}
         onClose={fontExport.closeExportErrorReport}
+        onRetryWithoutFeatures={fontExport.retryExportWithoutFeatures}
       />
       {fontSettingsModal.open ? (
         <FontSettingsModal

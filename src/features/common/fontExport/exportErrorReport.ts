@@ -1,10 +1,14 @@
 import type { FeatureDiagnostic } from '@/lib/openTypeFeatures'
-import type { FontExportFormat } from '@/features/common/fontExport/ExportFontModal'
+import type {
+  FontExportFormat,
+  FontExportOptions,
+} from '@/features/common/fontExport/ExportFontModal'
 
 export interface FontExportErrorReport {
   id: string
   message: string
   formats: FontExportFormat[]
+  options: FontExportOptions
   rawCompilerOutput?: string
   diagnostics: FeatureDiagnostic[]
   stack?: string
@@ -36,13 +40,15 @@ const createReportId = () =>
 
 export const createFontExportErrorReport = (
   error: unknown,
-  formats: FontExportFormat[]
+  formats: FontExportFormat[],
+  options: FontExportOptions = {}
 ): FontExportErrorReport => {
   if (error instanceof Error) {
     return {
       id: createReportId(),
       message: error.message || '目前無法匯出字型。',
       formats,
+      options,
       rawCompilerOutput: hasRawCompilerOutput(error)
         ? error.rawCompilerOutput
         : undefined,
@@ -55,9 +61,14 @@ export const createFontExportErrorReport = (
     id: createReportId(),
     message: typeof error === 'string' ? error : '目前無法匯出字型。',
     formats,
+    options,
     diagnostics: [],
   }
 }
+
+// Failures before the feature compile have no compiler output.
+export const canRetryWithoutFeatures = (report: FontExportErrorReport) =>
+  Boolean(report.rawCompilerOutput) && !report.options.withoutFeatures
 
 export const formatFontExportErrorReport = (report: FontExportErrorReport) => {
   const lines = [
