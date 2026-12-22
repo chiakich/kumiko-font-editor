@@ -139,7 +139,9 @@ const serializePositioning = (
     const right = formatSelector(context, node.right)
     pushLine(
       context,
-      `${indent}pos ${left} ${right}${first ? ` ${first}` : ''}${second ? ` ${second}` : ''};`
+      second
+        ? `${indent}pos ${left} ${first || '0'} ${right} ${second};`
+        : `${indent}pos ${left} ${right} ${first};`
     )
   } else {
     pushLine(context, `${indent}pos ${left} ${first};`)
@@ -289,9 +291,14 @@ const serializeGdefTable = (
   const commentLines: string[] = []
   if (gdef.glyphClasses) {
     const { base, ligature, mark, component } = gdef.glyphClasses
-    statementLines.push(
-      `GlyphClassDef ${formatGdefGlyphClass(base)}, ${formatGdefGlyphClass(ligature)}, ${formatGdefGlyphClass(mark)}, ${formatGdefGlyphClass(component)};`
-    )
+    // Some fonts list a glyph twice. The compiler does not take that.
+    const seen = new Set<string>()
+    const classes = [component, mark, ligature, base].map((glyphs) => {
+      const rest = glyphs?.filter((glyph) => !seen.has(glyph))
+      rest?.forEach((glyph) => seen.add(glyph))
+      return formatGdefGlyphClass(rest)
+    })
+    statementLines.push(`GlyphClassDef ${classes.reverse().join(', ')};`)
   }
   for (const markGlyphSet of gdef.markGlyphSets ?? []) {
     if (markGlyphSet.glyphs.length > 0) {
@@ -346,7 +353,7 @@ const formatLigatureComponent = (
   marks: Extract<FeaNode, { kind: 'MarkToLigature' }>['componentMarks'][number],
   index: number
 ) =>
-  `${index === 0 ? '' : 'ligComponent '}${marks.map(formatMarkAttachment).join(' ')}`
+  `${index === 0 ? '' : 'ligComponent '}${marks.map(formatMarkAttachment).join(' ') || '<anchor NULL>'}`
 
 const serializeMarkToLigature = (
   node: Extract<FeaNode, { kind: 'MarkToLigature' }>,

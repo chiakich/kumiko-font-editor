@@ -33,6 +33,31 @@ const parseValueRecord = (value: string): ValueRecord | null => {
   }
 }
 
+const VALUE = '-?\\d+|<[^>]+>'
+
+// Either `left right first`, or `left first right second`.
+const splitPairValues = (text: string) => {
+  const [, first, rest] = text.match(new RegExp(`^(${VALUE})\\s+(.+)$`)) ?? []
+  const right = splitFirstGlyphPatternToken(rest ?? text)
+  if (!right || (!first && !right.rest)) return null
+  const values = right.rest.match(
+    new RegExp(first ? `^(${VALUE})$` : `^(${VALUE})(?:\\s+(${VALUE}))?$`)
+  )
+  if (!values) return null
+  const [firstText, secondText] = first
+    ? [first, values[1]]
+    : [values[1], values[2]]
+  const firstValue = parseValueRecord(firstText)
+  const secondValue = secondText ? parseValueRecord(secondText) : undefined
+  return firstValue && secondValue !== null
+    ? {
+        rightToken: right.token,
+        firstValue,
+        ...(secondValue && { secondValue }),
+      }
+    : null
+}
+
 const parseMarkAttachments = (
   body: string,
   markClassIdByName: Map<string, string>
@@ -70,7 +95,9 @@ const parseLigatureComponentAnchors = (
   if (components.length === 0) return null
 
   const componentAnchors = components.map((component) =>
-    parseMarkAttachments(component, markClassIdByName)
+    /^<\s*anchor\s+NULL\s*>$/i.test(component)
+      ? {}
+      : parseMarkAttachments(component, markClassIdByName)
   )
   return componentAnchors.every(
     (anchors): anchors is Record<string, { x: number; y: number }> =>
@@ -245,26 +272,18 @@ const parsePositioningRule = (
     }
   }
 
-  const parsedRight = splitFirstGlyphPatternToken(rest)
-  if (!parsedRight) return null
-  const pairMatch = parsedRight.rest.match(
-    /^(-?\d+|<[^>]+>)(?:\s+(-?\d+|<[^>]+>))?$/
-  )
-  if (!pairMatch) return null
-
-  const right = selectorFromRawToken(parsedRight.token, selectorContext)
-  const firstValue = parseValueRecord(pairMatch[1])
-  const secondValue = pairMatch[2] ? parseValueRecord(pairMatch[2]) : null
-  if (!right || !firstValue) return null
-  if (pairMatch[2] && !secondValue) return null
+  const pair = splitPairValues(rest)
+  if (!pair) return null
+  const { rightToken, ...values } = pair
+  const right = selectorFromRawToken(rightToken, selectorContext)
+  if (!right) return null
 
   return {
     id: ruleId,
     kind: 'pairPositioning',
     left,
     right,
-    firstValue,
-    ...(secondValue ? { secondValue } : {}),
+    ...values,
     meta: makeGposRuleMeta(origin),
   }
 }
@@ -288,39 +307,26 @@ const parseEnumeratedPairPositioningRules = (
     registerInlineGlyphClass
   )
   const parsedLeft = splitFirstGlyphPatternToken(match[1])
-  const parsedRight = parsedLeft
-    ? splitFirstGlyphPatternToken(parsedLeft.rest)
-    : null
-  if (!parsedLeft || !parsedRight) return null
-
-  const valueMatch = parsedRight.rest.match(
-    /^(-?\d+|<[^>]+>)(?:\s+(-?\d+|<[^>]+>))?$/
-  )
-  if (!valueMatch) return null
+  const pair = parsedLeft && splitPairValues(parsedLeft.rest)
+  if (!pair) return null
+  const { rightToken, ...values } = pair
 
   const leftGlyphs = glyphsFromRawSelectorToken(
     parsedLeft.token,
     selectorContext
   )
-  const rightGlyphs = glyphsFromRawSelectorToken(
-    parsedRight.token,
-    selectorContext
-  )
-  const firstValue = parseValueRecord(valueMatch[1])
-  const secondValue = valueMatch[2] ? parseValueRecord(valueMatch[2]) : null
-  if (!leftGlyphs || !rightGlyphs || !firstValue) return null
-  if (valueMatch[2] && !secondValue) return null
+  const rightGlyphs = glyphsFromRawSelectorToken(rightToken, selectorContext)
+  if (!leftGlyphs || !rightGlyphs) return null
 
   const pairs = leftGlyphs.flatMap((left) =>
     rightGlyphs.map((right) => ({ left, right }))
   )
-  return pairs.map((pair, index) => ({
+  return pairs.map(({ left, right }, index) => ({
     id: pairs.length === 1 ? ruleId : `${ruleId}_${index}`,
     kind: 'pairPositioning',
-    left: { kind: 'glyph', glyph: pair.left },
-    right: { kind: 'glyph', glyph: pair.right },
-    firstValue,
-    ...(secondValue ? { secondValue } : {}),
+    left: { kind: 'glyph', glyph: left },
+    right: { kind: 'glyph', glyph: right },
+    ...values,
     meta: makeGposRuleMeta(origin),
   }))
 }

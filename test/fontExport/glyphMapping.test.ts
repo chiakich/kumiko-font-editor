@@ -1,6 +1,7 @@
 import opentype from 'opentype.js'
 import { expect, it } from 'vitest'
 import type { GlyphData } from '@/domain'
+import { isValidGlyphName } from '@/lib/openTypeFeatures/validationNames'
 import { makeCmapTable } from '@/lib/fontFormats/cmapTable'
 import {
   buildExportSfntBuffer,
@@ -216,4 +217,63 @@ it('keeps the glyph 0 of a font imported without glyph names', () => {
     makeGlyph('A', ['0041'], 500),
   ])
   expect(names).toHaveLength(2)
+})
+
+it('gives every imported glyph a name that features can use', async () => {
+  const glyphs = [
+    'glyph0',
+    'alef;',
+    'alef_',
+    'alef_.1',
+    '1.sups',
+    'a-b',
+    '永',
+  ].map(
+    (name, index) =>
+      new opentype.Glyph({
+        name,
+        unicode: index ? 0x40 + index : undefined,
+        advanceWidth: 500,
+        path: new opentype.Path(),
+      })
+  )
+  const buffer = new opentype.Font({
+    familyName: 'Names',
+    styleName: 'Regular',
+    unitsPerEm: 1000,
+    ascender: 800,
+    descender: -200,
+    glyphs,
+  }).toArrayBuffer()
+  const { fontData } = await importBinaryFontFile(new File([buffer], 'n.otf'))
+  expect(fontData.glyphOrder?.slice(0, 6)).toEqual([
+    '.notdef',
+    'alef_',
+    'alef_.2',
+    // Keeps its own name, which masters are matched by.
+    'alef_.1',
+    '_1.sups',
+    'a-b',
+  ])
+  for (const id of fontData.glyphOrder!) expect(isValidGlyphName(id)).toBe(true)
+})
+
+it.each([
+  [0, 0],
+  [880, -120],
+  [880, 120],
+])('exports the line metrics %i and %i', (ascender, descender) => {
+  const font = opentype.parse(
+    buildExportSfntBuffer({
+      fontData: {
+        unitsPerEm: 1000,
+        lineMetricsHorizontalLayout: {
+          ascender: { value: ascender },
+          descender: { value: descender },
+        },
+      },
+      glyphs: [makeGlyph('A', ['0041'], 500)],
+    })
+  )
+  expect([font.ascender, font.descender]).toEqual([ascender, descender && -120])
 })

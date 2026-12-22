@@ -11,7 +11,7 @@ const pair = (left: string, right: string, value: number): KerningPair => ({
 
 const baseFontData = (): Pick<
   FontData,
-  'axes' | 'sources' | 'kerningPairs' | 'kerningPairsByMaster'
+  'axes' | 'sources' | 'kerningGroups' | 'kerningPairs' | 'kerningPairsByMaster'
 > => ({
   axes: {
     axes: [
@@ -113,6 +113,25 @@ describe('interpolateKerningPairsAtLocation', () => {
     const pairs = interpolateKerningPairsAtLocation(fontData, { Weight: 50 })
     expect(pairs).toHaveLength(1)
     expect(pairs[0].value).toBeCloseTo(-40)
+  })
+
+  it('uses the kerning of the groups where a master lists no exception', () => {
+    const fontData = baseFontData()
+    fontData.kerningGroups = [
+      { id: 'L', name: 'L', side: 'left', glyphs: ['A'] },
+    ]
+    fontData.kerningPairs = [pair('A', 'V', -20)]
+    fontData.kerningPairsByMaster = {
+      Bold: [
+        {
+          left: { kind: 'class', classId: 'L' },
+          right: { kind: 'glyph', glyph: 'V' },
+          value: -60,
+        },
+      ],
+    }
+    const pairs = interpolateKerningPairsAtLocation(fontData, { Weight: 50 })
+    expect(findPair(pairs, 'A', 'V')?.value).toBeCloseTo(-40)
   })
 
   it('falls back to canonical pairs without per-master kerning', () => {

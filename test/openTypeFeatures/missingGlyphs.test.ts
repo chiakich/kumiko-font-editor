@@ -119,4 +119,63 @@ describe('features that name glyphs the font does not have', () => {
       )
     ).toEqual([])
   })
+
+  it.each([
+    [
+      'pairs that move both glyphs',
+      'feature kern { pos a x -80 -20; pos b <1 2 3 0> x <4 5 6 0>; enum pos [c f] i -7 -9; pos [f i] [a] -5 -6; } kern;',
+      'feature kern { pos a -80 x -20; pos b <1 2 3 0> x <4 5 6 0>; pos c -7 i -9; pos f -7 i -9; pos [f i] -5 [a] -6; } kern;',
+    ],
+    [
+      'a component without anchors',
+      'markClass x <anchor 100 500> @TOP; feature mark { pos ligature f_i <anchor NULL> ligComponent <anchor 9 700> mark @TOP; } mark;',
+      'markClass x <anchor 100 500> @TOP; feature mark { pos ligature f_i <anchor NULL> ligComponent <anchor 9 700> mark @TOP; } mark;',
+    ],
+    [
+      'a glyph in two classes of GDEF',
+      'lookup L { lookupflag IgnoreMarks; pos x a -9; } L; feature kern { lookup L; } kern; table GDEF { GlyphClassDef [a b x], , [b c], ; } GDEF;',
+      'lookup L { lookupflag IgnoreMarks; pos x a -9; } L; feature kern { lookup L; } kern; table GDEF { GlyphClassDef [a x], , [b c], ; } GDEF;',
+    ],
+  ])('compile: %s', async (_, fea, wanted) => {
+    const state = importFea(`${SYSTEMS} ${fea}`)
+    expect(
+      validateFeatures(state, makeFontData(NAMES)).filter(
+        ({ severity }) => severity === 'error'
+      )
+    ).toEqual([])
+    const shape = async (features: string) =>
+      (await run(features, 'fixaxbxbacxbcifiaxa')).map(
+        ({ name, xAdvance, xOffset, yOffset }) =>
+          [name, xAdvance, xOffset, yOffset].join(' ')
+      )
+    const { text } = generateFea(state)
+    expect(text).toContain('pos ')
+    expect(await shape(text)).toEqual(await shape(`${SYSTEMS} ${wanted}`))
+    const withoutIds = (value: string) => value.replace(/# kumiko-.*/g, '')
+    expect(withoutIds(generateFea(importFea(text)).text)).toBe(withoutIds(text))
+  })
+
+  it('leave out marks and lookups that are not there', async () => {
+    const state = importFea(
+      `${SYSTEMS} markClass x <anchor 0 0> @T; lookup K { pos b -40; } K; feature kern { pos a' lookup K b; } kern; feature mark { pos base a <anchor 1 2> mark @T; pos base b <anchor 3 4> mark @T; } mark;`
+    )
+    const broken = {
+      ...state,
+      lookups: state.lookups
+        .filter(({ name }) => name !== 'K')
+        .map((lookup) => ({
+          ...lookup,
+          rules: lookup.rules.map((rule) =>
+            rule.kind === 'markToBase'
+              ? { ...rule, anchors: { ...rule.anchors, gone: { x: 0, y: 0 } } }
+              : rule
+          ),
+        })),
+    }
+    const diagnostics = validateFeatures(broken, makeFontData(NAMES))
+    expect(diagnostics.map(({ severity }) => severity)).not.toContain('error')
+    const shaped = await run(generateFea(broken).text, 'abax')
+    expect(shaped.map(({ xAdvance }) => xAdvance)).toEqual([600, 600, 600, 0])
+    expect(shaped[3].xOffset).not.toBe(0)
+  })
 })

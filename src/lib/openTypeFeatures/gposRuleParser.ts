@@ -222,19 +222,20 @@ const parsePairPositioningFormat1 = (
       )
       if (!secondValue) return null
 
-      if (isEmptyValue(firstValue.value) && isEmptyValue(secondValue.value)) {
-        pairValueOffset += 2 + firstValue.byteLength + secondValue.byteLength
-        continue
-      }
+      // An empty one keeps the pair out of the kerning of its classes.
+      const isException =
+        isEmptyValue(firstValue.value) && isEmptyValue(secondValue.value)
 
       rules.push({
         id: makeRuleId(lookup.lookupIndex, subtableIndex, 'pair', rules.length),
         kind: 'pairPositioning',
         left: { kind: 'glyph', glyph: coverageGlyphNames[setIndex] },
         right: { kind: 'glyph', glyph: secondGlyph },
-        firstValue: isEmptyValue(firstValue.value)
-          ? undefined
-          : firstValue.value,
+        firstValue: isException
+          ? { xAdvance: 0 }
+          : isEmptyValue(firstValue.value)
+            ? undefined
+            : firstValue.value,
         secondValue: isEmptyValue(secondValue.value)
           ? undefined
           : secondValue.value,
@@ -325,10 +326,18 @@ const parsePairPositioningFormat2 = (
     return null
   }
 
-  const classDef1 = readClassDefGlyphIds(subtableReader, classDef1Offset)
+  const allClassDef1 = readClassDefGlyphIds(subtableReader, classDef1Offset)
   const classDef2 = readClassDefGlyphIds(subtableReader, classDef2Offset)
   const coverageGlyphIds = readCoverageGlyphIds(subtableReader, coverageOffset)
-  if (!classDef1 || !classDef2 || !coverageGlyphIds) return null
+  if (!allClassDef1 || !classDef2 || !coverageGlyphIds) return null
+
+  const covered = new Set(coverageGlyphIds)
+  const classDef1 = new Map(
+    [...allClassDef1].map(([classId, glyphIds]) => [
+      classId,
+      glyphIds.filter((glyphId) => covered.has(glyphId)),
+    ])
+  )
 
   const allGlyphIds = glyphOrder.map((_, glyphId) => glyphId)
 
@@ -345,7 +354,8 @@ const parsePairPositioningFormat2 = (
       classId,
       fallbackGlyphIds
     )
-    if (!glyphs?.length) return null
+    if (!glyphs) return null
+    if (glyphs.length === 0) return 'empty'
 
     const glyphClass = makePairClass(
       lookup,
@@ -391,27 +401,29 @@ const parsePairPositioningFormat2 = (
         )
         if (!left || !right) return null
 
-        rules.push({
-          id: makeRuleId(
-            lookup.lookupIndex,
-            subtableIndex,
-            'pairClass',
-            rules.length
-          ),
-          kind: 'pairPositioning',
-          left,
-          right,
-          firstValue: isEmptyValue(firstValue.value)
-            ? undefined
-            : firstValue.value,
-          secondValue: isEmptyValue(secondValue.value)
-            ? undefined
-            : secondValue.value,
-          meta: {
-            origin: 'imported',
-            provenance: makeProvenance(lookup, subtableIndex),
-          },
-        })
+        if (left !== 'empty' && right !== 'empty') {
+          rules.push({
+            id: makeRuleId(
+              lookup.lookupIndex,
+              subtableIndex,
+              'pairClass',
+              rules.length
+            ),
+            kind: 'pairPositioning',
+            left,
+            right,
+            firstValue: isEmptyValue(firstValue.value)
+              ? undefined
+              : firstValue.value,
+            secondValue: isEmptyValue(secondValue.value)
+              ? undefined
+              : secondValue.value,
+            meta: {
+              origin: 'imported',
+              provenance: makeProvenance(lookup, subtableIndex),
+            },
+          })
+        }
       }
 
       recordOffset += firstValue.byteLength + secondValue.byteLength

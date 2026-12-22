@@ -303,7 +303,7 @@ describe('OpenType raw FEA GPOS classifier', () => {
       },
     ])
 
-    expect(generateFea(state).text).toContain('pos A V -80 -20;')
+    expect(generateFea(state).text).toContain('pos A -80 V -20;')
   })
 
   it('keeps subtable breaks between pairs', () => {
@@ -450,8 +450,8 @@ describe('OpenType raw FEA GPOS classifier', () => {
     expect(generated).toContain('pos A W -80;')
     expect(generated).toContain('pos Aacute V -80;')
     expect(generated).toContain('pos Aacute W -80;')
-    expect(generated).toContain('pos T o -40 -10;')
-    expect(generated).toContain('pos Y o -40 -10;')
+    expect(generated).toContain('pos T -40 o -10;')
+    expect(generated).toContain('pos Y -40 o -10;')
     expect(generated).not.toContain('enum pos')
   })
 
