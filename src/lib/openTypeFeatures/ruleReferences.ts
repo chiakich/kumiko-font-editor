@@ -4,6 +4,11 @@ import type {
   ValueRecord,
 } from '@/lib/openTypeFeatures/types'
 
+export const isSameSelector = (left: GlyphSelector, right: GlyphSelector) =>
+  left.kind === 'glyph'
+    ? right.kind === 'glyph' && left.glyph === right.glyph
+    : right.kind === 'class' && left.classId === right.classId
+
 export const getSelectorGlyphs = (selector: GlyphSelector) =>
   selector.kind === 'glyph' ? [selector.glyph] : []
 

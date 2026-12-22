@@ -19,6 +19,7 @@ import {
   type FeatureGroup,
 } from '@/lib/openTypeFeatures'
 import { NativeSelect } from '@/components/ui/native-select'
+import { nextNumberedTag } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
 import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
 import type { WorkspaceFeatureRow } from '@/features/featureWorkspace/workspaceFeatureModel'
 import type { FeatureWorkspaceView } from '@/store/types'
@@ -42,17 +43,6 @@ const NOT_OFFERED = new Set(
     ' '
   )
 )
-
-const nextNumberedTag = (prefix: 'ss' | 'cv', used: ReadonlySet<string>) => {
-  const last = prefix === 'ss' ? 20 : 99
-  for (let number = 1; number <= last; number += 1) {
-    const tag = `${prefix}${String(number).padStart(2, '0')}`
-    if (!used.has(tag)) {
-      return tag
-    }
-  }
-  return null
-}
 
 function NavRow({
   isSelected,

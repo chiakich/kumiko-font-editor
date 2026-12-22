@@ -98,52 +98,11 @@ export {
   ignoreAutoFeatureSuggestion,
 } from '@/lib/openTypeFeatures/applySuggestion'
 export {
-  ALTERNATE_BEHAVIOR_TYPE_LABELS,
-  ALTERNATE_BEHAVIOR_TYPES,
-  COMBINATION_BEHAVIOR_TYPE_LABELS,
-  COMBINATION_BEHAVIOR_TYPES,
-} from '@/lib/openTypeFeatures/behaviorTypes'
-export {
-  canCommitCombinationBehavior,
-  deleteCombinationBehavior,
-  deriveGlyphCombinationBehaviors,
-  parseCombinationInput,
-  resolveCombinationFeatureTag,
-  suggestCombinationOutput,
-  upsertCombinationBehavior,
-} from '@/lib/openTypeFeatures/behaviors/combinationBehaviors'
-export {
-  canCommitAlternateBehavior,
-  deleteAlternateBehavior,
-  deriveGlyphAlternateBehaviors,
-  resolveAlternateFeatureTag,
-  suggestAlternateGlyphName,
-  upsertAlternateBehavior,
-} from '@/lib/openTypeFeatures/behaviors/alternateBehaviors'
-export {
-  canCommitSpacingBehavior,
-  deleteSpacingBehavior,
-  deriveGlyphSpacingBehaviors,
-  splitSpacingClassMember,
-  upsertSpacingBehavior,
-} from '@/lib/openTypeFeatures/behaviors/spacingBehaviors'
-export {
-  canCommitContextualBehavior,
-  deleteContextualBehavior,
-  deriveGlyphContextualBehaviors,
-  upsertContextualBehavior,
-} from '@/lib/openTypeFeatures/behaviors/contextualBehaviors'
-export {
   canCommitAnchorBehavior,
   deleteAnchorBehavior,
   deriveGlyphAnchorBehaviors,
   upsertAnchorBehavior,
 } from '@/lib/openTypeFeatures/behaviors/anchorBehaviors'
-export {
-  isGlyphReferencedByOpenTypeBehaviors,
-  makeCompositeGlyphFromComponents,
-  makeEditableGlyphCopy,
-} from '@/lib/openTypeFeatures/behaviors/glyphBehaviorEdits'
 export {
   deriveOpenTypeExportImpactItems,
   deriveOpenTypeExportWarnings,

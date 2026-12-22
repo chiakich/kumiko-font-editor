@@ -12,12 +12,22 @@ import { useTranslation } from 'react-i18next'
 import type {
   ContextualRule,
   GlyphSelector,
+  LigatureSubstitutionRule,
   ReverseChainingSingleSubstitutionRule,
   Rule,
   ValueRecord,
 } from '@/lib/openTypeFeatures'
+import { isValidGlyphName } from '@/lib/openTypeFeatures/validationNames'
+import { toaster } from '@/components/ui/toaster'
+import { useLatestRef } from '@/hooks/useLatestRef'
+import { createLigatureGlyph } from '@/features/common/openTypeFeatures/utils/createDerivedGlyph'
 import { GlyphTile } from '@/features/common/openTypeFeatures/components/rules/GlyphTile'
 import { useRuleContext } from '@/features/common/openTypeFeatures/components/rules/ruleContext'
+import {
+  canEditContextInput,
+  getHelperReplacement,
+  setContextInput,
+} from '@/features/common/openTypeFeatures/utils/contextRuleEdit'
 import {
   getContextReplacement,
   getSampleGlyph,
@@ -169,59 +179,153 @@ function GlyphSequence({
   )
 }
 
-function ContextRule({
-  rule,
+function ContextTiles({
+  selectors,
+  label,
+  isBefore = false,
+  onChange,
 }: {
-  rule: ContextualRule | ReverseChainingSingleSubstitutionRule
+  selectors: GlyphSelector[]
+  label: string
+  isBefore?: boolean
+  onChange?: (next: GlyphSelector[]) => void
 }) {
   const { t } = useTranslation()
-  const { fontData, state } = useRuleContext()
+  const addTile = onChange ? (
+    <GlyphTile
+      acceptsClasses
+      isCompact
+      value={toSelector('')}
+      label={`${label}・${t('featureWorkspace.addGlyph')}`}
+      onChange={(next) =>
+        onChange(isBefore ? [next, ...selectors] : [...selectors, next])
+      }
+    />
+  ) : null
+  return (
+    <>
+      {isBefore ? addTile : null}
+      {selectors.map((selector, index) => (
+        <GlyphTile
+          key={index}
+          acceptsClasses
+          isDimmed
+          value={selector}
+          label={label}
+          onChange={
+            onChange && ((next) => onChange(selectors.with(index, next)))
+          }
+          onRemove={onChange && (() => onChange(selectors.toSpliced(index, 1)))}
+        />
+      ))}
+      {isBefore ? null : addTile}
+    </>
+  )
+}
+
+function ContextRule({
+  lookupId,
+  rule,
+  onChange,
+}: {
+  lookupId: string
+  rule: ContextualRule | ReverseChainingSingleSubstitutionRule
+  onChange?: ChangeRule
+}) {
+  const { t } = useTranslation()
+  const { fontData, state, onStateChange } = useRuleContext()
   const inputs =
     rule.kind === 'reverseChainingSingleSubstitution'
-      ? [{ selector: rule.target, replacement: rule.replacement }]
-      : rule.input.map((input) => ({
+      ? [
+          {
+            selector: rule.target,
+            replacement: rule.replacement as string | null,
+            edit:
+              onChange &&
+              ((target: GlyphSelector, replacement: string | null) =>
+                onChange({ ...rule, target, replacement: replacement ?? '' })),
+          },
+        ]
+      : rule.input.map((input, index) => ({
           selector: input.selector,
-          replacement: getContextReplacement(
-            input,
-            getSampleGlyph(input.selector, state, fontData),
-            state
-          ),
+          replacement:
+            getHelperReplacement(state, input) ??
+            getContextReplacement(
+              input,
+              getSampleGlyph(input.selector, state, fontData),
+              state
+            ),
+          edit:
+            onChange && canEditContextInput(state, rule, input)
+              ? (selector: GlyphSelector, replacement: string | null) =>
+                  onStateChange(
+                    setContextInput(
+                      state,
+                      lookupId,
+                      rule,
+                      index,
+                      selector,
+                      replacement
+                    )
+                  )
+              : undefined,
         }))
   const isException =
     rule.kind !== 'reverseChainingSingleSubstitution' &&
     rule.input.every((input) => !input.lookupIds?.length)
-  const renderContext = (selectors: GlyphSelector[], label: string) =>
-    selectors.map((selector, index) => (
-      <GlyphTile key={index} value={selector} label={label} isDimmed />
-    ))
+  const hasResult = inputs.some(({ replacement, edit }) => replacement || edit)
   return (
     <>
-      {renderContext(rule.backtrack, t('featureWorkspace.contextBefore'))}
-      {inputs.map(({ selector }, index) => (
+      <ContextTiles
+        isBefore
+        selectors={rule.backtrack}
+        label={t('featureWorkspace.contextBefore')}
+        onChange={onChange && ((backtrack) => onChange({ ...rule, backtrack }))}
+      />
+      {inputs.map(({ selector, replacement, edit }, index) => (
         <GlyphTile
           key={index}
+          acceptsClasses
+          isMarked
           value={selector}
           label={t('projectControl.ruleTarget')}
-          isMarked
+          onChange={edit && ((next) => edit(next, replacement))}
         />
       ))}
-      {renderContext(rule.lookahead, t('featureWorkspace.contextAfter'))}
-      {isException ? (
-        <Badge variant="outline">
-          {t('featureWorkspace.contextException')}
-        </Badge>
-      ) : inputs.some(({ replacement }) => replacement) ? (
+      <ContextTiles
+        selectors={rule.lookahead}
+        label={t('featureWorkspace.contextAfter')}
+        onChange={onChange && ((lookahead) => onChange({ ...rule, lookahead }))}
+      />
+      {hasResult ? (
         <>
           <Symbol>→</Symbol>
-          {inputs.map(({ selector, replacement }, index) => (
+          {inputs.map(({ selector, replacement, edit }, index) => (
             <GlyphTile
               key={index}
-              value={replacement ? toSelector(replacement) : selector}
+              value={
+                replacement || (edit && inputs.length === 1)
+                  ? toSelector(replacement ?? '')
+                  : selector
+              }
               label={t('projectControl.ruleReplacement')}
+              onChange={
+                edit &&
+                ((next) => {
+                  if (next.kind === 'glyph') {
+                    edit(selector, next.glyph)
+                  }
+                })
+              }
             />
           ))}
         </>
-      ) : (
+      ) : null}
+      {isException && rule.backtrack.length + rule.lookahead.length > 0 ? (
+        <Badge variant="outline">
+          {t('featureWorkspace.contextException')}
+        </Badge>
+      ) : !hasResult ? (
         <Badge variant="outline">
           {t(
             rule.kind === 'contextualPositioning'
@@ -229,7 +333,7 @@ function ContextRule({
               : 'featureWorkspace.contextReplaces'
           )}
         </Badge>
-      )}
+      ) : null}
     </>
   )
 }
@@ -259,7 +363,78 @@ function MarkTiles({ markClassIds }: { markClassIds: string[] }) {
   )
 }
 
-function RuleBody({ rule, onChange }: { rule: Rule; onChange?: ChangeRule }) {
+// Offers the outlines of the parts as a start while the ligature is not drawn.
+function ComposeLigatureButton({
+  rule,
+  onChange,
+}: {
+  rule: LigatureSubstitutionRule
+  onChange: ChangeRule
+}) {
+  const { t } = useTranslation()
+  const { fontData } = useRuleContext()
+  const [isCreating, setIsCreating] = useState(false)
+  const latestRef = useLatestRef({ rule, onChange })
+  const name = rule.replacement || rule.components.join('_')
+  if (
+    !fontData ||
+    fontData.glyphs[rule.replacement] ||
+    rule.components.length < 2 ||
+    !rule.components.every((glyphId) => fontData.glyphs[glyphId]) ||
+    !isValidGlyphName(name)
+  ) {
+    return null
+  }
+  const compose = async () => {
+    setIsCreating(true)
+    try {
+      if (
+        fontData.glyphs[name] ||
+        (await createLigatureGlyph(rule.components, name))
+      ) {
+        const latest = latestRef.current
+        latest?.onChange({ ...latest.rule, replacement: name })
+        return
+      }
+      throw new Error('The parts have no outlines.')
+    } catch (error) {
+      console.warn('Unable to compose the ligature.', error)
+      toaster.create({
+        title: t('projectControl.glyphPickerVariantFailed'),
+        type: 'error',
+        duration: 3600,
+        closable: true,
+      })
+    } finally {
+      setIsCreating(false)
+    }
+  }
+  return (
+    <Button
+      size="2xs"
+      variant="outline"
+      loading={isCreating}
+      onClick={() => void compose()}
+    >
+      {t(
+        fontData.glyphs[name]
+          ? 'featureWorkspace.useGlyph'
+          : 'featureWorkspace.composeGlyph',
+        { glyph: name }
+      )}
+    </Button>
+  )
+}
+
+function RuleBody({
+  lookupId,
+  rule,
+  onChange,
+}: {
+  lookupId: string
+  rule: Rule
+  onChange?: ChangeRule
+}) {
   const { t } = useTranslation()
   const target = t('projectControl.ruleTarget')
   const replacement = t('projectControl.ruleReplacement')
@@ -313,6 +488,9 @@ function RuleBody({ rule, onChange }: { rule: Rule; onChange?: ChangeRule }) {
               })
             }
           />
+          {onChange ? (
+            <ComposeLigatureButton rule={rule} onChange={onChange} />
+          ) : null}
         </>
       )
     case 'multipleSubstitution':
@@ -397,7 +575,7 @@ function RuleBody({ rule, onChange }: { rule: Rule; onChange?: ChangeRule }) {
     case 'contextualSubstitution':
     case 'contextualPositioning':
     case 'reverseChainingSingleSubstitution':
-      return <ContextRule rule={rule} />
+      return <ContextRule lookupId={lookupId} rule={rule} onChange={onChange} />
     case 'markToBase':
     case 'markToMark':
       return (
@@ -434,10 +612,12 @@ function RuleBody({ rule, onChange }: { rule: Rule; onChange?: ChangeRule }) {
 }
 
 export function RuleCard({
+  lookupId,
   rule,
   onChange,
   onDelete,
 }: {
+  lookupId: string
   rule: Rule
   onChange?: ChangeRule
   onDelete?: () => void
@@ -456,7 +636,7 @@ export function RuleCard({
       minW={0}
     >
       <HStack flex={1} minW={0} gap={2} wrap="wrap">
-        <RuleBody rule={rule} onChange={onChange} />
+        <RuleBody lookupId={lookupId} rule={rule} onChange={onChange} />
         {isIncomplete(rule) ? (
           <Badge variant="outline" colorPalette="orange">
             {t('featureWorkspace.ruleIncomplete')}
