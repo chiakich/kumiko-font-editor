@@ -19,6 +19,9 @@ export interface EntitySyncEntry {
   baseOid: string | null
   localOid: string | null
   remoteOid: string | null
+  // The conflict this path is the other half of, when upstream moved a glyph
+  // that was edited here. Whatever is chosen there applies here too.
+  followsPath?: string
 }
 
 export interface EntitySyncInput {

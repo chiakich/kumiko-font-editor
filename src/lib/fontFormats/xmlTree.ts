@@ -21,7 +21,7 @@ const ENTITIES: Record<string, string> = {
   apos: "'",
 }
 
-const decodeEntities = (value: string) => {
+export const decodeEntities = (value: string) => {
   if (!value.includes('&')) {
     return value
   }

@@ -19,6 +19,7 @@ import {
   type LocalChanges,
 } from '@/lib/git/localChanges'
 import { buildProjectAdapters } from '@/lib/git/projectAdapters'
+import { readListedTree, type ListedTree } from '@/lib/git/ufoListings'
 import type { GitWorktree } from '@/lib/git/worktree'
 import { listProjectUfoSources } from '@/lib/github/sync/ufoExportSources'
 import type { SyncConflictResolution } from '@/lib/github/sync/types'
@@ -39,6 +40,8 @@ export interface RemoteComparison {
   baseOids: TreeOids
   headOids: TreeOids
   remoteOids: TreeOids
+  // Unlisted files only our side changed. Never compared, but a merge keeps them.
+  headLeftovers: TreeOids
   local: LocalChanges
 }
 
@@ -78,6 +81,11 @@ const listingPathsOf = (project: KumikoProjectRecord | undefined) =>
         )
       : []
   )
+
+const dirOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
+
+const rawOid = (tree: ListedTree, path: string) =>
+  tree.oids.get(path) ?? tree.leftovers.get(path)
 
 const orUndefined = (oid: string | null | undefined) => oid ?? undefined
 
@@ -148,28 +156,41 @@ export const compareWithRemote = async (input: {
       baseOids: empty,
       headOids: empty,
       remoteOids: empty,
+      headLeftovers: empty,
       local: NO_CHANGES,
     }
   }
 
-  const headOids = await readTreeOids(worktree, head.sha)
-  const baseOids =
-    mergeBaseSha === head.sha
-      ? headOids
-      : await readTreeOids(worktree, mergeBaseSha)
-  const remoteOids =
-    remoteHeadSha === head.sha
-      ? headOids
-      : await readTreeOids(worktree, remoteHeadSha)
+  const ufoSources = project ? listProjectUfoSources(project) : []
+  const readTree = async (sha: string | null) =>
+    readListedTree(worktree, ufoSources, await readTreeOids(worktree, sha))
+  const headTree = await readTree(head.sha)
+  const baseTree =
+    mergeBaseSha === head.sha ? headTree : await readTree(mergeBaseSha)
+  const remoteTree =
+    remoteHeadSha === head.sha ? headTree : await readTree(remoteHeadSha)
+  const headOids = headTree.oids
+  const baseOids = baseTree.oids
+  const remoteOids = remoteTree.oids
   const local = hasUnsentChanges
-    ? await collectLocalChanges({ worktree, projectId, head, headOids })
+    ? await collectLocalChanges({
+        worktree,
+        projectId,
+        head,
+        headOids: new Map([...headOids, ...headTree.leftovers]),
+      })
     : NO_CHANGES
+  const listedNameOf = (path: string) =>
+    local.glyphIdByPath.get(path) ??
+    headTree.nameByPath.get(path) ??
+    baseTree.nameByPath.get(path) ??
+    remoteTree.nameByPath.get(path)
   const adapters = await buildProjectAdapters(projectId)
   const ownerOf = (path: string) => {
     for (const adapter of adapters) {
       const entity = adapter.entityOwning(path)
       if (entity) {
-        const glyphId = local.glyphIdByPath.get(path)
+        const glyphId = listedNameOf(path)
         return {
           adapter,
           entity:
@@ -246,12 +267,56 @@ export const compareWithRemote = async (input: {
       .map((entry) => (entry.entity.kind === 'glyph' ? entry.entity.name : ''))
   )
   for (const entry of entries) {
+    const remoteName = remoteTree.nameByPath.get(entry.path)
+    const isLost =
+      entry.status === 'remoteDeleted' ||
+      (entry.status === 'remoteModified' &&
+        remoteName !== undefined &&
+        entry.entity.kind === 'glyph' &&
+        remoteName !== entry.entity.name)
     if (
-      entry.status === 'remoteDeleted' &&
+      isLost &&
       entry.entity.kind === 'glyph' &&
       editedGlyphs.has(entry.entity.name)
     ) {
       entry.status = 'conflict'
+    }
+  }
+
+  // Where each glyph was before upstream moved it to the path in question.
+  const entryByPath = new Map(entries.map((entry) => [entry.path, entry]))
+  const formerPathByGlyph = new Map<string, string>()
+  for (const { entity, path } of entries) {
+    if (
+      entity.kind === 'glyph' &&
+      (local.glyphIdByPath.has(path) || headTree.nameByPath.has(path))
+    ) {
+      formerPathByGlyph.set(`${dirOf(path)}${entity.name}`, path)
+    }
+  }
+  const contestedSourceOf = (path: string) => {
+    const seen = new Set<string>()
+    for (let current = path; !seen.has(current); ) {
+      seen.add(current)
+      const name = remoteTree.nameByPath.get(current)
+      const former =
+        name !== undefined && formerPathByGlyph.get(`${dirOf(current)}${name}`)
+      if (!former || former === current) {
+        return undefined
+      }
+      if (entryByPath.get(former)?.status === 'conflict') {
+        return former
+      }
+      current = former
+    }
+    return undefined
+  }
+  for (const entry of entries) {
+    if (entry.status === 'remoteAdded' || entry.status === 'remoteModified') {
+      const followsPath = contestedSourceOf(entry.path)
+      if (followsPath) {
+        entry.followsPath = followsPath
+      }
     }
   }
 
@@ -264,6 +329,16 @@ export const compareWithRemote = async (input: {
     baseOids,
     headOids,
     remoteOids,
+    headLeftovers: new Map(
+      [...headTree.leftovers].filter(([path, oid]) => {
+        const baseOid = rawOid(baseTree, path)
+        return (
+          oid !== baseOid &&
+          rawOid(remoteTree, path) === baseOid &&
+          !remoteOids.has(path)
+        )
+      })
+    ),
     local,
   }
 }
@@ -287,6 +362,14 @@ export const createIncorporatedCommit = async (input: {
   }
 
   const { baseOids, headOids, remoteOids } = comparison
+  const keptWithConflict = new Set(
+    comparison.entries
+      .filter(
+        ({ followsPath }) =>
+          followsPath && resolutions[followsPath] === 'keepLocal'
+      )
+      .map((entry) => entry.path)
+  )
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
   const textStyleOf = (path: string) =>
@@ -295,7 +378,7 @@ export const createIncorporatedCommit = async (input: {
           path.startsWith(`${source.relativePath}/`)
         )?.textStyle
       : null
-  const changes = new Map<string, string | null>()
+  const changes = new Map<string, string | null>(comparison.headLeftovers)
   const listingPaths: string[] = []
   for (const path of new Set([...headOids.keys(), ...remoteOids.keys()])) {
     const headOid = headOids.get(path) ?? null
@@ -308,6 +391,10 @@ export const createIncorporatedCommit = async (input: {
       headOid !== remoteOid
     ) {
       listingPaths.push(path)
+      continue
+    }
+    if (keptWithConflict.has(path)) {
+      changes.set(path, headOid)
       continue
     }
     if (
@@ -347,32 +434,38 @@ export const createIncorporatedCommit = async (input: {
 
   // Listings settle last: they follow whichever files survived above.
   for (const path of listingPaths) {
-    const dir = path.slice(0, path.lastIndexOf('/') + 1)
+    const dir = dirOf(path)
     const [base, ours, theirs] = await Promise.all([
       readPlistDict(worktree, baseOids.get(path)),
       readPlistDict(worktree, headOids.get(path)),
       readPlistDict(worktree, remoteOids.get(path)),
     ])
     const merged = mergePlistDict(base, ours, theirs).value
-    const survives = (fileName: unknown) => {
+    // A file is listed the way the side it was taken from lists it.
+    const listingFor = (fileName: unknown) => {
       const filePath = `${dir}${String(fileName)}`
-      return changes.has(filePath)
-        ? changes.get(filePath) !== null
-        : remoteOids.has(filePath)
-    }
-    const wasTracked = (fileName: unknown) =>
-      headOids.has(`${dir}${String(fileName)}`) ||
-      baseOids.has(`${dir}${String(fileName)}`)
-    for (const [name, fileName] of Object.entries(ours)) {
-      if (!(name in merged) && survives(fileName)) {
-        merged[name] = fileName
+      if (changes.has(filePath)) {
+        return changes.get(filePath) === null ? {} : ours
       }
+      if (remoteOids.has(filePath)) {
+        return remoteOids.get(filePath) === headOids.get(filePath)
+          ? merged
+          : theirs
+      }
+      return headOids.has(filePath) || baseOids.has(filePath) ? {} : merged
     }
     const value = Object.fromEntries(
       Object.entries(merged).filter(
-        ([, fileName]) => survives(fileName) || !wasTracked(fileName)
+        ([name, fileName]) => listingFor(fileName)[name] === fileName
       )
     )
+    for (const side of [theirs, ours]) {
+      for (const [name, fileName] of Object.entries(side)) {
+        if (!(name in value) && listingFor(fileName) === side) {
+          value[name] = fileName
+        }
+      }
+    }
     if (remoteOids.has(path) && isSamePlistValue(value, theirs)) {
       continue
     }

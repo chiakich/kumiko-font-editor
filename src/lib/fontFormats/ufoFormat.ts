@@ -210,6 +210,10 @@ export const importUfoWorkspaceEntries = async (
 
   const metadataRecords: UfoMetadataRecord[] = []
   const glyphRecords: UfoGlyphRecord[] = []
+  const backgroundContentsByUfoId = new Map<
+    string,
+    Record<string, Record<string, string>>
+  >()
 
   for (const ufo of parsedUfos) {
     const { metadata: metadataRecord, defaultLayer } = parseUfoMetadataFiles({
@@ -223,6 +227,8 @@ export const importUfoWorkspaceEntries = async (
       new Set<string>()
 
     metadataRecords.push(metadataRecord)
+    const backgroundContents: Record<string, Record<string, string>> = {}
+    backgroundContentsByUfoId.set(ufo.ufoId, backgroundContents)
 
     for (const layer of layers) {
       const layerContents =
@@ -240,6 +246,9 @@ export const importUfoWorkspaceEntries = async (
         continue
       }
 
+      if (isUfoBackgroundLayer(layer, defaultLayer)) {
+        backgroundContents[layer.glyphDir] = layerContents
+      }
       for (const [, fileName] of Object.entries(layerContents)) {
         const glifText = ufo.files[`${layer.glyphDir}/${fileName}`]
         if (!glifText) {
@@ -338,6 +347,7 @@ export const importUfoWorkspaceEntries = async (
           glyphDir: layer.glyphDir,
         })),
         contents: record.contents,
+        backgroundContents: backgroundContentsByUfoId.get(record.ufoId),
         glyphOrder: record.glyphOrder,
         metainfo: record.metainfo,
         fontinfoExtra: record.fontinfo,

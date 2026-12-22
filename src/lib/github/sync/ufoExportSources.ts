@@ -446,14 +446,53 @@ export const makeContents = (
   const usedFileNames = new Set(
     Object.values(source.contents).map((fileName) => fileName.toLowerCase())
   )
+  // A glyph can be filed differently in each master, so what this UFO says wins
+  // over the one name the glyph carries.
+  const takenFileNames = new Set(
+    glyphs.flatMap(
+      ({ glyphId }) => source.contents[glyphId]?.toLowerCase() ?? []
+    )
+  )
   const contents: Record<string, string> = {}
   for (const glyph of glyphs) {
-    const existing =
-      readGlyphUfoSource(glyph).fileName ?? source.contents[glyph.glyphId]
+    const own = readGlyphUfoSource(glyph).fileName
     const fileName =
-      existing ?? userNameToFileName(glyph.glyphId, usedFileNames, '.glif')
+      source.contents[glyph.glyphId] ??
+      (own && !takenFileNames.has(own.toLowerCase())
+        ? own
+        : userNameToFileName(glyph.glyphId, usedFileNames, '.glif'))
+    takenFileNames.add(fileName.toLowerCase())
     usedFileNames.add(fileName.toLowerCase())
     contents[glyph.glyphId] = fileName
   }
   return contents
+}
+
+// Where each glyph's background is filed. One without a file yet takes its
+// glyph's name unless another background is already using it.
+export const makeBackgroundContents = (
+  source: KumikoProjectUfoSource,
+  glyphDir: string,
+  contents: Record<string, string>,
+  glyphIds: Iterable<string>
+) => {
+  const known = source.backgroundContents?.[glyphDir]
+  if (!known) {
+    return contents
+  }
+  const used = new Set(
+    Object.values(known).map((fileName) => fileName.toLowerCase())
+  )
+  const result: Record<string, string> = {}
+  for (const glyphId of glyphIds) {
+    const preferred = contents[glyphId]
+    const fileName =
+      known[glyphId] ??
+      (preferred && !used.has(preferred.toLowerCase())
+        ? preferred
+        : userNameToFileName(glyphId, used, '.glif'))
+    used.add(fileName.toLowerCase())
+    result[glyphId] = fileName
+  }
+  return result
 }

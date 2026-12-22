@@ -32,6 +32,7 @@ import {
   getGenericExportSources,
   getProjectDesignspaceSource,
   getUfoSource,
+  makeBackgroundContents,
   makeContents,
   makeProjectFontDataFromMetadata,
   makeUniqueUfoDir,
@@ -57,6 +58,8 @@ export interface KumikoUfoExportManifestUfo {
   metadata: UfoMetadataRecord
   defaultLayer: UfoLayerRecord
   contents: Record<string, string>
+  // Glyph → file by folder, for every layer that holds glyphs.
+  contentsByDir: Record<string, Record<string, string>>
   glyphIds: string[]
   // The subset of glyphIds whose canonical layer for this UFO carries a
   // background. Both projections read it so the path listing and the file
@@ -182,13 +185,7 @@ const makeBraceUfoSourceEntries = (
             glyphDir: DEFAULT_UFO_GLYPH_DIR,
           },
         ],
-        contents: {
-          [layer.glyphId]: userNameToFileName(
-            layer.glyphId,
-            new Set(),
-            '.glif'
-          ),
-        },
+        contents: {},
         glyphOrder: [layer.glyphId],
         metainfo: null,
         fontinfoExtra: null,
@@ -279,9 +276,10 @@ const orderGlyphExportMetadata = <
 }
 
 export const buildKumikoUfoExportManifest = async (
-  projectId: string
+  projectId: string,
+  loadedProject?: KumikoProjectRecord
 ): Promise<KumikoUfoExportManifest> => {
-  const project = await loadKumikoProjectRecord(projectId)
+  const project = loadedProject ?? (await loadKumikoProjectRecord(projectId))
   if (!project) {
     throw new Error('找不到 Kumiko 專案')
   }
@@ -364,6 +362,19 @@ export const buildKumikoUfoExportManifest = async (
       metadata,
       defaultLayer,
       contents,
+      contentsByDir: Object.fromEntries(
+        source.layers.map(({ glyphDir }) => [
+          glyphDir,
+          glyphDir === defaultLayer.glyphDir
+            ? contents
+            : makeBackgroundContents(
+                source,
+                glyphDir,
+                contents,
+                backgroundGlyphIds
+              ),
+        ])
+      ),
       glyphIds: entryGlyphIds,
       backgroundGlyphIds,
       canonicalLayerId,
