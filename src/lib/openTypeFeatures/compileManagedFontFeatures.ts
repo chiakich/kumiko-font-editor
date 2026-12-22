@@ -1,5 +1,6 @@
 import { compileFontWithFeatures } from '@/lib/openTypeFeatures/openTypeFeatureCompilerWorkerClient'
 import { needsOpenTypeFeatureCompilationForBinaryExport } from '@/lib/openTypeFeatures/exportPolicy'
+import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
 import { generateFea } from '@/lib/openTypeFeatures/generateFea'
 import {
   synthesizeKerningFea,
@@ -40,7 +41,14 @@ export const compileManagedFontFeatures = async (
   }
 
   const generated = openTypeFeatures
-    ? generateFea(openTypeFeatures)
+    ? generateFea({
+        ...openTypeFeatures,
+        gdef: kerning
+          ? keepGdefGlyphs(openTypeFeatures.gdef, (id) =>
+              kerning.availableGlyphIds.has(id)
+            )
+          : openTypeFeatures.gdef,
+      })
     : { text: '', sourceMap: { entries: [] } }
   // Synthetic kern is appended after the generated text so the source map's
   // line numbers stay valid.

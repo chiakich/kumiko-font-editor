@@ -393,7 +393,12 @@ function ComposeLigatureButton({
         (await createLigatureGlyph(rule.components, name))
       ) {
         const latest = latestRef.current
-        latest?.onChange({ ...latest.rule, replacement: name })
+        if (
+          latest?.rule.replacement === rule.replacement &&
+          latest.rule.components.join() === rule.components.join()
+        ) {
+          latest.onChange({ ...latest.rule, replacement: name })
+        }
         return
       }
       throw new Error('The parts have no outlines.')

@@ -180,7 +180,7 @@
     "addPairException": "單獨調整這一對",
     "showMoreRules": "再看 {{count}} 條",
     "glyphInNoFeature": "還沒有特性用到這個字形。",
-    "featuresNotSearched": "這些特性是整段程式碼，沒辦法查有沒有用到這個字形：{{tags}}",
+    "featuresNotSearched": "這些特性沒辦法查有沒有用到這個字形：{{tags}}",
     "unusedGlyphBody": "{{glyphs}} 沒有對應的字元，也沒有其他規則或組件用到。要一起刪除嗎？",
     "showPairOnCanvas": "在畫布上看這一對"
   },

@@ -318,12 +318,6 @@ export const listOrphanedGlyphs = (
   state.markClasses.forEach(({ marks }) =>
     keep(marks.map(({ glyph }) => glyph))
   )
-  Object.values(state.gdef?.glyphClasses ?? {}).forEach(keep)
-  keep((state.gdef?.ligatureCarets ?? []).map(({ glyph }) => glyph))
-  ;[
-    ...(state.gdef?.markGlyphSets ?? []),
-    ...(state.gdef?.markAttachClasses ?? []),
-  ].forEach(({ glyphs }) => keep(glyphs))
   if (candidates.size > 0) {
     Object.values(fontData.glyphs).forEach((glyph) =>
       keep(getGlyphComponentGlyphIds(glyph))

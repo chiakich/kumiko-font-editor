@@ -15,6 +15,7 @@ import type {
 import type { GlobalState } from '@/store/types'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
 import type { GlyphSelector } from '@/lib/openTypeFeatures'
+import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
 import { findSourceIdAtLocation } from '@/font/designspaceLocation'
 import {
   createBackupLayer,
@@ -161,6 +162,13 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         delete fontData.glyphs[glyphId]
       }
       markGlyphsDeleted(state, [...deletedIds])
+      const features = fontData.openTypeFeatures
+      if (features?.gdef) {
+        features.gdef = keepGdefGlyphs(
+          current(features.gdef),
+          (id) => !deletedIds.has(id)
+        )
+      }
       if (fontData.glyphOrder) {
         fontData.glyphOrder = fontData.glyphOrder.filter(
           (id) => !deletedIds.has(id)

@@ -142,13 +142,6 @@ it('does not call a glyph unused when something cannot be searched', () => {
   const fontData = makeFontData(['f', 'f.alt'])
   const without = deleteLookupRule(state, state.lookups[0].id, rule.id)
   expect(listOrphanedGlyphs(without, fontData, rule)).toEqual(['f.alt'])
-  expect(
-    listOrphanedGlyphs(
-      { ...without, gdef: { glyphClasses: { base: ['f', 'f.alt'] } } },
-      fontData,
-      rule
-    )
-  ).toEqual([])
   const unread = {
     ...state,
     lookups: [{ ...state.lookups[0], editable: false, rules: [] }],
