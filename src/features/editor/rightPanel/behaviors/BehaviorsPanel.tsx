@@ -15,6 +15,7 @@ import {
   type SpacingBehaviorRow,
 } from '@/lib/openTypeFeatures'
 import type { FontData, GlyphData } from '@/domain'
+import { deleteGlyphsWithUndo } from '@/features/common/glyphInspector/utils/deleteGlyphs'
 import { useStore } from '@/store'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { CombinationBehaviorList } from '@/features/editor/rightPanel/behaviors/CombinationBehaviorList'
@@ -59,7 +60,6 @@ export function BehaviorsPanel({ fontData, glyph }: BehaviorsPanelProps) {
   )
   const upsertAnchorBehavior = useStore((state) => state.upsertAnchorBehavior)
   const deleteAnchorBehavior = useStore((state) => state.deleteAnchorBehavior)
-  const deleteGlyph = useStore((state) => state.deleteGlyph)
   const requestFeatureWorkspace = useStore(
     (state) => state.requestFeatureWorkspace
   )
@@ -116,7 +116,7 @@ export function BehaviorsPanel({ fontData, glyph }: BehaviorsPanelProps) {
     if (!unusedGlyphPrompt) return
     try {
       unusedGlyphPrompt.deleteBehavior()
-      deleteGlyph(unusedGlyphPrompt.glyphId)
+      await deleteGlyphsWithUndo([unusedGlyphPrompt.glyphId])
       await flushCurrentDraft()
       closeUnusedGlyphDialog()
     } catch (error) {

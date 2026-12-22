@@ -147,41 +147,45 @@ const createRenamedGlyph = (
 })
 
 export const buildGlyphActions = (set: ImmerSet) => ({
-  deleteGlyph: (glyphId: string) =>
+  deleteGlyphs: (glyphIds: string[]) =>
     set((state) => {
-      if (!state.fontData?.glyphs[glyphId]) {
+      const fontData = state.fontData
+      const deletedIds = new Set(glyphIds.filter((id) => fontData?.glyphs[id]))
+      if (!fontData || deletedIds.size === 0) {
         return
       }
 
-      delete state.fontData.glyphs[glyphId]
-      if (state.fontData.glyphOrder) {
-        state.fontData.glyphOrder = state.fontData.glyphOrder.filter(
-          (id) => id !== glyphId
+      for (const glyphId of deletedIds) {
+        delete fontData.glyphs[glyphId]
+        markGlyphDeleted(state, glyphId)
+      }
+      if (fontData.glyphOrder) {
+        fontData.glyphOrder = fontData.glyphOrder.filter(
+          (id) => !deletedIds.has(id)
         )
       }
-      state.editorGlyphIds = state.editorGlyphIds.filter((id) => id !== glyphId)
+      state.editorGlyphIds = state.editorGlyphIds.filter(
+        (id) => !deletedIds.has(id)
+      )
       syncEditorTextFromGlyphIds(state)
       state.editorTextCursorIndex = clampEditorCursorIndex(
         state,
         state.editorTextCursorIndex
       )
-      if (state.selectedGlyphId === glyphId) {
+      if (state.selectedGlyphId && deletedIds.has(state.selectedGlyphId)) {
         const fallbackGlyphId =
           state.editorGlyphIds[Math.max(0, state.editorTextCursorIndex - 1)] ??
           state.editorGlyphIds[0] ??
-          Object.keys(state.fontData.glyphs)[0] ??
+          Object.keys(fontData.glyphs)[0] ??
           null
         state.selectedGlyphId = fallbackGlyphId
-        state.editorActiveGlyphIndex = state.editorGlyphIds.indexOf(
-          fallbackGlyphId ?? ''
+        state.editorActiveGlyphIndex = Math.max(
+          0,
+          state.editorGlyphIds.indexOf(fallbackGlyphId ?? '')
         )
-        if (state.editorActiveGlyphIndex < 0) {
-          state.editorActiveGlyphIndex = 0
-        }
       }
       state.selectedNodeIds = []
       state.selectedSegment = null
-      markGlyphDeleted(state, glyphId)
       syncFilteredGlyphList(state)
     }),
 
