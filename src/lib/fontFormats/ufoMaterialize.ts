@@ -206,6 +206,7 @@ export async function* materializeUfoTree(
           source: ufo.source,
           contents: layerContents,
           glyphIds: layerGlyphIds.slice(start, start + GLYPH_LOAD_BATCH_SIZE),
+          layerIds: ufo.layerIds,
           targetLayer: layer,
         })
 

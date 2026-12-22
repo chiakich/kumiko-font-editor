@@ -12,6 +12,7 @@ import {
   type Designspace,
 } from '@/lib/fontFormats/designspace'
 import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
+import { sortRulesAsLayers } from '@/lib/fontFormats/bracketAlternates'
 import { parseUfoColor } from '@/lib/color/kumikoColor'
 import { KUMIKO_VERTICAL_KERNING_LIB_KEY } from '@/lib/fontFormats/fontInfoSettings'
 import {
@@ -113,6 +114,13 @@ const getBracketLayerId = (
   }
   return substitution.with
 }
+
+const isSameDrawing = (
+  a: UfoGlyphRecord,
+  b: UfoGlyphRecord | undefined
+): boolean =>
+  JSON.stringify([a.advance.width, a.contours, a.components, a.anchors]) ===
+  JSON.stringify([b?.advance.width, b?.contours, b?.components, b?.anchors])
 
 const uniqueLayerId = (
   layers: Record<string, GlyphLayerData>,
@@ -324,55 +332,66 @@ export const buildMultiMasterFontData = (
       layerOrder.push(layerId)
     }
 
-    for (const { rule, substitution } of bracketSubstitutions) {
-      if (substitution.name !== glyphId) {
-        continue
-      }
-      const substituteMaster =
-        regularMasters.find((master) =>
-          master.recordsByName.has(substitution.with)
-        ) ?? defaultMaster
-      const record = substituteMaster.recordsByName.get(substitution.with)
-      if (!record) {
-        continue
-      }
-      const layerId = uniqueLayerId(
-        layers,
-        getBracketLayerId(rule, substitution)
+    const ownSubstitutions = sortRulesAsLayers(
+      bracketSubstitutions.filter(
+        ({ substitution }) => substitution.name === glyphId
+      ),
+      ({ rule }) => ruleConditionsToBracketAxisRules(rule.conditions)
+    )
+    for (const { rule, substitution } of ownSubstitutions) {
+      const drawnMasters = regularMasters.filter((master) =>
+        master.recordsByName.has(substitution.with)
       )
-      layers[layerId] = {
-        id: layerId,
-        name: layerId,
-        type: 'bracket',
-        associatedMasterId: substituteMaster.sourceId,
-        bracketAxisRules: ruleConditionsToBracketAxisRules(rule.conditions),
-        sourceData: {
-          ufo: {
-            ufoId: record.ufoId,
-            layerId: record.layerId,
-            glyphDir: getGlyphDirForLayer(
-              substituteMaster.metadata,
-              record.layerId
-            ),
-            fileName: record.fileName,
-            sourceHash: record.sourceHash,
-            remoteBlobSha: record.remoteBlobSha ?? null,
-            note: record.note,
-            lib: record.lib,
-            glifStyle: record.glifStyle ?? null,
+      // A master whose normal layer is used there needs no layer of its own.
+      const changedMasters = drawnMasters.filter(
+        ({ recordsByName }) =>
+          ownSubstitutions.length > 1 ||
+          !isSameDrawing(
+            recordsByName.get(substitution.with)!,
+            recordsByName.get(glyphId)
+          )
+      )
+      const bracketId = getBracketLayerId(rule, substitution)
+      for (const [index, master] of (changedMasters.length > 0
+        ? changedMasters
+        : drawnMasters.slice(0, 1)
+      ).entries()) {
+        const record = master.recordsByName.get(substitution.with)!
+        const layerId = uniqueLayerId(
+          layers,
+          index === 0 ? bracketId : `${bracketId} (${master.sourceId})`
+        )
+        layers[layerId] = {
+          id: layerId,
+          name: layerId,
+          type: 'bracket',
+          associatedMasterId: master.sourceId,
+          bracketAxisRules: ruleConditionsToBracketAxisRules(rule.conditions),
+          sourceData: {
+            ufo: {
+              ufoId: record.ufoId,
+              layerId: record.layerId,
+              glyphDir: getGlyphDirForLayer(master.metadata, record.layerId),
+              fileName: record.fileName,
+              sourceHash: record.sourceHash,
+              remoteBlobSha: record.remoteBlobSha ?? null,
+              note: record.note,
+              lib: record.lib,
+              glifStyle: record.glifStyle ?? null,
+            },
           },
-        },
-        image: record.image
-          ? {
-              ...record.image,
-              color: parseUfoColor(record.image.color),
-            }
-          : null,
-        background:
-          substituteMaster.backgroundByGlyphName.get(substitution.with) ?? null,
-        ...glyphRecordToLayerContent(record, substituteMaster.resolveBounds),
+          image: record.image
+            ? {
+                ...record.image,
+                color: parseUfoColor(record.image.color),
+              }
+            : null,
+          background:
+            master.backgroundByGlyphName.get(substitution.with) ?? null,
+          ...glyphRecordToLayerContent(record, master.resolveBounds),
+        }
+        layerOrder.push(layerId)
       }
-      layerOrder.push(layerId)
     }
 
     glyphs[glyphId] = {
