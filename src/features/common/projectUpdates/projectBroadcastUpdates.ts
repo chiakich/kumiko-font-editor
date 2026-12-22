@@ -27,16 +27,20 @@ export const reportSaveConflict = () => {
   })
 }
 
+// Returns false when the message needs a full reload instead.
 const mergeSavedGlyphs = (message: ProjectDraftSavedMessage) =>
   runBetweenDraftSaves(message.projectId, async () => {
     const { projectId } = message
+    if (message.projectChanged && !useStore.getState().hasSaveConflict) {
+      return false
+    }
     const [glyphs, unsentGlyphIds] = await Promise.all([
       loadProjectGlyphGeometryClosure(projectId, message.glyphIds),
       listSyncDirtyKumikoGlyphIds(projectId),
     ])
     const store = useStore.getState()
     if (store.projectId !== projectId) {
-      return
+      return true
     }
     // Something may have been edited here while the glyphs were read.
     if (getProjectBroadcastAction(store, message) === 'conflict') {
@@ -64,6 +68,7 @@ const mergeSavedGlyphs = (message: ProjectDraftSavedMessage) =>
       [...new Set([...store.localDirtyGlyphIds, ...unsentGlyphIds])],
       store.localDeletedGlyphIds
     )
+    return true
   })
 
 export const applyProjectBroadcast = async (
@@ -78,8 +83,10 @@ export const applyProjectBroadcast = async (
     reportSaveConflict()
   }
   // Settling a conflict loads the project again, so settings can wait.
-  if (action !== 'reload' || store.hasSaveConflict) {
-    await mergeSavedGlyphs(message)
+  if (
+    (action !== 'reload' || store.hasSaveConflict) &&
+    (await mergeSavedGlyphs(message))
+  ) {
     return
   }
   const isReloaded = await reloadAroundUnsavedGlyphs(

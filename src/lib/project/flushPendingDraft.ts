@@ -168,14 +168,17 @@ export const withDraftSavesHeld = async <T>(
   }
 }
 
-// No save can finish while the task runs, so what it reads stays current.
+// No save or sync can finish while the task runs, so what it reads stays current.
 export const runBetweenDraftSaves = async <T>(
   projectId: string,
   task: () => Promise<T>
 ) => {
-  const previous = projectFlushChains.get(projectId)
+  const previous = [
+    projectFlushChains.get(projectId),
+    projectReplacements.get(projectId),
+  ]
   const current = (async () => {
-    await previous?.catch(() => {})
+    await Promise.allSettled(previous)
     return task()
   })()
   projectFlushChains.set(projectId, current)

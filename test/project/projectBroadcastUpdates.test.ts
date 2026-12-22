@@ -10,6 +10,7 @@ import {
   flushCurrentDraft,
   requireSavedDraft,
 } from '@/hooks/useFlushCurrentDraft'
+import { replaceOpenProject } from '@/features/common/glyphInspector/utils/reloadProject'
 import { saveDraftSnapshot } from '@/lib/project/draftSave'
 import type { ProjectDraftSavedMessage } from '@/lib/project/projectBroadcast'
 import {
@@ -20,6 +21,24 @@ import {
 import { useStore } from '@/store'
 
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
+const heldRead = vi.hoisted(() => ({
+  hold: null as null | { wait: Promise<void>; onRead: () => void },
+}))
+vi.mock('@/lib/project/projectRepository', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@/lib/project/projectRepository')>()
+  return {
+    ...original,
+    loadProjectDraftMetadata: async (id: string) => {
+      const draft = await original.loadProjectDraftMetadata(id)
+      const { hold } = heldRead
+      heldRead.hold = null
+      hold?.onRead()
+      await hold?.wait
+      return draft
+    },
+  }
+})
 vi.mock('@/lib/project/draftSaveWorkerClient', async () => {
   const { saveDraftSnapshot: save } = await import('@/lib/project/draftSave')
   return {
@@ -109,6 +128,16 @@ const saveInOtherTab = async (
     glyphEditTimes: {},
     selectedLayerId: null,
   })
+}
+
+// The next read of the project takes until it is released.
+const holdNextRead = () => {
+  let release = () => {}
+  const wait = new Promise<void>((resolve) => (release = resolve))
+  const isRead = new Promise<void>((onRead) => {
+    heldRead.hold = { wait, onRead }
+  })
+  return { isRead, release }
 }
 
 beforeEach(async () => {
@@ -240,4 +269,52 @@ it('keeps new settings when a glyph is saved at the same time', async () => {
     await Promise.all([saveInOtherTab([], { unitsPerEm }), flushCurrentDraft()])
     expect(await savedUnitsPerEm()).toBe(unitsPerEm)
   }
+})
+
+it('loads settings that arrive while a conflict is being settled', async () => {
+  store().updateGlyphMetrics('A', { width: 700 })
+  await saveInOtherTab([makeGlyph('A', 640)])
+  await applyProjectBroadcast(message({ glyphIds: ['A'] }))
+
+  const read = holdNextRead()
+  const retry = retrySave()
+  await read.isRead
+  heldRead.hold = null
+  await saveInOtherTab([], { unitsPerEm: 2048 })
+  const update = applyProjectBroadcast(message({ projectChanged: true }))
+  read.release()
+  await Promise.all([retry, update])
+  expect(store().hasSaveConflict).toBe(false)
+  expect(store().fontData!.unitsPerEm).toBe(2048)
+})
+
+it('keeps a sync here from being covered by an earlier read', async () => {
+  let isSynced = () => {}
+  const syncing = new Promise<void>((resolve) => (isSynced = resolve))
+  const sync = replaceOpenProject('p', async () => {
+    await syncing
+    await saveInOtherTab([], { unitsPerEm: 3000 })
+  })
+  const read = holdNextRead()
+  const update = applyProjectBroadcast(message({ projectChanged: true }))
+  await Promise.race([
+    read.isRead,
+    new Promise((resolve) => setTimeout(resolve, 20)),
+  ])
+  isSynced()
+  await Promise.race([sync, new Promise((resolve) => setTimeout(resolve, 50))])
+  read.release()
+  await Promise.all([sync, update])
+  expect(store().fontData!.unitsPerEm).toBe(3000)
+})
+
+it('does not replace the project while a conflict is open', async () => {
+  store().updateGlyphMetrics('B', { width: 700 })
+  await saveInOtherTab([makeGlyph('B', 640)])
+  await applyProjectBroadcast(message({ glyphIds: ['B'] }))
+  const replace = vi.fn(async () => {})
+  await expect(replaceOpenProject('p', replace)).rejects.toThrow()
+  expect(replace).not.toHaveBeenCalled()
+  expect(widthOf('B')).toBe(700)
+  expect(store().dirtyGlyphIds).toEqual(['B'])
 })

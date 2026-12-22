@@ -123,8 +123,15 @@ export const replaceOpenProject = <T>(
   projectId: string,
   replace: () => Promise<T>
 ) =>
-  withDraftSavesHeld(projectId, () =>
-    replace().finally(async () => {
+  withDraftSavesHeld(projectId, () => {
+    // Can start after this was asked for; the reload would drop those changes.
+    const { hasSaveConflict, persistenceError } = useStore.getState()
+    if (hasSaveConflict) {
+      return Promise.reject(
+        new Error(persistenceError ?? 'Unable to save project draft.')
+      )
+    }
+    return replace().finally(async () => {
       publishProjectDraftSaved({
         projectId,
         revision: null,
@@ -144,4 +151,4 @@ export const replaceOpenProject = <T>(
         throw error
       }
     })
-  )
+  })
