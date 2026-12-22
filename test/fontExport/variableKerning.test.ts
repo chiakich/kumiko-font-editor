@@ -347,6 +347,15 @@ json.dumps([
 
 it.each([
   ['Test Bold', 700, {}, ['Test', 'Bold', 'Test Bold', 700]],
+  ['Test-Regular', 400, {}, ['Test', 'Regular', 'Test Regular', 400]],
+  ['master.TestVF-Light', 0, {}, ['Test Light', 'Regular', 'Test Light', 300]],
+  [
+    'Test Condensed ExtraLight',
+    0,
+    {},
+    ['Test Condensed ExtraLight', 'Regular', 'Test Condensed ExtraLight', 200],
+  ],
+  ['Light Master', 0, {}, ['Test', 'Regular', 'Test Regular', 400]],
   ['Master 1', 300, {}, ['Test Light', 'Regular', 'Test Light', 300]],
   ['Default', 0, {}, ['Test', 'Regular', 'Test Regular', 400]],
   [

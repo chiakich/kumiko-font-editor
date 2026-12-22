@@ -173,6 +173,9 @@ const getInstanceStyle = (
   }
 }
 
+const STYLE_WORD =
+  /^(?:(?:extra|ultra|semi|demi|thin|light|normal|regular|medium|bold|black|heavy|condensed|narrow|expanded|extended|italic|oblique)+|w[1-9]|標準體?|标准体?|粗體|粗体)$/i
+
 const getSourceStyle = (
   { axes, fontInfo }: Pick<FontData, 'axes' | 'fontInfo'>,
   source: FontSource
@@ -181,23 +184,23 @@ const getSourceStyle = (
   if (localizedNames?.preferredSubfamily ?? localizedNames?.fontSubfamily) {
     return {}
   }
-  const name = source.name.startsWith(familyName)
-    ? source.name.slice(familyName.length).trim()
-    : source.name
-  // Masters are often called "Default" or "Master 1".
-  const isStyle =
-    /(italic|oblique)$/i.test(name) ||
-    [name, ...name.split(/[\s-]+/)].some(getWeightClassByName)
+  const words = (
+    source.name.startsWith(familyName)
+      ? source.name.slice(familyName.length)
+      : source.name
+  )
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+  // "NotoSansTC-Light" has a style at the end; "Default" and "Master 1" do not.
+  const name = words
+    .slice(words.findLastIndex((word) => !STYLE_WORD.test(word)) + 1)
+    .join(' ')
   const weightClass =
     (customData?.openTypeOS2WeightClass as number | undefined) ??
-    (isStyle ? getWeightClassByName(name) : undefined) ??
+    [name, ...name.split(' ')].map(getWeightClassByName).find(Boolean) ??
     getWeightAtLocation(axes, source.location)
   return {
-    styleName: isStyle
-      ? name
-      : weightClass
-        ? getWeightName(weightClass)
-        : undefined,
+    styleName: name || (weightClass && getWeightName(weightClass)) || undefined,
     weightClass,
   }
 }
