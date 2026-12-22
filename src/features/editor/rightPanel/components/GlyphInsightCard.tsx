@@ -1,6 +1,7 @@
 import {
   Badge,
   Box,
+  Button,
   HStack,
   Heading,
   Spinner,
@@ -17,6 +18,12 @@ import {
   RADAR_RELIABLE_SAMPLES,
   RADAR_SUSPECT_SCORE,
 } from '@/lib/qualityCheck/qualityRadar'
+import { withoutDismissed } from '@/lib/qualityCheck/qualityDismissals'
+import {
+  dismissEvaluation,
+  restoreDismissed,
+  useQualityDismissals,
+} from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 
 const MAX_VISIBLE_ADVICES = 4
@@ -53,12 +60,20 @@ function AdviceRow({ advice }: { advice: RadarAdvice }) {
 export function GlyphInsightCard() {
   const insight = useGlyphInsight()
 
+  const dismissals = useQualityDismissals()
+  const dismissed = insight.evaluation
+    ? dismissals[insight.evaluation.glyphId]
+    : undefined
+  const evaluation = useMemo(
+    () => insight.evaluation && withoutDismissed(insight.evaluation, dismissed),
+    [dismissed, insight.evaluation]
+  )
   const advices = useMemo(
-    () => insight.evaluation?.reasons.map(buildRadarAdvice) ?? [],
-    [insight.evaluation]
+    () => evaluation?.reasons.map(buildRadarAdvice) ?? [],
+    [evaluation]
   )
   // Same cut as the suspect list, so the card and the modal agree.
-  const isSuspect = (insight.evaluation?.score ?? 0) >= RADAR_SUSPECT_SCORE
+  const isSuspect = (evaluation?.score ?? 0) >= RADAR_SUSPECT_SCORE
 
   if (insight.status === 'idle') {
     return null
@@ -70,7 +85,7 @@ export function GlyphInsightCard() {
         <Heading size="sm" textTransform="uppercase" color="foreground">
           品質提示
         </Heading>
-        {insight.status === 'ready' && insight.evaluation ? (
+        {insight.status === 'ready' && evaluation ? (
           <Badge colorPalette={isSuspect ? 'orange' : 'green'}>
             {isSuspect ? `${advices.length} 項建議` : '良好'}
           </Badge>
@@ -89,14 +104,16 @@ export function GlyphInsightCard() {
         </Text>
       ) : (
         <Stack gap={3}>
-          {!insight.evaluation ? (
+          {!evaluation ? (
             <Text fontSize="xs" color="mutedForeground">
               部件字形天生偏向一側，不跟完整的字比較。
             </Text>
           ) : advices.length === 0 ? (
-            <Text fontSize="xs" color="mutedForeground">
-              這個字的邊界、比例、墨量與重心都落在這套字的常見範圍內。
-            </Text>
+            dismissed ? null : (
+              <Text fontSize="xs" color="mutedForeground">
+                這個字的邊界、比例、墨量與重心都落在這套字的常見範圍內。
+              </Text>
+            )
           ) : (
             <Stack gap={2.5}>
               {isSuspect ? null : (
@@ -117,10 +134,32 @@ export function GlyphInsightCard() {
                   其餘 {advices.length - MAX_VISIBLE_ADVICES} 項已省略。
                 </Text>
               ) : null}
+              <Button
+                size="xs"
+                variant="outline"
+                alignSelf="flex-start"
+                onClick={() => dismissEvaluation(evaluation)}
+              >
+                這不是問題
+              </Button>
             </Stack>
           )}
-          {insight.evaluation &&
-          insight.sampleCount < RADAR_RELIABLE_SAMPLES ? (
+          {evaluation && dismissed ? (
+            <HStack justify="space-between">
+              <Text fontSize="xs" color="mutedForeground">
+                已把部分差異標記為不是問題，偏得更多時才會再提示。
+              </Text>
+              <Button
+                size="xs"
+                variant="ghost"
+                flexShrink={0}
+                onClick={() => restoreDismissed([evaluation.glyphId])}
+              >
+                還原
+              </Button>
+            </HStack>
+          ) : null}
+          {evaluation && insight.sampleCount < RADAR_RELIABLE_SAMPLES ? (
             <Text fontSize="xs" color="mutedForeground">
               目前只有 {insight.sampleCount}{' '}
               個漢字可比較，部分項目還量不準，沒有提示不代表沒有問題。

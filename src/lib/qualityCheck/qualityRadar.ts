@@ -133,7 +133,7 @@ export const RADAR_SUSPECT_SCORE = 1
 // Below this, many cohorts are still too small to judge and misses are common.
 export const RADAR_RELIABLE_SAMPLES = 300
 /** 單一特徵計分時 |z| 封頂，避免極端字以天文數字霸佔排名 */
-const RADAR_Z_CAP = 8
+export const RADAR_Z_CAP = 8
 const MIN_RADAR_SAMPLES = 20
 /**
  * peer-mismatch 折扣強度：字的複雜度在視窗內 |z| 每超出 1 一個單位，

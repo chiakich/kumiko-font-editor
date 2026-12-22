@@ -341,6 +341,7 @@ export function SuspectRow({
   glyphIdByCharacter,
   expanded,
   onToggleExpanded,
+  onDismiss,
   onLocateGlyph,
 }: {
   evaluation: RadarGlyphEvaluation
@@ -349,6 +350,7 @@ export function SuspectRow({
   glyphIdByCharacter: Map<string, string>
   expanded: boolean
   onToggleExpanded: (glyphId: string) => void
+  onDismiss: (evaluation: RadarGlyphEvaluation) => void
   onLocateGlyph: (glyphId: string) => void
 }) {
   return (
@@ -422,17 +424,30 @@ export function SuspectRow({
             </HStack>
           </Stack>
         </HStack>
-        <Button
-          size="xs"
-          variant="outline"
-          flexShrink={0}
-          onClick={(event) => {
-            event.stopPropagation()
-            onLocateGlyph(evaluation.glyphId)
-          }}
-        >
-          定位
-        </Button>
+        <HStack gap={2} flexShrink={0}>
+          {evaluation.reasons.length > 0 ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={(event) => {
+                event.stopPropagation()
+                onDismiss(evaluation)
+              }}
+            >
+              不是問題
+            </Button>
+          ) : null}
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={(event) => {
+              event.stopPropagation()
+              onLocateGlyph(evaluation.glyphId)
+            }}
+          >
+            定位
+          </Button>
+        </HStack>
       </HStack>
       {expanded ? (
         <Stack gap={2} px={3} pb={3} pl={12}>
