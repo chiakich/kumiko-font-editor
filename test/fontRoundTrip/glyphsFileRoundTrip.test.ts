@@ -530,3 +530,117 @@ it('reads octal escapes and keys that are numbers', async () => {
     { name: 'Axis Mappings', value: { wght: { 400: 80 } } },
   ])
 })
+
+const INFO = {
+  2: `copyright = "(c) Test"; designer = "A, B"; manufacturerURL = "https://example.com";
+customParameters = ( { name = license; value = OFL; }, { name = vendorID; value = TEST; }, { name = fsType; value = ( 1 ); } );`,
+  3: `properties = (
+{ key = copyrights; values = ( { language = DEU; value = "(c) Prüfung"; }, { language = dflt; value = "(c) Test"; } ); },
+{ key = designers; values = ( { language = dflt; value = "A, B"; } ); },
+{ key = manufacturerURL; value = "https://example.com"; },
+{ key = licenses; values = ( { language = ENG; value = OFL; } ); },
+{ key = vendorID; value = TEST; } );`,
+}
+const INFO_TEXTS = {
+  familyName: 'Test Sans',
+  copyright: '(c) Test',
+  designer: 'A, B',
+  manufacturerURL: 'https://example.com',
+  licenseDescription: 'OFL',
+  vendorID: 'TEST',
+  versionMajor: 2,
+  versionMinor: 5,
+}
+const withInfo = (version: 2 | 3) =>
+  FILES[version].replace('unitsPerEm', `${INFO[version]}\nunitsPerEm`)
+
+it.each([2, 3] as const)(
+  'reads and writes the font info of a Glyphs %i file',
+  async (version) => {
+    const text = withInfo(version)
+    expect((await read(text)).fontData.fontInfo).toEqual({
+      ...INFO_TEXTS,
+      customData: {},
+    })
+    await save(text, `info-${version}`)
+    const same = parse(await exportAs(`info-${version}`, version))
+    const before = parse(text)
+    expect(same.properties).toEqual(before.properties)
+    expect(same.copyright).toEqual(before.copyright)
+    expect(same.customParameters).toEqual(before.customParameters ?? [])
+
+    const other = await exportAs(`info-${version}`, version === 2 ? 3 : 2)
+    expect((await read(other)).fontData.fontInfo).toEqual({
+      ...INFO_TEXTS,
+      customData: {},
+    })
+  }
+)
+
+it.each([2, 3] as const)(
+  'writes edited font info to version %i',
+  async (version) => {
+    await save(withInfo(version), `info-edited-${version}`, (fontData) => ({
+      ...fontData,
+      unitsPerEm: 2048,
+      fontInfo: {
+        ...fontData.fontInfo!,
+        copyright: '(c) New',
+        designer: undefined,
+        trademark: 'Test is a trademark',
+        versionMinor: 12,
+      },
+    }))
+    const text = await exportAs(`info-edited-${version}`, version)
+    const rest: Partial<typeof INFO_TEXTS> = { ...INFO_TEXTS }
+    delete rest.designer
+    const { fontData } = await read(text)
+    expect(fontData.unitsPerEm).toBe(2048)
+    expect(fontData.fontInfo).toEqual({
+      ...rest,
+      copyright: '(c) New',
+      trademark: 'Test is a trademark',
+      versionMinor: 12,
+      customData: {},
+    })
+    if (version === 3) expect(text).toContain('(c) Prüfung')
+  }
+)
+
+it('keeps font info of the file that an older project did not read', async () => {
+  await save(withInfo(2), 'info-old', (fontData) => ({
+    ...fontData,
+    fontInfo: { familyName: 'Test Sans', customData: {} },
+  }))
+  const document = parse(await exportAs('info-old', 2))
+  expect(document).toMatchObject({ copyright: '(c) Test', versionMinor: 5 })
+})
+
+it('keeps disabled code, notes and labels of features', async () => {
+  const fields = `classes = ( { code = "A B"; disabled = 1; name = Off; } );
+featurePrefixes = ( { code = "lookup off { sub A by B; } off;\\n"; disabled = 1; name = Old; notes = why; } );
+features = ( { code = "sub A B by AB;\\n"; tag = liga; }, { code = ""; disabled = 1; tag = dlig; }, { code = "sub A by B;\\n"; disabled = 1; labels = ( { language = dflt; value = "Round A"; } ); tag = ss01; } );`
+  const text = FILES[3].replace(FEATURES[3], fields)
+  const pick = ({ classes, featurePrefixes, features }: GlyphsDocument) => ({
+    classes,
+    featurePrefixes,
+    features,
+  })
+  const { fontData } = await read(text)
+  expect(generateFea(fontData.openTypeFeatures!).text).not.toContain('off')
+  await save(text, 'extras')
+  expect(pick(parse(await exportAs('extras', 3)))).toEqual(pick(parse(text)))
+
+  await save(text, 'extras-edited', (data) => ({
+    ...data,
+    openTypeFeatures: {
+      ...data.openTypeFeatures!,
+      lookups: data.openTypeFeatures!.lookups.slice(0, 1),
+    },
+  }))
+  const edited = pick(parse(await exportAs('extras-edited', 3)))
+  expect(edited.classes).toEqual(pick(parse(text)).classes)
+  expect(edited.featurePrefixes).toContainEqual(
+    (parse(text).featurePrefixes as unknown[])[0]
+  )
+})

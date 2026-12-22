@@ -4,6 +4,7 @@ import {
   readGlyphsLayerPlace,
   type G2AxisField,
 } from '@/lib/fontFormats/glyphsAxes'
+import { readGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import {
   getGlyphsFormatVersion,
   getGlyphsMasterId,
@@ -1328,7 +1329,11 @@ export const buildFontDataFromGlyphsDocument = (
     sources,
     unitsPerEm,
     ...(openTypeFeatures ? { openTypeFeatures } : {}),
-    ...(familyName ? { fontInfo: { familyName, customData: {} } } : {}),
+    fontInfo: {
+      ...(familyName && { familyName }),
+      ...readGlyphsFontInfo(document),
+      customData: {},
+    },
     ...readGlyphsKerning(
       document,
       rawGlyphs,

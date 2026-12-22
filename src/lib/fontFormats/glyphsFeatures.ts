@@ -32,6 +32,19 @@ const asFlag = (value: OpenStepValue | undefined): boolean =>
 
 const FEATURE_TAG_PATTERN = /^[A-Za-z0-9]{4}$/
 
+// Notes, and the names of a stylistic set in Glyphs 3.
+const readExtras = ({ notes, labels }: Raw) => ({
+  ...(asText(notes) ? { glyphsNotes: asText(notes) } : {}),
+  ...(Array.isArray(labels) ? { glyphsLabels: labels } : {}),
+})
+
+const writeExtras = ({ meta }: Partial<RawFeatureSnippet> = {}) => ({
+  ...(typeof meta?.glyphsNotes === 'string' ? { notes: meta.glyphsNotes } : {}),
+  ...(Array.isArray(meta?.glyphsLabels)
+    ? { labels: meta.glyphsLabels as OpenStepValue[] }
+    : {}),
+})
+
 const indentFeatureBody = (code: string) =>
   code
     .replace(/\s+$/, '')
@@ -68,6 +81,7 @@ export const buildRawFeatureSnippetsFromGlyphsDocument = (
     const code = asText(entry.code).trim()
     if (!code) return
     snippets.push({
+      ...(asFlag(entry.disabled) ? { disabled: true } : {}),
       id: makeUniqueId(`snippet_class_${toStableIdPart(name)}`),
       kind: 'prefix',
       name: `@${name}`,
@@ -76,6 +90,7 @@ export const buildRawFeatureSnippetsFromGlyphsDocument = (
         glyphsKind: 'class',
         glyphsName: name,
         ...(asFlag(entry.automatic) ? { glyphsAutomatic: true } : {}),
+        ...readExtras(entry),
       },
     })
   })
@@ -84,6 +99,7 @@ export const buildRawFeatureSnippetsFromGlyphsDocument = (
     const code = asText(entry.code).trim()
     if (!code) return
     snippets.push({
+      ...(asFlag(entry.disabled) ? { disabled: true } : {}),
       id: makeUniqueId(`snippet_prefix_${toStableIdPart(name)}`),
       kind: 'prefix',
       name,
@@ -92,25 +108,27 @@ export const buildRawFeatureSnippetsFromGlyphsDocument = (
         glyphsKind: 'prefix',
         glyphsName: name,
         ...(asFlag(entry.automatic) ? { glyphsAutomatic: true } : {}),
+        ...readExtras(entry),
       },
     })
   })
   ;(document.features ?? []).map(asRecord).forEach((entry, index) => {
     const tag = asText(entry.tag) || asText(entry.name)
     const code = asText(entry.code).replace(/\s+$/, '')
-    if (!FEATURE_TAG_PATTERN.test(tag) || !code.trim()) return
-    const notes = asText(entry.notes)
+    const isDisabled = asFlag(entry.disabled)
+    if (!FEATURE_TAG_PATTERN.test(tag)) return
+    if (!code.trim() && !isDisabled) return
     snippets.push({
       id: makeUniqueId(`snippet_feature_${toStableIdPart(tag)}`),
       kind: 'feature',
       tag,
       text: `feature ${tag} {\n${indentFeatureBody(code)}\n} ${tag};`,
-      ...(asFlag(entry.disabled) ? { disabled: true } : {}),
+      ...(isDisabled ? { disabled: true } : {}),
       meta: {
         glyphsKind: 'feature',
         glyphsIndex: index,
         ...(asFlag(entry.automatic) ? { glyphsAutomatic: true } : {}),
-        ...(notes ? { glyphsNotes: notes } : {}),
+        ...readExtras(entry),
       },
     })
   })
@@ -147,18 +165,19 @@ const buildFieldsFromSnippets = (
   }
 
   snippets.forEach((snippet, index) => {
-    const automatic =
-      snippet.meta?.glyphsAutomatic === true ? { automatic: 1 } : {}
+    const flags = {
+      ...(snippet.meta?.glyphsAutomatic === true ? { automatic: 1 } : {}),
+      ...(snippet.disabled ? { disabled: 1 } : {}),
+    }
+    const extras = writeExtras(snippet)
     if (snippet.kind === 'feature') {
       const tag = snippet.tag ?? `fea${index}`
+      const body = unwrapFeatureText(snippet.text)
       fields.features.push({
-        ...automatic,
-        ...(snippet.disabled ? { disabled: 1 } : {}),
+        ...flags,
         name: tag,
-        code: `${unwrapFeatureText(snippet.text)}\n`,
-        ...(typeof snippet.meta?.glyphsNotes === 'string'
-          ? { notes: snippet.meta.glyphsNotes }
-          : {}),
+        code: body.trim() ? `${body}\n` : '',
+        ...extras,
       })
       return
     }
@@ -171,16 +190,18 @@ const buildFieldsFromSnippets = (
           : (snippet.name?.replace(/^@/, '') ?? `Class${index + 1}`)
       if (classMatch) {
         fields.classes.push({
-          ...automatic,
+          ...flags,
           name,
           code: classMatch[1].trim(),
+          ...extras,
         })
         return
       }
     }
 
     fields.featurePrefixes.push({
-      ...automatic,
+      ...flags,
+      ...extras,
       name:
         (typeof snippet.meta?.glyphsName === 'string'
           ? snippet.meta.glyphsName
@@ -210,8 +231,13 @@ const snippetsDescribe = (
       )
     ).text
   return (
-    read(snippets.map((item) => ({ ...item, disabled: false }))) === expected ||
-    read(snippets) === expected
+    read(
+      snippets.map((item) =>
+        item.kind === 'feature' && unwrapFeatureText(item.text).trim()
+          ? { ...item, disabled: false }
+          : item
+      )
+    ) === expected || read(snippets) === expected
   )
 }
 
@@ -230,20 +256,27 @@ const buildFieldsFromRules = (
     .replace(/\s*\n\s*\n\s*/g, '\n')
     .trim()
   const tags = new Set(blocks.map(({ name }) => name))
-  const leftOut = snippets.filter(
-    ({ kind, tag, disabled }) =>
-      kind === 'feature' && disabled && !tags.has(tag ?? '')
+  const leftOut = buildFieldsFromSnippets(
+    snippets.filter(
+      ({ kind, tag, disabled }) =>
+        disabled && (kind !== 'feature' || !tags.has(tag ?? ''))
+    )
   )
+  const snippetByTag = new Map(snippets.map((item) => [item.tag, item]))
   return {
-    classes: [],
-    featurePrefixes: prefix ? [{ name: 'Kumiko', code: `${prefix}\n` }] : [],
+    classes: leftOut.classes,
+    featurePrefixes: [
+      ...(prefix ? [{ name: 'Kumiko', code: `${prefix}\n` }] : []),
+      ...leftOut.featurePrefixes,
+    ],
     features: [
       ...blocks.map(({ name, raw }) => ({
         ...(inactiveTags.has(name) ? { disabled: 1 } : {}),
         name,
         code: `${unwrapFeatureText(raw)}\n`,
+        ...writeExtras(snippetByTag.get(name)),
       })),
-      ...buildFieldsFromSnippets(leftOut).features,
+      ...leftOut.features,
     ],
   }
 }

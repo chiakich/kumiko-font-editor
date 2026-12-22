@@ -3,6 +3,7 @@ import {
   type OpenStepValue,
 } from '@/lib/fontFormats/glyphsDocument'
 import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
+import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import { writeGlyphsLayerPlace } from '@/lib/fontFormats/glyphsAxes'
 import {
   ONLY_MASTER_ID,
@@ -593,6 +594,10 @@ export const createBaseGlyphsDocument = (
   const listOf = (key: string) =>
     Array.isArray(metadata[key]) ? (metadata[key] as OpenStepValue[]) : []
   const featureFields = buildGlyphsFeatureFields(fontData.openTypeFeatures)
+  const sameVersionFields =
+    source?.formatVersion === formatVersion
+      ? (source.fields as GlyphsDocument)
+      : {}
   const { fields, masterIds } = buildGlyphsMasterFields({
     fontData,
     metadata,
@@ -600,9 +605,7 @@ export const createBaseGlyphsDocument = (
     source,
   })
   return {
-    ...(source?.formatVersion === formatVersion
-      ? (source.fields as GlyphsDocument)
-      : {}),
+    ...sameVersionFields,
     '.formatVersion': formatVersion === 3 ? 3 : undefined,
     familyName:
       fontData.fontInfo?.familyName ??
@@ -610,13 +613,8 @@ export const createBaseGlyphsDocument = (
         ? metadata.familyName
         : 'Untitled'),
     unitsPerEm:
-      typeof metadata.unitsPerEm === 'number'
-        ? metadata.unitsPerEm
-        : (fontData.unitsPerEm ?? 1000),
-    versionMajor:
-      typeof metadata.versionMajor === 'number' ? metadata.versionMajor : 1,
-    versionMinor:
-      typeof metadata.versionMinor === 'number' ? metadata.versionMinor : 0,
+      fontData.unitsPerEm ??
+      (typeof metadata.unitsPerEm === 'number' ? metadata.unitsPerEm : 1000),
     featurePrefixes:
       featureFields?.featurePrefixes ?? listOf('featurePrefixes'),
     classes: featureFields?.classes ?? listOf('classes'),
@@ -625,6 +623,12 @@ export const createBaseGlyphsDocument = (
       formatVersion
     ),
     ...fields,
+    ...(writeGlyphsFontInfo(
+      { ...sameVersionFields, customParameters: fields.customParameters },
+      fontData.fontInfo,
+      metadata,
+      formatVersion
+    ) as GlyphsDocument),
     // Projects from before kerning was read keep what the file had.
     ...(fontData.kerningPairs && {
       [formatVersion === 3 ? 'kerningLTR' : 'kerning']: buildGlyphsKerning(
