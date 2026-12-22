@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('paper', () => ({ default: {}, paper: {} }))
+vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 const mocks = vi.hoisted(() => ({
   applied: [] as string[],

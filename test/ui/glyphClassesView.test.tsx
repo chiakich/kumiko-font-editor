@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 // paper.js needs a canvas 2D context at import time; happy-dom has none.
-vi.mock('paper', () => ({ default: {}, paper: {} }))
+vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { GlyphClassesView } from '@/features/featureWorkspace/GlyphClassesView'

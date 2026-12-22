@@ -1,6 +1,6 @@
-import paper from 'paper'
 import type { PathData, PathNode } from '@/domain'
 import { isOffCurveNode, isOnCurveNode } from '@/domain/glyphGeometry'
+import { getPaper } from '@/lib/paperRuntime'
 import {
   collectPaperPaths,
   paperPathToPathData,
@@ -278,7 +278,7 @@ const displaceContour = (
 // into slivers. Returns null when nothing needed rebuilding, so callers keep
 // the structure-preserving displaced nodes. Rebuilt contours get new node ids.
 const cleanCrossingContours = (paths: PathData[]): PathData[] | null => {
-  const scope = new paper.PaperScope()
+  const scope = new (getPaper().PaperScope)()
   scope.setup(new scope.Size(1, 1))
 
   let rebuiltAny = false

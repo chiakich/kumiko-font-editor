@@ -1,6 +1,6 @@
-import paper from 'paper'
 import type { PathData, PathNode } from '@/domain'
 import { isOnCurveNode } from '@/domain/glyphGeometry'
+import { getPaper } from '@/lib/paperRuntime'
 
 export type PathBooleanOperation = 'union' | 'subtract' | 'intersect' | 'divide'
 
@@ -30,7 +30,7 @@ export const buildBooleanOperationPaths = (
     return []
   }
 
-  const scope = new paper.PaperScope()
+  const scope = new (getPaper().PaperScope)()
   scope.setup(new scope.Size(1, 1))
 
   const paperPaths = closedPaths.flatMap((path) => {
@@ -136,7 +136,7 @@ const rotateToFirstOnCurve = (nodes: PathNode[]) => {
 }
 
 export const collectPaperPaths = (item: paper.Item): paper.Path[] => {
-  if (item instanceof paper.Path) {
+  if (item instanceof getPaper().Path) {
     return item.segments.length > 1 ? [item] : []
   }
 

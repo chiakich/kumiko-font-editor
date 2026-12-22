@@ -1,3 +1,4 @@
+import '@/lib/registerPaper'
 import { ControlSlider, DesignPencil, Puzzle } from 'iconoir-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'

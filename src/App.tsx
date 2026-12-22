@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { preloadEditorLayout } from '@/features/common/viewTransition/preloadEditorLayout'
+import { preloadFontOverview } from '@/features/common/viewTransition/preloadFontOverview'
 import { OverviewReturnHeroOverlay } from '@/features/common/viewTransition/OverviewReturnHeroOverlay'
 import { useAutoDraftSave } from '@/hooks/useAutoDraftSave'
 import { useProjectBroadcastSync } from '@/hooks/useProjectBroadcastSync'
@@ -10,7 +11,7 @@ const Home = lazy(() =>
   import('@/features/home/Home').then((module) => ({ default: module.Home }))
 )
 const FontOverviewScreen = lazy(() =>
-  import('@/features/fontOverview/FontOverviewScreen').then((module) => ({
+  preloadFontOverview().then((module) => ({
     default: module.FontOverviewScreen,
   }))
 )

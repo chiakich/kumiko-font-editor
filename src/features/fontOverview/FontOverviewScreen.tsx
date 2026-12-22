@@ -1,3 +1,4 @@
+import '@/lib/registerPaper'
 import { toaster } from '@/components/ui/toaster'
 import { InfoCircle, Search, ViewGrid } from 'iconoir-react'
 import {

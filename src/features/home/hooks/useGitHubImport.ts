@@ -1,16 +1,15 @@
 import { useCallback, useState } from 'react'
-import {
-  importPreparedGitHubUfoRepo,
-  prepareGitHubUfoImport,
-  type PreparedGitHubUfoImport,
-} from '@/lib/github/githubImport'
+import type { PreparedGitHubUfoImport } from '@/lib/github/githubImport'
 import type { KumikoProjectSummary } from '@/lib/project/projectTypes'
 import {
   clearGitHubUrlParams,
   getGitHubRepoUrl,
 } from '@/features/home/utils/githubRepoUrl'
 import type { PendingGitHubImport } from '@/features/home/types'
-import { saveImportedUfoWorkspaceAsProject } from '@/features/home/utils/projectImport'
+import {
+  loadGitHubImport,
+  loadProjectImport,
+} from '@/features/home/utils/loadImporters'
 import type { LoadedKumikoProject } from '@/features/home/hooks/useProjectList'
 
 const getErrorMessage = (error: unknown) =>
@@ -63,6 +62,10 @@ export const useGitHubImport = (input: {
         clearUrlParamsOnImport?: boolean
       } = {}
     ) => {
+      const [
+        { importPreparedGitHubUfoRepo },
+        { saveImportedUfoWorkspaceAsProject },
+      ] = await Promise.all([loadGitHubImport(), loadProjectImport()])
       const importedUfoProject = await importPreparedGitHubUfoRepo(prepared, {
         designspacePath: options.designspacePath,
       })
@@ -90,6 +93,7 @@ export const useGitHubImport = (input: {
 
       setIsLoadingGitHub(true)
       try {
+        const { prepareGitHubUfoImport } = await loadGitHubImport()
         const prepared = await prepareGitHubUfoImport({
           repo: request.repo,
           ref: request.ref,

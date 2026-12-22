@@ -4,7 +4,7 @@ import { getShapingPreviewFontBuffer } from '@/features/common/openTypeFeatures/
 import { compileManagedFontFeatures } from '@/lib/openTypeFeatures/compileManagedFontFeatures'
 import { buildSfntInWorker } from '@/lib/fontFormats/previewSfntWorkerClient'
 
-vi.mock('paper', () => ({ default: {}, paper: {} }))
+vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 vi.mock('@/lib/fontFormats/previewSfntWorkerClient', () => ({
   buildSfntInWorker: vi.fn(async () => new ArrayBuffer(8)),
 }))

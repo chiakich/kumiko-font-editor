@@ -1,3 +1,4 @@
+import '@/lib/registerPaper'
 import { describe, expect, it } from 'vitest'
 import type { PathData, PathNode } from '@/domain'
 import { offsetGlyphPaths } from '@/lib/outlineOffset'
