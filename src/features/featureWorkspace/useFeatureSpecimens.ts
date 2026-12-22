@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   shapeTextWithHarfBuzz,
+  type GlyphSelector,
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
 import type { FontData } from '@/domain'
@@ -9,39 +10,41 @@ import {
   buildDisabledFeatureList,
   listPreviewFeatureToggles,
 } from '@/features/common/openTypeFeatures/utils/shapingPreviewModel'
-import { buildFeatureSpecimenGlyphs } from '@/features/common/openTypeFeatures/utils/featureSpecimen'
-import { PREVIEW_GLYPH_PLACEHOLDER } from '@/features/common/openTypeFeatures/utils/shapingPreviewTokens'
+import { buildFeatureSample } from '@/features/common/openTypeFeatures/utils/featureSpecimen'
+import {
+  buildPlaceholderText,
+  parsePreviewSegments,
+} from '@/features/common/openTypeFeatures/utils/shapingPreviewTokens'
+import { hasSameShape } from '@/features/common/openTypeFeatures/utils/shapedRun'
+import { findShapingLanguage } from '@/features/common/openTypeFeatures/utils/shapingLanguage'
 import type { ShapingPreviewRun } from '@/features/common/openTypeFeatures/hooks/useShapingPreview'
 
-// First kerning pair whose two sides resolve to real glyphs.
-const sampleProjectKerningPair = (fontData: FontData): string[] => {
-  const groups = fontData.kerningGroups ?? []
-  const resolve = (selector: {
-    kind: 'glyph' | 'class'
-    glyph?: string
-    classId?: string
-  }): string | null => {
-    if (selector.kind === 'glyph') {
-      return selector.glyph && fontData.glyphs[selector.glyph]
-        ? selector.glyph
-        : null
-    }
-    const group = groups.find(
-      (candidate) =>
-        candidate.id === selector.classId ||
-        candidate.name === selector.classId ||
-        `@${candidate.name}` === selector.classId
+// The first kerning pair whose two sides are characters.
+const sampleProjectKerningPair = (fontData: FontData): string => {
+  const groupByKey = new Map(
+    (fontData.kerningGroups ?? []).flatMap((group) => [
+      [group.id, group.glyphs] as const,
+      [group.name, group.glyphs] as const,
+      [`@${group.name}`, group.glyphs] as const,
+    ])
+  )
+  const resolve = (selector: GlyphSelector) =>
+    (selector.kind === 'glyph'
+      ? [selector.glyph]
+      : (groupByKey.get(selector.classId) ?? [])
     )
-    return group?.glyphs.find((glyphId) => fontData.glyphs[glyphId]) ?? null
-  }
+      .map((id) =>
+        Number.parseInt(fontData.glyphs[id]?.unicodes?.[0] ?? '', 16)
+      )
+      .find(Number.isFinite)
   for (const pair of fontData.kerningPairs ?? []) {
     const left = resolve(pair.left)
     const right = resolve(pair.right)
-    if (left && right && pair.value !== 0) {
-      return [left, right]
+    if (left !== undefined && right !== undefined && pair.value !== 0) {
+      return String.fromCodePoint(left, right)
     }
   }
-  return []
+  return ''
 }
 
 export interface FeatureSpecimen {
@@ -76,12 +79,18 @@ export const useFeatureSpecimens = (input: {
       'ltr',
       hasProjectKerning ? ['kern'] : []
     ).map((toggle) => {
-      let glyphs = buildFeatureSpecimenGlyphs(openTypeFeatures, toggle.tag)
-      // Synthesized kern has no IR rules; sample the first project pair.
-      if (glyphs.length === 0 && toggle.tag === 'kern' && fontData) {
-        glyphs = sampleProjectKerningPair(fontData)
+      const sample = fontData
+        ? buildFeatureSample(fontData, openTypeFeatures, toggle.tag)
+        : { text: '', language: null }
+      return {
+        tag: toggle.tag,
+        text:
+          sample.text ||
+          (toggle.tag === 'kern' && fontData
+            ? sampleProjectKerningPair(fontData)
+            : ''),
+        language: findShapingLanguage(openTypeFeatures, sample.language),
       }
-      return { tag: toggle.tag, glyphs }
     })
   }, [openTypeFeatures, fontData])
 
@@ -104,31 +113,19 @@ export const useFeatureSpecimens = (input: {
           if (cancelled) {
             return
           }
-          if (sample.glyphs.length === 0) {
+          if (!sample.text) {
             continue
           }
-          // Encoded sample glyphs enter as real characters so the feature can
-          // actually fire on them; only unencoded ones ride as tokens (which
-          // deliberately sit outside substitution — see shapingPreviewTokens).
-          let text = ''
-          const glyphTokens = new Map<number, string>()
-          for (const name of sample.glyphs) {
-            const unicode = fontData.glyphs[name]?.unicodes?.[0]
-            const codePoint = unicode
-              ? Number.parseInt(unicode, 16)
-              : Number.NaN
-            if (Number.isFinite(codePoint)) {
-              text += String.fromCodePoint(codePoint)
-            } else {
-              glyphTokens.set(text.length, name)
-              text += PREVIEW_GLYPH_PLACEHOLDER
-            }
-          }
+          const { text, tokensByCluster } = buildPlaceholderText(
+            parsePreviewSegments(sample.text)
+          )
           const shape = (features: string[]) =>
             shapeTextWithHarfBuzz(buffer, text, {
               features,
               includeGlyphShapes: true,
-              glyphTokens,
+              glyphTokens: tokensByCluster,
+              script: sample.language?.hbScript,
+              language: sample.language?.hbLanguage,
             })
           const [before, after] = await Promise.all([
             shape(allOff),
@@ -141,26 +138,13 @@ export const useFeatureSpecimens = (input: {
             continue
           }
           const unitsPerEm = after.unitsPerEm ?? 1000
-          byTag.set(sample.tag, {
+          const specimen = {
             before: { glyphs: before.glyphs, unitsPerEm },
             after: { glyphs: after.glyphs, unitsPerEm },
-            changed:
-              JSON.stringify(
-                before.glyphs.map((g) => [
-                  g.glyphId,
-                  g.xAdvance,
-                  g.xOffset,
-                  g.yOffset,
-                ])
-              ) !==
-              JSON.stringify(
-                after.glyphs.map((g) => [
-                  g.glyphId,
-                  g.xAdvance,
-                  g.xOffset,
-                  g.yOffset,
-                ])
-              ),
+          }
+          byTag.set(sample.tag, {
+            ...specimen,
+            changed: !hasSameShape(specimen.before, specimen.after),
           })
         }
         if (!cancelled) {

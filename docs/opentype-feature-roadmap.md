@@ -147,6 +147,19 @@ decode`）——`toPostScriptFontName` 在匯出層消毒（`fontBinaryFormat.ts
    直接編輯（selector 支援 `@ClassName`），其餘 rule kind 唯讀降級提示。
    contextual 等複雜 kind 仍待後續。
 
+### 工作區外框與總覽一致（2026-12）
+
+工作區改用與字符總覽相同的 `WorkspaceLayout` 三欄，手機上變成三個分頁：
+
+- 左欄 `FeatureNav`：依用途分組（`featureCatalog.ts`），顯示名稱而不只是 tag
+  （`featureNames`，中英各一份）。取代原本的 rail，也不再放開關。
+- 中欄：全部特性、單一特性、試打、字距表、字符類別。進入工作區先看到「全部特性」。
+- 右欄：各頁透過 `WorkspaceSidePanel` 放進自己的卡片。特性頁固定有即時對照
+  （`FeatureComparison`，範例文字由 `buildFeatureSample` 從規則產生），下面是設定
+  與收合的「技術資訊」（語言系統、lookup、原始段落）。
+
+兩種開關分開：「收進匯出的字型」只在特性頁，「預覽時套用」只在試打頁。
+
 ### 家族化檢視與 kern 資料層（2026-08，UI 討論第二輪）
 
 「不同特性需要不同檢視」以 lookup 家族落地，而非 per-tag 面板：

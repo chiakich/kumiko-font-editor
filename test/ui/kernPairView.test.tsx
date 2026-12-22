@@ -6,6 +6,7 @@ vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { SidePanelElementContext } from '@/features/featureWorkspace/sidePanelElement'
 import { KernPairView } from '@/features/featureWorkspace/KernPairView'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
 import { useStore } from '@/store'
@@ -33,7 +34,9 @@ describe('KernPairView', () => {
       <KernPairView
         fontData={useStore.getState().fontData!}
         state={createEmptyOpenTypeFeaturesState()}
+        orientation="horizontal"
         onOpenIrKern={vi.fn()}
+        onOrientationChange={vi.fn()}
         onPreviewText={vi.fn()}
       />
     )
@@ -63,7 +66,9 @@ describe('KernPairView', () => {
       <KernPairView
         fontData={useStore.getState().fontData!}
         state={createEmptyOpenTypeFeaturesState()}
+        orientation="horizontal"
         onOpenIrKern={vi.fn()}
+        onOrientationChange={vi.fn()}
         onPreviewText={vi.fn()}
       />
     )
@@ -80,14 +85,18 @@ describe('KernPairView', () => {
     const user = userEvent.setup()
     const onPreviewText = vi.fn()
     renderWithProviders(
-      <KernPairView
-        fontData={useStore.getState().fontData!}
-        state={createEmptyOpenTypeFeaturesState()}
-        onOpenIrKern={vi.fn()}
-        onPreviewText={onPreviewText}
-      />
+      <SidePanelElementContext value={document.body}>
+        <KernPairView
+          fontData={useStore.getState().fontData!}
+          state={createEmptyOpenTypeFeaturesState()}
+          orientation="horizontal"
+          onOpenIrKern={vi.fn()}
+          onOrientationChange={vi.fn()}
+          onPreviewText={onPreviewText}
+        />
+      </SidePanelElementContext>
     )
-    await user.type(screen.getByLabelText('詞表'), 'abba')
+    await user.type(screen.getByRole('textbox', { name: '詞表' }), 'abba')
     await user.click(screen.getByRole('button', { name: 'abba' }))
     expect(onPreviewText).toHaveBeenCalledWith('abba')
   })
@@ -101,11 +110,12 @@ describe('KernPairView vertical tab', () => {
       <KernPairView
         fontData={useStore.getState().fontData!}
         state={createEmptyOpenTypeFeaturesState()}
+        orientation="vertical"
         onOpenIrKern={vi.fn()}
+        onOrientationChange={vi.fn()}
         onPreviewText={vi.fn()}
       />
     )
-    await user.click(screen.getByRole('button', { name: '直排 vkrn' }))
     await user.type(screen.getByLabelText('左側(字符或 @群組)'), 'a')
     await user.type(screen.getByLabelText('右側(字符或 @群組)'), 'b')
     await user.type(screen.getByLabelText('字距值'), '-80{Enter}')
@@ -133,9 +143,10 @@ describe('KernPairView vertical tab', () => {
       <KernPairView
         fontData={useStore.getState().fontData!}
         state={createEmptyOpenTypeFeaturesState()}
+        orientation="vertical"
         onOpenIrKern={vi.fn()}
+        onOrientationChange={vi.fn()}
         onPreviewText={vi.fn()}
-        initialOrientation="vertical"
       />
     )
     // The count badge follows the open tab: 1 vertical pair, 0 horizontal.

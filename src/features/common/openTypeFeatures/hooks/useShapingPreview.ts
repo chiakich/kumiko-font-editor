@@ -49,8 +49,10 @@ export const useShapingPreview = (input: {
   initialText?: string
   initialDirection?: PreviewDirection
   initialLanguageOptionId?: string | null
+  // Compares this one feature against none, whatever the defaults are.
+  onlyFeature?: string
 }) => {
-  const { fontData, openTypeFeatures } = input
+  const { fontData, openTypeFeatures, onlyFeature } = input
   const [text, setText] = useState(input.initialText ?? '')
   const [direction, setDirection] = useState<PreviewDirection>(
     input.initialDirection ?? 'ltr'
@@ -136,13 +138,19 @@ export const useShapingPreview = (input: {
     return () => clearTimeout(timer)
   }, [fontData, openTypeFeatures, wantsPreview])
 
-  const featureList = useMemo(
-    () => buildShapingFeatureList(toggles, featureOverrides),
-    [toggles, featureOverrides]
-  )
   const disabledList = useMemo(
     () => buildDisabledFeatureList(toggles),
     [toggles]
+  )
+  const featureList = useMemo(
+    () =>
+      onlyFeature
+        ? [
+            ...disabledList.filter((entry) => entry !== `-${onlyFeature}`),
+            `+${onlyFeature}`,
+          ]
+        : buildShapingFeatureList(toggles, featureOverrides),
+    [toggles, featureOverrides, onlyFeature, disabledList]
   )
 
   const languageOptions = useMemo(

@@ -1,6 +1,7 @@
-import { Badge, Button, HStack, Stack, Text } from '@chakra-ui/react'
-import type { AutoFeatureSuggestion } from '@/lib/openTypeFeatures'
+import { Button, HStack, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
+import type { AutoFeatureSuggestion } from '@/lib/openTypeFeatures'
+import { getFeatureName } from '@/features/common/openTypeFeatures/utils/featureName'
 
 interface AutoFeatureSuggestionsProps {
   suggestions: AutoFeatureSuggestion[]
@@ -22,7 +23,7 @@ export function AutoFeatureSuggestions({
   return (
     <Stack gap={3}>
       <HStack justify="space-between">
-        <Text fontWeight="semibold">
+        <Text fontSize="sm" fontWeight="900">
           {t('projectControl.autoFeatureSuggestions')}
         </Text>
         {onScan ? (
@@ -32,7 +33,7 @@ export function AutoFeatureSuggestions({
         ) : null}
       </HStack>
       {suggestions.length === 0 ? (
-        <Text fontSize="sm" color="mutedForeground">
+        <Text fontSize="xs" color="mutedForeground">
           {t('projectControl.noPendingSuggestions')}
         </Text>
       ) : (
@@ -41,31 +42,42 @@ export function AutoFeatureSuggestions({
             key={suggestion.id}
             gap={2}
             borderWidth="1px"
+            borderColor="controlBorder"
             borderRadius="sm"
             p={3}
           >
-            <HStack justify="space-between">
-              <HStack>
-                <Text fontFamily="mono" fontWeight="900">
-                  {suggestion.featureTag}
-                </Text>
-                <Badge>{suggestion.confidence}</Badge>
-                <Badge colorPalette="blue">
-                  {suggestion.ruleIds.length} {t('projectControl.rules')}
-                </Badge>
-              </HStack>
-              <HStack>
-                <Button size="xs" onClick={() => onIgnore(suggestion)}>
-                  {t('projectControl.ignore')}
-                </Button>
-                <Button size="xs" onClick={() => onAccept(suggestion)}>
-                  {t('projectControl.accept')}
-                </Button>
-              </HStack>
+            <HStack gap={2}>
+              <Text flex={1} minW={0} fontSize="sm" fontWeight="900">
+                {getFeatureName(t, suggestion.featureTag)}
+              </Text>
+              <Text fontFamily="mono" fontSize="xs" color="mutedForeground">
+                {suggestion.featureTag}
+              </Text>
             </HStack>
-            <Text fontSize="sm" color="mutedForeground">
-              {suggestion.reason}
+            <Text fontSize="xs" color="mutedForeground">
+              {t('projectControl.suggestionReason', {
+                count: suggestion.ruleIds.length,
+              })}
             </Text>
+            <HStack gap={2}>
+              <Button
+                flex={1}
+                size="xs"
+                aria-label={`${t('projectControl.accept')} ${suggestion.featureTag}`}
+                onClick={() => onAccept(suggestion)}
+              >
+                {t('projectControl.accept')}
+              </Button>
+              <Button
+                flex={1}
+                size="xs"
+                variant="outline"
+                aria-label={`${t('projectControl.ignore')} ${suggestion.featureTag}`}
+                onClick={() => onIgnore(suggestion)}
+              >
+                {t('projectControl.ignore')}
+              </Button>
+            </HStack>
           </Stack>
         ))
       )}

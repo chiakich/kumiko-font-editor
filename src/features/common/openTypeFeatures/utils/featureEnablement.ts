@@ -1,4 +1,5 @@
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 
 // Whether a feature tag is enabled for export: the IR feature must be active
 // AND its raw snippet (when one carries the same tag) not disabled. The two
@@ -18,7 +19,8 @@ export const isFeatureTagEnabled = (
   if (
     features.length === 0 &&
     snippets.length > 0 &&
-    snippets.every((snippet) => snippet.disabled)
+    (isRawFeatureTextClassified(state) ||
+      snippets.every((snippet) => snippet.disabled))
   ) {
     return false
   }

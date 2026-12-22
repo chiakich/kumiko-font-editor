@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { SidePanelElementContext } from '@/features/featureWorkspace/sidePanelElement'
 import { GlyphClassesView } from '@/features/featureWorkspace/GlyphClassesView'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
 import { createGlyphClass } from '@/features/common/openTypeFeatures/utils/classAuthoring'
@@ -17,13 +18,15 @@ describe('GlyphClassesView', () => {
     const user = userEvent.setup()
     const onStateChange = vi.fn()
     renderWithProviders(
-      <GlyphClassesView
-        fontData={makeFontData(['a', 'b'])}
-        state={createEmptyOpenTypeFeaturesState()}
-        onStateChange={onStateChange}
-      />
+      <SidePanelElementContext value={document.body}>
+        <GlyphClassesView
+          fontData={makeFontData(['a', 'b'])}
+          state={createEmptyOpenTypeFeaturesState()}
+          onStateChange={onStateChange}
+        />
+      </SidePanelElementContext>
     )
-    await user.type(screen.getByLabelText('新增類別'), 'kana{Enter}')
+    await user.type(screen.getByLabelText('類別名稱'), 'kana{Enter}')
     expect(onStateChange).toHaveBeenCalledTimes(1)
     const next = onStateChange.mock.calls[0][0] as OpenTypeFeaturesState
     expect(next.glyphClasses).toHaveLength(1)

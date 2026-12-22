@@ -18,7 +18,6 @@ import {
 } from '@/features/common/openTypeFeatures/components/OpenTypeDocumentPrimitives'
 import {
   deriveOpenTypeSourceSectionRecords,
-  findOpenTypeSourceSectionsForRecord,
   type FeatureRecord,
   type GeneratedFeaSourceMap,
   type OpenTypeFeaturesState,
@@ -53,11 +52,9 @@ export function FeatureDocument({
   const lookupByIdForKinds = new Map(
     state.lookups.map((lookup) => [lookup.id, lookup])
   )
-  const featureRuleKinds = feature.entries
-    .flatMap((entry) => entry.lookupIds)
-    .flatMap((lookupId) =>
-      (lookupByIdForKinds.get(lookupId)?.rules ?? []).map((rule) => rule.kind)
-    )
+  const featureRuleKinds = lookupIds.flatMap((lookupId) =>
+    (lookupByIdForKinds.get(lookupId)?.rules ?? []).map((rule) => rule.kind)
+  )
   const singleSubCount = featureRuleKinds.filter(
     (kind) => kind === 'singleSubstitution'
   ).length
@@ -73,25 +70,10 @@ export function FeatureDocument({
       ? 'grid'
       : 'visual'
   })
-  const sourceSectionRecords = findOpenTypeSourceSectionsForRecord(state, {
-    kind: 'feature',
-    id: feature.id,
-  })
   const featureFea = extractGeneratedFeaForFeature(generatedFea, feature.id)
 
   return (
     <Stack gap={4}>
-      <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
-        <Metric
-          label={t('projectControl.scriptLanguageEntries')}
-          value={feature.entries.length}
-        />
-        <Metric label={t('projectControl.lookups')} value={lookupIds.length} />
-        <Metric
-          label={t('projectControl.rules')}
-          value={countFeatureRules(feature, state)}
-        />
-      </SimpleGrid>
       <HStack gap={1}>
         <Button
           size="2xs"
@@ -159,10 +141,6 @@ export function FeatureDocument({
           />
         </Field.Root>
       )}
-      <SourceSectionsDocument
-        emptyText={t('projectControl.noSourceSections')}
-        sourceSectionRecords={sourceSectionRecords}
-      />
     </Stack>
   )
 }
@@ -261,11 +239,8 @@ function countFeatureRules(
   feature: FeatureRecord,
   state: OpenTypeFeaturesState
 ) {
-  const lookupById = new Map(state.lookups.map((lookup) => [lookup.id, lookup]))
-  return feature.entries
-    .flatMap((entry) => entry.lookupIds)
-    .reduce((total, lookupId) => {
-      const lookup = lookupById.get(lookupId)
-      return total + (lookup?.rules.length ?? 0)
-    }, 0)
+  const lookupIds = new Set(feature.entries.flatMap((entry) => entry.lookupIds))
+  return state.lookups
+    .filter((lookup) => lookupIds.has(lookup.id))
+    .reduce((total, lookup) => total + lookup.rules.length, 0)
 }

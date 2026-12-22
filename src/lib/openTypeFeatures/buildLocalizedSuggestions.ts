@@ -8,7 +8,6 @@ import {
 } from '@/lib/openTypeFeatures/glyphNames'
 import type {
   AutoFeatureSuggestion,
-  LookupRecord,
   OpenTypeFeaturesState,
   Rule,
 } from '@/lib/openTypeFeatures/types'
@@ -41,34 +40,22 @@ export const buildLocalizedSuggestions = (
     rulesByLanguage.set(language, rules)
   }
 
-  const rules = [...rulesByLanguage.values()].flat()
-  if (rules.length === 0) return []
-
-  const suggestion = createLookupSuggestion({
-    featureTag: 'locl',
-    lookupType: 'singleSubst',
-    table: 'GSUB',
-    rules,
-    reason: `Generated ${rules.length} localized substitution rule${rules.length === 1 ? '' : 's'} from .locl suffixes.`,
-    generator: 'localized-glyph',
-  })
-
-  const entries = [...rulesByLanguage.keys()].map((language) => ({
-    id: `entry_locl_latn_${language.trim()}`,
-    script: 'latn',
-    language,
-    lookupIds: [suggestion.lookup.id],
-  }))
-
-  return [
-    {
+  // One lookup for each language, so that a form drawn for one of them never
+  // replaces the glyph in another.
+  return [...rulesByLanguage.entries()].map(([language, rules]) => {
+    const suggestion = createLookupSuggestion({
+      featureTag: 'locl',
+      lookupType: 'singleSubst',
+      table: 'GSUB',
+      rules,
+      reason: `Generated ${rules.length} ${language.trim()} substitution rule${rules.length === 1 ? '' : 's'} from .locl suffixes.`,
+      generator: 'localized-glyph',
+    })
+    const lookupId = `${suggestion.lookup.id}_${language.trim()}`
+    return {
       ...suggestion,
-      lookup: {
-        ...suggestion.lookup,
-        meta: {
-          languageEntries: entries,
-        },
-      } as LookupRecord,
-    },
-  ]
+      lookup: { ...suggestion.lookup, id: lookupId, name: lookupId },
+      languageSystem: { script: 'latn', language },
+    }
+  })
 }

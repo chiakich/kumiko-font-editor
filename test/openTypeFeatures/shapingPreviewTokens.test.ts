@@ -22,11 +22,9 @@ describe('preview glyph tokens', () => {
     expect(parsePreviewSegments('/a')).toEqual([{ kind: 'glyph', name: 'a' }])
   })
 
-  it('leaves a bare slash as text', () => {
+  it('leaves a bare slash and a fraction as text', () => {
     expect(parsePreviewSegments('1/2 // ')).toEqual([
-      { kind: 'text', text: '1' },
-      { kind: 'glyph', name: '2' },
-      { kind: 'text', text: '// ' },
+      { kind: 'text', text: '1/2 // ' },
     ])
     expect(parsePreviewSegments('a/ b')).toEqual([
       { kind: 'text', text: 'a/ b' },

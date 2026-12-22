@@ -1,6 +1,13 @@
 import type { FeaNode, MarkAttachment } from '@/lib/openTypeFeatures/feaAst'
 import { escapeFeaNameString } from '@/lib/openTypeFeatures/feaFormat'
-import { getRawFeatureText } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import {
+  isSameLanguageSystem,
+  type LanguageSystemTags,
+} from '@/lib/openTypeFeatures/languageSystems'
+import {
+  getRawFeatureText,
+  isRawFeatureTextClassified,
+} from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import type {
   FeatureEntry,
   FeatureParamName,
@@ -515,21 +522,31 @@ const orderLookupsForSerialization = (
   return orderedLookups
 }
 
-const getRawFeatureTextForOutput = (state: OpenTypeFeaturesState) => {
-  const rawFeatureText = getRawFeatureText(state, { includeDisabled: false })
-  if (!rawFeatureText) return null
-
-  const isClassifiedIntoModel = (state.sourceSections ?? []).some(
-    (section) =>
-      section.textRef === 'rawFeatureText' &&
-      section.meta?.classifiedIntoModel === true &&
-      section.meta?.preserveRawTextInGeneratedFea === false
-  )
-  return isClassifiedIntoModel ? null : rawFeatureText
-}
+const COMMENT_OR_LANGUAGE_SYSTEM =
+  /#.*|\blanguagesystem\s+(\S+)\s+([^\s;]+)\s*;/g
 
 export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
-  const rawFeatureTextForOutput = getRawFeatureTextForOutput(state)
+  const languageSystems: LanguageSystemTags[] = [...state.languagesystems]
+  // Each of these may only be declared once, and before any feature.
+  const rawSource = (
+    isRawFeatureTextClassified(state)
+      ? undefined
+      : getRawFeatureText(state, { includeDisabled: false })
+  )?.replace(
+    COMMENT_OR_LANGUAGE_SYSTEM,
+    (match, script?: string, language?: string) => {
+      if (!script || !language) {
+        return match
+      }
+      const system = { script, language }
+      if (
+        !languageSystems.some((known) => isSameLanguageSystem(known, system))
+      ) {
+        languageSystems.push(system)
+      }
+      return ''
+    }
+  )
   const lookupById = new Map(state.lookups.map((lookup) => [lookup.id, lookup]))
   const lookupNameById = new Map(
     state.lookups.map((lookup) => [lookup.id, lookup.name])
@@ -606,14 +623,12 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
 
   const statements: FeaNode[] = [
     ...headerComments.map((value) => ({ kind: 'Comment' as const, value })),
-    ...(rawFeatureTextForOutput
-      ? [{ kind: 'Raw' as const, value: rawFeatureTextForOutput }]
-      : []),
-    ...state.languagesystems.map((languageSystem) => ({
+    ...languageSystems.map(({ script, language }) => ({
       kind: 'LanguageSystem' as const,
-      script: languageSystem.script,
-      language: languageSystem.language,
+      script,
+      language,
     })),
+    ...(rawSource?.trim() ? [{ kind: 'Raw' as const, value: rawSource }] : []),
     // `@name = [];` is invalid FEA — a still-empty class (just created in the
     // class manager) stays out of the document until it has members.
     ...state.glyphClasses

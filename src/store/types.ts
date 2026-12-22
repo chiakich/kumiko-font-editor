@@ -98,6 +98,15 @@ export interface GlyphPathReplacement {
   paths: PathData[]
 }
 
+export type FeatureWorkspaceView =
+  | { kind: 'home' }
+  | { kind: 'index' }
+  | { kind: 'feature'; featureId: string }
+  // A feature that is only in FEA text Kumiko keeps as it is.
+  | { kind: 'raw'; tag: string }
+  | { kind: 'kern'; orientation?: 'horizontal' | 'vertical' }
+  | { kind: 'classes' }
+
 export interface GlobalState {
   fontData: FontData | null
   projectId: string | null
@@ -173,12 +182,7 @@ export interface GlobalState {
   // Last feature-workspace UI state so leaving and returning does not reset
   // the preview text, direction, or open view. Session-only.
   featureWorkspaceSnapshot: {
-    view:
-      | { kind: 'home' }
-      | { kind: 'index' }
-      | { kind: 'feature'; featureId: string }
-      | { kind: 'kern' }
-      | { kind: 'classes' }
+    view: FeatureWorkspaceView
     text: string
     direction: 'ltr' | 'ttb'
     languageOptionId: string | null
