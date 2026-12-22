@@ -1,5 +1,6 @@
 import { DiscreteVariationModel } from '@/font/fontra-ported/discrete-variation-model'
 import { locationsMatch, toDesignAxes } from '@/font/designspaceLocation'
+import { listSourcesWithKerning } from '@/font/layerSources'
 import {
   buildKerningGroupMaps,
   getMasterKerningPairs,
@@ -105,13 +106,17 @@ export const createKerningInterpolation = (
 ): ((location: Record<string, number>) => KerningPair[]) | null => {
   const fontData = { ...input, ...orientedKerning(input, orientation) }
   const axes = fontData.axes?.axes ?? []
-  const sources = Object.values(fontData.sources ?? {})
+  const sources = listSourcesWithKerning(fontData.sources)
   if (
     Object.keys(fontData.kerningPairsByMaster ?? {}).length === 0 ||
     axes.length === 0 ||
-    sources.length < 2
+    sources.length === 0
   ) {
     return null
+  }
+  if (sources.length === 1) {
+    const pairs = getMasterKerningPairs(fontData, sources[0].id)
+    return () => pairs
   }
 
   const groupMaps = buildKerningGroupMaps(fontData.kerningGroups)

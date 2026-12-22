@@ -1496,3 +1496,106 @@ it('reads an axis that runs backwards for the user', async () => {
     ],
   })
 })
+
+it('writes a designspace source that is only a layer as an intermediate layer', async () => {
+  const layer = (id: string, width: number) => ({
+    id,
+    name: id,
+    type: 'master' as const,
+    associatedMasterId: id,
+    paths: [],
+    componentRefs: [],
+    anchors: [],
+    guidelines: [],
+    metrics: { lsb: 0, rsb: 0, width },
+  })
+  const makeGlyph = (id: string, ids: string[]) => ({
+    id,
+    name: id,
+    unicodes: [],
+    activeLayerId: 'Light',
+    layerOrder: ids,
+    layers: Object.fromEntries(ids.map((name) => [name, layer(name, 500)])),
+  })
+  const source = (id: string, Weight: number, ufoId: string) => ({
+    id,
+    name: id,
+    location: { Weight },
+    ufoId,
+  })
+  const fontData: FontData = {
+    glyphs: {
+      A: makeGlyph('A', ['Light', 'Bold']),
+      B: makeGlyph('B', ['Light', 'Bold', 'mid · {90}']),
+    },
+    glyphOrder: ['A', 'B'],
+    unitsPerEm: 1000,
+    axes: {
+      axes: [
+        {
+          name: 'Weight',
+          label: 'Weight',
+          tag: 'wght',
+          minValue: 20,
+          defaultValue: 20,
+          maxValue: 180,
+        },
+      ],
+      mappings: [],
+    },
+    sources: {
+      Light: source('Light', 20, 'Light.ufo'),
+      'mid · {90}': source('mid · {90}', 90, 'Light.ufo'),
+      Bold: source('Bold', 180, 'Bold.ufo'),
+    },
+    kerningPairsByMaster: { Bold: [], 'mid · {90}': [] },
+  }
+  await saveProjectDraft({
+    id: 'layer-source',
+    title: 'T',
+    lastModified: 1,
+    fontData,
+  })
+  for (const formatVersion of [2, 3] as const) {
+    const { blob } = await serializeCanonicalGlyphsProjectToBlob({
+      projectId: 'layer-source',
+      formatVersion,
+    })
+    const { fontData: exported } = await read(await blob.text())
+    expect(Object.keys(exported.sources!)).toEqual(['Light', 'Bold'])
+    expect(Object.keys(exported.glyphs.A!.layers!)).toEqual(['Light', 'Bold'])
+    expect(
+      Object.values(exported.glyphs.B!.layers!).filter(
+        ({ type }) => type === 'brace'
+      )
+    ).toMatchObject([
+      { associatedMasterId: 'Light', braceLocation: { Weight: 90 } },
+    ])
+  }
+
+  const middle = 'mid · {90}'
+  fontData.glyphs.B!.layers!.alt = {
+    ...layer('alt', 400),
+    type: 'bracket' as const,
+    associatedMasterId: middle,
+    bracketAxisRules: { Weight: { min: 80 } },
+  }
+  fontData.glyphs.B!.layerOrder!.push('alt')
+  await saveProjectDraft({
+    id: 'layer-source-alternate',
+    title: 'T',
+    lastModified: 1,
+    fontData,
+  })
+  const { blob } = await serializeCanonicalGlyphsProjectToBlob({
+    projectId: 'layer-source-alternate',
+    formatVersion: 3,
+  })
+  const { fontData: exported } = await read(await blob.text())
+  expect(Object.keys(exported.sources!)).toContain(middle)
+  expect(
+    Object.values(exported.glyphs.B!.layers!).find(
+      ({ type }) => type === 'bracket'
+    )
+  ).toMatchObject({ associatedMasterId: middle, metrics: { width: 400 } })
+})
