@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildGlyphsFeatureFieldsFromSnippets,
+  buildGlyphsFeatureFields,
   buildRawFeatureSnippetsFromGlyphsDocument,
 } from '@/lib/fontFormats/glyphsFeatures'
 import { buildFontDataFromGlyphsDocument } from '@/lib/fontFormats/glyphsImport'
@@ -64,9 +64,7 @@ describe('Glyphs feature import/export', () => {
 
   it('round-trips snippets back into Glyphs document fields on export', () => {
     const fontData = buildFontDataFromGlyphsDocument(GLYPHS_DOCUMENT)
-    const fields = buildGlyphsFeatureFieldsFromSnippets(
-      fontData.openTypeFeatures
-    )
+    const fields = buildGlyphsFeatureFields(fontData.openTypeFeatures)
 
     expect(fields?.classes).toEqual([
       { automatic: 1, name: 'Lower', code: 'a b c' },
@@ -82,10 +80,14 @@ describe('Glyphs feature import/export', () => {
 
   it('uses snippet-derived feature fields in the exported base document', () => {
     const fontData = buildFontDataFromGlyphsDocument(GLYPHS_DOCUMENT)
-    const document = createBaseGlyphsDocument(fontData, {
-      familyName: 'Test',
-      features: [{ name: 'stale', code: 'sub x by y;' }],
-    })
+    const document = createBaseGlyphsDocument(
+      fontData,
+      {
+        familyName: 'Test',
+        features: [{ name: 'stale', code: 'sub x by y;' }],
+      },
+      { formatVersion: 2 }
+    )
 
     expect(
       (document.features ?? []).map(
@@ -97,7 +99,11 @@ describe('Glyphs feature import/export', () => {
   it('falls back to project metadata when there are no snippets', () => {
     const document = createBaseGlyphsDocument(
       { glyphs: {}, unitsPerEm: 1000 } as never,
-      { familyName: 'Test', features: [{ name: 'kern', code: 'pos A V -10;' }] }
+      {
+        familyName: 'Test',
+        features: [{ name: 'kern', code: 'pos A V -10;' }],
+      },
+      { formatVersion: 2 }
     )
     expect(document.features).toEqual([{ name: 'kern', code: 'pos A V -10;' }])
   })

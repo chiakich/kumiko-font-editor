@@ -72,8 +72,9 @@ const isUntouched = (
           same?.entries.flatMap((entry) => entry.lookupIds)
         )
         return (
-          feature.entries.length === 1 &&
-          feature.entries[0].lookupIds.every((id) => lookupIds.has(id)) &&
+          (isSame(feature.entries, same?.entries) ||
+            (feature.entries.length === 1 &&
+              feature.entries[0].lookupIds.every((id) => lookupIds.has(id)))) &&
           isSame(feature.featureParams, same?.featureParams)
         )
       })
@@ -146,8 +147,12 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   ) {
     return asItIs
   }
+  // A feature switched off before the text was read again is only in a snippet.
   const inactiveTags = new Set(
-    state.features.filter(({ isActive }) => !isActive).map(({ tag }) => tag)
+    [
+      ...state.features.filter(({ isActive }) => !isActive),
+      ...(state.rawFeatureSnippets ?? []).filter(({ disabled }) => disabled),
+    ].map(({ tag }) => tag)
   )
   return {
     ...next,

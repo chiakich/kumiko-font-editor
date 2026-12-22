@@ -3,18 +3,13 @@ import { nameFirstMaster } from '@/font/firstMaster'
 import {
   dropMasterKerningEntries,
   seedMasterKerningEntries,
+  type MasterKerningSeed,
 } from '@/lib/kerning/kerningPairSets'
 /**
  * Project-level store actions: load, close, hydrate, and mark save state.
  */
 import type { StateCreator } from 'zustand'
-import type {
-  FontData,
-  FontSource,
-  GlyphData,
-  GlyphLayerData,
-  KerningPair,
-} from '@/domain'
+import type { FontData, FontSource, GlyphData, GlyphLayerData } from '@/domain'
 import type { GlobalState } from '@/store/types'
 import {
   clearProjectArchive,
@@ -642,7 +637,7 @@ export const buildProjectActions = (
     source: FontSource
     layersByGlyphId: Record<string, GlyphLayerData>
     newGlyphs?: GlyphData[]
-    kerningPairs?: KerningPair[]
+    kerning?: MasterKerningSeed
   }) =>
     set((state) => {
       if (!state.fontData) {
@@ -667,9 +662,7 @@ export const buildProjectActions = (
       // Non-default masters must carry their own kerning entry: without one,
       // getMasterKerningPairs falls back to the canonical (default) pairs.
       if (isNewNonDefaultMaster) {
-        seedMasterKerningEntries(state.fontData, input.source.id, {
-          kerningPairs: input.kerningPairs,
-        })
+        seedMasterKerningEntries(state.fontData, input.source.id, input.kerning)
       }
       for (const [glyphId, layer] of Object.entries(input.layersByGlyphId)) {
         const glyph = state.fontData.glyphs[glyphId]

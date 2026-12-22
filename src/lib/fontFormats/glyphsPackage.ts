@@ -10,6 +10,7 @@ import {
   type GlyphsExportWarning,
   serializeOpenStepValue,
 } from '@/lib/fontFormats/glyphsExport'
+import { makeGlyphsKerningGroupFields } from '@/lib/fontFormats/glyphsKerning'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import type { FontData, GlyphData } from '@/domain'
 
@@ -255,12 +256,14 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
   projectMetadata: Record<string, unknown> | null
   glyphBatches: AsyncIterable<GlyphData[]>
   packageName?: string | null
+  sourceFields?: Record<string, unknown>
 }): Promise<GlyphsPackageBatchResult> => {
   const document = createBaseGlyphsDocument(
     input.baseFontData,
-    input.projectMetadata
+    input.projectMetadata,
+    { formatVersion: 3, sourceFields: input.sourceFields }
   )
-  document['.formatVersion'] = 3
+  const groupFields = makeGlyphsKerningGroupFields(input.baseFontData, 3)
 
   const fontInfoDocument = { ...document }
   delete fontInfoDocument.glyphs
@@ -278,7 +281,8 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
       const glyphRecord = createGlyphsRecordFromFontDataGlyph(
         undefined,
         glyph,
-        3
+        3,
+        groupFields
       )
       const glyphName =
         typeof glyphRecord.glyphname === 'string' &&

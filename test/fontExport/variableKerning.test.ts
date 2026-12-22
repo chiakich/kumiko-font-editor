@@ -1,0 +1,233 @@
+import 'fake-indexeddb/auto'
+
+import { expect, it, vi } from 'vitest'
+import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
+import { exportCanonicalProjectAsVariableOtf } from '@/lib/fontFormats/canonicalBinaryExport'
+import {
+  buildVariableFontWithFontToolsRuntime,
+  compileWithFontToolsRuntime,
+  getFontToolsRuntime,
+} from '@/lib/openTypeFeatures/fontToolsPyodideRuntime'
+import { shapeTextWithHarfBuzz } from '@/lib/openTypeFeatures/shapeTextWithHarfBuzz'
+import { saveProjectDraft } from '@/lib/project/projectRepository'
+import { importFea } from '../openTypeFeatures/openTypeFeatureTestHelpers'
+
+vi.stubGlobal('self', { location: { href: 'http://localhost' } })
+vi.mock('pyodide', async (importOriginal) => {
+  const pyodide = await importOriginal<typeof import('pyodide')>()
+  return { ...pyodide, loadPyodide: () => pyodide.loadPyodide() }
+})
+vi.mock('@/lib/openTypeFeatures/openTypeFeatureCompilerWorkerClient', () => ({
+  compileFontWithFeatures: (
+    ...args: Parameters<typeof compileWithFontToolsRuntime>
+  ) => compileWithFontToolsRuntime(...args),
+}))
+vi.mock('@/lib/fontFormats/variableFontExportWorkerClient', () => ({
+  buildVariableFontWithFontTools: async (
+    designspaceText: string,
+    masters: { fileName: string; fontBuffer: ArrayBuffer }[]
+  ) =>
+    (await buildVariableFontWithFontToolsRuntime({ designspaceText, masters }))
+      .fontBuffer,
+}))
+
+const NAMES = ['a', 'b', 'x', 'y', 'a_b']
+
+const makeLayer = (
+  id: string,
+  size: number,
+  extra: Partial<GlyphLayerData> = {}
+): GlyphLayerData => ({
+  id,
+  name: id,
+  type: 'master',
+  associatedMasterId: id,
+  paths: [
+    {
+      id: 'p',
+      closed: true,
+      nodes: [
+        [0, 0],
+        [size, 0],
+        [size, 500],
+      ].map(([x, y], index) => ({
+        id: `n${index}`,
+        kind: 'oncurve' as const,
+        segmentType: 'line' as const,
+        x,
+        y,
+      })),
+    },
+  ],
+  componentRefs: [],
+  anchors: [],
+  guidelines: [],
+  metrics: { lsb: 0, rsb: 600 - size, width: 600 },
+  ...extra,
+})
+
+const makeGlyph = (id: string): GlyphData => ({
+  id,
+  name: id,
+  unicodes: id.length === 1 ? [id.charCodeAt(0).toString(16)] : [],
+  activeLayerId: 'Light',
+  layerOrder: ['Light', 'Bold'],
+  layers: { Light: makeLayer('Light', 100), Bold: makeLayer('Bold', 200) },
+})
+
+const select = (name: string) =>
+  name.startsWith('@')
+    ? { kind: 'class' as const, classId: name.slice(1) }
+    : { kind: 'glyph' as const, glyph: name }
+const pairs = (text: string) =>
+  text.split(', ').map((item) => {
+    const [left, right, value] = item.split(' ')
+    return { left: select(left), right: select(right), value: Number(value) }
+  })
+
+const makeFontData = (): FontData => ({
+  glyphs: Object.fromEntries(
+    ['.notdef', ...NAMES].map((id) => [id, makeGlyph(id)])
+  ),
+  glyphOrder: ['.notdef', ...NAMES],
+  fontInfo: { familyName: 'Test', customData: {} },
+  axes: {
+    axes: [
+      {
+        name: 'Weight',
+        label: 'Weight',
+        tag: 'wght',
+        minValue: 0,
+        defaultValue: 0,
+        maxValue: 100,
+      },
+    ],
+    mappings: [],
+  },
+  sources: {
+    Light: { id: 'Light', name: 'Light', location: { Weight: 0 } },
+    Bold: { id: 'Bold', name: 'Bold', location: { Weight: 100 } },
+  },
+  kerningGroups: [
+    { id: 'L', name: 'L', side: 'left', glyphs: ['a', 'b'] },
+    { id: 'R', name: 'R', side: 'right', glyphs: ['x', 'y'] },
+  ],
+  unitsPerEm: 1000,
+})
+
+const withBracket = (fontData: FontData, id = 'alt') => {
+  const { a } = fontData.glyphs
+  a!.layers![id] = makeLayer('Light', 300, {
+    id,
+    type: 'bracket',
+    bracketAxisRules: { Weight: { min: 60 } },
+  })
+  a!.layerOrder!.push(id)
+  return fontData
+}
+
+const exportFont = async (
+  id: string,
+  fontData: FontData,
+  withoutFeatures = false
+) => {
+  await saveProjectDraft({ id, title: id, lastModified: 1, fontData })
+  const blob = await exportCanonicalProjectAsVariableOtf({
+    projectId: id,
+    withoutFeatures,
+  })
+  const { pyodide } = await getFontToolsRuntime()
+  pyodide.FS.writeFile('/tmp/vf.otf', new Uint8Array(await blob.arrayBuffer()))
+  return async (weight: number, text: string) => {
+    const names = (
+      pyodide.runPython(`
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+font = instantiateVariableFont(TTFont("/tmp/vf.otf"), {"wght": ${weight}})
+font.save("/tmp/instance.otf")
+" ".join(font.getGlyphOrder())
+`) as string
+    ).split(' ')
+    const result = await shapeTextWithHarfBuzz(
+      (pyodide.FS.readFile('/tmp/instance.otf') as Uint8Array).slice()
+        .buffer as ArrayBuffer,
+      text,
+      { script: 'Latn' }
+    )
+    return (result.ok ? result.glyphs : []).map(
+      ({ glyphId, xAdvance }) => `${names[glyphId]} ${xAdvance - 600}`
+    )
+  }
+}
+
+it('kerns each weight with the kerning of its masters', async () => {
+  const shape = await exportFont('varying', {
+    ...makeFontData(),
+    openTypeFeatures: importFea('feature liga { sub a b by a_b; } liga;'),
+    kerningPairs: pairs('@L @R -20, a x -5'),
+    kerningPairsByMaster: { Bold: pairs('@L @R -60, b y -100') },
+  })
+  expect(await shape(0, 'ax')).toEqual(['a -5', 'x 0'])
+  expect(await shape(0, 'by')).toEqual(['b -20', 'y 0'])
+  // Bold has no exception for these two, so its groups count.
+  expect(await shape(100, 'ax')).toEqual(['a -60', 'x 0'])
+  expect(await shape(100, 'by')).toEqual(['b -100', 'y 0'])
+  expect(await shape(50, 'by')).toEqual(['b -60', 'y 0'])
+  expect(await shape(50, 'abx')).toEqual(['a_b 0', 'x 0'])
+}, 180000)
+
+it.each([
+  ['alt', 'alt'],
+  [
+    '3F2A9C10-1B2C-4D5E-8F90-A1B2C3D4E5F6',
+    '3F2A9C10-1B2C-4D5E-8F90-A1B2C3D4E5F6',
+  ],
+])(
+  'kerns the bracket layer %s like its glyph',
+  async (id, name) => {
+    const shape = await exportFont(`bracket-${id}`, {
+      ...withBracket(makeFontData(), id),
+      kerningPairs: pairs('@L @R -20, a x -5'),
+    })
+    expect(await shape(0, 'ax')).toEqual(['a -5', 'x 0'])
+    expect(await shape(100, 'ax')).toEqual([`a.bracket.${name} -5`, 'x 0'])
+    expect(await shape(100, 'ay')).toEqual([`a.bracket.${name} -20`, 'y 0'])
+  },
+  180000
+)
+
+it('keeps bracket layers and kerning when the features are left out', async () => {
+  const shape = await exportFont(
+    'without-features',
+    {
+      ...withBracket(makeFontData()),
+      openTypeFeatures: importFea('feature liga { sub a b by a_b; } liga;'),
+      kerningPairs: pairs('a x -5'),
+    },
+    true
+  )
+  expect(await shape(0, 'abax')).toEqual(['a 0', 'b 0', 'a -5', 'x 0'])
+  expect(await shape(100, 'ax')).toEqual(['a.bracket.alt -5', 'x 0'])
+}, 180000)
+
+it('keeps kerning that only one master has', async () => {
+  const shape = await exportFont('one', {
+    ...makeFontData(),
+    kerningPairs: pairs('a x -30'),
+    kerningPairsByMaster: { Bold: [] },
+  })
+  expect(await shape(0, 'ax')).toEqual(['a -30', 'x 0'])
+  expect(await shape(100, 'ax')).toEqual(['a 0', 'x 0'])
+}, 180000)
+
+it('kerns glyphs with exceptions of both kinds in different masters', async () => {
+  const shape = await exportFont('crossing', {
+    ...makeFontData(),
+    kerningPairs: pairs('a @R -30, @L @R -7'),
+    kerningPairsByMaster: { Bold: pairs('@L x -20') },
+  })
+  expect(await shape(0, 'ax')).toEqual(['a -30', 'x 0'])
+  expect(await shape(100, 'ax')).toEqual(['a -20', 'x 0'])
+  expect(await shape(100, 'ay')).toEqual(['a 0', 'y 0'])
+  expect(await shape(0, 'bx')).toEqual(['b -7', 'x 0'])
+}, 180000)

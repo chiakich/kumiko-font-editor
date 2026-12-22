@@ -59,13 +59,12 @@ describe('synthesizeKerningFea', () => {
     expect(result?.text).toContain('feature kern {')
   })
 
-  it('drops zero values, missing glyphs and empty classes', () => {
+  it('drops missing glyphs and empty classes', () => {
     const result = synthesizeKerningFea({
       kerningGroups: [
         { id: 'g', side: 'left', name: 'ghost', glyphs: ['missing'] },
       ],
       kerningPairs: [
-        pair({ kind: 'glyph', glyph: 'A' }, { kind: 'glyph', glyph: 'V' }, 0),
         pair(
           { kind: 'glyph', glyph: 'A' },
           { kind: 'glyph', glyph: 'gone' },

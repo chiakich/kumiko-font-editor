@@ -1,5 +1,14 @@
-import type { GlyphsDocument } from '@/lib/fontFormats/glyphsDocument'
-import { buildGlyphsFeatureFieldsFromSnippets } from '@/lib/fontFormats/glyphsFeatures'
+import {
+  getGlyphsMasterId,
+  type GlyphsDocument,
+  type OpenStepValue,
+} from '@/lib/fontFormats/glyphsDocument'
+import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
+import {
+  buildGlyphsKerning,
+  makeGlyphsKerningGroupFields,
+  type GlyphsKerningGroupFields,
+} from '@/lib/fontFormats/glyphsKerning'
 import {
   getComponentMatrix,
   isIdentityComponentMatrix,
@@ -19,7 +28,10 @@ import type {
   PathNode,
 } from '@/domain'
 import { nearestGlyphsLabelColorIndex } from '@/lib/color/kumikoColor'
-import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
+import {
+  getGlyphUnicodes,
+  getPrimaryGlyphUnicode,
+} from '@/lib/glyph/glyphUnicode'
 
 // A pre-formatted OpenStep token emitted verbatim (no quoting, no re-indent).
 // Used for Glyphs 3 compact tuples like `(302,128,l)` and `pos = (250,700)`,
@@ -32,7 +44,8 @@ class RawGlyphsValue {
 }
 
 const quoteString = (value: string) => {
-  if (/^[A-Za-z0-9._/+-]+$/.test(value)) {
+  // Digits without quotes are read as a number.
+  if (/^[A-Za-z0-9._/-]+$/.test(value) && !/^[-+.\d]+$/.test(value)) {
     return value
   }
 
@@ -131,7 +144,7 @@ const serializeOpenStepValueToChunks = (
 
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>).filter(
-      ([, entryValue]) => entryValue !== undefined
+      ([, entryValue]) => entryValue !== undefined && entryValue !== null
     )
     if (entries.length === 0) {
       chunks.push('{}')
@@ -140,7 +153,7 @@ const serializeOpenStepValueToChunks = (
 
     chunks.push('{\n')
     entries.forEach(([key, entryValue], index) => {
-      chunks.push(childIndent, key, ' = ')
+      chunks.push(childIndent, quoteString(key), ' = ')
       serializeOpenStepValueToChunks(entryValue, chunks, indentLevel + 1)
       chunks.push(index === entries.length - 1 ? ';\n' : ';\n')
     })
@@ -563,72 +576,99 @@ const buildLayerMap = (layers: Array<Record<string, unknown>>) =>
     ])
   )
 
+const nameFeatureFields = (
+  features: OpenStepValue[],
+  formatVersion: GlyphsFormatVersion
+) =>
+  features.map((entry) => {
+    const { name, tag, ...rest } = asRecord(entry) as Record<
+      string,
+      OpenStepValue | undefined
+    >
+    return { ...rest, [formatVersion === 3 ? 'tag' : 'name']: tag ?? name }
+  })
+
+export interface GlyphsDocumentOptions {
+  formatVersion: GlyphsFormatVersion
+  // Font-level fields of the imported file, when it has the same version.
+  sourceFields?: Record<string, unknown>
+}
+
 export const createBaseGlyphsDocument = (
   fontData: FontData,
-  projectMetadata: Record<string, unknown> | null
+  projectMetadata: Record<string, unknown> | null,
+  { formatVersion, sourceFields }: GlyphsDocumentOptions
 ): GlyphsDocument => {
-  // Snippets are the authoritative feature source once they exist; the
-  // imported document metadata is only a fallback for projects without any
-  // feature edits (e.g. binary imports without feature data).
-  const snippetFeatureFields = buildGlyphsFeatureFieldsFromSnippets(
-    fontData.openTypeFeatures
-  )
+  const metadata = { ...sourceFields, ...projectMetadata }
+  const listOf = (key: string) =>
+    Array.isArray(metadata[key]) ? (metadata[key] as OpenStepValue[]) : []
+  const featureFields = buildGlyphsFeatureFields(fontData.openTypeFeatures)
+  const fontMaster = listOf('fontMasters') as NonNullable<
+    GlyphsDocument['fontMaster']
+  >
+  const kerningKey = formatVersion === 3 ? 'kerningLTR' : 'kerning'
+  const masterIds = fontMaster.length
+    ? fontMaster.map((master, index) => getGlyphsMasterId(master, index))
+    : Object.keys(fontData.sources ?? {})
   return {
+    ...((sourceFields as GlyphsDocument | undefined) ?? {}),
+    '.formatVersion': formatVersion === 3 ? 3 : undefined,
     familyName:
-      typeof projectMetadata?.familyName === 'string'
-        ? projectMetadata.familyName
-        : 'Untitled',
+      fontData.fontInfo?.familyName ??
+      (typeof metadata.familyName === 'string'
+        ? metadata.familyName
+        : 'Untitled'),
     unitsPerEm:
-      typeof projectMetadata?.unitsPerEm === 'number'
-        ? projectMetadata.unitsPerEm
+      typeof metadata.unitsPerEm === 'number'
+        ? metadata.unitsPerEm
         : (fontData.unitsPerEm ?? 1000),
     versionMajor:
-      typeof projectMetadata?.versionMajor === 'number'
-        ? projectMetadata.versionMajor
-        : 1,
+      typeof metadata.versionMajor === 'number' ? metadata.versionMajor : 1,
     versionMinor:
-      typeof projectMetadata?.versionMinor === 'number'
-        ? projectMetadata.versionMinor
-        : 0,
-    customParameters: Array.isArray(projectMetadata?.customParameters)
-      ? (projectMetadata.customParameters as GlyphsDocument['customParameters'])
-      : [],
+      typeof metadata.versionMinor === 'number' ? metadata.versionMinor : 0,
+    customParameters: listOf('customParameters'),
     featurePrefixes:
-      snippetFeatureFields?.featurePrefixes ??
-      (Array.isArray(projectMetadata?.featurePrefixes)
-        ? (projectMetadata.featurePrefixes as GlyphsDocument['featurePrefixes'])
-        : []),
-    classes:
-      snippetFeatureFields?.classes ??
-      (Array.isArray(projectMetadata?.classes)
-        ? (projectMetadata.classes as GlyphsDocument['classes'])
-        : []),
-    features:
-      snippetFeatureFields?.features ??
-      (Array.isArray(projectMetadata?.features)
-        ? (projectMetadata.features as GlyphsDocument['features'])
-        : []),
-    instances: Array.isArray(projectMetadata?.instances)
-      ? (projectMetadata.instances as GlyphsDocument['instances'])
-      : [],
-    fontMaster: Array.isArray(projectMetadata?.fontMasters)
-      ? (projectMetadata.fontMasters as GlyphsDocument['fontMaster'])
-      : [],
+      featureFields?.featurePrefixes ?? listOf('featurePrefixes'),
+    classes: featureFields?.classes ?? listOf('classes'),
+    features: nameFeatureFields(
+      featureFields?.features ?? listOf('features'),
+      formatVersion
+    ),
+    instances: listOf('instances'),
+    fontMaster,
+    // Projects from before kerning was read keep what the file had.
+    ...(fontData.kerningPairs && {
+      [kerningKey]: buildGlyphsKerning(fontData, masterIds),
+    }),
     glyphs: [],
-    lineMetricsHorizontalLayout:
-      (fontData.lineMetricsHorizontalLayout as GlyphsDocument['lineMetricsHorizontalLayout']) ??
-      {},
   }
+}
+
+const serializeUnicodes = (
+  unicodes: string[],
+  formatVersion: GlyphsFormatVersion
+) => {
+  if (unicodes.length === 0) return null
+  if (formatVersion === 2) return new RawGlyphsValue(`"${unicodes.join(',')}"`)
+  const codes = unicodes.map((unicode) => Number.parseInt(unicode, 16))
+  return codes.length === 1
+    ? codes[0]
+    : new RawGlyphsValue(`(${codes.join(',')})`)
 }
 
 export const createGlyphsRecordFromFontDataGlyph = (
   rawGlyph: Record<string, unknown> | undefined,
   glyph: GlyphData,
-  formatVersion: GlyphsFormatVersion = 2
+  formatVersion: GlyphsFormatVersion = 2,
+  kerningGroupFields?: GlyphsKerningGroupFields
 ) => {
-  const patchedGlyph: Record<string, unknown> = {
+  const source = {
     ...(rawGlyph ?? {}),
     ...sourceGlyphsFields(glyph.sourceData),
+  }
+  const patchedGlyph: Record<string, unknown> = {
+    ...source,
+    ...kerningGroupFields?.(glyph.id, source),
     glyphname: glyph.id,
     export: glyph.export === false ? 0 : 1,
   }
@@ -637,7 +677,11 @@ export const createGlyphsRecordFromFontDataGlyph = (
     'color',
     nearestGlyphsLabelColorIndex(glyph.color)
   )
-  assignOptional(patchedGlyph, 'unicode', getPrimaryGlyphUnicode(glyph))
+  assignOptional(
+    patchedGlyph,
+    'unicode',
+    serializeUnicodes(getGlyphUnicodes(glyph), formatVersion)
+  )
   assignOptional(patchedGlyph, 'category', glyph.category)
   assignOptional(patchedGlyph, 'subCategory', glyph.subCategory)
   assignOptional(patchedGlyph, 'note', glyph.note)
@@ -717,14 +761,17 @@ export const createGlyphsDocumentFromFontData = (
   projectMetadata: Record<string, unknown> | null,
   formatVersion: GlyphsFormatVersion
 ): GlyphsDocument => {
-  const document = createBaseGlyphsDocument(fontData, projectMetadata)
-  if (formatVersion >= 3) {
-    document['.formatVersion'] = 3
-  } else {
-    delete document['.formatVersion']
-  }
+  const document = createBaseGlyphsDocument(fontData, projectMetadata, {
+    formatVersion,
+  })
+  const groupFields = makeGlyphsKerningGroupFields(fontData, formatVersion)
   document.glyphs = Object.values(fontData.glyphs).map((glyph) =>
-    createGlyphsRecordFromFontDataGlyph(undefined, glyph, formatVersion)
+    createGlyphsRecordFromFontDataGlyph(
+      undefined,
+      glyph,
+      formatVersion,
+      groupFields
+    )
   ) as GlyphsDocument['glyphs']
   return document
 }
@@ -756,6 +803,7 @@ const serializeGlyphsArrayToChunks = (
     }
   }
   const seenGlyphIds = new Set<string>()
+  const groupFields = makeGlyphsKerningGroupFields(fontData, formatVersion)
 
   chunks.push('(\n')
 
@@ -769,7 +817,8 @@ const serializeGlyphsArrayToChunks = (
       ? createGlyphsRecordFromFontDataGlyph(
           rawGlyph,
           editedGlyph,
-          formatVersion
+          formatVersion,
+          groupFields
         )
       : rawGlyph
 
@@ -789,7 +838,12 @@ const serializeGlyphsArrayToChunks = (
 
     chunks.push(childIndent)
     serializeOpenStepValueToChunks(
-      createGlyphsRecordFromFontDataGlyph(undefined, glyph, formatVersion),
+      createGlyphsRecordFromFontDataGlyph(
+        undefined,
+        glyph,
+        formatVersion,
+        groupFields
+      ),
       chunks,
       indentLevel + 1
     )
@@ -816,7 +870,9 @@ export const serializeGlyphsFileToBlob = (
   const sourceDocument =
     glyphsDocument && typeof glyphsDocument === 'object'
       ? glyphsDocument
-      : createBaseGlyphsDocument(fontData, projectMetadata)
+      : createBaseGlyphsDocument(fontData, projectMetadata, {
+          formatVersion: formatVersionOverride ?? 2,
+        })
   const baseDocument = { ...(sourceDocument as Record<string, unknown>) }
   if (formatVersionOverride === 3) {
     baseDocument['.formatVersion'] = 3
@@ -834,7 +890,7 @@ export const serializeGlyphsFileToBlob = (
 
   chunks.push('{\n')
   entries.forEach(([key, entryValue], index) => {
-    chunks.push('  ', key, ' = ')
+    chunks.push('  ', quoteString(key), ' = ')
     if (key === 'glyphs') {
       const rawGlyphs = Array.isArray(entryValue)
         ? (entryValue as Array<Record<string, unknown>>)
@@ -866,20 +922,18 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
   baseFontData: FontData
   projectMetadata: Record<string, unknown> | null
   glyphBatches: AsyncIterable<GlyphData[]>
-  formatVersionOverride?: GlyphsFormatVersion
+  options: GlyphsDocumentOptions
 }): Promise<GlyphsBatchSerializeResult> => {
+  const { formatVersion } = input.options
   const baseDocument = createBaseGlyphsDocument(
     input.baseFontData,
-    input.projectMetadata
+    input.projectMetadata,
+    input.options
   ) as Record<string, unknown>
-  if (input.formatVersionOverride === 3) {
-    baseDocument['.formatVersion'] = 3
-  } else if (input.formatVersionOverride === 2) {
-    delete baseDocument['.formatVersion']
-  }
-
-  const formatVersion =
-    input.formatVersionOverride ?? detectGlyphsFormatVersion(baseDocument)
+  const groupFields = makeGlyphsKerningGroupFields(
+    input.baseFontData,
+    formatVersion
+  )
   const entries = Object.entries(baseDocument).filter(
     ([, entryValue]) => entryValue !== undefined
   )
@@ -888,7 +942,7 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
   let totalGlyphs = 0
 
   for (const [key, entryValue] of entries) {
-    chunks.push('  ', key, ' = ')
+    chunks.push('  ', quoteString(key), ' = ')
     if (key === 'glyphs') {
       chunks.push('(\n')
       let wroteAnyGlyph = false
@@ -899,7 +953,8 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
             createGlyphsRecordFromFontDataGlyph(
               undefined,
               glyph,
-              formatVersion
+              formatVersion,
+              groupFields
             ),
             chunks,
             2

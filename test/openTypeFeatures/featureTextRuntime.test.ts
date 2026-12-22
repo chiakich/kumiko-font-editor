@@ -14,6 +14,10 @@ import {
 } from '@/lib/openTypeFeatures'
 import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
+import {
+  isFeatureTagEnabled,
+  setFeatureTagEnabled,
+} from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
 import { makeProjectFontDataFromMetadata } from '@/lib/github/sync/ufoExportSources'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
@@ -166,6 +170,59 @@ it('keeps edited rules when a feature file is added', async () => {
     features: ['+salt'],
   })
   expect(shaped.map(({ name }) => name)).toEqual(['a', 'b.alt', 'a.alt'])
+})
+
+it('reads numbers in vertical features as vertical', async () => {
+  const text = `${SYSTEMS}
+    lookup OUT { pos c -7; } OUT;
+    feature vkrn {
+      pos a x -80; pos b -30 x -20; enum pos [f i] -40 l <1 2 3 4>;
+      lookup IN { pos c <0 0 -9 0>; } IN;
+      lookup OUT;
+    } vkrn;`
+  const shape = (fea: string) =>
+    run(fea, 'axbxflilc', { features: ['+vkrn'], direction: 'ttb' })
+  const state = importFea(text)
+  expect(isRawFeatureTextClassified(state)).toBe(true)
+  expect(await shape(generateFea(state).text)).toEqual(await shape(text))
+})
+
+it.each([
+  `# Mine.\n${SYSTEMS} feature vkrn { pos a x -80; } vkrn;`,
+  '# Mine.\nfeature kern {\n  # both\n  pos a   -80 x -20;\n} kern;',
+])('keeps the file of a project saved by version 2: %#', (text) => {
+  const read = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
+    { acceptsMisread: true }
+  )
+  const upgraded = upgradeRawFeatureRules({
+    ...read,
+    sourceSections: read.sourceSections.map((section) => ({
+      ...section,
+      meta: { ...section.meta, classifierVersion: 2 },
+    })),
+  })
+  expect(generateFea(upgraded).text).toBe(generateFea(importFea(text)).text)
+  expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures: upgraded })).toBe(
+    text
+  )
+})
+
+it('keeps a feature off that is only left in a snippet', () => {
+  const read = importFea(`${SYSTEMS} feature kern { pos a x -80; } kern;`)
+  const off = classifyRawFeatureTextSource(
+    setFeatureTagEnabled(read, 'kern', false)
+  )
+  expect(off.features).toEqual([])
+  const upgraded = upgradeRawFeatureRules({
+    ...off,
+    sourceSections: off.sourceSections.map((section) => ({
+      ...section,
+      meta: { ...section.meta, classifierVersion: 2 },
+    })),
+  })
+  expect(isFeatureTagEnabled(upgraded, 'kern')).toBe(false)
+  expect(generateFea(upgraded).text).not.toContain('pos a x')
 })
 
 it('gives saved projects the rules an earlier version left out', () => {
