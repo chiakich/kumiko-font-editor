@@ -3,7 +3,7 @@ import {
   type OpenStepValue,
 } from '@/lib/fontFormats/glyphsDocument'
 import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
-import { renameAxes } from '@/lib/fontFormats/glyphsOldAxes'
+import { renameAxisKeys } from '@/font/renameAxes'
 import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import {
   writeGlyphsLayerPlace,
@@ -527,9 +527,10 @@ export const applyLayerEdits = (
     const renamedLayer = {
       name: layer.name,
       braceLocation:
-        braceLocation && renameAxes(braceLocation, context.renamedAxes),
+        braceLocation && renameAxisKeys(braceLocation, context.renamedAxes),
       bracketAxisRules:
-        bracketAxisRules && renameAxes(bracketAxisRules, context.renamedAxes),
+        bracketAxisRules &&
+        renameAxisKeys(bracketAxisRules, context.renamedAxes),
     }
     writeGlyphsLayerPlace(targetLayer, renamedLayer, {
       ...context.place,

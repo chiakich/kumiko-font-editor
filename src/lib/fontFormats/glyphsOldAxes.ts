@@ -11,6 +11,7 @@ import {
   getMasterName,
   readGlyphsDesignspace,
 } from '@/lib/fontFormats/glyphsImport'
+import { findRenamedAxes, type RenamedAxes } from '@/font/renameAxes'
 import type { FontAxis, FontData, FontSource } from '@/domain'
 
 type Raw = Record<string, unknown>
@@ -27,19 +28,59 @@ interface OldAxesInput {
 export interface FileAxes {
   fontData: FontData
   // From what the project calls an axis to what the file calls it.
-  renamed: Record<string, string>
+  renamed: RenamedAxes
 }
 
-export const renameAxes = <T>(
-  byName: Record<string, T>,
-  renamed: Record<string, string>
-): Record<string, T> =>
-  Object.fromEntries(
-    Object.entries(byName).map(([name, value]) => [
-      renamed[name] ?? name,
-      value,
-    ])
+export interface AxisOfFile {
+  name: string
+  tag: string
+  // By the id of the master.
+  values: Map<string, number | undefined>
+  isUnused?: boolean
+}
+
+// The axis of the project for each axis of its file. Names and tags alone cannot
+// tell two axes that changed places from two that were renamed.
+export const findAxesOfFile = (
+  fileAxes: AxisOfFile[],
+  axes: FontAxis[],
+  sources: FontData['sources'] = {}
+): (FontAxis | null)[] => {
+  const isSameValue = (axis: FontAxis, [id, value]: [string, unknown]) =>
+    !sources[id] || sources[id].location[axis.name] === value
+  const keepLikely = (found: (FontAxis | undefined)[]) =>
+    fileAxes.map(({ name, tag, values }, index) => {
+      const axis = found[index]
+      const isLikely =
+        axis &&
+        (axis.name === name ||
+          axis.tag === tag ||
+          [...values].every((entry) => isSameValue(axis, entry)))
+      return isLikely ? axis : null
+    })
+  const count = (found: (FontAxis | null)[]) =>
+    found.flatMap((axis, index) =>
+      axis
+        ? [...fileAxes[index].values].filter((entry) =>
+            isSameValue(axis, entry)
+          )
+        : []
+    ).length
+
+  const renamed = findRenamedAxes(fileAxes, axes)
+  const findNamed = (name: string) => axes.find((axis) => axis.name === name)
+  const used = fileAxes.filter(({ isUnused }) => !isUnused)
+  const guesses = [
+    fileAxes.map(({ name }) => findNamed(renamed[name] ?? name)),
+    fileAxes.map(({ name }) => findNamed(name)),
+    fileAxes.map((axis) =>
+      used.length === axes.length ? axes[used.indexOf(axis)] : undefined
+    ),
+  ].map(keepLikely)
+  return guesses.reduce((best, guess) =>
+    count(guess) > count(best) ? guess : best
   )
+}
 
 // The importer used to know only weight, width and custom, called them so
 // whatever the file said, and took 100 for what a master did not say.
@@ -96,10 +137,19 @@ export const readAxesOfOldProject = ({
       source.formatVersion === 2 ? axis.name === name : axis.tag === field.tag
     )
   }
-  const known = old.fields.map((field) => {
-    const own =
-      axes.find(({ name }) => name === field.name) ??
-      axes.find(({ tag }) => tag === field.tag)
+  const ownAxesOfFields = findAxesOfFile(
+    old.fields.map(({ name, tag }) => ({
+      name,
+      tag,
+      values: new Map(
+        [...oldById].map(([id, { location }]) => [id, location[name]])
+      ),
+    })),
+    axes,
+    fontData.sources
+  )
+  const known = old.fields.map((field, index) => {
+    const own = ownAxesOfFields[index] ?? undefined
     const inFile = findInFile(field)
     const valueBefore = (id: string) =>
       (oldById.get(id)?.location ?? old.locations[0])[field.name]
@@ -129,16 +179,24 @@ export const readAxesOfOldProject = ({
     for (const { name, defaultValue } of unread) {
       location[name] = inFile?.location[name] ?? defaultValue
     }
-    for (const { name } of added) {
-      if (name in item.location) location[name] = item.location[name]
+    for (const { name, tag } of added) {
+      const sameInFile = file.axes.axes.find(
+        (axis) => axis.name === name || axis.tag === tag
+      )
+      const value =
+        item.location[name] ?? (sameInFile && inFile?.location[sameInFile.name])
+      if (value !== undefined) location[name] = value
     }
     for (const { field, own, inFile: axis, isUsed, name } of known) {
       const value = own && item.location[own.name]
       if (!name || !isUsed) continue
-      const isUntouched =
-        value === undefined || value === before?.location[field.name]
+      // A master added in Kumiko starts at what was thought to be the default.
+      const startedAt = (before?.location ?? old.locations[0])[field.name]
+      const isUntouched = value === undefined || value === startedAt
       const placed =
-        axis && inFile && isUntouched ? inFile.location[axis.name] : value
+        axis && isUntouched
+          ? (inFile?.location[axis.name] ?? axis.defaultValue)
+          : value
       if (placed !== undefined) location[name] = placed
     }
     const isLabel =

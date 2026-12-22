@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 
+import { renameAxisKeys } from '@/font/renameAxes'
 import { expect, it } from 'vitest'
 import type { FontData } from '@/domain'
 import { importGlyphsFile } from '@/lib/fontFormats/adapters/glyphs'
@@ -885,6 +886,122 @@ it('keeps the order of axes that an older project called by position', async () 
   ])
 })
 
+// As the axis names are changed in Font Settings.
+const renameTo =
+  (names: Record<string, [string, string]>) =>
+  (fontData: FontData): FontData => ({
+    ...fontData,
+    axes: {
+      mappings: [],
+      axes: fontData.axes!.axes.map((axis) => ({
+        ...axis,
+        name: names[axis.name]?.[0] ?? axis.name,
+        tag: names[axis.name]?.[1] ?? axis.tag,
+      })),
+    },
+    sources: Object.fromEntries(
+      Object.values(fontData.sources!).map((source) => [
+        source.id,
+        {
+          ...source,
+          location: renameAxisKeys(
+            source.location,
+            Object.fromEntries(
+              Object.entries(names).map(([name, [next]]) => [name, next])
+            )
+          ),
+        },
+      ])
+    ),
+  })
+
+it('keeps the places of axes whose wrong names were corrected', async () => {
+  const read = readAsBefore(
+    [
+      ['Weight', 'wght'],
+      ['Width', 'wdth'],
+    ],
+    [
+      { Weight: 75, Width: 100 },
+      { Weight: 50, Width: 900 },
+    ]
+  )
+  for (const [id, tags] of [
+    ['names-and-tags', ['wdth', 'wght']],
+    ['names', ['wght', 'wdth']],
+  ] as const) {
+    const swap = renameTo({
+      Weight: ['Width', tags[0]],
+      Width: ['Weight', tags[1]],
+    })
+    await saveOld(WIDTH_FIRST, id, (fontData) => swap(read(fontData)))
+    expect(pickG2(parse(await exportAs(id, 2)))).toEqual(
+      pickG2(parse(WIDTH_FIRST))
+    )
+    // The names alone could be changed before, not those of the locations.
+    await saveOld(WIDTH_FIRST, `${id}-only`, (fontData) => ({
+      ...swap(read(fontData)),
+      sources: read(fontData).sources,
+    }))
+    expect(pickG2(parse(await exportAs(`${id}-only`, 2)))).toEqual(
+      pickG2(parse(WIDTH_FIRST))
+    )
+  }
+})
+
+it.each([2, 3] as const)(
+  'keeps instances of a Glyphs %i file when an axis gets a new name and tag',
+  async (version) => {
+    const text = small(
+      version === 2
+        ? '{ id = a; weightValue = 20; }, { id = b; weightValue = 90; }'
+        : '{ axesValues = (20); id = a; }, { axesValues = (90); id = b; }',
+      [plain('a'), plain('b')].join(', '),
+      version === 2
+        ? 'instances = ( { interpolationWeight = 60; name = Mid; } );'
+        : '.formatVersion = 3; axes = ( { name = Weight; tag = wght; } ); instances = ( { axesValues = (60); name = Mid; } );'
+    )
+    const id = `new-tag-${version}`
+    await save(text, id, renameTo({ Weight: ['Optical', 'opsz'] }))
+    const document = parse(await exportAs(id, 3))
+    expect(document.axes).toMatchObject([{ name: 'Optical', tag: 'opsz' }])
+    expect(document.instances).toEqual([{ axesValues: [60], name: 'Mid' }])
+  }
+)
+
+it('reads the default of the file for a master added to an older project', async () => {
+  const text = small(
+    '{ id = a; weightValue = 20; }, { id = b; weightValue = 90; }, { customValue = 12; id = c; weightValue = 20; }',
+    ['a', 'b', 'c'].map((id) => plain(id)).join(', ')
+  )
+  const read = readAsBefore(
+    [
+      ['Weight', 'wght'],
+      ['Custom', 'XXXX'],
+    ],
+    [
+      { Weight: 20, Custom: 100 },
+      { Weight: 90, Custom: 100 },
+      { Weight: 20, Custom: 12 },
+    ]
+  )
+  await saveOld(text, 'old-added', (fontData) => {
+    const old = read(fontData)
+    const location = { Weight: 60, Custom: 100 }
+    return {
+      ...old,
+      sources: { ...old.sources, n: { id: 'n', name: 'New', location } },
+    }
+  })
+  const masters = parse(await exportAs('old-added', 3)).fontMaster!
+  expect(masters.map(({ axesValues }) => axesValues)).toEqual([
+    [20, 0],
+    [90, 0],
+    [20, 12],
+    [60, 0],
+  ])
+})
+
 it('writes the axes in a new order when the list of the file no longer fits', async () => {
   await save(WIDTH_FIRST, 'renamed-axis', (fontData) => ({
     ...fontData,
@@ -943,8 +1060,8 @@ it('keeps edits that make a new project look like an older one', async () => {
 
 it('reads instances of files that Kumiko converted before', async () => {
   const text = small(
-    '{ id = a; weightValue = 20; }, { id = b; weightValue = 90; }',
-    [plain('a'), plain('b')].join(', '),
+    '{ id = a; weightValue = 20; }, { id = b; weightValue = 90; }, { id = c; }',
+    [plain('a'), plain('b'), plain('c')].join(', '),
     '.formatVersion = 3; instances = ( { interpolationWeight = 90; name = Bold; } );'
   )
   const document = parse(await convert(text, 'old-conversion', 3))
@@ -952,6 +1069,7 @@ it('reads instances of files that Kumiko converted before', async () => {
   expect(document.fontMaster!.map(({ axesValues }) => axesValues)).toEqual([
     [20],
     [90],
+    [100],
   ])
 })
 

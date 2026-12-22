@@ -17,7 +17,10 @@ import {
   piecewiseLinearMap,
 } from '@/font/fontra-ported/var-model'
 import { getMasterName } from '@/lib/fontFormats/glyphsImport'
-import { readAxesOfOldProject } from '@/lib/fontFormats/glyphsOldAxes'
+import {
+  findAxesOfFile,
+  readAxesOfOldProject,
+} from '@/lib/fontFormats/glyphsOldAxes'
 import type { FontAxis, FontData, FontSource } from '@/domain'
 
 type Raw = Record<string, unknown>
@@ -133,22 +136,13 @@ const listSources = (fontData: FontData): FontSource[] => {
 const isGlyphs3Master = (raw: Raw) =>
   Boolean(raw.axesValues || raw.metricValues)
 
-// The axis of the project at each position of the file it came from. One that
-// was renamed is known by its tag.
-const nameFileAxes = (
-  axes: FontAxis[],
-  fileAxes: { name: string; tag: string }[]
-): AxisNames =>
-  fileAxes.map(({ name, tag }) => {
-    const axis =
-      axes.find((item) => item.name === name) ??
-      axes.find(
-        (item) =>
-          item.tag === tag &&
-          !fileAxes.some((other) => other.name === item.name)
-      )
-    return axis?.name ?? null
-  })
+const readRawValue = (raw: Raw, index: number, hasG2Fields: boolean) => {
+  const field = G2_AXIS_FIELDS[index]
+  const value = !hasG2Fields
+    ? (raw.axesValues as unknown[] | undefined)?.[index]
+    : field && (raw[field.field] ?? field.empty)
+  return value === undefined ? undefined : Number(value)
+}
 
 const renameAxisLocations = (raw: Raw, renamed: Record<string, string>): Raw =>
   findCustomParameter(raw, 'Axis Location') && Object.keys(renamed).length > 0
@@ -196,9 +190,8 @@ export const describeGlyphsAxes = (input: MasterInput) => {
   // Kumiko used to write the fields of Glyphs 2 into Glyphs 3 files too.
   const hasG2Fields =
     rawVersion === 2 ||
-    fileMasters.every(
-      ({ axesValues, weightValue }) => !axesValues && weightValue !== undefined
-    )
+    (fileMasters.every(({ axesValues }) => !axesValues) &&
+      fileMasters.some((raw) => G2_FIELD_NAMES.some((field) => field in raw)))
   const listedInFile = hasG2Fields
     ? Array.isArray(axisList)
       ? (axisList as Raw[]).map(({ Name, Tag }) => [Name, Tag])
@@ -206,11 +199,25 @@ export const describeGlyphsAxes = (input: MasterInput) => {
     : source
       ? asArray(source.fields.axes).map(({ name, tag }) => [name, tag])
       : listed.axes.map(({ name, tag }) => [name, tag])
-  const fileAxes = listedInFile.map(([name, tag]) => ({
-    name: String(name),
-    tag: String(tag),
-  }))
-  const fileNames = nameFileAxes(listed.axes, fileAxes)
+  const fileAxes = listedInFile.map(([name, tag], index) => {
+    const values = new Map(
+      fileMasters.map((raw, position) => [
+        getGlyphsMasterId(raw, position),
+        readRawValue(raw, index, hasG2Fields),
+      ])
+    )
+    const isUnused =
+      hasG2Fields &&
+      !Array.isArray(axisList) &&
+      index > 0 &&
+      new Set(values.values()).size === 1
+    return { name: String(name), tag: String(tag), values, isUnused }
+  })
+  const fileNames: AxisNames = findAxesOfFile(
+    fileAxes,
+    listed.axes,
+    fontData.sources
+  ).map((axis) => axis?.name ?? null)
   const newNames = Object.fromEntries(
     fileAxes.flatMap(({ name }, index) => {
       const own = fileNames[index]
@@ -356,14 +363,10 @@ const readRawLocation = (
   { axes, fileNames, hasG2Fields }: GlyphsAxesInfo
 ) =>
   Object.fromEntries(
-    axes.map(({ name }) => {
-      const index = fileNames.indexOf(name)
-      const field = G2_AXIS_FIELDS[index]
-      const value = !hasG2Fields
-        ? (raw.axesValues as unknown[] | undefined)?.[index]
-        : (raw[field?.field] ?? field?.empty)
-      return [name, value === undefined ? undefined : Number(value)]
-    })
+    axes.map(({ name }) => [
+      name,
+      readRawValue(raw, fileNames.indexOf(name), hasG2Fields),
+    ])
   )
 
 // What a file says about axes, masters and instances. Masters that came from a
