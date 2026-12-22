@@ -8,6 +8,7 @@ import { GitHubCommitModal } from '@/features/common/glyphInspector/components/G
 import { GlyphSummaryCard } from '@/features/common/glyphInspector/components/GlyphSummaryCard'
 import { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import { SelectedGlyphsCard } from '@/features/fontOverview/components/rightPanel/SelectedGlyphsCard'
+import { saveFontSettings } from '@/features/common/projectControl/fontSettings/utils/saveFontSettings'
 import { FontSettingsModal } from '@/features/common/projectControl/FontSettingsModal'
 import { ProjectControlActions } from '@/features/common/projectControl/ProjectControlActions'
 import {
@@ -16,7 +17,6 @@ import {
 } from '@/features/common/qualityCheck/QualityCheckModal'
 import type { QualityCheckMode } from '@/features/common/qualityCheck/types'
 import type { QualityScope } from '@/lib/qualityCheck/qualityLint'
-import { useStore } from '@/store'
 import { useTranslation } from 'react-i18next'
 
 interface OverviewRightPanelProps {
@@ -41,7 +41,6 @@ export function OverviewRightPanel({
   const [qualityCheckScope, setQualityCheckScope] =
     useState<Exclude<QualityScope, 'selected'>>('font')
   const fontExport = useFontExport({ isModalOpen: exportModal.open })
-  const updateFontSettings = useStore((state) => state.updateFontSettings)
 
   const openQualityCheck = (
     mode: QualityCheckMode,
@@ -153,7 +152,7 @@ export function OverviewRightPanel({
           isOpen={fontSettingsModal.open}
           projectTitle={panel.projectTitle}
           onClose={fontSettingsModal.onClose}
-          onSave={updateFontSettings}
+          onSave={saveFontSettings}
         />
       ) : null}
       <GitHubCommitModal

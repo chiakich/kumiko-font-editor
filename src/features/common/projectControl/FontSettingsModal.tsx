@@ -10,12 +10,18 @@ import { FontSupplementalTab } from '@/features/common/projectControl/fontSettin
 import {
   buildFontInfoFromDrafts,
   getInitialSettings,
+  listAxisNames,
+  listRenamedAxes,
   parseInteger,
   parseJsonArray,
   parseJsonRecord,
   parseLocation,
+  renameDraftLocations,
+  renameMappingsText,
   stringifyJson,
+  toAxisDrafts,
   toExportDrafts,
+  toFontAxes,
   toFontInfoDraft,
   toOpenTypeDraft,
   toSourceDrafts,
@@ -25,12 +31,9 @@ import {
   createEmptyOpenTypeFeaturesState,
   createFontFingerprint,
 } from '@/lib/openTypeFeatures'
-import type {
-  CrossAxisMapping,
-  FontAxis,
-  FontData,
-  FontProjectSettings,
-} from '@/domain'
+import { useAxisNamingDraft } from '@/features/common/projectControl/fontSettings/hooks/useAxisNamingDraft'
+import type { RenamedAxes } from '@/font/renameAxes'
+import type { CrossAxisMapping, FontData, FontProjectSettings } from '@/domain'
 import { useTranslation } from 'react-i18next'
 
 interface FontSettingsModalProps {
@@ -38,7 +41,7 @@ interface FontSettingsModalProps {
   isOpen: boolean
   projectTitle: string
   onClose: () => void
-  onSave: (update: Partial<FontData>) => void
+  onSave: (update: Partial<FontData>, renamedAxes: RenamedAxes) => void
 }
 
 export function FontSettingsModal({
@@ -78,15 +81,27 @@ export function FontSettingsModal({
   const [unitsPerEm, setUnitsPerEm] = useState(() =>
     String(fontData?.unitsPerEm ?? '')
   )
-  const [axes, setAxes] = useState<FontAxis[]>(() => [...initialAxes.axes])
-  const [mappingsText, setMappingsText] = useState(() =>
-    stringifyJson(initialAxes.mappings)
+  const [axes, setAxes] = useState(() => toAxisDrafts(initialAxes.axes))
+  const [initialAxisNames] = useState(() => listAxisNames(axes))
+  const renamedAxes = listRenamedAxes(initialAxisNames, axes)
+  const [mappingsText, setMappingsText] = useAxisNamingDraft(
+    () => stringifyJson(initialAxes.mappings),
+    axes,
+    renameMappingsText
   )
   const [customParametersText, setCustomParametersText] = useState(() =>
     stringifyJson(initialSettings.customParameters)
   )
-  const [sources, setSources] = useState(() => toSourceDrafts(fontData))
-  const [exports, setExports] = useState(() => toExportDrafts(fontData))
+  const [sources, setSources] = useAxisNamingDraft(
+    () => toSourceDrafts(fontData),
+    axes,
+    renameDraftLocations
+  )
+  const [exports, setExports] = useAxisNamingDraft(
+    () => toExportDrafts(fontData),
+    axes,
+    renameDraftLocations
+  )
   const [openTypeFeatures, setOpenTypeFeatures] = useState(
     () =>
       fontData?.openTypeFeatures ??
@@ -126,7 +141,7 @@ export function FontSettingsModal({
       ),
       unitsPerEm: parseInteger(unitsPerEm),
       axes: {
-        axes,
+        axes: toFontAxes(axes),
         mappings: parseJsonArray<CrossAxisMapping>(mappingsText),
       },
       sources: Object.fromEntries(
@@ -157,7 +172,7 @@ export function FontSettingsModal({
         JSON.stringify(initialUpdate[key as keyof typeof initialUpdate])
     )
     if (changes.length > 0) {
-      onSave(Object.fromEntries(changes))
+      onSave(Object.fromEntries(changes), renamedAxes)
     }
     onClose()
   }

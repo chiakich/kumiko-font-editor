@@ -12,6 +12,7 @@ import {
   type BracketAlternate,
 } from '@/lib/fontFormats/bracketAlternates'
 import { findSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
+import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { buildUfoLibFromFontData } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
@@ -180,7 +181,7 @@ const listBrackets = (input: {
 }) => {
   const { project, glyphIds, ufos, scope } = input
   const axes = project.axes?.axes ?? []
-  const rules = project.sourceData?.ufo?.designspace?.rules ?? []
+  const rules = readProjectDesignspace(project)?.rules ?? []
   const isGlyph = (name: string) => glyphIds.has(name)
   const known = findSubstitutes(rules, isGlyph)
   const nameByFile = new Map(
@@ -369,9 +370,9 @@ const listLayersForBraceUfos = (
 ) => {
   const ufos = listDesignspaceMasters(project)
     .filter(({ ufo }) => isBraceUfo(ufo))
-    .map(({ source, ufo }) => ({
+    .map(({ location, ufo }) => ({
       ufoId: ufo.ufoId,
-      key: locationKey(source.location, axes),
+      key: locationKey(location, axes),
       canonicalLayerId: getCanonicalLayerIdForUfo(project, ufo),
     }))
   const layerIdsByUfoId = new Map<string, Record<string, string>>()
@@ -542,12 +543,18 @@ const listImportedSources = (
 ): DesignspaceSourceOut[] => {
   const masters = listDesignspaceMasters(project)
   if (masters.length === 0) return []
+  const named = readProjectDesignspace(project)!.sources
   // A source whose file or layer is missing is written back as it was.
-  return project.sourceData!.ufo!.designspace!.sources.flatMap((source) => {
+  return project.sourceData!.ufo!.designspace!.sources.flatMap((source, at) => {
     const match = masters.find((item) => item.source === source)
     return match && match.ufo.isAddedMaster && !match.master
       ? []
-      : [{ ...source, location: match?.master?.location ?? source.location }]
+      : [
+          {
+            ...source,
+            location: match?.master?.location ?? named[at].location,
+          },
+        ]
   })
 }
 

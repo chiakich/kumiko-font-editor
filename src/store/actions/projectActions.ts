@@ -1,6 +1,11 @@
 import { original } from 'immer'
 import { nameFirstMaster } from '@/font/firstMaster'
 import {
+  renameAxisKeys,
+  renameLayerAxes,
+  type RenamedAxes,
+} from '@/font/renameAxes'
+import {
   dropMasterKerningEntries,
   seedMasterKerningEntries,
   type MasterKerningSeed,
@@ -37,7 +42,7 @@ import {
   getActiveLayerId,
   setGlyphActiveLayer,
 } from '@/domain/glyphLayer'
-import { markProjectDirty } from '@/store/dirtyState'
+import { markGlyphsDirty, markProjectDirty } from '@/store/dirtyState'
 
 type ImmerSet = Parameters<
   StateCreator<GlobalState, [['zustand/immer', never]], []>
@@ -152,7 +157,16 @@ export const buildProjectActions = (
           (firstMasterLayerId ||
             (firstGlyph ? getActiveLayerId(firstGlyph) : null) ||
             null)
-        const storedEditLocation = projectUiState?.editLocation ?? null
+        const axes = hotFontData.axes?.axes ?? []
+        const uiLocation = projectUiState?.editLocation
+        // It may be from before a pull that renamed axes.
+        const storedEditLocation =
+          uiLocation &&
+          Object.keys(uiLocation).every(
+            (key) => axes.length === 0 || axes.some(({ name }) => name === key)
+          )
+            ? uiLocation
+            : null
         // Multi-master: editLocation is the source of truth. A saved location may
         // be between masters, in which case activeMasterId stays null.
         state.activeMasterId = storedEditLocation
@@ -560,7 +574,10 @@ export const buildProjectActions = (
       markProjectDirty(state)
     }),
 
-  updateFontSettings: (fontDataUpdate: Partial<FontData>) =>
+  updateFontSettings: (
+    fontDataUpdate: Partial<FontData>,
+    renamedAxes: RenamedAxes = {}
+  ) =>
     set((state) => {
       if (!state.fontData) {
         return
@@ -571,6 +588,20 @@ export const buildProjectActions = (
         ...state.fontData,
         ...fontDataUpdate,
         glyphs: state.fontData.glyphs,
+      }
+
+      if (Object.keys(renamedAxes).length > 0) {
+        state.editLocation = renameAxisKeys(state.editLocation, renamedAxes)
+        const renamedGlyphIds: string[] = []
+        for (const glyph of Object.values(state.fontData.glyphs)) {
+          const isNamingAxes = Object.values(glyph.layers ?? {}).some(
+            (layer) => layer.braceLocation || layer.bracketAxisRules
+          )
+          if (!isNamingAxes) continue
+          glyph.layers = renameLayerAxes(glyph.layers!, renamedAxes)
+          renamedGlyphIds.push(glyph.id)
+        }
+        markGlyphsDirty(state, renamedGlyphIds)
       }
 
       // Keep per-glyph master layers consistent with source CRUD: drop layers for

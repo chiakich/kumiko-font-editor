@@ -17,9 +17,9 @@ import type {
 } from '@/lib/github/sync/types'
 import {
   deleteKumikoGlyphRecordBatch,
-  listKumikoGlyphExportScanForProject,
   listKumikoGlyphIds,
   loadKumikoProjectRecord,
+  listKumikoGlyphExportScanForProject,
   loadKumikoGlyphRecords,
   makeKumikoGlyphKey,
   saveKumikoGlyphRecordBatch,
@@ -44,6 +44,16 @@ import {
   designspaceToFontAxes,
   parseDesignspace,
 } from '@/lib/fontFormats/designspace'
+import {
+  readProjectDesignspace,
+  withAxisNames,
+} from '@/lib/fontFormats/designspaceAxisNames'
+import {
+  describeAxes,
+  findRenamedAxes,
+  renameLayerAxes,
+  type RenamedAxes,
+} from '@/font/renameAxes'
 import { describeSubstitutions } from '@/lib/fontFormats/bracketAlternates'
 import {
   findProjectSubstitutes,
@@ -172,6 +182,19 @@ const REMOVABLE_FONT_FILES = new Set([
   'kerning.plist',
 ])
 
+const loadGlyphsNamingAxes = async (
+  projectId: string,
+  renamedAxes: RenamedAxes
+) => {
+  if (Object.keys(renamedAxes).length === 0) return []
+  const { specialLayers } = await listKumikoGlyphExportScanForProject(projectId)
+  return loadKumikoGlyphRecords(
+    [...new Set(specialLayers.map(({ glyphId }) => glyphId))].map((glyphId) =>
+      makeKumikoGlyphKey(projectId, glyphId)
+    )
+  )
+}
+
 const pickPulledDesignspaceFields = (
   project: KumikoProjectRecord,
   text: string
@@ -202,8 +225,9 @@ const pickPulledDesignspaceFields = (
   const locationById = new Map(
     listDesignspaceMasters({
       ...project,
+      axes: designspaceToFontAxes(next),
       sourceData: { ...project.sourceData, ufo: { ...ufo, designspace: next } },
-    }).map(({ sourceId, source }) => [sourceId, source.location])
+    }).map(({ sourceId, location }) => [sourceId, location])
   )
   return {
     project: {
@@ -394,7 +418,6 @@ export const applyKumikoRemoteSnapshot = async (input: {
     )
   }
 
-  const formerRules = project.sourceData?.ufo?.designspace?.rules ?? []
   const projectGlyphIds = await listKumikoGlyphIds(input.projectId)
   const substitutes = findProjectSubstitutes(
     project,
@@ -579,7 +602,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
       existingById.get(parsedGlyph.glyphName)
     const names = productionNamesByUfoId.get(source.ufoId)
     const glyphData = ufoGlyphToGlyphData({
-      project,
+      project: pulledProject,
       activeUfoId: source.ufoId,
       record: {
         ...parsedGlyph,
@@ -706,6 +729,36 @@ export const applyKumikoRemoteSnapshot = async (input: {
     takenFontPaths.has(project.sourceData?.ufo?.designspacePath ?? '')
       ? pickPulledDesignspaceFields(project, input.remoteDesignspace)
       : null
+  const pulledProject: KumikoProjectRecord = designspaceFields
+    ? {
+        ...project,
+        ...designspaceFields.project,
+        sourceData: {
+          ...project.sourceData,
+          ufo: { ...project.sourceData?.ufo, ...designspaceFields.ufo },
+        },
+      }
+    : project
+  const renamedAxes = findRenamedAxes(
+    describeAxes(project.axes),
+    describeAxes(pulledProject.axes)
+  )
+  const formerRules =
+    withAxisNames(
+      readProjectDesignspace(project) ?? { axes: [], sources: [] },
+      describeAxes(pulledProject.axes)
+    ).rules ?? []
+  for (const record of await loadGlyphsNamingAxes(
+    input.projectId,
+    renamedAxes
+  )) {
+    const renamed = {
+      ...record,
+      layers: renameLayerAxes(record.layers, renamedAxes),
+      updatedAt: timestamp,
+    }
+    recordsToSave.set(record.glyphId, renamed)
+  }
 
   // Backgrounds attach to their glyph, so the glyph itself has to land first.
   const glyphEntries = input.report.entries

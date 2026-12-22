@@ -7,6 +7,7 @@ import type {
   KumikoProjectRecord,
 } from '@/lib/project/kumikoProjectTypes'
 import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
+import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { isAddedSourceId } from '@/font/firstMaster'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
@@ -201,10 +202,11 @@ export const getGenericExportSources = (
 
 // The masters of an imported designspace with the UFO each one is written to.
 export const listDesignspaceMasters = (
-  project: Pick<KumikoProjectRecord, 'sources' | 'sourceData'>
+  project: Pick<KumikoProjectRecord, 'axes' | 'sources' | 'sourceData'>
 ) => {
   const { designspace, designspacePath, ufos } = project.sourceData?.ufo ?? {}
   if (!designspace || !ufos?.length) return []
+  const named = readProjectDesignspace(project)!.sources
   return matchDesignspaceSources(designspace, ufos, designspacePath).map(
     (match) => {
       const master =
@@ -217,6 +219,8 @@ export const listDesignspaceMasters = (
           : undefined)
       return {
         ...match,
+        // The source itself may still have the names axes had when it was read.
+        location: named[designspace.sources.indexOf(match.source)].location,
         sourceId: master?.id ?? match.sourceId,
         master,
         // Older versions could import another folder of the same name.
@@ -358,14 +362,15 @@ export const withAddedMastersRecorded = (
   if (deleted.size === 0 && !isAdded) {
     return record({})
   }
+  const named = readProjectDesignspace(project)
   return record({
     designspacePath,
     designspace: {
       axes: [],
-      ...ufo.designspace,
+      ...named,
       sources: [
-        ...(ufo.designspace?.sources ?? []).filter(
-          (source) => !deleted.has(source)
+        ...(named?.sources ?? []).filter(
+          (_, index) => !deleted.has(ufo.designspace!.sources[index])
         ),
         ...(isAdded ? added : []),
       ],

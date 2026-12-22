@@ -1,3 +1,7 @@
+import {
+  describeDesignspaceAxes,
+  withAxisNames,
+} from '@/lib/fontFormats/designspaceAxisNames'
 import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
 import {
@@ -219,9 +223,13 @@ export const refreshSubstitutes = async (
   if (!project || !ufo?.ufos || !ufo.designspace || !path || !oid) {
     return
   }
-  const { rules = [] } = parseDesignspace(await readText(worktree, oid), path)
+  const { axes, rules = [] } = parseDesignspace(
+    await readText(worktree, oid),
+    path
+  )
   const isSameRules =
-    JSON.stringify(rules) === JSON.stringify(ufo.designspace.rules ?? [])
+    JSON.stringify([axes, rules]) ===
+    JSON.stringify([ufo.designspace.axes, ufo.designspace.rules ?? []])
   const glyphIds = await listKumikoGlyphIds(projectId)
   const { names } = findSubstitutes(rules, (name) => glyphIds.has(name))
   const fixesByUfoId = new Map<string, Record<string, string>>()
@@ -266,7 +274,14 @@ export const refreshSubstitutes = async (
           ...record.sourceData,
           ufo: stored && {
             ...stored,
-            designspace: stored.designspace && { ...stored.designspace, rules },
+            designspace: stored.designspace && {
+              ...withAxisNames(
+                stored.designspace,
+                describeDesignspaceAxes(axes)
+              ),
+              axes,
+              rules,
+            },
             ufos: stored.ufos?.map((source) => ({
               ...source,
               contents: {
