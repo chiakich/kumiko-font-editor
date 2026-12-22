@@ -51,6 +51,7 @@ function Canvas({
         <button>OK</button>
       </div>
       <div role="menu" tabIndex={0} />
+      <div role="slider" aria-valuenow={1} tabIndex={0} />
     </>
   )
 }
@@ -96,6 +97,20 @@ it('leaves the keyboard to dialogs and menus', () => {
   expect(press('ArrowDown', query('[role=menu]'))).toBe(true)
   expect(press('v', query('[role=menu]'))).toBe(true)
   expect(actions.onSelectTool).not.toHaveBeenCalled()
+})
+
+it('leaves only the arrow keys to a slider', () => {
+  render(<Canvas />)
+  const slider = query('[role=slider]')
+  expect(press('ArrowLeft', slider)).toBe(true)
+  press('z', slider, { metaKey: true })
+  press('Backspace', slider)
+  press('v', slider)
+  expect(actions.onUndo).toHaveBeenCalledTimes(1)
+  expect(actions.deleteSelectedNodes).toHaveBeenCalledTimes(1)
+  expect(actions.onSelectTool).toHaveBeenLastCalledWith('pointer')
+  press(' ', slider)
+  expect(actions.onSelectTool).toHaveBeenLastCalledWith('hand')
 })
 
 it('does nothing behind a dialog that lost the focus', () => {

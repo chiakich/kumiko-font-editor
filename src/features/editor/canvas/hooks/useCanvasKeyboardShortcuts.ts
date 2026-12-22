@@ -97,6 +97,23 @@ const getAdjacentNodeIndex = (
     : null
 }
 
+// A slider keeps the focus after a drag, so only its own keys are left to it.
+const SLIDER_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+])
+
+const isSliderKey = (event: KeyboardEvent) =>
+  SLIDER_KEYS.has(event.key) &&
+  event.target instanceof Element &&
+  Boolean(event.target.closest('[role="slider"]'))
+
 export function useCanvasKeyboardShortcuts({
   activeEditorGlyphId,
   activeToolId,
@@ -193,6 +210,7 @@ export function useCanvasKeyboardShortcuts({
         shouldIgnoreGlobalShortcut(event.target, {
           ignoreKumikoHiddenTextInput: activeToolId !== 'text',
         }) ||
+        isSliderKey(event) ||
         // Focus can fall back to the page while a dialog is open.
         canvasRef.current?.closest('[aria-hidden="true"]')
       ) {

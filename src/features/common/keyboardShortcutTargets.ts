@@ -29,7 +29,7 @@ export const isGlobalShortcutBoundaryTarget = (target: EventTarget | null) => {
 
   return Boolean(
     target.closest(
-      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="slider"], [data-kumiko-shortcut-boundary="true"]'
+      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-kumiko-shortcut-boundary="true"]'
     )
   )
 }

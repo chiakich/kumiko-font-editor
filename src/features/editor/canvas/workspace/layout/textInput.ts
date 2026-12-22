@@ -78,6 +78,9 @@ const buildGlyphAdditionCandidate = (
     name: character === ' ' ? 'space' : character,
     unicode: formatUnicodeHex(codePoint),
     production: null,
+    ...(character === ' '
+      ? { width: Math.round((fontData?.unitsPerEm ?? 1000) / 4) }
+      : {}),
     ...(isCjkDefaultFullWidthCodePoint(codePoint)
       ? { width: fontData?.unitsPerEm ?? 1000 }
       : {}),
