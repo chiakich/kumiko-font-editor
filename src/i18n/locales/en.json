@@ -709,7 +709,7 @@
     "loadGitHubProjectPrompt": "Load this GitHub project?",
     "loadProject": "Load project",
     "localImport": "Local import",
-    "localImportDescription": "Drag and drop to upload (folders/files are detected automatically), or manually choose a folder or font file (.ufo/.ttf/.otf/.woff/.woff2).",
+    "localImportDescription": "Drag and drop to upload (folders/files are detected automatically), or manually choose a folder or file (.glyphs/.ttf/.otf/.woff/.woff2, or a .zip with a UFO or font).",
     "chooseDesignspaceTitle": "Choose Designspace",
     "chooseDesignspaceDescription": "This folder contains multiple .designspace files. Each designspace is a build recipe for one variable font or family; choose the entry to import.",
     "designspaceAxes": "Axes: {{axes}}",
