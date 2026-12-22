@@ -62,7 +62,7 @@ it('leaves the features out of font files while they have errors', async () => {
       onExport={onExport}
     />
   )
-  // Only the UFO is chosen at first.
+  // The UFO is only a suggestion until something else is chosen.
   fireEvent.click(await screen.findByRole('button', { name: '匯出' }))
   expect(onExport.mock.lastCall![0]).toEqual(['zip'])
   expect(onExport.mock.lastCall![1].withoutFeatures).toBe(false)
@@ -70,8 +70,13 @@ it('leaves the features out of font files while they have errors', async () => {
   fireEvent.click(screen.getByRole('tab', { name: '字型檔' }))
   fireEvent.click(await screen.findByText('OTF'))
   fireEvent.click(screen.getByRole('button', { name: '匯出（字型不含特性）' }))
-  expect(onExport.mock.lastCall![0]).toEqual(['zip', 'otf'])
+  expect(onExport.mock.lastCall![0]).toEqual(['otf'])
   expect(onExport.mock.lastCall![1].withoutFeatures).toBe(true)
+
+  fireEvent.click(screen.getByRole('tab', { name: '工作檔' }))
+  fireEvent.click(await screen.findByText('UFO (ZIP)'))
+  fireEvent.click(screen.getByRole('button', { name: '匯出（字型不含特性）' }))
+  expect(onExport.mock.lastCall![0]).toEqual(['otf', 'zip'])
 })
 
 it('offers a font without features only when the features failed', async () => {

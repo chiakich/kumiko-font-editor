@@ -150,6 +150,8 @@ const fontOutputFormats = new Set<FontExportFormat>([
   'woff2',
 ])
 
+const DEFAULT_FORMATS: FontExportFormat[] = ['zip']
+
 const isBinaryFormat = (format: FontExportFormat) => binaryFormats.has(format)
 const isFontOutputFormat = (format: FontExportFormat) =>
   fontOutputFormats.has(format)
@@ -308,9 +310,10 @@ export function ExportFontModal({
     [exportInstances]
   )
 
-  const [selectedFormats, setSelectedFormats] = useState<FontExportFormat[]>([
-    'zip',
-  ])
+  const [chosenFormats, setChosenFormats] = useState<FontExportFormat[] | null>(
+    null
+  )
+  const selectedFormats = chosenFormats ?? DEFAULT_FORMATS
   const [includeDefaultBinary, setIncludeDefaultBinary] = useState(true)
   const [excludedInstanceIds, setExcludedInstanceIds] = useState<string[]>([])
   const [activeExportTabIndex, setActiveExportTabIndex] = useState(0)
@@ -355,11 +358,14 @@ export function ExportFontModal({
   }
 
   const toggleFormat = (format: FontExportFormat) => {
-    setSelectedFormats((current) =>
-      current.includes(format)
+    setChosenFormats((chosen) => {
+      // Who comes for a font file did not ask for the suggested source file.
+      const current =
+        chosen ?? (isFontOutputFormat(format) ? [] : DEFAULT_FORMATS)
+      return current.includes(format)
         ? current.filter((item) => item !== format)
         : [...current, format]
-    )
+    })
   }
 
   const toggleInstance = (instanceId: string) => {
