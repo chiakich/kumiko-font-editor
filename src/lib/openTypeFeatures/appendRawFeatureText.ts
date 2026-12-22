@@ -2,6 +2,7 @@ import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRaw
 import {
   listRepeatedFeatures,
   withoutFeatures,
+  withoutLeftoverMarkClasses,
 } from '@/lib/openTypeFeatures/repeatedFeatures'
 import {
   RAW_FEATURE_TEXT_SOURCE_ID,
@@ -127,14 +128,23 @@ export const appendRawFeatureText = (
     ...(choice === 'project' ? conflicting : []),
   ])
   const state =
-    choice === 'file' ? withoutFeatures(project, new Set(conflicting)) : project
-  const added =
+    choice === 'file' && conflicting.length > 0
+      ? withoutLeftoverMarkClasses(
+          withoutFeatures(project, new Set(conflicting)),
+          project
+        )
+      : project
+  const reread =
     leftOut.size > 0 || state !== project
       ? readAdded(
           state,
           allSnippets.filter(({ tag }) => !tag || !leftOut.has(tag))
         )
       : first
+  const added = reread && {
+    ...reread,
+    state: withoutLeftoverMarkClasses(reread.state, first.state),
+  }
   if (
     !added ||
     // A block that was left out defined something the others use.
@@ -154,9 +164,12 @@ export const appendRawFeatureText = (
   ) {
     return added.state
   }
-  const joined = readText(
-    state,
-    existing ? `${existing}\n\n${added.newText}` : added.newText
+  const joined = withoutLeftoverMarkClasses(
+    readText(
+      state,
+      existing ? `${existing}\n\n${added.newText}` : added.newText
+    ),
+    first.state
   )
   // Code that cannot be read must not turn the rules back into code.
   return isClassified && !isRawFeatureTextClassified(joined)

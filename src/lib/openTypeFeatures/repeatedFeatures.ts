@@ -36,12 +36,21 @@ const makeDescriber = (state: OpenTypeFeaturesState) => {
         ] as const
     ),
   ])
+  const markClassIds = new Set(state.markClasses.map(({ id }) => id))
   const describe = (value: unknown) =>
     JSON.stringify(value, (key, item: unknown) => {
       if (key === 'id' || key === 'origin') return undefined
       if (key === 'meta') {
         return (item as { startsSubtable?: boolean } | undefined)
           ?.startsSubtable
+      }
+      // Anchors are keyed by the id of their mark class.
+      if (
+        item &&
+        !Array.isArray(item) &&
+        Object.keys(item).some((name) => markClassIds.has(name))
+      ) {
+        return Object.entries(item)
       }
       if (typeof item !== 'string') return item
       return (
@@ -141,4 +150,32 @@ export const withoutFeatures = (
       ({ tag }) => !tag || !tags.has(tag)
     ),
   }
+}
+
+const listUsedMarkClasses = (state: OpenTypeFeaturesState) => {
+  const words = new Set(
+    JSON.stringify([state.lookups, state.glyphClasses]).split(/[^@\w.-]+/)
+  )
+  return state.markClasses.filter(
+    ({ id, name }) => words.has(id) || words.has(name)
+  )
+}
+
+// Glyphs of a mark class lose their width, even when no rule uses it anymore.
+export const withoutLeftoverMarkClasses = (
+  state: OpenTypeFeaturesState,
+  all: OpenTypeFeaturesState
+): OpenTypeFeaturesState => {
+  const used = new Set(listUsedMarkClasses(state).map(({ id }) => id))
+  const leftover = new Set(
+    listUsedMarkClasses(all)
+      .map(({ id }) => id)
+      .filter((id) => !used.has(id))
+  )
+  return leftover.size === 0
+    ? state
+    : {
+        ...state,
+        markClasses: state.markClasses.filter(({ id }) => !leftover.has(id)),
+      }
 }

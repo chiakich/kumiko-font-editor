@@ -98,8 +98,20 @@ const renameTaken = (
 
   const usedIds = new Set([...existing, ...incoming].map(({ id }) => id))
   const newIds = new Map([...taken].map((id) => [id, nextFree(id, usedIds)]))
-  const renamed = JSON.parse(JSON.stringify(records), (_key, value: unknown) =>
-    typeof value === 'string' ? (newIds.get(value) ?? value) : value
+  const renamed = JSON.parse(
+    JSON.stringify(records),
+    (_key, value: unknown) => {
+      if (typeof value === 'string') return newIds.get(value) ?? value
+      // Anchors are keyed by the id of their mark class.
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [
+              newIds.get(key) ?? key,
+              item,
+            ])
+          )
+        : value
+    }
   ) as RawRecords
   const usedNames = new Set(
     [...listNamed(state), ...listNamed(records)].map(({ name }) => name)

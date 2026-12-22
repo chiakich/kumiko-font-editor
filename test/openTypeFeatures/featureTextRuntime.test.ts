@@ -538,3 +538,45 @@ it('stays readable when the kept feature defined a lookup for others', async () 
   )
   expect(await kernOf(next)).toBe(550)
 })
+
+const TOP = 'markClass [x] <anchor 100 500> @TOP;'
+const BASE = 'pos base [a] <anchor 250 700> mark @TOP;'
+const LIGATURE =
+  'pos ligature [f_i] <anchor 100 700> mark @TOP ligComponent <anchor 400 700> mark @TOP;'
+it.each([
+  ['a moved mark anchor', TOP.replace('100', '150'), BASE],
+  ['another mark', TOP.replace('[x]', '[x c]'), BASE],
+  [
+    'moved anchors on both sides',
+    TOP.replace('100', '150'),
+    BASE.replace('250', '300'),
+  ],
+  ['a moved mark anchor on a ligature', TOP.replace('100', '150'), LIGATURE],
+])('asks which marks to keep when a file has %s', async (_, top, rule) => {
+  const fea = (mark: string, rules: string) =>
+    `${SYSTEMS} ${mark} feature ccmp { sub f i by f_i; } ccmp; feature mark { ${rules} } mark;`
+  const before = importFea(fea(TOP, rule === LIGATURE ? LIGATURE : BASE))
+  const file = `${fea(top, rule)} feature kern { pos b b -10; } kern;`
+  const place = async (state: OpenTypeFeaturesState) =>
+    (await run(generateFea(state).text, 'axfixacbb')).map(
+      ({ name, xAdvance, xOffset, yOffset }) =>
+        [name, xAdvance, xOffset, yOffset].join(' ')
+    )
+  const kern = 'feature kern { pos b b -10; } kern;'
+  const old = `${fea(TOP, rule === LIGATURE ? LIGATURE : BASE)} ${kern}`
+  const edited = {
+    ...before,
+    rawFeatureSnippets: undefined,
+    sourceSections: [],
+  }
+  for (const project of [before, edited]) {
+    expect(listConflictingFeatures(project, file)).toEqual(['mark'])
+    const add = (choice: 'file' | 'project' | 'both') =>
+      appendRawFeatureText(project, file, choice)
+    expect(await place(add('file'))).toEqual(await place(importFea(file)))
+    expect(await place(add('project'))).toEqual(await place(importFea(old)))
+    expect(add('project').markClasses).toHaveLength(1)
+    expect(add('file').markClasses).toHaveLength(1)
+    await place(add('both'))
+  }
+})
