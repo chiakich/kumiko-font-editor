@@ -38,7 +38,7 @@ import {
 import {
   buildReferenceStyleScales,
   referenceFeatureKeyOf,
-  referenceResidualValue,
+  referenceResidualRange,
   shiftStat,
 } from '@/lib/qualityCheck/radarReferenceModel'
 export {
@@ -220,7 +220,7 @@ const evaluateFeatures = (
     if (!statKey || !peerStat) {
       continue
     }
-    const referenceResidual = referenceResidualValue(
+    const residualRange = referenceResidualRange(
       referenceData,
       referenceStyleScales,
       sample.character,
@@ -228,36 +228,35 @@ const evaluateFeatures = (
       unitsPerEm
     )
     const floor = feature.scaleFloor ?? 0
-    const placement = isPlacementFeature(feature)
     let basis: RadarBasis = 'peers'
     let stat: RadarRobustStat = peerStat
     let zScore =
       radarZScore(feature.value, peerStat, floor) *
       (feature.dimension === 'balance' ? 1 : peerShrink)
-    if (referenceResidual !== null) {
+    if (residualRange) {
       const referenceKey = referenceFeatureKeyOf(feature.key)
-      const referenceStat = shiftStat(
-        peerStat,
-        referenceResidual,
-        referenceKey ? (referenceStyleErrors[referenceKey] ?? 0) : 0
-      )
-      const referenceZ = radarZScore(feature.value, referenceStat, floor)
-      if (placement) {
-        // 放置類：兩把尺同向才算異常，取偏離較小者。
-        // 單一參考字體的特異排印慣例（如部件置中方式）不足以定罪，
-        // 天生放置特殊的字也不因偏離同儕被誤殺。
-        if (zScore * referenceZ <= 0) {
-          zScore = 0
-        } else if (Math.abs(referenceZ) < Math.abs(zScore)) {
-          basis = 'reference'
-          stat = referenceStat
-          zScore = referenceZ
+      const styleError = referenceKey
+        ? (referenceStyleErrors[referenceKey] ?? 0)
+        : 0
+      const [near, far] = residualRange.map((residual) => {
+        const shifted = shiftStat(peerStat, residual, styleError)
+        return {
+          basis: 'reference' as const,
+          stat: shifted,
+          zScore: radarZScore(feature.value, shifted, floor),
         }
-      } else {
-        // 形狀類：以 style scale 與映射誤差校正後的參考期待值取代同儕
-        basis = 'reference'
-        stat = referenceStat
-        zScore = referenceZ
+      })
+      // One reference font's placement habits alone must not flag a glyph.
+      const conservative = isPlacementFeature(feature)
+        ? { basis, stat, zScore }
+        : near
+      const closest =
+        Math.abs(far.zScore) < Math.abs(conservative.zScore)
+          ? far
+          : conservative
+      ;({ basis, stat, zScore } = closest)
+      if (far.zScore * conservative.zScore <= 0) {
+        zScore = 0
       }
     }
     if (feature.key.startsWith('part-gap:') && zScore < 0) {

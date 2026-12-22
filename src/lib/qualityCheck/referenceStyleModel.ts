@@ -5,7 +5,8 @@ export interface ReferenceStylePair {
 }
 
 export interface ReferenceStyleModel {
-  scale: number
+  /** null when too few shared glyphs; callers then use the data's confidence */
+  scale: number | null
   error: number
 }
 
@@ -42,7 +43,7 @@ export const fitReferenceStyleModel = (
       Math.abs(pair.reference) >= MIN_REFERENCE_MAGNITUDE && pair.confidence > 0
   )
   if (usable.length < MIN_SAMPLES) {
-    return { scale: 1, error: 0 }
+    return { scale: null, error: 0 }
   }
 
   const fit = (weights?: number[]) => {

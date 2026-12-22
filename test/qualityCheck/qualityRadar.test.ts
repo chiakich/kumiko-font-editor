@@ -811,6 +811,34 @@ describe('stroke weight detection', () => {
   })
 })
 
+describe('reference interval', () => {
+  it('accepts anything between the peers and the full reference offset', () => {
+    const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+    const samples = Array.from({ length: 60 }, (_, index) =>
+      makeStratumSample(`peer${index}`, 700 + ((index % 5) - 2) * 4, 140000, 0)
+    )
+    const faceWidths = { full: 560, partial: 610, beyond: 420 }
+    const residualsByCharacter: RadarReferenceData['residualsByCharacter'] = {}
+    for (const [id, faceWidth] of Object.entries(faceWidths)) {
+      samples.push(makeStratumSample(id, faceWidth, 140000, 0))
+      residualsByCharacter[id] = {
+        'face:widthRatio': { value: -0.14, confidence: 0.6 },
+      }
+    }
+    const radar = computeRadarFromSamples(samples, bodyBox, undefined, {
+      source: 'Synthetic residuals',
+      residualsByCharacter,
+    })!
+    const flagsWidth = (id: string) =>
+      radar.evaluationByGlyphId
+        .get(id)!
+        .reasons.some((reason) => reason.key === 'face:widthRatio')
+    expect(flagsWidth('full')).toBe(false)
+    expect(flagsWidth('partial')).toBe(false)
+    expect(flagsWidth('beyond')).toBe(true)
+  })
+})
+
 describe('reference residual style adaptation', () => {
   it('learns a narrower per-glyph width-residual amplitude from the current font', () => {
     const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }

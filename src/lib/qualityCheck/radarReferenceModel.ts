@@ -45,6 +45,15 @@ export const referenceFeatureKeyOf = (
     : null
 }
 
+const STYLE_ADAPTIVE_REFERENCE_KEYS = new Set<RadarReferenceFeatureKey>([
+  'face:widthRatio',
+  'face:heightRatio',
+  'face:aspect',
+  'ink:toFace',
+  'gap:x',
+  'gap:y',
+])
+
 const isNormalizedBearingKey = (key: RadarReferenceFeatureKey) =>
   key.startsWith('bearing:')
 
@@ -92,27 +101,27 @@ const resolveReferenceResidual = (
   }
 }
 
-export const referenceResidualValue = (
+// Any offset between the conservative end and the full residual is natural.
+export const referenceResidualRange = (
   referenceData: RadarReferenceData | null | undefined,
   referenceStyleScales: Partial<Record<RadarReferenceFeatureKey, number>>,
   character: string,
   feature: RadarFeatureValue,
   unitsPerEm: number
-): number | null => {
+): [number, number] | null => {
   const residual = resolveReferenceResidual(
     referenceData,
     character,
     feature,
     unitsPerEm
   )
-  if (!residual) {
+  if (!residual || residual.confidence === 0) {
     return null
   }
-  return (
-    residual.value *
-    residual.confidence *
-    (referenceStyleScales[residual.key] ?? 1)
-  )
+  const conservative = STYLE_ADAPTIVE_REFERENCE_KEYS.has(residual.key)
+    ? (referenceStyleScales[residual.key] ?? residual.confidence)
+    : 0
+  return [residual.value * conservative, residual.value]
 }
 
 export const shiftStat = (
@@ -129,14 +138,6 @@ export const shiftStat = (
   scaleAbove: Math.max(stat.scaleAbove, scaleFloor),
 })
 
-const STYLE_ADAPTIVE_REFERENCE_KEYS = new Set<RadarReferenceFeatureKey>([
-  'face:widthRatio',
-  'face:heightRatio',
-  'face:aspect',
-  'ink:toFace',
-  'gap:x',
-  'gap:y',
-])
 export const buildReferenceStyleScales = (
   glyphFeatures: GlyphFeatureEntry[],
   strata: RadarStrata,
@@ -186,7 +187,9 @@ export const buildReferenceStyleScales = (
   const errors: Partial<Record<RadarReferenceFeatureKey, number>> = {}
   for (const [key, pairs] of pairsByKey) {
     const model = fitReferenceStyleModel(pairs)
-    scales[key] = model.scale
+    if (model.scale !== null) {
+      scales[key] = model.scale
+    }
     errors[key] = model.error
   }
   return { scales, errors }
