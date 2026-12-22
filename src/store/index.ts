@@ -68,6 +68,7 @@ const initialState = {
   editorReferenceGlyphIds: [],
   previewGlyphMetrics: null,
   componentGhostPaths: null,
+  partReplacementPreview: null,
   componentTargetRect: null,
   idsDictionary: IDS_DICTIONARY,
   currentSearchQuery: '',

@@ -101,6 +101,7 @@ export const extractPartPaths = (paths: PathData[], partBox: Rect) =>
   })
 
 const GROUP_OVERLAP_THRESHOLD = 0.4
+const TIED_OVERLAP = 0.05
 
 // Partition paths among semantic part boxes (e.g. the 火/垔 regions of 煙):
 // each path goes to the box covering most of it; unclaimed paths are
@@ -122,6 +123,7 @@ export const groupPathsByPartBoxes = (
     const area = rectArea(bounds)
     let bestIndex = -1
     let bestRatio = 0
+    let bestArea = Number.POSITIVE_INFINITY
     for (let index = 0; index < partRects.length; index += 1) {
       const rect = partRects[index]!
       const ratio =
@@ -133,9 +135,12 @@ export const groupPathsByPartBoxes = (
               (bounds.yMin + bounds.yMax) / 2 <= rect.yMax
             ? 1
             : 0
-      if (ratio > bestRatio) {
+      // An enclosure's box covers what it encloses; the tighter box owns it.
+      const isTie = Math.abs(ratio - bestRatio) < TIED_OVERLAP
+      if (isTie ? ratio > 0 && rectArea(rect) < bestArea : ratio > bestRatio) {
         bestRatio = ratio
         bestIndex = index
+        bestArea = rectArea(rect)
       }
     }
 

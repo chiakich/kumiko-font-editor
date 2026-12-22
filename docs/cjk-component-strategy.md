@@ -23,6 +23,15 @@
 - **異體映射**：Hanseeker（GPL／非商業授權）已於 2026-06 完全移除；部件異體映射（⺣↔灬 等）改由 GlyphWiki dump 的 related 欄位衍生（`public/glyphwiki/variants.txt`），worker 與 UI 比對都走 `canonicalizeComponent`。PUAExt 字型保留（政府資料開放授權，非 GPL）。
 - **不縮放變形**：插入部件靠 `computeCenterPlacement` 純平移置中，靠排序挑比例合適的來源。
 
+## 部件形式（2026-12，issue #7）
+
+左欄選了部件後，「部件形式」列出同一部首的其他寫法（亻／人／𠆢），並標出這個位置建議的那一個。點來源字會先在畫布預覽（紅色移除、藍色加入），確認後一次取代，可一步復原。
+
+- **建議來源**：GlyphWiki 在該字用的形式。寫法家族手寫在 `src/lib/components/radicalForms.ts`，因為 GlyphWiki 的 `variants.txt` 只收同形字碼，不含人↔亻。
+- **切出部件**：`src/lib/components/partReplacement.ts` 依佔位框把輪廓分組，偏離超過 0.12 em 就不採用（筆畫相連的字切不開）。佔位框差太多的來源不列；輪廓數和多數來源不同的也不列，那通常是多切或少切了一筆。
+- 一樣只平移、不縮放，也不建立引用。
+- **限制**：GlyphWiki 沒有佔位資料的字不會出現這一區。Big5 常用字 5,401 個裡缺 992 個，其中 965 個可拆（如 林、想）。
+
 ## 後續
 
 部件相關新功能優先考慮 GlyphWiki 衍生資料（已含佈局資訊）；未來可評估用 KAGE 引擎渲染初稿輪廓（已提過，未排程）。

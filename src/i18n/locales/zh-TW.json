@@ -212,7 +212,17 @@
     "kerningIssueMissingGroupReference": "引用不存在的群組",
     "openInFeatureWorkspace": "在特性工作區開啟",
     "unusedGlyphDeleteSaveFailed": "刪除後儲存失敗",
-    "unusedGlyphDeleteSaveFailedDescription": "字符已從目前工作階段移除，但尚未寫入本機專案。"
+    "unusedGlyphDeleteSaveFailedDescription": "字符已從目前工作階段移除，但尚未寫入本機專案。",
+    "partForms": "部件形式",
+    "partFormSuggested": "建議",
+    "partFormUnavailable": "專案裡沒有可用的字",
+    "partInsert": "加入這個部件",
+    "partOccurrence": "第 {{index}} 個",
+    "partPreviewHint": "紅色會移除，藍色會加入。套用後可以復原。",
+    "partReplace": "取代原本的部件",
+    "partSources": "來源字",
+    "partSourcesEmpty": "找不到能乾淨切出這個部件的字。",
+    "partSourcesHint": "點一個來源字，先在畫布上預覽。"
   },
   "fontExport": {
     "close": "關閉",

@@ -9,6 +9,7 @@ import { ComponentSearchSection } from '@/features/editor/leftPanel/components/C
 import { GlyphPreviewCard } from '@/features/editor/leftPanel/components/GlyphPreviewCard'
 import { GlyphPreviewStrip } from '@/features/editor/leftPanel/components/GlyphPreviewStrip'
 import { LeftPanelHeader } from '@/features/editor/leftPanel/components/LeftPanelHeader'
+import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
 import { useGlyphReferenceSearch } from '@/features/editor/leftPanel/hooks/useGlyphReferenceSearch'
 
 interface LeftPanelContentProps {
@@ -117,6 +118,12 @@ export function LeftPanelContent({
             selectedComponent={selectedComponent ?? searchState.activeComponent}
             partBoxesByComponent={partBoxesByComponent ?? undefined}
             onSelectComponent={setSelectedComponent}
+          />
+        ) : null}
+        {isCjkGlyph && selectedGlyph ? (
+          <PartFormSection
+            component={selectedComponent ?? searchState.activeComponent}
+            glyph={selectedGlyph}
           />
         ) : null}
 

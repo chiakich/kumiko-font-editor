@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+import { act, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('paper', () => ({ default: {}, paper: {} }))
+vi.mock('@/lib/glyph/glyphwikiVariants', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getGlyphwikiVariantMap: async () => new Map([['⺅', '亻']]),
+}))
+vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@/lib/glyph/glyphwikiComposition')>()
+  const map = new Map(
+    [
+      '休\t亻:12,15,71,186:01\t木:58,14,182,185:02',
+      '仕\t亻:13,15,70,186:01\t士:61,19,187,173:j',
+      '从\t人:10,20,90,185\t人:100,20,190,185',
+    ].map((line) => {
+      const { target, parts } = original.parseCompositionLine(line)!
+      return [target, parts] as const
+    })
+  )
+  return { ...original, getGlyphwikiCompositionMap: async () => map }
+})
+
+import type { GlyphData, PathData } from '@/domain'
+import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
+import { useStore } from '@/store'
+import { renderWithProviders } from './renderWithProviders'
+
+const rect = (
+  id: string,
+  xMin: number,
+  yMin: number,
+  xMax: number,
+  yMax: number
+): PathData => ({
+  id,
+  closed: true,
+  nodes: [
+    [xMin, yMin],
+    [xMax, yMin],
+    [xMax, yMax],
+    [xMin, yMax],
+  ].map(([x, y], index) => ({
+    id: `${id}-${index}`,
+    x: x!,
+    y: y!,
+    kind: 'oncurve' as const,
+    segmentType: 'line' as const,
+  })),
+})
+const glyph = (character: string, paths: PathData[]): GlyphData => ({
+  id: character,
+  name: character,
+  unicodes: [character.codePointAt(0)!.toString(16).toUpperCase()],
+  activeLayerId: 'm',
+  layerOrder: ['m'],
+  layers: {
+    m: {
+      id: 'm',
+      name: 'm',
+      type: 'master',
+      paths,
+      componentRefs: [],
+      anchors: [],
+      guidelines: [],
+      metrics: { width: 1000, lsb: 0, rsb: 0 },
+    },
+  },
+})
+
+const pathsOfTarget = () =>
+  useStore.getState().fontData!.glyphs['休']!.layers!.m!.paths
+
+function Section() {
+  const target = useStore((state) => state.fontData!.glyphs['休']!)
+  return <PartFormSection component="⺅" glyph={target} />
+}
+
+beforeEach(() => {
+  useStore.getState().loadProjectState('p', 'P', {
+    unitsPerEm: 1000,
+    glyphs: {
+      休: glyph('休', [
+        rect('ren', 60, -50, 350, 800),
+        rect('mu', 290, -40, 910, 805),
+      ]),
+      仕: glyph('仕', [
+        rect('ren2', 65, -50, 340, 805),
+        rect('shi', 305, 15, 935, 785),
+      ]),
+      从: glyph('从', [
+        rect('ren3', 55, -40, 450, 780),
+        rect('ren4', 500, -40, 950, 780),
+      ]),
+    },
+  })
+  useStore.temporal.getState().clear()
+})
+afterEach(() => useStore.getState().closeProjectState())
+
+it('suggests the form for the position, previews a swap, then applies it', async () => {
+  const user = userEvent.setup()
+  renderWithProviders(<Section />)
+
+  const suggested = await screen.findByRole('button', { name: /亻/ })
+  expect(suggested).toHaveTextContent('建議')
+  expect(suggested).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: /𠆢/ })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: '仕' })).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: '人' }))
+  await user.click(await screen.findByRole('button', { name: '从' }))
+  await waitFor(() =>
+    expect(
+      useStore.getState().partReplacementPreview?.removed.map(({ id }) => id)
+    ).toEqual(['ren'])
+  )
+  expect(useStore.getState().partReplacementPreview!.added).toHaveLength(1)
+  expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
+
+  await user.click(screen.getByRole('button', { name: '取代原本的部件' }))
+  expect(pathsOfTarget()).toHaveLength(2)
+  expect(pathsOfTarget()[0]!.id).toBe('mu')
+  expect(useStore.getState().partReplacementPreview).toBeNull()
+
+  act(() => useStore.temporal.getState().undo())
+  expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
+})
+
+it('shows nothing for a part without a known position', async () => {
+  const { container } = renderWithProviders(
+    <PartFormSection
+      component="火"
+      glyph={useStore.getState().fontData!.glyphs['休']!}
+    />
+  )
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  expect(container.querySelector('button')).toBeNull()
+})
