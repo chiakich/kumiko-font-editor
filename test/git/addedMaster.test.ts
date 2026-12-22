@@ -225,7 +225,10 @@ it('leaves the designspace when it is deleted again', async () => {
   await setRecord('deleted', { sources: rest })
   await project.setWidth('A', 'Light', 510)
   const next = await project.filesAt(await project.send())
-  expect(changedPaths(sent, next)).toEqual([
+  expect(Object.keys(next).filter((p) => p.startsWith('Black'))).toEqual([])
+  expect(
+    changedPaths(sent, next).filter((p) => !p.startsWith('Black'))
+  ).toEqual([
     'Bold.ufo/lib.plist',
     'Font.designspace',
     'Light.ufo/glyphs/A.glif',
@@ -426,4 +429,68 @@ it('says why a version without it cannot be opened', async () => {
   await expect(project.switchTo('other', false)).rejects.toThrow(
     '新增的 master「Black」'
   )
+})
+
+const deleteBlack = async (id: string) => {
+  const { sources } = (await loadKumikoProjectRecord(id))!
+  await setRecord(id, {
+    updatedAt: 99,
+    sources: Object.fromEntries(
+      Object.entries(sources!).filter(([key]) => key !== 'source-black')
+    ),
+  })
+}
+
+describe.each([
+  ['a designspace', BASE, ['Light', 'Bold']],
+  ['a single UFO', only('Light.ufo'), ['Light.ufo']],
+])('a master deleted from %s', (name, files, others) => {
+  const isGone = (sent: Record<string, string>) => {
+    expect(Object.keys(sent).filter((p) => p.startsWith('Black'))).toEqual([])
+    const path = Object.keys(sent).find((p) => p.endsWith('.designspace'))!
+    expect(sourceNames(sent[path])).toHaveLength(others.length)
+  }
+
+  it('can be added again', async () => {
+    const id = `again ${name}`
+    const project = await start(id, files)
+    await project.send()
+    await deleteBlack(id)
+    isGone(await project.filesAt(await project.send()))
+    await addBlack(id)
+    for (const glyph of NAMES) {
+      await project.setWidth(glyph, 'source-black', 950)
+    }
+    for (const glyph of (await project.glyphs()).values()) {
+      await saveKumikoGlyphRecord({ ...glyph, syncDirty: 0 })
+    }
+    const sent = await project.filesAt(await project.send())
+    expect(
+      NAMES.map((glyph) => widthOf(sent[`Black.ufo/glyphs/${glyph}.glif`]))
+    ).toEqual(NAMES.map(() => '950'))
+  })
+
+  it('goes with the next send when it was deleted meanwhile', async () => {
+    const id = `meanwhile ${name}`
+    const project = await start(id, files)
+    const push = pushBranch.getMockImplementation()!
+    pushBranch.mockImplementationOnce(async (input) => {
+      await deleteBlack(id)
+      return push(input)
+    })
+    await project.send()
+    isGone(await project.filesAt(await project.send()))
+  })
+
+  it('stays whole while the designspace is held back', async () => {
+    const id = `held ${name}`
+    const project = await start(id, files)
+    const sent = await project.filesAt(await project.send())
+    const path = Object.keys(sent).find((p) => p.endsWith('.designspace'))!
+    await deleteBlack(id)
+    const held = await project.filesAt(await project.send([path]))
+    expect(held['Black.ufo/lib.plist']).toBeDefined()
+    expect(held[path]).toBe(sent[path])
+    isGone(await project.filesAt(await project.send()))
+  })
 })

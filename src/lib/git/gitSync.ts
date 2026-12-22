@@ -1135,7 +1135,7 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
   }
   const project = withAddedMastersRecorded(
     storedProject,
-    input.sentMasters ?? { ufos: [] },
+    input.sentMasters ?? { ufos: [], removedUfoIds: [] },
     input.writtenPaths ?? []
   )
   // A held-back glyph edit stays unsent on its own record. Marking the project
@@ -1201,12 +1201,15 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
                   ) ?? ufo.layers[0]
                 )?.glyphDir
               }`
-              const isAdded = Boolean(findAddedMaster(project, ufo.ufoId))
               const liveContents = Object.fromEntries(
                 glyphs.flatMap(({ glyphId }) => {
                   const committed = committedNames.get(layerDir)?.[glyphId]
                   // Not every glyph has to be drawn in an added master.
-                  if (isAdded && !committed && !(glyphId in ufo.contents)) {
+                  if (
+                    ufo.isAddedMaster &&
+                    !committed &&
+                    !(glyphId in ufo.contents)
+                  ) {
                     return []
                   }
                   return [

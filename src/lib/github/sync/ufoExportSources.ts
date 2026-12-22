@@ -288,16 +288,24 @@ export const listNewMasterUfos = (
     }))
 }
 
+// Masters deleted since their UFO was sent. Kumiko made it, so it goes too.
+export const listDeletedMasterUfos = (project: KumikoProjectRecord) =>
+  (project.sourceData?.ufo?.ufos ?? []).filter(
+    ({ ufoId, isAddedMaster }) => isAddedMaster && !project.sources?.[ufoId]
+  )
+
 export interface SentMasters {
+  // Added masters, and others the designspace did not list before.
   ufos: Array<{
     source: KumikoProjectUfoSource
     designspaceSource?: DesignspaceSourceOut
   }>
+  removedUfoIds: string[]
   designspacePath?: string
 }
 
 // What the project knows about its files once a commit holds the added masters
-// and no longer holds the ones deleted since. The project may have changed
+// and no longer holds the deleted ones. The project may have changed
 // while the commit was sent, so names come from what was sent.
 export const withAddedMastersRecorded = (
   project: KumikoProjectRecord,
@@ -306,8 +314,7 @@ export const withAddedMastersRecorded = (
 ): KumikoProjectRecord => {
   const ufo = project.sourceData?.ufo
   if (!ufo?.ufos?.length) return project
-  const isLive = ({ ufoId, isAddedMaster }: KumikoProjectUfoSource) =>
-    !isAddedMaster || Boolean(project.sources?.[ufoId])
+  const removed = new Set(sent.removedUfoIds)
   const known = new Set(ufo.ufos.map(({ ufoId }) => ufoId))
   const written = sent.ufos
     .map(({ source }) => source)
@@ -317,7 +324,9 @@ export const withAddedMastersRecorded = (
         !known.has(ufoId) &&
         writtenPaths.some((path) => path.startsWith(`${relativePath}/`))
     )
-  const ufos = [...ufo.ufos, ...written].filter(isLive)
+  const ufos = [...ufo.ufos, ...written].filter(
+    ({ ufoId }) => !removed.has(ufoId)
+  )
   const record = (
     changes: Partial<NonNullable<typeof ufo>>
   ): KumikoProjectRecord => ({
@@ -325,25 +334,22 @@ export const withAddedMastersRecorded = (
     sourceData: { ...project.sourceData, ufo: { ...ufo, ufos, ...changes } },
   })
   const { designspacePath } = sent
-  if (!designspacePath || !writtenPaths.includes(designspacePath)) {
-    return record({})
-  }
   const recorded = new Set(ufos.map(({ ufoId }) => ufoId))
   const deleted = new Set(
     listDesignspaceMasters(project)
-      .filter((master) => !isLive(master.ufo))
+      .filter((master) => removed.has(master.ufo.ufoId))
       .map(({ source }) => source)
   )
   const added = sent.ufos.flatMap(({ source, designspaceSource }) =>
     designspaceSource && recorded.has(source.ufoId) ? [designspaceSource] : []
   )
-  if (
-    deleted.size === 0 &&
-    !sent.ufos.some(
+  const isAdded =
+    writtenPaths.includes(designspacePath ?? '') &&
+    sent.ufos.some(
       ({ source, designspaceSource }) =>
         designspaceSource && source.isAddedMaster && recorded.has(source.ufoId)
     )
-  ) {
+  if (deleted.size === 0 && !isAdded) {
     return record({})
   }
   return record({
@@ -355,7 +361,7 @@ export const withAddedMastersRecorded = (
         ...(ufo.designspace?.sources ?? []).filter(
           (source) => !deleted.has(source)
         ),
-        ...added,
+        ...(isAdded ? added : []),
       ],
     },
   })

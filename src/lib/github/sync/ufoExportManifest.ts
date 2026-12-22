@@ -441,6 +441,7 @@ export const buildKumikoUfoExportManifest = async (
   ]
   const needsDesignspace =
     project.sourceFormat === 'designspace' ||
+    Boolean(project.sourceData?.ufo?.designspacePath) ||
     designspaceSources.length > 1 ||
     braceUfoSourceEntries.length > 0 ||
     bracketLayers.length > 0

@@ -121,7 +121,7 @@ const NO_CHANGES: LocalChanges = {
   glyphIdByPath: new Map(),
   glyphRevisions: new Map(),
   projectRevision: null,
-  sentMasters: { ufos: [] },
+  sentMasters: { ufos: [], removedUfoIds: [] },
 }
 
 // Three-way comparison of the merge base, the project and a fetched commit.

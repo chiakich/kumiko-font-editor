@@ -43,6 +43,7 @@ import {
 } from '@/lib/github/sync/ufoExportManifest'
 import {
   findAddedMaster,
+  listDeletedMasterUfos,
   type SentMasters,
 } from '@/lib/github/sync/ufoExportSources'
 import {
@@ -420,6 +421,19 @@ export const collectLocalChanges = async (input: {
       heldBackNames.add(glyphName)
     }
   }
+  // The designspace may not list a file that is gone.
+  const removedUfos = excluded.has(manifest.designspace?.relativePath ?? '')
+    ? []
+    : listDeletedMasterUfos(manifest.project)
+  for (const path of headOids.keys()) {
+    if (
+      removedUfos.some(({ relativePath }) =>
+        path.startsWith(`${relativePath}/`)
+      )
+    ) {
+      oids.set(path, null)
+    }
+  }
   const existsAfter = (path: string) =>
     oids.has(path) ? oids.get(path) !== null : headOids.has(path)
   const setDerived = async (
@@ -612,9 +626,13 @@ export const collectLocalChanges = async (input: {
     glyphRevisions,
     projectRevision: storedProject ? projectRevisionOf(storedProject) : null,
     sentMasters: {
-      ufos: manifest.ufos.filter(
-        ({ source }) => !source.ufoId.startsWith('brace:')
+      ufos: manifest.ufos.flatMap(({ source, designspaceSource }) =>
+        (source.isAddedMaster || designspaceSource) &&
+        !source.ufoId.startsWith('brace:')
+          ? [{ source, designspaceSource }]
+          : []
       ),
+      removedUfoIds: removedUfos.map(({ ufoId }) => ufoId),
       designspacePath: manifest.designspace?.relativePath,
     },
   }
