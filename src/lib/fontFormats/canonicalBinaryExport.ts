@@ -197,8 +197,9 @@ const getSourceStyle = (
     .join(' ')
   const weightClass =
     (customData?.openTypeOS2WeightClass as number | undefined) ??
-    [name, ...name.split(' ')].map(getWeightClassByName).find(Boolean) ??
-    getWeightAtLocation(axes, source.location)
+    getWeightClassByName(name) ??
+    getWeightAtLocation(axes, source.location) ??
+    name.split(' ').map(getWeightClassByName).find(Boolean)
   return {
     styleName: name || (weightClass && getWeightName(weightClass)) || undefined,
     weightClass,

@@ -356,6 +356,12 @@ it.each([
     ['Test Condensed ExtraLight', 'Regular', 'Test Condensed ExtraLight', 200],
   ],
   ['Light Master', 0, {}, ['Test', 'Regular', 'Test Regular', 400]],
+  [
+    'Semi Bold Condensed',
+    600,
+    {},
+    ['Test Semi Bold Condensed', 'Regular', 'Test Semi Bold Condensed', 600],
+  ],
   ['Master 1', 300, {}, ['Test Light', 'Regular', 'Test Light', 300]],
   ['Default', 0, {}, ['Test', 'Regular', 'Test Regular', 400]],
   [
