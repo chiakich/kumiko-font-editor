@@ -41,6 +41,7 @@ import {
   type KumikoUfoExportManifest,
   type KumikoUfoExportManifestUfo,
 } from '@/lib/github/sync/ufoExportManifest'
+import { findAddedMaster } from '@/lib/github/sync/ufoExportSources'
 import {
   listSyncDirtyKumikoGlyphIds,
   loadKumikoGlyphRecords,
@@ -247,6 +248,16 @@ export const collectLocalChanges = async (input: {
       `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}/contents.plist`
     )
 
+  const newUfoIds = new Set(
+    manifest.ufos
+      .filter(
+        (ufo) =>
+          findAddedMaster(manifest.project, ufo.metadata.ufoId) &&
+          !isUfoInHead(ufo)
+      )
+      .map((ufo) => ufo.metadata.ufoId)
+  )
+
   // Rewriting a font-level file whose values are unchanged would only restyle
   // it, or bring back one that was removed upstream.
   const isSameFontFile = async (path: string, text: string) => {
@@ -279,7 +290,12 @@ export const collectLocalChanges = async (input: {
   }
 
   const materializedPaths = new Set<string>()
-  for await (const file of materializeUfoTree({ projectId, scope, manifest })) {
+  for await (const file of materializeUfoTree({
+    projectId,
+    scope,
+    manifest,
+    newUfoIds,
+  })) {
     materializedPaths.add(file.path)
     if (file.path.endsWith('/contents.plist') || libPaths.has(file.path)) {
       derivedTexts.set(file.path, file.text)

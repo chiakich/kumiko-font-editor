@@ -535,7 +535,11 @@ export const applyGitRemoteChanges = async (input: {
       `遠端移除了「${removedDesignspace.path}」，無法直接套用，請重新匯入這個專案。`
     )
   }
-  assertUfosExist(comparison.project, comparison.remoteOids)
+  assertUfosExist(
+    comparison.project,
+    comparison.remoteOids,
+    comparison.baseOids
+  )
   const remoteUfos = await readRemoteUfoFolders({
     worktree,
     remoteHeadSha,
@@ -641,16 +645,25 @@ export const applyGitRemoteChanges = async (input: {
 // A font folder that moved would otherwise read as every glyph being deleted.
 const assertUfosExist = (
   project: RemoteComparison['project'],
-  oids: ReadonlyMap<string, string>
+  oids: ReadonlyMap<string, string>,
+  // Set when only our side may have added a master since then.
+  baseOids?: ReadonlyMap<string, string>
 ) => {
   const paths = [...oids.keys()]
-  for (const { relativePath } of project
+  const newUfoIds = new Set(
+    project ? listNewMasterUfos(project).map(({ ufoId }) => ufoId) : []
+  )
+  for (const { relativePath, ufoId } of project
     ? listProjectUfoSources(project)
     : []) {
-    if (
-      paths.length > 0 &&
-      !paths.some((path) => path.startsWith(`${relativePath}/`))
-    ) {
+    const isIn = (path: string) => path.startsWith(`${relativePath}/`)
+    const isOnlyOurs =
+      newUfoIds.has(ufoId) ||
+      (baseOids !== undefined &&
+        project !== undefined &&
+        findAddedMaster(project, ufoId) &&
+        ![...baseOids.keys()].some(isIn))
+    if (paths.length > 0 && !isOnlyOurs && !paths.some(isIn)) {
       throw new Error(
         `遠端沒有「${relativePath}」，無法直接套用，請重新匯入這個專案。`
       )

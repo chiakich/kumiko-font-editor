@@ -46,6 +46,8 @@ export interface MaterializeUfoTreeOptions {
   // dirty, plus the font-level files when the project itself changed — the
   // difference between touching one file and touching thirty thousand.
   scope?: MaterializeScope
+  // UFOs the target does not have yet, so 'dirty' would leave most of them out.
+  newUfoIds?: ReadonlySet<string>
   // Collects the export-clean bookkeeping the caller may want to persist.
   onExportState?: (update: KumikoUfoExportStateUpdate) => void
   // Reported once the manifest is known, before any file is yielded, so callers
@@ -118,10 +120,11 @@ export async function* materializeUfoTree(
     scope === 'dirty'
       ? new Set(await listSyncDirtyKumikoGlyphIds(options.projectId))
       : null
+  const { newUfoIds } = options
   const includeFontLevel = scope === 'all' || manifest.project.syncDirty === 1
 
   const glyphIdsFor = (ufo: (typeof manifest.ufos)[number]) =>
-    dirtyGlyphIds
+    dirtyGlyphIds && !newUfoIds?.has(ufo.metadata.ufoId)
       ? ufo.glyphIds.filter((glyphId) => dirtyGlyphIds.has(glyphId))
       : ufo.glyphIds
 
@@ -131,7 +134,7 @@ export async function* materializeUfoTree(
       : manifest.totalGlyphs
   )
 
-  if (manifest.designspace && includeFontLevel) {
+  if (manifest.designspace && (includeFontLevel || newUfoIds?.size)) {
     yield {
       path: manifest.designspace.relativePath,
       text: manifest.designspace.text,
@@ -143,7 +146,9 @@ export async function* materializeUfoTree(
   for (const ufo of manifest.ufos) {
     const metadata = ufo.metadata
 
-    for (const file of includeFontLevel
+    const isNew = newUfoIds?.has(metadata.ufoId)
+
+    for (const file of includeFontLevel || isNew
       ? buildUfoFontLevelFiles(metadata)
       : []) {
       yield {
@@ -221,7 +226,7 @@ export async function* materializeUfoTree(
       }
 
       const scopedExtras = (ufo.extraGlyphs ?? []).filter(
-        (extra) => !dirtyGlyphIds || dirtyGlyphIds.has(extra.glyphId)
+        (extra) => !dirtyGlyphIds || isNew || dirtyGlyphIds.has(extra.glyphId)
       )
       if (isDefaultLayer && scopedExtras.length > 0) {
         const extraGlyphs = await loadKumikoUfoExportExtraGlyphBatch({

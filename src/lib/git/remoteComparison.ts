@@ -21,7 +21,10 @@ import {
 import { buildProjectAdapters } from '@/lib/git/projectAdapters'
 import { readListedTree, type ListedTree } from '@/lib/git/ufoListings'
 import type { GitWorktree } from '@/lib/git/worktree'
-import { listProjectUfoSources } from '@/lib/github/sync/ufoExportSources'
+import {
+  listNewMasterUfos,
+  listProjectUfoSources,
+} from '@/lib/github/sync/ufoExportSources'
 import type { SyncConflictResolution } from '@/lib/github/sync/types'
 import {
   listSyncDirtyKumikoGlyphIds,
@@ -141,6 +144,7 @@ export const compareWithRemote = async (input: {
   const hasUnsentChanges =
     !head.isTrusted ||
     project?.syncDirty === 1 ||
+    (project !== undefined && listNewMasterUfos(project).length > 0) ||
     (await listSyncDirtyKumikoGlyphIds(projectId)).length > 0
 
   // The usual case after a send: nothing unsent and nothing new upstream, so

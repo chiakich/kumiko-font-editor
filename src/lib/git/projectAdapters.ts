@@ -4,6 +4,7 @@ import {
   listProjectUfoSources,
   type KumikoProjectUfoSource,
 } from '@/lib/github/sync/kumikoUfoSync'
+import { resolveDesignspacePath } from '@/lib/github/sync/ufoExportSources'
 import { loadKumikoProjectRecord } from '@/lib/project/kumikoProjectPersistence'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { FormatAdapter } from '@/lib/fontFormats/formatAdapter/types'
@@ -33,7 +34,7 @@ export const buildProjectAdapters = async (
   if (!project) {
     return []
   }
-  const designspacePath = project.sourceData?.ufo?.designspacePath ?? null
+  const designspacePath = resolveDesignspacePath(project)
   return listProjectUfoSources(project).map((source) =>
     createUfoFormatAdapter({
       relativePath: source.relativePath,

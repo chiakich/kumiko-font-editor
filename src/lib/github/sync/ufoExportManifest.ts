@@ -34,13 +34,16 @@ import {
   DEFAULT_UFO_GLYPH_DIR,
   DEFAULT_UFO_LAYER_ID,
   buildMergedUfoFontInfo,
+  findAddedMaster,
   getGenericExportSources,
   getProjectDesignspaceSource,
   getUfoSource,
+  listProjectUfoSources,
   makeBackgroundContents,
   makeContents,
   makeProjectFontDataFromMetadata,
   makeUniqueUfoDir,
+  resolveDesignspacePath,
   resolveUfoKerningPairs,
   resolveUfoVerticalKerningPairs,
   selectLayerForUfo,
@@ -315,22 +318,18 @@ export const buildKumikoUfoExportManifest = async (
   if (!project) {
     throw new Error('找不到 Kumiko 專案')
   }
-  const sourceBackedUfos = project.sourceData?.ufo?.ufos
-  const baseUfoSourceEntries: KumikoUfoExportSourceEntry[] =
-    sourceBackedUfos?.length
-      ? sourceBackedUfos.map((source, index) => ({
-          source,
-          designspaceSource: getProjectDesignspaceSource(
-            project,
-            source,
-            index
-          ),
-          includeBracketExtras: true,
-        }))
-      : getGenericExportSources(project).map((entry) => ({
-          ...entry,
-          includeBracketExtras: true,
-        }))
+  const sourceBackedUfos =
+    project.sourceData?.ufo?.ufos?.length && listProjectUfoSources(project)
+  const baseUfoSourceEntries: KumikoUfoExportSourceEntry[] = sourceBackedUfos
+    ? sourceBackedUfos.map((source, index) => ({
+        source,
+        designspaceSource: getProjectDesignspaceSource(project, source, index),
+        includeBracketExtras: true,
+      }))
+    : getGenericExportSources(project).map((entry) => ({
+        ...entry,
+        includeBracketExtras: true,
+      }))
 
   const glyphScan = await listKumikoGlyphExportScanForProject(projectId)
   const glyphs = orderGlyphExportMetadata(project, glyphScan.metadata)
@@ -359,7 +358,15 @@ export const buildKumikoUfoExportManifest = async (
   const ufoSourceEntries = [...baseUfoSourceEntries, ...braceUfoSourceEntries]
   const ufos = ufoSourceEntries.map((entry) => {
     const { source, designspaceSource } = entry
-    const entryGlyphIds = entry.glyphIds ?? glyphIds
+    const added = findAddedMaster(project, source.ufoId)
+    const entryGlyphIds =
+      entry.glyphIds ??
+      // One that is not drawn in this master has no file there.
+      (added
+        ? glyphIds.filter(
+            (glyphId) => glyphScan.presence.get(glyphId)?.layers[added.id]
+          )
+        : glyphIds)
     const entryGlyphs = entryGlyphIds
       .map((glyphId) => glyphsById.get(glyphId))
       .filter((glyph): glyph is KumikoGlyphMetadataRecord => Boolean(glyph))
@@ -439,7 +446,7 @@ export const buildKumikoUfoExportManifest = async (
     needsDesignspace && designspaceSources.length > 0
       ? {
           relativePath:
-            project.sourceData?.ufo?.designspacePath ??
+            resolveDesignspacePath(project) ??
             `${project.title || project.projectId}.designspace`,
           text: serializeDesignspace(
             project.axes,
