@@ -120,6 +120,30 @@ it('saves a new master together with the axis that was just added', async () => 
   }
 })
 
+it('stays open while a master is made', async () => {
+  const onClose = await open('busy')
+  await openAddMaster()
+  const create = topDialog().getByRole('button', { name: '建立 master' })
+  fireEvent.click(create)
+  fireEvent.keyDown(create, { key: 'Escape' })
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(screen.getByRole('dialog', { name: '加入 master' })).toBeTruthy()
+})
+
+it('takes the default of the axis for an empty position', async () => {
+  await open('empty')
+  await userEvent.click(screen.getByRole('button', { name: '新增' }))
+  await openAddMaster()
+  const weight = topDialog().getByRole<HTMLInputElement>('spinbutton')
+  await userEvent.type(weight, '{Backspace}{Backspace}')
+  expect(weight.value).toBe('4')
+  await userEvent.type(weight, '{Backspace}')
+  expect(weight.value).toBe('')
+  expect(topDialog().getByText(/已經有「Regular」/)).toBeTruthy()
+  await userEvent.type(weight, '65{Home}')
+  expect(weight.value).toBe('65')
+})
+
 it('says that a font without axes gets no variable font', async () => {
   await open('no-axis')
   await openAddMaster()
@@ -153,4 +177,6 @@ it('offers an axis that the font does not have yet', () => {
     'AX01',
     'AX02',
   ])
+  axes[5].tag = 'GRAD'
+  expect(getNextAxis(axes)).toMatchObject({ name: 'axis 3', tag: 'AX03' })
 })

@@ -140,10 +140,15 @@ const axisPresets = [
 ] as const
 
 const makeCustomAxisPreset = (axes: FontAxis[]) => {
+  const getTag = (number: number) => `AX${String(number).padStart(2, '0')}`
   let number = 1
-  while (axes.some(({ tag }) => tag === `AX${String(number).padStart(2, '0')}`))
+  while (
+    axes.some(
+      ({ name, tag }) => tag === getTag(number) || name === `axis ${number}`
+    )
+  )
     number += 1
-  const tag = `AX${String(number).padStart(2, '0')}`
+  const tag = getTag(number)
   return [`axis ${number}`, tag, `Axis ${number}`, 0, 0, 100] as const
 }
 

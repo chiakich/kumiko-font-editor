@@ -248,7 +248,7 @@ export function AddMasterModal({
       open
       size="lg"
       onOpenChange={(event) => {
-        if (!event.open) {
+        if (!event.open && !isBusy) {
           onClose()
         }
       }}

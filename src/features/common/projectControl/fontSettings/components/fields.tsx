@@ -28,6 +28,12 @@ export function NumberField({
         onValueChange={(details) => onChange(details.value)}
       >
         <NumberInput.Input
+          // Would set the lowest or highest number instead of moving the cursor.
+          onKeyDownCapture={(event) => {
+            if (event.key === 'Home' || event.key === 'End') {
+              event.stopPropagation()
+            }
+          }}
           bg="card"
           borderColor="controlBorder"
           borderRadius="control"

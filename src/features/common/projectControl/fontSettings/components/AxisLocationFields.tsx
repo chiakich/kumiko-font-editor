@@ -65,8 +65,7 @@ function AxisLocationField({ axis, value, onChange }: AxisLocationFieldProps) {
             onBlur={() => setText(null)}
             onChange={(next) => {
               setText(next)
-              const parsed = parseNumber(next)
-              if (parsed !== undefined) onChange(parsed)
+              onChange(parseNumber(next) ?? axis.defaultValue)
             }}
           />
         </Box>
