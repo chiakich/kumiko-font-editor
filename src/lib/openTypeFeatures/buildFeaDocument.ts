@@ -286,19 +286,26 @@ const lookupToBlock = (
       : {}),
     ...(hasEmptyMarkClass ? { ignoreMarks: true } : {}),
   }
-  const ruleNodes = lookup.rules
-    .flatMap((rule, index): Array<FeaNode | null> => {
-      const node = ruleToNode(
-        rule,
-        markClassNameById,
-        lookupNameById,
-        populatedClassIds
-      )
-      return node && index > 0 && rule.meta.startsSubtable
-        ? [{ kind: 'Raw', value: '  subtable;' }, node]
-        : [node]
-    })
-    .filter((node): node is FeaNode => Boolean(node))
+  const ruleNodes: FeaNode[] = []
+  let startsSubtable = false
+  for (const rule of lookup.rules) {
+    startsSubtable ||= Boolean(rule.meta.startsSubtable)
+    const node = ruleToNode(
+      rule,
+      markClassNameById,
+      lookupNameById,
+      populatedClassIds
+    )
+    if (!node) continue
+    if (node.kind !== 'Comment') {
+      // A break before the first rule does not compile.
+      if (startsSubtable && ruleNodes.some(({ kind }) => kind !== 'Comment')) {
+        ruleNodes.push({ kind: 'Raw', value: '  subtable;' })
+      }
+      startsSubtable = false
+    }
+    ruleNodes.push(node)
+  }
   if (ruleNodes.length === 0) {
     return null
   }
