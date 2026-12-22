@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { buildMasterFromBinaryFont } from './masterFromBinary'
+import {
+  buildMasterFromBinaryFont,
+  createImportedGlyphIndex,
+} from './masterFromBinary'
 import { getGlyphMasterLayerForSource } from './designspaceLocation'
 import type { FontData, FontSource, GlyphData, PathNode } from '@/domain'
 
@@ -96,4 +99,13 @@ describe('buildMasterFromBinaryFont', () => {
     // No duplicate layerOrder entry.
     expect(a.layerOrder?.filter((id) => id === 'master-bold')).toHaveLength(1)
   })
+})
+
+it('finds glyph 0 for the name older imports gave it', () => {
+  const notdef = { id: '.notdef', name: '.notdef', unicodes: [] } as GlyphData
+  const { resolve } = createImportedGlyphIndex({ '.notdef': notdef })
+  expect(resolve({ id: 'glyph-0', name: 'glyph-0', unicodes: [] })).toBe(notdef)
+  expect(resolve({ id: 'glyph-1', name: 'glyph-1', unicodes: [] })).toBe(
+    undefined
+  )
 })
