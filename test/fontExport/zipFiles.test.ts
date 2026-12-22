@@ -35,3 +35,24 @@ it('passes on what went wrong while reading', async () => {
     )
   ).rejects.toThrow('no glyph')
 })
+
+it('does not keep memory for each file', async () => {
+  const text = Array.from(
+    { length: 6000 },
+    (_, index) => `<point x="${index * 7}"/>`
+  ).join('')
+  expect(text.length).toBeGreaterThan(0x10000)
+  const before = process.memoryUsage().arrayBuffers
+  let peak = 0
+  await zipTextFiles(
+    (async function* () {
+      for (let index = 0; index < 300; index += 1) {
+        yield { path: `${index}.glif`, text }
+      }
+    })(),
+    () => {
+      peak = Math.max(peak, process.memoryUsage().arrayBuffers - before)
+    }
+  )
+  expect(peak / 0x100000).toBeLessThan(400)
+})
