@@ -32,6 +32,7 @@ import {
 } from '@/lib/qualityCheck/radarFeatureCollection'
 import {
   buildStrata,
+  correctedStatKey,
   glyphComplexity,
   nearestWindow,
   radarZScore,
@@ -145,10 +146,13 @@ const PEER_MISMATCH_RATE = 0.5
 // The coarse fallback mixes frame types, so trust it less.
 const COARSE_COHORT_SHRINK = 0.8
 
+// The more unusual a glyph is by nature, the more fonts disagree about it.
+const NATURAL_OFFSET_SPREAD = 0.35
+
 /** 批次同儕檢查較保守；小幅移動由編輯階段的同字 baseline 負責。 */
-const PART_GAP_PEER_Z_OFFSET = 1.5
+const PART_GAP_PEER_Z_OFFSET = 0.75
 // No reference residual covers stroke width, so allow for natural variation.
-const STROKE_Z_OFFSET = 1
+const STROKE_Z_OFFSET = 0.5
 const PART_GAP_DRIFT_FLOOR = 0.004
 const PART_SEPARATION_DRIFT_FLOOR = 0.002
 
@@ -235,41 +239,57 @@ const evaluateFeatures = (
       unitsPerEm
     )
     const floor = feature.scaleFloor ?? 0
+    const shrink = feature.dimension === 'balance' ? 1 : peerShrink
+    const correctedStat = window.statsByKey.get(correctedStatKey(feature.key))
     let basis: RadarBasis = 'peers'
     let stat: RadarRobustStat = peerStat
-    let zScore =
-      radarZScore(feature.value, peerStat, floor) *
-      (feature.dimension === 'balance' ? 1 : peerShrink)
-    if (residualRange) {
-      const referenceKey = referenceFeatureKeyOf(feature.key)
-      const styleError = referenceKey
-        ? (referenceStyleErrors[referenceKey] ?? 0)
-        : 0
-      const [near, far] = residualRange.map((residual) => {
-        const shifted = shiftStat(peerStat, residual, styleError)
-        return {
-          basis: 'reference' as const,
-          stat: shifted,
-          zScore: radarZScore(feature.value, shifted, floor),
+    let zScore = 0
+    if (!residualRange) {
+      zScore = radarZScore(feature.value, peerStat, floor) * shrink
+    } else {
+      const [nearOffset, fullOffset] = residualRange
+      const spread = NATURAL_OFFSET_SPREAD * Math.abs(fullOffset)
+      if (correctedStat) {
+        basis = 'reference'
+        stat = shiftStat(correctedStat, fullOffset, 0, spread)
+        zScore = radarZScore(feature.value, stat, floor)
+      } else {
+        const referenceKey = referenceFeatureKeyOf(feature.key)
+        const styleError = referenceKey
+          ? (referenceStyleErrors[referenceKey] ?? 0)
+          : 0
+        const against = (offset: number) => {
+          const shifted = shiftStat(peerStat, offset, styleError, spread)
+          return {
+            basis: 'reference' as const,
+            stat: shifted,
+            zScore: radarZScore(feature.value, shifted, floor),
+          }
         }
-      })
-      // One reference font's placement habits alone must not flag a glyph.
-      const conservative = isPlacementFeature(feature)
-        ? { basis, stat, zScore }
-        : near
-      const closest =
-        Math.abs(far.zScore) < Math.abs(conservative.zScore)
-          ? far
-          : conservative
-      ;({ basis, stat, zScore } = closest)
-      if (far.zScore * conservative.zScore <= 0) {
-        zScore = 0
+        const far = against(fullOffset)
+        // One reference font's placement habits alone must not flag a glyph.
+        const peers = shiftStat(peerStat, 0, 0, spread)
+        const conservative = isPlacementFeature(feature)
+          ? {
+              basis,
+              stat: peers,
+              zScore: radarZScore(feature.value, peers, floor) * shrink,
+            }
+          : against(nearOffset)
+        ;({ basis, stat, zScore } =
+          Math.abs(far.zScore) < Math.abs(conservative.zScore)
+            ? far
+            : conservative)
+        if (far.zScore * conservative.zScore <= 0) {
+          zScore = 0
+        }
       }
     }
     if (statKey.endsWith(`@${ANY_COHORT}`)) {
       zScore *= COARSE_COHORT_SHRINK
     }
-    if (feature.key.startsWith('part-gap:') && zScore < 0) {
+    // A gap of 0 cannot tell how tight the parts are.
+    if (/^(part-)?gap:/.test(feature.key) && zScore < 0) {
       zScore = 0
     } else if (feature.key.startsWith('part-gap:')) {
       zScore = Math.max(0, zScore - PART_GAP_PEER_Z_OFFSET)
@@ -462,7 +482,18 @@ export const computeRadarFromSamples = (
     ),
   }))
 
-  const strata = buildStrata(glyphFeatures)
+  // Balance is compared after removing each character's natural offset.
+  const strata = buildStrata(glyphFeatures, (character, feature) =>
+    feature.dimension === 'balance'
+      ? (referenceResidualRange(
+          referenceData,
+          {},
+          character,
+          feature,
+          unitsPerEm
+        )?.[1] ?? null)
+      : null
+  )
   const referenceStyleModel = buildReferenceStyleScales(
     glyphFeatures,
     strata,

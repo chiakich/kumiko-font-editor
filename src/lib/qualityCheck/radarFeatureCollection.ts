@@ -10,7 +10,8 @@ const STRUCTURE_SIDES: StructureSide[] = ['left', 'right', 'top', 'bottom']
 const BEARING_FLOOR_RATIO = 0.01
 const SYMMETRY_FLOOR_RATIO = 0.015
 const PERCENT_FLOOR = 0.01
-const ASPECT_FLOOR = 0.02
+// Optical centres vary this much between good fonts.
+const CENTROID_FLOOR = 0.015
 const GAP_FLOOR = 0.02
 const PART_GAP_FLOOR = 0.01
 const STROKE_FLOOR = 0.001
@@ -103,19 +104,6 @@ export const collectGlyphFeatures = (
     cohort: vCohort,
     scaleFloor: PERCENT_FLOOR,
   })
-  if (faceHeight > 0) {
-    features.push({
-      key: 'face:aspect',
-      label: '字面長寬比',
-      dimension: 'proportion',
-      format: 'ratio',
-      value: faceWidth / faceHeight,
-      cohort: faceCohort,
-      fallbackCohorts: [ANY_COHORT],
-      scaleFloor: ASPECT_FLOOR,
-    })
-  }
-
   if (ink.gapX !== null && faceWidth > 0) {
     features.push({
       key: 'gap:x',
@@ -209,7 +197,7 @@ export const collectGlyphFeatures = (
       dimension: 'balance',
       format: 'percent',
       value: (ink.centroidX - advance / 2) / advance,
-      scaleFloor: PERCENT_FLOOR,
+      scaleFloor: CENTROID_FLOOR,
     })
     features.push({
       key: 'balance:centroidY',
@@ -217,7 +205,7 @@ export const collectGlyphFeatures = (
       dimension: 'balance',
       format: 'percent',
       value: (ink.centroidY - bodyCenterY) / unitsPerEm,
-      scaleFloor: PERCENT_FLOOR,
+      scaleFloor: CENTROID_FLOOR,
     })
   }
   return features
