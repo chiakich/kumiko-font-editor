@@ -24,6 +24,7 @@ import {
   ProjectVersionMenu,
   type ProjectVersionMenuProps,
 } from '@/features/common/projectControl/ProjectVersionMenu'
+import { retrySave } from '@/features/common/projectUpdates/projectBroadcastUpdates'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { useStore } from '@/store'
 import { useState } from 'react'
@@ -64,7 +65,6 @@ export function ProjectControlActions({
   const persistenceStatus = useStore((state) => state.persistenceStatus)
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
   const persistenceError = useStore((state) => state.persistenceError)
-  const retryLocalSave = useFlushCurrentDraft({ allowErrorRetry: true })
   const saveToLocalNow = useFlushCurrentDraft()
   const [isRetryingLocalSave, setIsRetryingLocalSave] = useState(false)
   const [isSavingToLocalNow, setIsSavingToLocalNow] = useState(false)
@@ -117,7 +117,7 @@ export function ProjectControlActions({
 
     setIsRetryingLocalSave(true)
     try {
-      await retryLocalSave()
+      await retrySave()
       toaster.create({
         title: t('projectControl.localSaveRetrySucceeded'),
         type: 'success',

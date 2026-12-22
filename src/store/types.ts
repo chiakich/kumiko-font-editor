@@ -443,6 +443,12 @@ export interface GlobalState {
   ) => void
   // Stops autosave until the user saves on purpose or reloads.
   setSaveConflict: (message: string) => void
+  restoreUnsavedGlyphs: (
+    unsaved: Pick<
+      GlobalState,
+      'fontData' | 'glyphEditTimes' | 'persistenceQueue'
+    >
+  ) => void
   setPersistenceStatus: (
     status: PersistenceStatus,
     error?: string | null

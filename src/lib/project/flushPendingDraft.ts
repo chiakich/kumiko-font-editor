@@ -9,6 +9,8 @@ import type { PersistenceStatus } from '@/lib/project/persistenceStatus'
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 
 export interface FlushPendingDraftInput {
+  // Asked when the turn of this save comes, which can be much later.
+  canSave?: () => boolean
   projectId: string
   projectTitle: string
   fontData: FontData
@@ -70,6 +72,7 @@ export const hasPendingDraftChanges = ({
   deletedGlyphIds.length > 0
 
 const flushPendingDraftNow = async ({
+  canSave = () => true,
   projectId,
   projectTitle,
   fontData,
@@ -85,6 +88,7 @@ const flushPendingDraftNow = async ({
   markDraftSaved,
 }: FlushPendingDraftInput) => {
   if (
+    !canSave() ||
     !hasPendingDraftChanges({
       projectQueued,
       uiStateQueued,
@@ -164,6 +168,27 @@ export const withDraftSavesHeld = async <T>(
   }
 }
 
+// No save can finish while the task runs, so what it reads stays current.
+export const runBetweenDraftSaves = async <T>(
+  projectId: string,
+  task: () => Promise<T>
+) => {
+  const previous = projectFlushChains.get(projectId)
+  const current = (async () => {
+    await previous?.catch(() => {})
+    return task()
+  })()
+  projectFlushChains.set(projectId, current)
+
+  try {
+    return await current
+  } finally {
+    if (projectFlushChains.get(projectId) === current) {
+      projectFlushChains.delete(projectId)
+    }
+  }
+}
+
 export const flushPendingDraft = async (input: FlushPendingDraftInput) => {
   const replacement = projectReplacements.get(input.projectId)
   if (replacement) {
@@ -172,18 +197,7 @@ export const flushPendingDraft = async (input: FlushPendingDraftInput) => {
     return false
   }
 
-  const previous = projectFlushChains.get(input.projectId)
-  const current = (async () => {
-    await previous?.catch(() => {})
-    return flushPendingDraftNow(input)
-  })()
-  projectFlushChains.set(input.projectId, current)
-
-  try {
-    return await current
-  } finally {
-    if (projectFlushChains.get(input.projectId) === current) {
-      projectFlushChains.delete(input.projectId)
-    }
-  }
+  return runBetweenDraftSaves(input.projectId, () =>
+    flushPendingDraftNow(input)
+  )
 }

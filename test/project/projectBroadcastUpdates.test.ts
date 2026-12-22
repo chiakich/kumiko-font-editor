@@ -2,8 +2,14 @@ import 'fake-indexeddb/auto'
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphData } from '@/domain'
-import { applyProjectBroadcast } from '@/features/common/projectUpdates/projectBroadcastUpdates'
-import { flushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
+import {
+  applyProjectBroadcast,
+  retrySave,
+} from '@/features/common/projectUpdates/projectBroadcastUpdates'
+import {
+  flushCurrentDraft,
+  requireSavedDraft,
+} from '@/hooks/useFlushCurrentDraft'
 import { saveDraftSnapshot } from '@/lib/project/draftSave'
 import type { ProjectDraftSavedMessage } from '@/lib/project/projectBroadcast'
 import {
@@ -146,14 +152,19 @@ it('merges glyphs without touching unsaved ones they are built from', async () =
   expect(store().workspaceView).toBe('editor')
 })
 
-it('saves glyph edits before it loads new settings', async () => {
+it('keeps glyph edits while it loads new settings', async () => {
   store().updateGlyphMetrics('A', { width: 700 })
   await saveInOtherTab([], { unitsPerEm: 2048 })
   await applyProjectBroadcast(message({ projectChanged: true }))
   expect(store().fontData!.unitsPerEm).toBe(2048)
   expect(widthOf('A')).toBe(700)
-  expect(await savedWidth('A')).toBe(700)
+  expect(store().dirtyGlyphIds).toEqual(['A'])
+  expect(store().persistenceStatus).toBe('queued')
   expect(store().workspaceView).toBe('editor')
+
+  await flushCurrentDraft()
+  expect(await savedWidth('A')).toBe(700)
+  expect(await savedUnitsPerEm()).toBe(2048)
 })
 
 it('holds saving after a conflict until the user decides', async () => {
@@ -164,10 +175,13 @@ it('holds saving after a conflict until the user decides', async () => {
 
   store().updateGlyphMetrics('A', { width: 710 })
   expect(store().persistenceStatus).toBe('error')
-  expect(await flushCurrentDraft()).toBe(false)
+  store().setPersistenceStatus('saved')
+  expect(store().persistenceStatus).toBe('error')
+  expect(await flushCurrentDraft({ allowErrorRetry: true })).toBe(false)
+  await expect(requireSavedDraft()).rejects.toThrow()
   expect(await savedWidth('A')).toBe(640)
 
-  await flushCurrentDraft({ allowErrorRetry: true })
+  await retrySave()
   expect(await savedWidth('A')).toBe(710)
   expect(store().persistenceStatus).toBe('saved')
   store().updateGlyphMetrics('A', { width: 720 })
@@ -187,4 +201,43 @@ it('does not undo past a version from another tab', async () => {
 
   history().undo(3)
   expect([widthOf('A'), widthOf('B'), widthOf('C')]).toEqual([500, 700, 640])
+})
+
+it('takes the rest of the other version when a conflict is settled', async () => {
+  store().updateGlyphMetrics('A', { width: 700 })
+  await saveInOtherTab([makeGlyph('A', 640), makeGlyph('B', 641)], {
+    unitsPerEm: 2048,
+  })
+  await applyProjectBroadcast(
+    message({ glyphIds: ['A', 'B'], projectChanged: true })
+  )
+  expect([widthOf('A'), widthOf('B')]).toEqual([700, 641])
+
+  await saveInOtherTab([makeGlyph('C', 642, 'A')])
+  await retrySave()
+  expect(store().fontData!.unitsPerEm).toBe(2048)
+  expect(store().persistenceStatus).toBe('saved')
+  expect(await savedWidth('A')).toBe(700)
+})
+
+it('does not mistake typing during a slow load for a conflict', async () => {
+  await saveInOtherTab([], { unitsPerEm: 2048 })
+  const update = applyProjectBroadcast(message({ projectChanged: true }))
+  for (const width of [701, 702, 703]) {
+    store().updateGlyphMetrics('A', { width })
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+  await update
+  expect(store().hasSaveConflict).toBe(false)
+  expect(store().fontData!.unitsPerEm).toBe(2048)
+  expect(widthOf('A')).toBe(703)
+})
+
+it('keeps new settings when a glyph is saved at the same time', async () => {
+  for (let round = 0; round < 20; round += 1) {
+    const unitsPerEm = 2000 + round
+    store().updateGlyphMetrics('A', { width: 600 + round })
+    await Promise.all([saveInOtherTab([], { unitsPerEm }), flushCurrentDraft()])
+    expect(await savedUnitsPerEm()).toBe(unitsPerEm)
+  }
 })

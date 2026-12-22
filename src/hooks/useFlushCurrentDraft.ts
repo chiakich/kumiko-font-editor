@@ -6,6 +6,8 @@ import { useStore, type PersistenceStatus } from '@/store'
 
 interface FlushCurrentDraftOptions {
   allowErrorRetry?: boolean
+  // Saves over the version another window stored.
+  overwriteConflict?: boolean
 }
 
 interface CurrentDraftFlushState {
@@ -31,7 +33,10 @@ export const canFlushCurrentDraft = (
 
 export const flushCurrentDraft = async ({
   allowErrorRetry = false,
+  overwriteConflict = false,
 }: FlushCurrentDraftOptions = {}) => {
+  const canSave = () =>
+    overwriteConflict || !useStore.getState().hasSaveConflict
   const {
     projectId,
     projectTitle,
@@ -59,12 +64,13 @@ export const flushCurrentDraft = async ({
     persistenceStatus,
   }
 
-  if (!canFlushCurrentDraft(currentDraft, { allowErrorRetry })) {
+  if (!canSave() || !canFlushCurrentDraft(currentDraft, { allowErrorRetry })) {
     return false
   }
 
-  return flushPendingDraft(
-    buildCurrentDraftFlushInput({
+  return flushPendingDraft({
+    canSave,
+    ...buildCurrentDraftFlushInput({
       activeMasterId,
       deletedGlyphIds,
       dirtyGlyphIds,
@@ -81,8 +87,17 @@ export const flushCurrentDraft = async ({
       selectedGlyphId,
       selectedLayerId,
       setPersistenceStatus,
-    })
-  )
+    }),
+  })
+}
+
+// For steps that read the saved project next and must not miss an edit.
+export const requireSavedDraft = async () => {
+  await flushCurrentDraft({ allowErrorRetry: true })
+  const { hasSaveConflict, persistenceError } = useStore.getState()
+  if (hasSaveConflict) {
+    throw new Error(persistenceError ?? 'Unable to save project draft.')
+  }
 }
 
 export const useFlushCurrentDraft = ({

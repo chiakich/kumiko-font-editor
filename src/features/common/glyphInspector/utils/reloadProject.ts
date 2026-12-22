@@ -1,4 +1,7 @@
-import { withDraftSavesHeld } from '@/lib/project/flushPendingDraft'
+import {
+  runBetweenDraftSaves,
+  withDraftSavesHeld,
+} from '@/lib/project/flushPendingDraft'
 import { publishProjectDraftSaved } from '@/lib/project/projectBroadcast'
 import {
   listSyncDirtyKumikoGlyphIds,
@@ -13,15 +16,11 @@ import {
   sanitizeGlyphEditTimes,
   UFO_GLYPH_EDIT_TIMES_KEY,
 } from '@/lib/glyph/glyphEditTimes'
-import { hasBlockingDraftChanges } from '@/hooks/useAutoDraftSave'
 import { useStore } from '@/store'
 
-// Shows what a sync wrote to the database. Everything is read first, so the
-// project on screen is checked right before it is replaced.
-export const reloadProjectFromPersistence = async (
-  projectId: string,
-  options: { keepUnsavedChanges?: boolean } = {}
-) => {
+type StoreState = ReturnType<typeof useStore.getState>
+
+const readSavedProject = async (projectId: string) => {
   const before = useStore.getState()
   const openGlyphIds = [
     ...new Set(
@@ -39,16 +38,22 @@ export const reloadProjectFromPersistence = async (
       loadKumikoUiValue(projectId, UFO_GLYPH_EDIT_TIMES_KEY),
       loadProjectGlyphGeometryClosure(projectId, openGlyphIds),
     ])
+  return { project, unsentGlyphIds, glyphEditTimes, openGlyphs }
+}
+
+const showSavedProject = (
+  {
+    project,
+    unsentGlyphIds,
+    glyphEditTimes,
+    openGlyphs,
+  }: Awaited<ReturnType<typeof readSavedProject>>,
+  { keepUnsavedGlyphs = false } = {}
+) => {
+  if (!project) {
+    return
+  }
   const store = useStore.getState()
-  if (!project || store.projectId !== projectId) {
-    return true
-  }
-  if (
-    options.keepUnsavedChanges &&
-    hasBlockingDraftChanges(store.persistenceQueue)
-  ) {
-    return false
-  }
   store.loadProjectState(
     project.id,
     project.title,
@@ -60,13 +65,16 @@ export const reloadProjectFromPersistence = async (
   )
   store.hydratePersistedLocalChanges(
     unsentGlyphIds,
-    [],
+    keepUnsavedGlyphs ? store.localDeletedGlyphIds : [],
     sanitizeGlyphEditTimes(glyphEditTimes)
   )
   store.hydrateGlyphGeometry(openGlyphs)
+  if (keepUnsavedGlyphs) {
+    store.restoreUnsavedGlyphs(store)
+  }
 
   // Loading a project opens its overview; the user was in the middle of this.
-  const glyphs = project.fontData!.glyphs
+  const { glyphs } = useStore.getState().fontData!
   if (
     store.workspaceView !== 'overview' &&
     store.editorGlyphIds.every((id) => glyphs[id])
@@ -81,8 +89,34 @@ export const reloadProjectFromPersistence = async (
       selectedSegment: null,
     })
   }
-  return true
 }
+
+// Shows what a sync wrote to the database.
+export const reloadProjectFromPersistence = async (projectId: string) => {
+  const saved = await readSavedProject(projectId)
+  if (useStore.getState().projectId === projectId) {
+    showSavedProject(saved)
+  }
+}
+
+// Shows what another window saved. Returns false when unsaved changes here do
+// not fit with it; they are checked right before the project is replaced.
+export const reloadAroundUnsavedGlyphs = (
+  projectId: string,
+  fitsUnsavedChanges: (state: StoreState) => boolean
+) =>
+  runBetweenDraftSaves(projectId, async () => {
+    const saved = await readSavedProject(projectId)
+    const state = useStore.getState()
+    if (state.projectId !== projectId) {
+      return true
+    }
+    if (state.persistenceQueue.projectQueued || !fitsUnsavedChanges(state)) {
+      return false
+    }
+    showSavedProject(saved, { keepUnsavedGlyphs: true })
+    return true
+  })
 
 // Keeps draft saves from putting the previous version back.
 export const replaceOpenProject = <T>(

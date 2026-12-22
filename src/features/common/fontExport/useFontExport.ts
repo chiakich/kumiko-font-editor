@@ -25,9 +25,8 @@ import {
   createCanonicalGlyphsPackageData,
   serializeCanonicalGlyphsProjectToBlob,
 } from '@/lib/fontFormats/canonicalGlyphsExport'
-import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
+import { requireSavedDraft } from '@/hooks/useFlushCurrentDraft'
 import { markKumikoProjectExportClean } from '@/lib/project/kumikoProjectPersistence'
-import { createProjectUiStateSnapshot } from '@/lib/project/projectUiState'
 import { canUseCanonicalUfoZipExport } from '@/features/common/fontExport/exportDraftPolicy'
 import {
   createFontExportErrorReport,
@@ -126,20 +125,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
   const fontData = useStore((state) => state.fontData)
   const projectId = useStore((state) => state.projectId)
   const projectTitle = useStore((state) => state.projectTitle)
-  const selectedLayerId = useStore((state) => state.selectedLayerId)
-  const selectedGlyphId = useStore((state) => state.selectedGlyphId)
-  const activeMasterId = useStore((state) => state.activeMasterId)
-  const editLocation = useStore((state) => state.editLocation)
-  const overviewSectionId = useStore((state) => state.overviewSectionId)
-  const overviewTopGlyphId = useStore((state) => state.overviewTopGlyphId)
-  const overviewGridState = useStore((state) => state.overviewGridState)
-  const dirtyGlyphIds = useStore((state) => state.dirtyGlyphIds)
-  const deletedGlyphIds = useStore((state) => state.deletedGlyphIds)
-  const persistenceQueue = useStore((state) => state.persistenceQueue)
   const persistenceStatus = useStore((state) => state.persistenceStatus)
-  const glyphEditTimes = useStore((state) => state.glyphEditTimes)
-  const markDraftSaved = useStore((state) => state.markDraftSaved)
-  const setPersistenceStatus = useStore((state) => state.setPersistenceStatus)
   const updateFontSettings = useStore((state) => state.updateFontSettings)
   const compilerRuntimeStatus = useMemo(() => createCompilerRuntimeStatus(), [])
   const openTypeExportWarnings = useMemo(
@@ -237,29 +223,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     try {
       setIsExporting(true)
       setExportErrorReport(null)
-      await flushPendingDraft({
-        projectId,
-        projectTitle: projectTitle || projectId,
-        fontData,
-        projectQueued: persistenceQueue.projectQueued,
-        uiStateQueued: persistenceQueue.uiStateQueued,
-        projectUiState: createProjectUiStateSnapshot({
-          selectedGlyphId,
-          selectedLayerId,
-          activeMasterId,
-          editLocation,
-          overviewSectionId,
-          overviewTopGlyphId,
-          overviewGridState,
-        }),
-        dirtyGlyphIds,
-        deletedGlyphIds,
-        persistenceRevision: persistenceQueue.revision,
-        glyphEditTimes,
-        selectedLayerId,
-        setPersistenceStatus,
-        markDraftSaved,
-      })
+      await requireSavedDraft()
 
       const sourceFormat = getProjectArchiveSourceFormat()
       const usesSourceBackedUfoZipExport =

@@ -108,7 +108,7 @@ export function FontSettingsModal({
     () => initialSettings.supplementalText ?? ''
   )
 
-  const handleSave = () => {
+  const buildUpdate = () => {
     const nextSettings: FontProjectSettings = {
       fontType,
       outlineType,
@@ -117,7 +117,7 @@ export function FontSettingsModal({
       supplementalText,
     }
 
-    onSave({
+    return {
       fontInfo: buildFontInfoFromDrafts(
         fontInfo,
         generalDraft,
@@ -145,7 +145,20 @@ export function FontSettingsModal({
       openTypeFeatures,
       statusDefinitions,
       settings: nextSettings,
-    })
+    } satisfies Partial<FontData>
+  }
+  const [initialUpdate] = useState(buildUpdate)
+
+  const handleSave = () => {
+    // Another window may have changed the rest since this dialog was opened.
+    const changes = Object.entries(buildUpdate()).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !==
+        JSON.stringify(initialUpdate[key as keyof typeof initialUpdate])
+    )
+    if (changes.length > 0) {
+      onSave(Object.fromEntries(changes))
+    }
     onClose()
   }
 

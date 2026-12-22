@@ -9,13 +9,13 @@ import {
 } from '@/lib/project/kumikoFontDataAdapter'
 import {
   loadKumikoGlyphRecord,
-  loadKumikoProjectRecord,
   loadKumikoUiValue,
   makeKumikoGlyphKey,
   patchKumikoProjectData,
 } from '@/lib/project/kumikoProjectPersistence'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import type { FontData, GlyphData } from '@/domain'
+import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import {
@@ -59,9 +59,6 @@ export interface SaveDraftSnapshotInput {
 }
 
 export const saveDraftSnapshot = async (input: SaveDraftSnapshotInput) => {
-  const persistedProject = await loadKumikoProjectRecord(input.projectId)
-  const projectSourceFormat =
-    getProjectArchiveSourceFormat() ?? persistedProject?.sourceFormat ?? null
   const projectMetadata =
     (await loadKumikoUiValue<Record<string, unknown>>(
       input.projectId,
@@ -69,39 +66,41 @@ export const saveDraftSnapshot = async (input: SaveDraftSnapshotInput) => {
     )) ?? getProjectArchiveMetadata()
   const now = Date.now()
 
-  const projectChanged =
-    !persistedProject ||
-    Boolean(input.projectQueued) ||
-    input.deletedGlyphIds.length > 0
   // Another tab may have stored newer settings, so only a tab that changed
   // some writes them.
-  const project = projectChanged
-    ? {
-        ...fontDataToKumikoProjectRecord({
-          projectId: input.projectId,
-          title: input.projectTitle,
-          fontData: input.fontData,
-          createdAt: persistedProject?.createdAt ?? now,
-          updatedAt: now,
-          sourceName: persistedProject?.sourceName ?? null,
-          sourceType: persistedProject?.sourceType ?? 'local',
-          sourceFormat: projectSourceFormat,
-          githubSource: persistedProject?.githubSource ?? null,
-          sourceData: persistedProject?.sourceData,
-          exportDirty: true,
-          syncDirty: true,
-        }),
-        exportedDigest: persistedProject?.exportedDigest ?? null,
-        syncedDigest: persistedProject?.syncedDigest ?? null,
-      }
-    : {
-        ...persistedProject,
+  const updateProject = (
+    current: KumikoProjectRecord | null
+  ): KumikoProjectRecord => {
+    if (current && !input.projectQueued && input.deletedGlyphIds.length === 0) {
+      return {
+        ...current,
         updatedAt: now,
         glyphOrder: withMissingGlyphs(
-          persistedProject.glyphOrder,
+          current.glyphOrder,
           input.dirtyGlyphIds.filter((id) => input.fontData.glyphs[id])
         ),
       }
+    }
+    return {
+      ...fontDataToKumikoProjectRecord({
+        projectId: input.projectId,
+        title: input.projectTitle,
+        fontData: input.fontData,
+        createdAt: current?.createdAt ?? now,
+        updatedAt: now,
+        sourceName: current?.sourceName ?? null,
+        sourceType: current?.sourceType ?? 'local',
+        sourceFormat:
+          getProjectArchiveSourceFormat() ?? current?.sourceFormat ?? null,
+        githubSource: current?.githubSource ?? null,
+        sourceData: current?.sourceData,
+        exportDirty: true,
+        syncDirty: true,
+      }),
+      exportedDigest: current?.exportedDigest ?? null,
+      syncedDigest: current?.syncedDigest ?? null,
+    }
+  }
 
   const dirtyGlyphs = [...new Set(input.dirtyGlyphIds)]
     .map((glyphId) => input.fontData.glyphs[glyphId])
@@ -132,7 +131,8 @@ export const saveDraftSnapshot = async (input: SaveDraftSnapshotInput) => {
   )
 
   await patchKumikoProjectData({
-    project,
+    projectId: input.projectId,
+    updateProject,
     glyphsToSave,
     glyphKeysToDelete: [...new Set(input.deletedGlyphIds)].map((glyphId) =>
       makeKumikoGlyphKey(input.projectId, glyphId)
