@@ -183,45 +183,56 @@ const checksum = (bytes: Uint8Array) => {
   return sum
 }
 
+const HEADER_SIZE = 12
 const RECORD_SIZE = 16
 
-export const replaceFontTable = (
-  font: ArrayBuffer,
-  tag: string,
-  data: Uint8Array
-): ArrayBuffer => {
-  const source = new DataView(font)
-  const count = source.getUint16(4)
-  const records = Array.from({ length: count }, (_, index) => {
-    const at = 12 + index * RECORD_SIZE
-    const name = String.fromCharCode(...new Uint8Array(font, at, 4))
-    return {
-      at,
-      name,
-      bytes:
-        name === tag
-          ? data
-          : new Uint8Array(
-              font,
-              source.getUint32(at + 8),
-              source.getUint32(at + 12)
-            ),
-    }
-  })
-  const padded = (length: number) => (length + 3) & ~3
-  const header = 12 + count * RECORD_SIZE
-  const output = new Uint8Array(
-    records.reduce((size, { bytes }) => size + padded(bytes.length), header)
+export const readFontTables = (font: ArrayBuffer) => {
+  const view = new DataView(font)
+  return new Map(
+    Array.from({ length: view.getUint16(4) }, (_, index) => {
+      const at = HEADER_SIZE + index * RECORD_SIZE
+      return [
+        String.fromCharCode(...new Uint8Array(font, at, 4)),
+        new Uint8Array(font, view.getUint32(at + 8), view.getUint32(at + 12)),
+      ] as const
+    })
   )
-  output.set(new Uint8Array(font, 0, header))
+}
+
+// Tables without data are left out.
+export const replaceFontTables = (
+  font: ArrayBuffer,
+  changes: Record<string, Uint8Array | undefined>
+): ArrayBuffer => {
+  const tables = Object.entries({
+    ...Object.fromEntries(readFontTables(font)),
+    ...changes,
+  })
+    .flatMap(([tag, bytes]) => (bytes ? [{ tag, bytes }] : []))
+    .sort((left, right) => (left.tag < right.tag ? -1 : 1))
+  const padded = (length: number) => (length + 3) & ~3
+  const header = HEADER_SIZE + tables.length * RECORD_SIZE
+  const output = new Uint8Array(
+    tables.reduce((size, { bytes }) => size + padded(bytes.length), header)
+  )
+  output.set(new Uint8Array(font, 0, 4))
   const view = new DataView(output.buffer)
+  const selector = Math.floor(Math.log2(tables.length))
+  view.setUint16(4, tables.length)
+  view.setUint16(6, 2 ** selector * RECORD_SIZE)
+  view.setUint16(8, selector)
+  view.setUint16(10, (tables.length - 2 ** selector) * RECORD_SIZE)
   let offset = header
   let head = 0
-  for (const { at, name, bytes } of records) {
+  tables.forEach(({ tag, bytes }, index) => {
+    const at = HEADER_SIZE + index * RECORD_SIZE
     output.set(bytes, offset)
-    if (name === 'head') {
+    if (tag === 'head') {
       head = offset
       view.setUint32(head + 8, 0)
+    }
+    for (let letter = 0; letter < 4; letter += 1) {
+      view.setUint8(at + letter, tag.charCodeAt(letter))
     }
     view.setUint32(
       at + 4,
@@ -230,7 +241,7 @@ export const replaceFontTable = (
     view.setUint32(at + 8, offset)
     view.setUint32(at + 12, bytes.length)
     offset += padded(bytes.length)
-  }
+  })
   view.setUint32(head + 8, (0xb1b0afba - checksum(output)) >>> 0)
   return output.buffer
 }

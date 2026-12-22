@@ -1,3 +1,5 @@
+import { GLYPH_NAMES_TABLE } from '@/lib/openTypeFeatures/glyphNamesTable'
+
 export const FONTTOOLS_COMPILER_PYTHON = `
 import traceback
 from fontTools.ttLib import TTFont
@@ -10,6 +12,13 @@ def kumiko_compile_fea(input_path, fea_path, output_path, affected_tables=None, 
         for table_tag in affected_tables or []:
             if table_tag in font:
                 del font[table_tag]
+
+        names_table = "${GLYPH_NAMES_TABLE}"
+        if names_table in font:
+            names = font.getTableData(names_table).decode("utf-8")
+            font.setGlyphOrder(names.split("\\n"))
+            font.recalcBBoxes = False
+            keep_outlines = True
 
         with open(fea_path, "r", encoding="utf-8") as feature_file:
             feature_text = feature_file.read()
