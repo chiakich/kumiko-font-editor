@@ -7,7 +7,7 @@ import type {
   KumikoProjectRecord,
 } from '@/lib/project/kumikoProjectTypes'
 import {
-  designspaceDefaultLocation,
+  isAtDesignspaceDefault,
   type DesignspaceSourceOut,
 } from '@/lib/fontFormats/designspace'
 import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
@@ -23,7 +23,6 @@ import {
   basename,
   dirname,
   joinRelativePath,
-  locationsEqual,
 } from '@/lib/fontFormats/ufoWorkspace'
 import type { UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { kumikoGlyphRecordToGlyphMetadata } from '@/lib/project/kumikoFontDataAdapter'
@@ -105,10 +104,9 @@ export const getDefaultUfoSource = (
     ({ sourceId }) => !project.kerningPairsByMaster?.[sourceId]
   )
   const masters = unlisted.length > 0 ? unlisted : all
-  const defaultLocation = designspaceDefaultLocation(designspace)
   const { ufo } =
     masters.find(({ source }) =>
-      locationsEqual(source.location, defaultLocation)
+      isAtDesignspaceDefault(designspace, source.location)
     ) ??
     masters[0] ??
     {}

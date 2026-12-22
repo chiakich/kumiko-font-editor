@@ -1,5 +1,5 @@
 import {
-  designspaceDefaultLocation,
+  isAtDesignspaceDefault,
   parseDesignspace,
   type Designspace,
 } from '@/lib/fontFormats/designspace'
@@ -66,19 +66,6 @@ export const getProjectTitleFromFolder = (files: FileList | File[]) => {
 
 export const basename = (path: string) =>
   path.split('/').filter(Boolean).pop() ?? path
-
-export const locationsEqual = (
-  a: Record<string, number>,
-  b: Record<string, number>
-): boolean => {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  for (const key of keys) {
-    if ((a[key] ?? 0) !== (b[key] ?? 0)) {
-      return false
-    }
-  }
-  return true
-}
 
 export const buildWorkspaceFileMapFromEntries = (
   entries: UfoWorkspaceEntry[]
@@ -290,9 +277,8 @@ export const listDesignspaceCandidates = (
         0,
         designspace.sources.length - missingSourceCount
       )
-      const defaultLocation = designspaceDefaultLocation(designspace)
       const hasDefaultSource = designspace.sources.some((source) =>
-        locationsEqual(source.location, defaultLocation)
+        isAtDesignspaceDefault(designspace, source.location)
       )
       const score = scoreDesignspaceCandidate({
         relativePath: entry.relativePath,

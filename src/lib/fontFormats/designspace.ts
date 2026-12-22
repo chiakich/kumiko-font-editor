@@ -278,10 +278,10 @@ export const designspaceToExportInstances = (
 
 // The design-space point where every axis is at its default — the default source
 // sits here.
-export const designspaceDefaultLocation = (
-  designspace: Designspace
-): Record<string, number> =>
-  Object.fromEntries(designspace.axes.map((axis) => [axis.name, axis.default]))
+export const isAtDesignspaceDefault = (
+  designspace: Designspace,
+  location: Record<string, number>
+) => locationsMatch(location, {}, designspaceToFontAxes(designspace).axes)
 
 export interface DesignspaceSourceOut {
   filename: string
