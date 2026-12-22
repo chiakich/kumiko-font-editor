@@ -5,6 +5,7 @@ import {
   saveKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
+import { addMasterToProject } from '@/lib/project/addMasterFromBinary'
 import { heads, resetRemote } from './fakeRemote'
 
 vi.mock('@/lib/git/remote', async (importOriginal) => ({
@@ -376,3 +377,99 @@ it.each([
     parseXmlPlist(next.kerning)
   )
 })
+
+it('keeps what the current version says in a master main did not change', async () => {
+  const plists = (names: string[]) =>
+    groupPlists(Object.fromEntries(names.map((name) => [name, [name]])))
+  const files = {
+    ...FILES,
+    'Light.ufo/groups.plist': plists(['C']).groups,
+    'Bold.ufo/groups.plist': plists(['C']).groups,
+  }
+  const ours = plists(['C', 'A'])
+  const project = await setup(
+    'version',
+    {
+      [BOLD]: FILES[BOLD].replace('880', '950'),
+      'Bold.ufo/groups.plist': ours.groups,
+      'Bold.ufo/kerning.plist': ours.kerning,
+    },
+    files
+  )
+  await project.switchTo('other', false)
+  heads.set(
+    'owner/repo:main',
+    await project.commit(
+      {
+        [LIGHT]: FILES[LIGHT].replace('880', '900'),
+        'Light.ufo/groups.plist': plists(['C', 'D']).groups,
+      },
+      project.base
+    )
+  )
+  await project.pull()
+  await edit('version', 'Next')
+  const sent = await project.filesAt(await project.send())
+  expect(sent[LIGHT]).toContain('<integer>900</integer>')
+  expect(sent[BOLD]).toContain('<integer>950</integer>')
+  expect(sent['Bold.ufo/groups.plist']).toContain('public.kern1.A')
+  expect(sent['Bold.ufo/kerning.plist']).toContain('-77')
+})
+
+it('keeps a sent edit of the other master until it is merged', async () => {
+  const project = await setup('unmerged', {}, FILES)
+  await edit('unmerged', 'Mine')
+  await project.send()
+  heads.set(
+    'owner/repo:main',
+    await project.commit(
+      {
+        [LIGHT]: FILES[LIGHT].replace(
+          '<key>styleName',
+          '<key>openTypeNameDesigner</key><string>Theirs</string><key>styleName'
+        ),
+      },
+      project.base
+    )
+  )
+  await project.pull({ [LIGHT]: 'takeRemote' })
+  const record = (await loadKumikoProjectRecord('unmerged'))!
+  await saveKumikoProjectRecord({
+    ...record,
+    syncDirty: 1,
+    updatedAt: record.updatedAt + 1,
+    fontInfo: { ...record.fontInfo!, trademark: 'TM' },
+  })
+  const sent = await project.filesAt(await project.send())
+  expect(sent[LIGHT]).toContain('<string>Theirs</string>')
+  expect(sent[BOLD]).toContain('<string>Mine</string>')
+  expect(sent[BOLD]).toContain('<string>TM</string>')
+})
+
+it.each([true, false])(
+  'keeps the style name of an added master (sent: %s)',
+  async (isSent) => {
+    const id = `added-${isSent}`
+    const project = await setup(id, {}, FILES)
+    await addMasterToProject({
+      projectId: id,
+      now: 2,
+      method: 'copy',
+      baseSourceId: 'Light',
+      source: { id: 'source-x', name: 'Extra', location: { Weight: 400 } },
+    } as Parameters<typeof addMasterToProject>[0])
+    if (isSent) await project.send()
+    heads.set(
+      'owner/repo:main',
+      await project.commit(
+        { [LIGHT]: FILES[LIGHT].replace('Light', 'Thin') },
+        project.base
+      )
+    )
+    await project.pull()
+    await edit(id, 'Next')
+    const sent = await project.filesAt(await project.send())
+    expect(sent['Extra.ufo/fontinfo.plist']).toContain('<string>Extra</string>')
+    expect(sent['Extra.ufo/fontinfo.plist']).toContain('<string>Next</string>')
+  }
+)

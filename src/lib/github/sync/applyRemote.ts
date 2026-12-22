@@ -1119,16 +1119,26 @@ export const applyKumikoRemoteSnapshot = async (input: {
     { ufoId, relativePath }: KumikoProjectUfoSource,
     fileName: 'fontinfo.plist' | 'groups.plist'
   ): PulledFile => {
-    const read = (ufos: ParsedUfoFolder[] | undefined): Plist => {
-      const text = ufos?.find((ufo) => ufo.relativePath === relativePath)
-        ?.files[fileName]
-      return text ? (parseXmlPlist(text) as Plist) : {}
+    const textIn = (ufos: ParsedUfoFolder[]) =>
+      ufos.find((ufo) => ufo.relativePath === relativePath)?.files[fileName]
+    const parse = (text: string | undefined) =>
+      text ? (parseXmlPlist(text) as Plist) : {}
+    const isTaken = tookFile(ufoId, fileName)
+    const remote = textIn(parsedUfos)
+    if (!input.formerUfos) {
+      return { isTaken, base: null, head: {}, next: parse(remote) }
     }
-    const isKept = keptFontPaths.has(`${relativePath}/${fileName}`)
+    const base = textIn(input.formerUfos.base)
+    const head = textIn(input.formerUfos.head)
+    // What was sent from here and is not merged yet stays in the file.
+    const isOurs =
+      !isTaken &&
+      (remote === base || keptFontPaths.has(`${relativePath}/${fileName}`))
     return {
-      isTaken: tookFile(ufoId, fileName),
-      base: input.formerUfos ? read(input.formerUfos.base) : null,
-      next: read(isKept ? input.formerUfos?.head : parsedUfos),
+      isTaken,
+      base: parse(base),
+      head: parse(head),
+      next: parse(isOurs ? head : remote),
     }
   }
   const tookGroups = tookAny('groups.plist')

@@ -7,6 +7,8 @@ export interface PulledFile {
   isTaken: boolean
   // What the merge base says, or null when a pull replaces everything.
   base: Plist | null
+  // What was sent last from here.
+  head: Plist
   // What the file says after the pull, apart from unsent edits.
   next: Plist
 }
@@ -41,7 +43,9 @@ export const pullFontInfos = (
       const isFollowing =
         isSame(former[key], first.former[key]) ||
         (isAddedMaster && former[key] === undefined)
-      if (isChanged(first, key) || isChanged(master, key)) return next[key]
+      if (isChanged(first, key) || isChanged(master, key)) {
+        return next[key] ?? (isAddedMaster ? former[key] : undefined)
+      }
       return isFollowing ? nextFirst[key] : stated[key]
     }
     return Object.fromEntries(
@@ -74,6 +78,6 @@ export const pullKerningGroups = (
   const isUnsent = ({ id }: KerningGroup) =>
     !files[0].isTaken &&
     !pulled.has(id) &&
-    files.every(({ base }) => base && !(id in base))
+    files.every(({ base, head }) => base && !(id in base) && !(id in head))
   return [...pulled.values(), ...projectGroups.filter(isUnsent)]
 }
