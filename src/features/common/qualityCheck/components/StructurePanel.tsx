@@ -26,6 +26,7 @@ import {
 import { useQualityAnalysis } from '@/features/common/qualityCheck/hooks/useQualityAnalysis'
 import { usePreviewGlyphMap } from '@/features/common/qualityCheck/hooks/usePreviewGlyphMap'
 import {
+  RADAR_SUSPECT_SCORE,
   radarDimensionLabels,
   type RadarGlyphEvaluation,
 } from '@/lib/qualityCheck/qualityRadar'
@@ -286,7 +287,7 @@ export function StructurePanel({
                 colorPalette={radar.suspects.length > 0 ? 'orange' : 'green'}
               >
                 {isFocusedScope
-                  ? `${visibleEvaluations.filter((entry) => entry.score > 0).length} 個離群`
+                  ? `${visibleEvaluations.filter((entry) => entry.score >= RADAR_SUSPECT_SCORE).length} 個離群`
                   : `${radar.suspects.length} 個可疑字`}
               </Tag.Root>
             </HStack>

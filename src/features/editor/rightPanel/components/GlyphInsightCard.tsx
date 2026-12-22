@@ -13,6 +13,7 @@ import {
   buildRadarAdvice,
   type RadarAdvice,
 } from '@/lib/qualityCheck/radarAdvice'
+import { RADAR_SUSPECT_SCORE } from '@/lib/qualityCheck/qualityRadar'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 
 const MAX_VISIBLE_ADVICES = 4
@@ -53,6 +54,8 @@ export function GlyphInsightCard() {
     () => insight.evaluation?.reasons.map(buildRadarAdvice) ?? [],
     [insight.evaluation]
   )
+  // Same cut as the suspect list, so the card and the modal agree.
+  const isSuspect = (insight.evaluation?.score ?? 0) >= RADAR_SUSPECT_SCORE
 
   if (insight.status === 'idle') {
     return null
@@ -65,8 +68,8 @@ export function GlyphInsightCard() {
           品質提示
         </Heading>
         {insight.status === 'ready' ? (
-          <Badge colorPalette={advices.length === 0 ? 'green' : 'orange'}>
-            {advices.length === 0 ? '良好' : `${advices.length} 項建議`}
+          <Badge colorPalette={isSuspect ? 'orange' : 'green'}>
+            {isSuspect ? `${advices.length} 項建議` : '良好'}
           </Badge>
         ) : null}
       </HStack>
@@ -89,8 +92,18 @@ export function GlyphInsightCard() {
             </Text>
           ) : (
             <Stack gap={2.5}>
+              {isSuspect ? null : (
+                <Text fontSize="xs" color="mutedForeground">
+                  整體在常見範圍內，以下是輕微差異，可以不處理。
+                </Text>
+              )}
               {advices.slice(0, MAX_VISIBLE_ADVICES).map((advice) => (
-                <AdviceRow key={advice.key} advice={advice} />
+                <AdviceRow
+                  key={advice.key}
+                  advice={
+                    isSuspect ? advice : { ...advice, severity: 'notice' }
+                  }
+                />
               ))}
               {advices.length > MAX_VISIBLE_ADVICES ? (
                 <Text fontSize="xs" color="mutedForeground">
