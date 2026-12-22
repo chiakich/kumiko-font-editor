@@ -171,7 +171,7 @@ it('moves outlines and the selection of the old first master along', async () =>
   const notdef = (await loadKumikoGlyphRecord(
     makeKumikoGlyphKey(projectId, '.notdef')
   ))!
-  const first = notdef.layers['public.default']
+  const first = { ...notdef.layers['public.default'], paths: [] }
   const path = { id: 'p', closed: true, nodes: [] }
   const drawn = {
     ...first,
