@@ -108,42 +108,26 @@ export const registerLookupForLanguage = (
   lookupId: string
 ) => addLookups(feature, system, [lookupId])
 
-// Text in the new language system stops using the more general one, so every
-// feature that worked there has to be listed again.
-export const addLanguageSystem = (
+const inheritFeatures = (
   state: OpenTypeFeaturesState,
   system: LanguageSystemTags,
   table: LayoutTable
 ): OpenTypeFeaturesState => {
   const tableLookupIds = getTableLookupIds(state, table)
-  const activeFeatures = state.features.filter((feature) => feature.isActive)
-  const isDeclared = state.languagesystems.some((known) =>
-    isSameLanguageSystem(known, system)
+  const known = listSystems(
+    state.features.filter((feature) => feature.isActive),
+    tableLookupIds
   )
-  const languagesystems = isDeclared
-    ? state.languagesystems
-    : [
-        ...state.languagesystems,
-        { id: makeLanguageSystemId(system.script, system.language), ...system },
-      ]
-  if (
-    listSystems(activeFeatures, tableLookupIds).some((known) =>
-      isSameLanguageSystem(known, system)
-    )
-  ) {
-    return { ...state, languagesystems }
+  if (known.some((item) => isSameLanguageSystem(item, system))) {
+    return state
   }
-
   const general = { ...system, language: 'dflt' }
   // A script the table already has does not use DFLT either.
-  const source = listSystems(activeFeatures, tableLookupIds).some((known) =>
-    isSameLanguageSystem(known, general)
-  )
+  const source = known.some((item) => isSameLanguageSystem(item, general))
     ? general
     : DEFAULT_SYSTEM
   return {
     ...state,
-    languagesystems,
     features: state.features.map((feature) => {
       const lookupIds =
         feature.entries
@@ -154,4 +138,32 @@ export const addLanguageSystem = (
         : feature
     }),
   }
+}
+
+// Text in the new language system stops using the more general one, so every
+// feature that worked there has to be listed again. That goes for both tables:
+// the kerning generated for the project joins every declared system.
+export const addLanguageSystem = (
+  state: OpenTypeFeaturesState,
+  system: LanguageSystemTags
+): OpenTypeFeaturesState => {
+  const inherited = inheritFeatures(
+    inheritFeatures(state, system, 'GSUB'),
+    system,
+    'GPOS'
+  )
+  return state.languagesystems.some((known) =>
+    isSameLanguageSystem(known, system)
+  )
+    ? inherited
+    : {
+        ...inherited,
+        languagesystems: [
+          ...state.languagesystems,
+          {
+            id: makeLanguageSystemId(system.script, system.language),
+            ...system,
+          },
+        ],
+      }
 }

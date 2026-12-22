@@ -1198,7 +1198,8 @@
     "classesHint": "把一組字符取個名字，規則就能用 @名稱 一次套用。",
     "kernImported": "字型裡原有的字距規則",
     "rawFeatureHint": "這段程式碼有 Kumiko 還不能拆成規則的語法，會照原樣放進字型。要修改請到字型設定。",
-    "rawFeatureNoSwitch": "這個特性寫在共用的程式碼裡，要移除請到字型設定。"
+    "rawFeatureNoSwitch": "這個特性寫在共用的程式碼裡，要移除請到字型設定。",
+    "rawFeatureLeftOut": "這個特性關閉時，其他程式碼已經轉成規則，所以不會收進字型。要用它，請到字型設定重新加入這段程式碼。"
   },
   "workspaceLayout": {
     "navigation": "切換面板",

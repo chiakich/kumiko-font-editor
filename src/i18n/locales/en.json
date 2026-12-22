@@ -1198,7 +1198,8 @@
     "classesHint": "Name a set of glyphs, and rules can use it as @name.",
     "kernImported": "Kerning rules from the font",
     "rawFeatureHint": "This code uses syntax Kumiko cannot turn into rules yet, so it goes into the font as it is. Edit it in Font settings.",
-    "rawFeatureNoSwitch": "This feature is part of shared code. Remove it in Font settings."
+    "rawFeatureNoSwitch": "This feature is part of shared code. Remove it in Font settings.",
+    "rawFeatureLeftOut": "The other code was turned into rules while this feature was off, so it is not in the font. To use it, add this code again in Font settings."
   },
   "workspaceLayout": {
     "navigation": "Switch panels",

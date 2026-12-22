@@ -16,7 +16,10 @@ import {
   addRuleToFeature,
   createFeature,
 } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
-import { setFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
+import {
+  isFeatureTagEnabled,
+  setFeatureTagEnabled,
+} from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
 import { makeFontData } from './openTypeFeatureTestHelpers'
 
@@ -79,12 +82,13 @@ beforeAll(async () => {
   pyodide.FS.writeFile('/tmp/in.otf', new Uint8Array(font.toArrayBuffer()))
 }, 180000)
 
-const shape = async (
+const shapeGlyphs = async (
   state: OpenTypeFeaturesState,
   text: string,
-  options: { language?: string; features?: string[] } = {}
+  options: { language?: string; features?: string[] } = {},
+  extraFea = ''
 ) => {
-  pyodide.FS.writeFile('/tmp/feat.fea', generateFea(state).text)
+  pyodide.FS.writeFile('/tmp/feat.fea', generateFea(state).text + extraFea)
   const proxy = pyodide.runPython(
     `kumiko_compile_fea('/tmp/in.otf', '/tmp/feat.fea', '/tmp/out.otf', None, None)`
   ) as {
@@ -105,8 +109,11 @@ const shape = async (
     { script: 'Latn', ...options }
   )
   expect(result.ok).toBe(true)
-  return result.ok ? result.glyphs.map((glyph) => NAMES[glyph.glyphId - 1]) : []
+  return result.ok ? result.glyphs : []
 }
+
+const shape = async (...input: Parameters<typeof shapeGlyphs>) =>
+  (await shapeGlyphs(...input)).map((glyph) => NAMES[glyph.glyphId - 1])
 
 const KERN_LATN =
   'feature kern { script latn; language dflt; pos f a -50; } kern;'
@@ -185,7 +192,7 @@ it('compiles text that declares its own language systems', async () => {
   ])
 })
 
-it('exports a feature switched back on after the others became rules', async () => {
+it('never claims to export text that was off while the rest became rules', async () => {
   const off = setFeatureTagEnabled(
     importFea(`${LIGA}\n${UNSUPPORTED}`),
     'ss05',
@@ -195,13 +202,32 @@ it('exports a feature switched back on after the others became rules', async () 
     origin: 'manual-input',
   })
   expect(classified.features.map(({ tag }) => tag)).toEqual(['liga'])
-  expect(await shape(classified, 'fia', { features: ['+ss05'] })).toEqual([
+  const on = setFeatureTagEnabled(classified, 'ss05', true)
+  expect(isFeatureTagEnabled(on, 'ss05')).toBe(false)
+  expect(await shape(on, 'fia', { features: ['+ss05'] })).toEqual(['f_i', 'a'])
+})
+
+it('keeps marks in place when a language is added to a kerned font', async () => {
+  const marked = importFea(
+    `languagesystem DFLT dflt; languagesystem latn dflt; # one line
+     markClass zero <anchor 0 0> @TOP;
+     feature mark { pos base a <anchor 200 100> mark @TOP; } mark;`
+  )
+  const state = accept(marked, ['i', 'i.loclTRK'])
+  const kern = '\nfeature kern { pos f i -50; } kern;'
+  const offsets = async (candidate: OpenTypeFeaturesState) =>
+    (await shapeGlyphs(candidate, 'a0', {}, kern)).map(
+      ({ xOffset, yOffset }) => [xOffset, yOffset]
+    )
+  expect((await offsets(state))[1]).toEqual([-400, 100])
+})
+
+it('compiles raw text after a language is added', async () => {
+  const raw = importFea(
+    `languagesystem DFLT dflt; languagesystem latn dflt;\n${LIGA}\n${UNSUPPORTED}`
+  )
+  expect(await shape(accept(raw, ['i', 'i.loclTRK']), 'fia')).toEqual([
     'f_i',
     'a',
   ])
-  expect(
-    await shape(setFeatureTagEnabled(classified, 'ss05', true), 'fia', {
-      features: ['+ss05'],
-    })
-  ).toEqual(['f_i', 'a.ss05'])
 })
