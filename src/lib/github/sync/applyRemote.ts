@@ -62,6 +62,11 @@ import {
 import type { UfoGlyphRecord } from '@/lib/fontFormats/ufoTypes'
 import { buildKerningGroupMaps } from '@/lib/kerning/resolveKerning'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
+import {
+  pullFontInfos,
+  pullKerningGroups,
+  type PulledFile,
+} from '@/lib/github/sync/pulledMasters'
 import { changeDraftsForProject, sameGitTarget } from '@/lib/git/collaboration'
 import type { GlyphLayerData, KerningPair } from '@/domain'
 import {
@@ -69,13 +74,15 @@ import {
   kumikoGlyphRecordToGlyphData,
 } from '@/lib/project/kumikoFontDataAdapter'
 import {
+  buildMergedUfoFontInfo,
+  getDefaultUfoSource,
   getSourceUfoId,
   getUfoSource,
   isBraceUfo,
+  type KumikoProjectUfoSource,
   listDesignspaceMasters,
   listProjectUfoSources,
   resolvePulledLayerId,
-  type KumikoProjectUfoSource,
 } from '@/lib/github/sync/ufoExportSources'
 import { refreshCompositeMetrics } from '@/lib/github/sync/compositeMetrics'
 import { buildMetadata } from '@/lib/github/sync/ufoExportManifest'
@@ -102,6 +109,8 @@ const isOtherDraftActive = (
     )
   )
 }
+
+type Plist = Record<string, unknown>
 
 // Each file only speaks for the fields it stores. Taking them all because one
 // file moved would overwrite unsent local edits to the others.
@@ -155,10 +164,9 @@ const pickPulledFontFields = (input: {
 // only one of the two files has to keep the other side's references resolving.
 const makeKerningLinker = (
   project: KumikoProjectRecord,
-  groupsExtra: Record<string, unknown> | null | undefined,
+  keyById: Map<string, string>,
   tookGroups: boolean
 ) => {
-  const keyById = ufoKerningGroupKeys(project.kerningGroups, groupsExtra)
   const idByKey = new Map([...keyById].map(([id, key]) => [key, id]))
   const { groupByReference } = buildKerningGroupMaps(project.kerningGroups)
   return {
@@ -299,6 +307,8 @@ export const applyKumikoRemoteSnapshot = async (input: {
   completeProject?: (
     project: KumikoProjectRecord
   ) => Promise<KumikoProjectRecord>
+  // Both sides before the pull. Left out where the remote replaces everything.
+  formerUfos?: { base: ParsedUfoFolder[]; head: ParsedUfoFolder[] }
   // Runs once everything has parsed, right before canonical records change.
   beforeWrite?: () => Promise<unknown>
 }): Promise<ApplyRemoteResult> => {
@@ -310,7 +320,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   const project =
     (await input.completeProject?.(storedProject)) ?? storedProject
   const ufoSources = listProjectUfoSources(project)
-  const primarySource = ufoSources[0]
+  const primarySource = getDefaultUfoSource(project, ufoSources)
   if (!primarySource) {
     throw new Error('專案沒有可同步的 UFO 來源')
   }
@@ -667,6 +677,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
     )
   }
   const takenFontPaths = new Set<string>()
+  const keptFontPaths = new Set<string>()
 
   const fontLevelEntries = input.report.entries.filter(
     (entry) => entry.kind === 'font'
@@ -686,6 +697,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
           (resolutions[entry.path] === 'keepLocal' &&
             entry.fileName === 'lib.plist')))
     if (entry.status === 'conflict' && resolutions[entry.path] === undefined) {
+      keptFontPaths.add(entry.path)
       remainingConflicts += 1
       continue
     }
@@ -695,6 +707,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
       resolutions[entry.path] === 'keepLocal'
     ) {
       // Re-baseline so the next report compares against what the remote holds.
+      keptFontPaths.add(entry.path)
       if (entry.remoteSha) {
         appliedFontLevelShas[entry.path] = entry.remoteSha
       }
@@ -1096,12 +1109,59 @@ export const applyKumikoRemoteSnapshot = async (input: {
 
   // Remote kerning.plist changes on non-default UFOs land in the per-master
   // pair sets, so the next push round-trips them instead of clobbering.
-  const tookGroups = takenFontFiles.has('groups.plist')
-  const links = makeKerningLinker(
-    project,
-    primarySource.groupsExtra,
-    tookGroups
+  const masters = [
+    primarySource,
+    ...ufoSources.filter((source) => source !== primarySource),
+  ]
+  const tookAny = (fileName: string) =>
+    ufoSources.some(({ ufoId }) => tookFile(ufoId, fileName))
+  const describePulledFile = (
+    { ufoId, relativePath }: KumikoProjectUfoSource,
+    fileName: 'fontinfo.plist' | 'groups.plist'
+  ): PulledFile => {
+    const textIn = (ufos: ParsedUfoFolder[]) =>
+      ufos.find((ufo) => ufo.relativePath === relativePath)?.files[fileName]
+    const parse = (text: string | undefined) =>
+      text ? (parseXmlPlist(text) as Plist) : {}
+    const isTaken = tookFile(ufoId, fileName)
+    const remote = textIn(parsedUfos)
+    if (!input.formerUfos) {
+      return { isTaken, base: null, head: {}, next: parse(remote) }
+    }
+    const base = textIn(input.formerUfos.base)
+    const head = textIn(input.formerUfos.head)
+    // What was sent from here and is not merged yet stays in the file.
+    const isOurs =
+      !isTaken &&
+      (remote === base || keptFontPaths.has(`${relativePath}/${fileName}`))
+    return {
+      isTaken,
+      base: parse(base),
+      head: parse(head),
+      next: parse(isOurs ? head : remote),
+    }
+  }
+  const tookGroups = tookAny('groups.plist')
+  const keyById = ufoKerningGroupKeys(
+    project.kerningGroups,
+    primarySource.groupsExtra
   )
+  const links = makeKerningLinker(project, keyById, tookGroups)
+  const nextFontInfos = tookAny('fontinfo.plist')
+    ? pullFontInfos(
+        masters.map((source) => ({
+          ...describePulledFile(source, 'fontinfo.plist'),
+          ufoId: source.ufoId,
+          former: source.fontinfoExtra ?? {},
+          isAddedMaster: source.isAddedMaster,
+        })),
+        buildMergedUfoFontInfo(
+          project,
+          primarySource,
+          project.title || project.projectId
+        )
+      )
+    : null
   const keptByMaster = (
     pairsByMaster: Record<string, KerningPair[]> | null | undefined
   ) =>
@@ -1162,8 +1222,16 @@ export const applyKumikoRemoteSnapshot = async (input: {
           takenFiles: takenFontFiles,
         })
       : {}),
-    ...(remoteFontData && tookGroups
-      ? { kerningGroups: remoteFontData.kerningGroups }
+    ...(tookGroups
+      ? {
+          kerningGroups: pullKerningGroups(
+            masters.map((source) => describePulledFile(source, 'groups.plist')),
+            (project.kerningGroups ?? []).map((group) => ({
+              ...group,
+              id: keyById.get(group.id)!,
+            }))
+          ),
+        }
       : {}),
     kerningPairs:
       remoteFontData && takenFontFiles.has('kerning.plist')
@@ -1202,13 +1270,13 @@ export const applyKumikoRemoteSnapshot = async (input: {
                     ? nextBackgroundsByUfoId.get(ufo.ufoId)
                     : undefined,
                 glyphOrder: nextGlyphOrder,
+                ...(nextFontInfos && {
+                  fontinfoExtra: nextFontInfos.get(ufo.ufoId),
+                }),
                 ...(remoteMetadata
                   ? {
                       ...(tookFile(ufo.ufoId, 'metainfo.plist')
                         ? { metainfo: remoteMetadata.metainfo }
-                        : {}),
-                      ...(tookFile(ufo.ufoId, 'fontinfo.plist')
-                        ? { fontinfoExtra: remoteMetadata.fontinfo }
                         : {}),
                       ...(tookFile(ufo.ufoId, 'lib.plist')
                         ? { libExtra: remoteMetadata.lib }
