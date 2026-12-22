@@ -78,8 +78,9 @@ const open = async (projectId: string) => {
       C: makeGlyph('C', ['Light']),
       D: makeGlyph('D', ['Bold']),
       E: withBrace(makeGlyph('E')),
+      F: withBrace(makeGlyph('F', ['Bold'])),
     },
-    glyphOrder: ['A', 'B', 'C', 'D', 'E'],
+    glyphOrder: ['A', 'B', 'C', 'D', 'E', 'F'],
     unitsPerEm: 1000,
     axes: { axes: [], mappings: [] },
     sources: {
@@ -152,6 +153,7 @@ it('removes a master from glyphs that are not loaded too', async () => {
     'B',
     'D',
     'E',
+    'F',
   ])
   await flushCurrentDraft()
   for (const [id, layers] of [
@@ -160,9 +162,11 @@ it('removes a master from glyphs that are not loaded too', async () => {
     ['C', ['Light', 'copy']],
     ['D', ['Light']],
     ['E', ['Light', 'mid']],
+    ['F', ['Light', 'mid']],
   ] as const) {
     const glyph = (await loadProjectGlyphGeometry('remove', id))!
-    expect(Object.keys(glyph.layers!)).toEqual(layers)
+    expect(Object.keys(glyph.layers!).sort()).toEqual([...layers].sort())
+    expect(glyph.layers!.Light.type).toBe('master')
     expect(glyph.layerOrder).toEqual(layers)
     expect(
       Object.values(glyph.layers!).map((item) => item.associatedMasterId)

@@ -231,6 +231,7 @@ export function FontSettingsModal({
       }
       onActiveTabIndexChange={setActiveTabIndex}
       onClose={handleClose}
+      contentGroupProps={{ inert: isSaving }}
     >
       <Tabs.Content value="0" p={0} h="100%" overflow="auto">
         <FontBasicsTab

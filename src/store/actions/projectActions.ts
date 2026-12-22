@@ -29,7 +29,7 @@ import type {
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import { findSourceIdAtLocation } from '@/font/designspaceLocation'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
-import { isLayerOfMaster } from '@/lib/glyph/masterLayers'
+import { isLayerOfMaster, isMasterLayer } from '@/lib/glyph/masterLayers'
 import { getProjectGlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
@@ -650,13 +650,13 @@ export const buildProjectActions = (
             }
             if (removedLayers.length > 0) {
               changedGlyphIds.push(glyph.id)
-              // Without any layer it would count as not loaded.
-              if (heir && Object.keys(glyph.layers).length === 0) {
-                glyph.layers[heir.id] = buildEmptyMasterLayer(
-                  heir,
-                  removedLayers[0][1]
-                )
-                glyph.layerOrder = [heir.id]
+              // Without one, sync takes any other layer for the master's.
+              if (heir && !Object.values(glyph.layers).some(isMasterLayer)) {
+                const [, base] =
+                  removedLayers.find(([, layer]) => isMasterLayer(layer)) ??
+                  removedLayers[0]
+                glyph.layers[heir.id] = buildEmptyMasterLayer(heir, base)
+                glyph.layerOrder = [heir.id, ...(glyph.layerOrder ?? [])]
               }
             }
             for (const id of renamed) {
