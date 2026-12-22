@@ -17,9 +17,17 @@ export const isRuleIncomplete = (
     case 'singleSubstitution':
       return !hasContent(rule.target) || isBlank(rule.replacement)
     case 'multipleSubstitution':
-      return rule.replacement.length === 0 || rule.replacement.some(isBlank)
+      return (
+        isBlank(rule.target) ||
+        rule.replacement.length === 0 ||
+        rule.replacement.some(isBlank)
+      )
     case 'alternateSubstitution':
-      return rule.alternates.length === 0 || rule.alternates.some(isBlank)
+      return (
+        isBlank(rule.target) ||
+        rule.alternates.length === 0 ||
+        rule.alternates.some(isBlank)
+      )
     case 'ligatureSubstitution':
       return (
         rule.components.length < 2 ||
@@ -42,8 +50,20 @@ export const isRuleIncomplete = (
           rule.input.every((input) => !input.lookupIds?.length))
       )
     }
-    default:
-      return false
+    case 'reverseChainingSingleSubstitution':
+      return (
+        ![...rule.backtrack, rule.target, ...rule.lookahead].every(
+          hasContent
+        ) || isBlank(rule.replacement)
+      )
+    case 'markToBase':
+      return !hasContent(rule.baseGlyphs)
+    case 'markToMark':
+      return !hasContent(rule.baseMarks)
+    case 'markToLigature':
+      return !hasContent(rule.ligatures)
+    case 'cursivePositioning':
+      return !hasContent(rule.glyphs)
   }
 }
 
