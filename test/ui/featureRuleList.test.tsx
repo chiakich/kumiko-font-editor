@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import {
 } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
 import type { OpenTypeFeaturesState, Rule } from '@/lib/openTypeFeatures'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
+import { generateFea } from '@/lib/openTypeFeatures/generateFea'
 import { makeFontData } from '../openTypeFeatures/openTypeFeatureTestHelpers'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -176,6 +177,27 @@ it('shows what a contextual rule does and offers no editing', () => {
       .map((tile) => tile.getAttribute('aria-label'))
   ).toEqual(['前一個字形：f', '目標：a', '替換為：a.ss01'])
   expect(screen.queryByRole('button', { name: '刪除規則' })).toBeNull()
+})
+
+it('builds a contextual rule from its neighbours and its replacement', async () => {
+  const user = userEvent.setup()
+  const state = makeState('calt')
+  const latest = renderList(state)
+  const choose = async (label: string, glyph: string) => {
+    await user.click(await screen.findByRole('button', { name: label }))
+    await user.clear(screen.getByRole('textbox'))
+    await user.type(screen.getByRole('textbox'), glyph)
+    const dialog = within(screen.getByRole('dialog'))
+    await user.click(dialog.getAllByText(glyph).at(-1)!)
+  }
+  await user.click(screen.getByText('＋ 看前後文規則'))
+  await choose('目標：選字形', 'a')
+  await choose('替換為：選字形', 'a.ss01')
+  await choose('前一個字形・加一個：選字形', 'f')
+  expect(
+    await screen.findByRole('button', { name: '替換為：a.ss01' })
+  ).toBeInTheDocument()
+  expect(generateFea(latest.state).text).toMatch(/sub f a' lookup \S+;/)
 })
 
 it('finds rules by the character they are for', async () => {

@@ -106,6 +106,19 @@ const isRuleIncomplete = (
       return !selectorHasContent(rule.target, populatedClassIds)
     case 'alternateSubstitution':
       return rule.alternates.length === 0
+    case 'contextualSubstitution':
+    case 'contextualPositioning': {
+      const context = [...rule.backtrack, ...rule.lookahead]
+      return (
+        ![...context, ...rule.input.map((input) => input.selector)].every(
+          (selector) => selectorHasContent(selector, populatedClassIds)
+        ) ||
+        // Just added. An imported one keeps later rules from applying.
+        (rule.meta.origin === 'manual' &&
+          context.length === 0 &&
+          rule.input.every((input) => !input.lookupIds?.length))
+      )
+    }
     default:
       return false
   }

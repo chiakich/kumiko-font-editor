@@ -52,15 +52,16 @@ const ADD_LABELS: Record<CreatableRuleKind, string> = {
   ligatureSubstitution: 'projectControl.addRuleLigature',
   pairPositioning: 'projectControl.addRulePair',
   singlePositioning: 'projectControl.addRuleSinglePos',
+  contextualSubstitution: 'projectControl.addRuleContextual',
 }
-const READ_ONLY_KINDS = new Set<RuleSection['kind']>([
-  'contextualSubstitution',
-  'contextualPositioning',
-  'reverseChainingSingleSubstitution',
+const KINDS_WITH_HINT = new Set<RuleSection['kind']>([
   'markToBase',
   'markToMark',
   'markToLigature',
   'cursivePositioning',
+  'contextualSubstitution',
+  'contextualPositioning',
+  'reverseChainingSingleSubstitution',
 ])
 
 const findScrollParent = (element: HTMLElement) => {
@@ -116,8 +117,9 @@ export function FeatureRuleList({
       classById: new Map(state.glyphClasses.map((item) => [item.id, item])),
       fontData,
       state,
+      onStateChange,
     }),
-    [feature.tag, fontData, state]
+    [feature.tag, fontData, onStateChange, state]
   )
   const { addedRows, sections, total } = useMemo(() => {
     const all = buildRuleSections(state, feature)
@@ -151,7 +153,7 @@ export function FeatureRuleList({
       if (
         sections.length > 1 ||
         section.languages ||
-        READ_ONLY_KINDS.has(section.kind)
+        KINDS_WITH_HINT.has(section.kind)
       ) {
         result.push({ key: section.key, section })
       }
@@ -170,6 +172,7 @@ export function FeatureRuleList({
   const renderRow = ({ key, lookup, rule }: RuleRow) => (
     <RuleCard
       key={key}
+      lookupId={lookup.id}
       rule={rule}
       onChange={
         lookup.editable
@@ -194,7 +197,7 @@ export function FeatureRuleList({
             {line.section.languages}
           </Text>
         ) : null}
-        {READ_ONLY_KINDS.has(line.section.kind) ? (
+        {KINDS_WITH_HINT.has(line.section.kind) ? (
           <Text fontSize="xs" color="mutedForeground">
             {t(
               /^(mark|cursive)/.test(line.section.kind)

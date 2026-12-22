@@ -8,6 +8,7 @@ import {
   createEmptyOpenTypeFeaturesState,
   generateFea,
   setRawFeatureTextSource,
+  type ContextualRule,
   type OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
 import { FONTTOOLS_COMPILER_PYTHON } from '@/lib/openTypeFeatures/fontToolsCompilerPython'
@@ -16,6 +17,10 @@ import {
   addRuleToFeature,
   createFeature,
 } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
+import {
+  getHelperReplacement,
+  setContextInput,
+} from '@/features/common/openTypeFeatures/utils/contextRuleEdit'
 import { setFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
 import { updateLookupRule } from '@/features/common/openTypeFeatures/utils/ruleEditorState'
 import { makeFontData } from './openTypeFeatureTestHelpers'
@@ -171,6 +176,49 @@ it.each([
       .entries.map(({ language }) => language.trim())
   ).toEqual(['dflt', 'dflt', 'TRK', 'ROM'])
   expect(await shape(state, '0', { features: ['+tnum'] })).toEqual(['zero.tf'])
+})
+
+it('applies an authored contextual rule only between its neighbours', async () => {
+  const created = createFeature(createEmptyOpenTypeFeaturesState(), 'calt')!
+  const added = addRuleToFeature(
+    created.state,
+    created.state.features[0],
+    'contextualSubstitution'
+  )
+  const { id } = added.state.lookups[0]
+  const glyph = (name: string) => ({ kind: 'glyph' as const, glyph: name })
+  const ruleOf = (state: OpenTypeFeaturesState) =>
+    state.lookups.find((lookup) => lookup.id === id)!.rules[0] as ContextualRule
+  const inContext = updateLookupRule(added.state, id, {
+    ...ruleOf(added.state),
+    backtrack: [glyph('f'), glyph('i')],
+  })
+  // The replacement can be chosen before the glyph it replaces.
+  const replaced = setContextInput(
+    inContext,
+    id,
+    ruleOf(inContext),
+    0,
+    glyph(''),
+    'a.ss01'
+  )
+  const complete = setContextInput(
+    replaced,
+    id,
+    ruleOf(replaced),
+    0,
+    glyph('a'),
+    getHelperReplacement(replaced, ruleOf(replaced).input[0])
+  )
+  expect(complete.lookups).toHaveLength(2)
+  expect(await shape(complete, 'fiaifa')).toEqual([
+    'f',
+    'i',
+    'a.ss01',
+    'i',
+    'f',
+    'a',
+  ])
 })
 
 const UNSUPPORTED =

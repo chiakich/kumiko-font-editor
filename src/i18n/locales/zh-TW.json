@@ -1075,7 +1075,8 @@
     "fontSettingsTabOther": "其他",
     "fontSettingsTabSupplemental": "補充",
     "suggestionReason": "依字符名稱找到 {{count}} 條規則。",
-    "addRuleSinglePos": "＋ 間距規則"
+    "addRuleSinglePos": "＋ 間距規則",
+    "addRuleContextual": "＋ 看前後文規則"
   },
   "settings": {
     "appearance": "外觀主題",
@@ -1195,7 +1196,7 @@
     "contextException": "例外：這種情況不套用",
     "contextMoves": "調整位置",
     "contextReplaces": "替換字形",
-    "contextRulesHint": "框起來的字形會變，兩旁是它要遇到的字形。目前只能檢視或刪除。",
+    "contextRulesHint": "只有前後都遇到旁邊的字形時，框起來的字形才會變。",
     "anchorRulesHint": "依字符的錨點產生。點字形可以到編輯器調整錨點。",
     "baseGlyph": "基底字形",
     "markGlyph": "標記",

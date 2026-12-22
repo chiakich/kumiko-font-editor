@@ -7,6 +7,7 @@ export interface RuleContextValue {
   classById: ReadonlyMap<string, GlyphClass>
   fontData: FontData | null
   state: OpenTypeFeaturesState
+  onStateChange: (next: OpenTypeFeaturesState) => void
 }
 
 export const RuleContext = createContext<RuleContextValue | null>(null)

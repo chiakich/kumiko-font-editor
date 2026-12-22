@@ -1075,7 +1075,8 @@
     "fontSettingsTabOther": "Other",
     "fontSettingsTabSupplemental": "Supplemental",
     "suggestionReason": "{{count}} rules found from glyph names.",
-    "addRuleSinglePos": "+ Spacing rule"
+    "addRuleSinglePos": "+ Spacing rule",
+    "addRuleContextual": "+ Contextual rule"
   },
   "settings": {
     "appearance": "Appearance",
@@ -1195,7 +1196,7 @@
     "contextException": "Exception: nothing happens here",
     "contextMoves": "Moves these glyphs",
     "contextReplaces": "Replaces these glyphs",
-    "contextRulesHint": "Framed glyphs change when they stand between the others. You can only view or delete these for now.",
+    "contextRulesHint": "The framed glyph changes only when it stands between the others.",
     "anchorRulesHint": "Made from glyph anchors. Click a glyph to adjust its anchors in the editor.",
     "baseGlyph": "Base glyph",
     "markGlyph": "Mark",

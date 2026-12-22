@@ -16,6 +16,7 @@ export type CreatableRuleKind =
   | 'ligatureSubstitution'
   | 'pairPositioning'
   | 'singlePositioning'
+  | 'contextualSubstitution'
 
 interface RuleShape {
   table: 'GSUB' | 'GPOS'
@@ -69,6 +70,19 @@ const RULE_SHAPES: Record<CreatableRuleKind, RuleShape> = {
       meta: { origin: 'manual', userOverridden: true, dirty: true },
     }),
   },
+  contextualSubstitution: {
+    table: 'GSUB',
+    lookupType: 'chainingContextSubst',
+    makeBlankRule: (id) => ({
+      id,
+      kind: 'contextualSubstitution',
+      mode: 'chaining',
+      backtrack: [],
+      input: [{ selector: { kind: 'glyph', glyph: '' }, lookupIds: [] }],
+      lookahead: [],
+      meta: { origin: 'manual', userOverridden: true, dirty: true },
+    }),
+  },
 }
 
 export const isCreatableRuleKind = (
@@ -79,7 +93,7 @@ export const VALID_FEATURE_TAG = /^[a-z][a-z0-9]{3}$/
 
 // Ids only need to be unique within the state; a numeric suffix over the
 // existing set keeps them readable and deterministic per call.
-const uniqueId = (prefix: string, existing: ReadonlySet<string>) => {
+export const uniqueId = (prefix: string, existing: ReadonlySet<string>) => {
   let index = 1
   while (existing.has(`${prefix}_${index}`)) {
     index += 1
