@@ -10,6 +10,7 @@ import {
   type KumikoColor,
   type NodeType,
 } from '@/domain'
+import { deleteGlyphsWithUndo } from '@/features/common/glyphInspector/utils/deleteGlyphs'
 import { useStore } from '@/store'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
 import { useGitHubCommitFlow } from '@/features/common/glyphInspector/hooks/useGitHubCommitFlow'
@@ -66,7 +67,6 @@ export function useRightPanelModel() {
   const setActiveMasterId = useStore((state) => state.setActiveMasterId)
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
   const markDraftSaved = useStore((state) => state.markDraftSaved)
-  const deleteGlyph = useStore((state) => state.deleteGlyph)
   const { t } = useTranslation()
   const flushCurrentDraft = useFlushCurrentDraft()
   const selectedProjectMetadata = getProjectArchiveMetadata() as {
@@ -306,7 +306,7 @@ export function useRightPanelModel() {
 
     const glyphId = glyph.id
     try {
-      deleteGlyph(glyphId)
+      await deleteGlyphsWithUndo([glyphId])
       await flushCurrentDraft()
       toaster.create({
         title: '已刪除字符',

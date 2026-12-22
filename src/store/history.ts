@@ -1,0 +1,186 @@
+import type { StoreApi } from 'zustand'
+import type { TemporalState } from 'zundo'
+import type { FontData, GlyphData } from '@/domain'
+import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
+import {
+  markGlyphsAdded,
+  markGlyphsDeleted,
+  markGlyphsDirty,
+  markProjectDirty,
+} from '@/store/dirtyState'
+import type { GlobalState } from '@/store/types'
+
+interface Change<T> {
+  before: T
+  after: T
+}
+
+interface HistoryStep {
+  glyphs: Map<string, Change<GlyphData | undefined>>
+  project: Map<string, Change<unknown>>
+}
+
+export interface TemporalTrackedState {
+  fontData: FontData | null
+  step?: HistoryStep
+}
+
+export const partializeTemporalState = (
+  state: GlobalState
+): TemporalTrackedState => ({ fontData: state.fontData })
+
+// Opening or closing a project is not something to undo.
+export const areTemporalTrackedStatesEqual = (
+  pastState: TemporalTrackedState,
+  currentState: TemporalTrackedState
+) =>
+  !pastState.fontData ||
+  !currentState.fontData ||
+  pastState.fontData === currentState.fontData
+
+const listChanges = <T extends object>(before: T, after: T) => {
+  const changes = new Map<string, Change<T[keyof T]>>()
+  for (const key of Object.keys({ ...before, ...after }) as Array<
+    keyof T & string
+  >) {
+    if (before[key] !== after[key]) {
+      changes.set(key, { before: before[key], after: after[key] })
+    }
+  }
+  return changes
+}
+
+const isOnlyActiveLayerChange = ({
+  before,
+  after,
+}: Change<GlyphData | undefined>) =>
+  Boolean(before && after) &&
+  [...listChanges(before!, after!).keys()].every(
+    (key) => key === 'activeLayerId'
+  )
+
+// Holds the changed glyphs themselves: by the time a step is undone or redone,
+// memory and the database may no longer have their outlines.
+export const createHistoryEntry = (
+  pastState: TemporalTrackedState,
+  currentState: TemporalTrackedState
+): TemporalTrackedState | null => {
+  if (!pastState.fontData || !currentState.fontData) {
+    return null
+  }
+  const project: HistoryStep['project'] = listChanges(
+    pastState.fontData,
+    currentState.fontData
+  )
+  project.delete('glyphs')
+  const glyphs: HistoryStep['glyphs'] = listChanges(
+    pastState.fontData.glyphs,
+    currentState.fontData.glyphs
+  )
+  for (const [glyphId, change] of glyphs) {
+    if (isOnlyActiveLayerChange(change)) {
+      glyphs.delete(glyphId)
+    }
+  }
+  return glyphs.size > 0 || project.size > 0
+    ? { fontData: null, step: { glyphs, project } }
+    : null
+}
+
+const restoreGlyph = (
+  current: GlyphData | undefined,
+  restored: GlyphData
+): GlyphData => {
+  if (!current) {
+    return restored
+  }
+  // A glyph that was not loaded when the step ran kept its outlines.
+  if (isGlyphGeometryLoaded(current) && !isGlyphGeometryLoaded(restored)) {
+    return {
+      ...restored,
+      layers: current.layers,
+      layerOrder: current.layerOrder,
+      activeLayerId: current.activeLayerId,
+      sourceData: current.sourceData,
+    }
+  }
+  const { activeLayerId } = current
+  return activeLayerId && restored.layers?.[activeLayerId]
+    ? { ...restored, activeLayerId }
+    : restored
+}
+
+const applyStep = (
+  state: GlobalState,
+  current: FontData,
+  { glyphs: glyphChanges, project }: HistoryStep,
+  side: keyof Change<unknown>
+) => {
+  const glyphs = { ...current.glyphs }
+  const added: string[] = []
+  const changed: string[] = []
+  const deleted: string[] = []
+  for (const [glyphId, change] of glyphChanges) {
+    const restored = change[side]
+    if (!restored) {
+      delete glyphs[glyphId]
+      deleted.push(glyphId)
+      continue
+    }
+    ;(glyphs[glyphId] ? changed : added).push(glyphId)
+    glyphs[glyphId] = restoreGlyph(glyphs[glyphId], restored)
+  }
+  state.fontData = {
+    ...current,
+    ...Object.fromEntries(
+      [...project].map(([key, change]) => [key, change[side]])
+    ),
+    glyphs,
+  }
+
+  markGlyphsDeleted(state, deleted)
+  markGlyphsAdded(state, added)
+  markGlyphsDirty(state, changed)
+  if (project.size > 0) {
+    markProjectDirty(state)
+  }
+}
+
+type History = Pick<
+  TemporalState<TemporalTrackedState>,
+  'pastStates' | 'futureStates'
+>
+
+interface HistoryStore {
+  getState: () => GlobalState
+  setState: (update: (state: GlobalState) => void) => void
+}
+
+// Replaces zundo's undo and redo, which swap in a whole earlier state and leave
+// nothing marked for saving.
+export const createHistoryActions = (
+  store: HistoryStore,
+  history: Pick<StoreApi<History>, 'getState' | 'setState'>
+) => {
+  const move =
+    (from: keyof History, to: keyof History, side: keyof Change<unknown>) =>
+    (steps = 1) => {
+      for (let count = 0; count < steps; count += 1) {
+        const entry = history.getState()[from].at(-1)
+        const current = store.getState().fontData
+        if (!entry?.step || !current) {
+          return
+        }
+        const { step } = entry
+        store.setState((state) => applyStep(state, current, step, side))
+        history.setState({
+          [from]: history.getState()[from].slice(0, -1),
+          [to]: [...history.getState()[to], entry],
+        })
+      }
+    }
+  return {
+    undo: move('pastStates', 'futureStates', 'before'),
+    redo: move('futureStates', 'pastStates', 'after'),
+  }
+}
