@@ -1,6 +1,10 @@
 import { createContext, useContext } from 'react'
 import type { FontData } from '@/domain'
-import type { GlyphClass, OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import type {
+  GlyphClass,
+  OpenTypeFeaturesState,
+  Rule,
+} from '@/lib/openTypeFeatures'
 
 export interface RuleContextValue {
   advanceField: 'xAdvance' | 'yAdvance'
@@ -8,6 +12,7 @@ export interface RuleContextValue {
   fontData: FontData | null
   state: OpenTypeFeaturesState
   onStateChange: (next: OpenTypeFeaturesState) => void
+  isIncomplete: (rule: Rule) => boolean
 }
 
 export const RuleContext = createContext<RuleContextValue | null>(null)

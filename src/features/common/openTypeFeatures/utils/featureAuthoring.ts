@@ -7,6 +7,7 @@ import {
   type OpenTypeFeaturesState,
   type Rule,
 } from '@/lib/openTypeFeatures'
+import { isRawFeatureTextClassified } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import { registerLookup } from '@/lib/openTypeFeatures/languageSystems'
 import { getNestedLookupReferences } from '@/lib/openTypeFeatures/ruleReferences'
 
@@ -264,9 +265,14 @@ export function deleteFeature(
   return {
     ...state,
     features: state.features.filter((feature) => feature.id !== featureId),
-    // Its source text would otherwise bring the feature back as raw text.
-    rawFeatureSnippets: state.rawFeatureSnippets?.filter(
-      (snippet) => snippet.kind !== 'feature' || snippet.tag !== tag
-    ),
+    // Once its text has become rules, the feature would come back as raw text.
+    // Text that is still exported as it is has rules of its own.
+    ...(isRawFeatureTextClassified(state)
+      ? {
+          rawFeatureSnippets: state.rawFeatureSnippets?.filter(
+            (snippet) => snippet.kind !== 'feature' || snippet.tag !== tag
+          ),
+        }
+      : {}),
   }
 }

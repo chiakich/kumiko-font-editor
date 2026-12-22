@@ -8,6 +8,7 @@ import {
   getRawFeatureText,
   isRawFeatureTextClassified,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import { isRuleIncomplete } from '@/lib/openTypeFeatures/incompleteRules'
 import type {
   FeatureEntry,
   FeatureParamName,
@@ -70,59 +71,11 @@ const markRuleMissingAnchorsComment = (rule: Rule) => ({
   value: `Cannot serialize rule ${rule.id}: mark positioning rule has no mark anchors`,
 })
 
-const selectorHasContent = (
-  selector: GlyphSelector,
-  populatedClassIds: ReadonlySet<string>
-) =>
-  selector.kind === 'glyph'
-    ? selector.glyph.trim().length > 0
-    : populatedClassIds.has(selector.classId)
-
-// A rule the user is still filling in (blank glyph fields from the visual
-// editor's "add rule", or a reference to a still-empty class) must not reach
-// the compiler as invalid FEA.
-const isRuleIncomplete = (
-  rule: Rule,
-  populatedClassIds: ReadonlySet<string>
-): boolean => {
-  switch (rule.kind) {
-    case 'singleSubstitution':
-      return (
-        !selectorHasContent(rule.target, populatedClassIds) ||
-        !rule.replacement.trim()
-      )
-    case 'ligatureSubstitution':
-      return (
-        rule.components.length < 2 ||
-        rule.components.some((glyph) => !glyph.trim()) ||
-        !rule.replacement.trim()
-      )
-    case 'pairPositioning':
-      return (
-        !selectorHasContent(rule.left, populatedClassIds) ||
-        !selectorHasContent(rule.right, populatedClassIds)
-      )
-    case 'singlePositioning':
-      return !selectorHasContent(rule.target, populatedClassIds)
-    case 'alternateSubstitution':
-      return rule.alternates.length === 0
-    case 'contextualSubstitution':
-    case 'contextualPositioning': {
-      const context = [...rule.backtrack, ...rule.lookahead]
-      return (
-        ![...context, ...rule.input.map((input) => input.selector)].every(
-          (selector) => selectorHasContent(selector, populatedClassIds)
-        ) ||
-        // Just added. An imported one keeps later rules from applying.
-        (rule.meta.origin === 'manual' &&
-          context.length === 0 &&
-          rule.input.every((input) => !input.lookupIds?.length))
-      )
-    }
-    default:
-      return false
-  }
-}
+const createContentCheck =
+  (populatedClassIds: ReadonlySet<string>) => (selector: GlyphSelector) =>
+    selector.kind === 'glyph'
+      ? selector.glyph.trim().length > 0
+      : populatedClassIds.has(selector.classId)
 
 const ruleToNode = (
   rule: Rule,
@@ -130,7 +83,7 @@ const ruleToNode = (
   lookupNameById: Map<string, string>,
   populatedClassIds: ReadonlySet<string>
 ): FeaNode | null => {
-  if (isRuleIncomplete(rule, populatedClassIds)) {
+  if (isRuleIncomplete(rule, createContentCheck(populatedClassIds))) {
     return null
   }
   switch (rule.kind) {

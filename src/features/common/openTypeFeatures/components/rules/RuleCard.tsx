@@ -620,6 +620,7 @@ export function RuleCard({
   onDelete?: () => void
 }) {
   const { t } = useTranslation()
+  const { isIncomplete } = useRuleContext()
   return (
     <HStack
       role="group"
@@ -633,6 +634,11 @@ export function RuleCard({
     >
       <HStack flex={1} minW={0} gap={2} wrap="wrap">
         <RuleBody lookupId={lookupId} rule={rule} onChange={onChange} />
+        {isIncomplete(rule) ? (
+          <Badge variant="outline" colorPalette="orange">
+            {t('featureWorkspace.ruleIncomplete')}
+          </Badge>
+        ) : null}
       </HStack>
       {onDelete ? (
         <IconButton

@@ -7,6 +7,7 @@ import type {
   FeatureRecord,
   OpenTypeFeaturesState,
 } from '@/lib/openTypeFeatures'
+import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
 import { RuleCard } from '@/features/common/openTypeFeatures/components/rules/RuleCard'
 import { RuleContext } from '@/features/common/openTypeFeatures/components/rules/ruleContext'
 import {
@@ -20,6 +21,7 @@ import {
   createRuleFilter,
   getAdvanceField,
   listAddableRuleKinds,
+  listFeatureLookups,
   type RuleRow,
   type RuleSection,
 } from '@/features/common/openTypeFeatures/utils/ruleList'
@@ -118,6 +120,7 @@ export function FeatureRuleList({
       fontData,
       state,
       onStateChange,
+      isIncomplete: createIncompleteRuleCheck(state),
     }),
     [feature.tag, fontData, onStateChange, state]
   )
@@ -128,7 +131,9 @@ export function FeatureRuleList({
     return {
       total: all.reduce((sum, section) => sum + section.rows.length, 0),
       addedRows: all
-        .flatMap((section) => section.rows)
+        .flatMap(({ languages, rows }) =>
+          rows.map((row) => ({ ...row, languages }))
+        )
         .filter((row) => isAdded.has(row.rule.id))
         .sort(
           (left, right) =>
@@ -146,6 +151,10 @@ export function FeatureRuleList({
     }
   }, [addedRuleIds, feature, fontData, query, state])
   const shownCount = sections.reduce((sum, { rows }) => sum + rows.length, 0)
+
+  const hasUnreadableRules = listFeatureLookups(state, feature).some(
+    (lookup) => !lookup.editable && lookup.rules.length === 0
+  )
 
   const lines = useMemo(() => {
     const result: Line[] = []
@@ -235,7 +244,7 @@ export function FeatureRuleList({
               {t(ADD_LABELS[kind])}
             </Button>
           ))}
-          {total >= FILTER_FROM ? (
+          {total >= FILTER_FROM || query ? (
             <Input
               size="sm"
               type="search"
@@ -254,13 +263,33 @@ export function FeatureRuleList({
           ) : null}
         </HStack>
 
-        {total === 0 ? (
+        {hasUnreadableRules ? (
+          <Text fontSize="sm" color="mutedForeground">
+            {t('featureWorkspace.unreadableRules')}
+          </Text>
+        ) : total === 0 ? (
           <Text fontSize="sm" color="mutedForeground">
             {t('featureWorkspace.noRulesYet')}
           </Text>
         ) : null}
         {addedRows.length > 0 ? (
-          <Stack gap={2}>{addedRows.map(renderRow)}</Stack>
+          <Stack gap={2}>
+            {addedRows.map((row) => (
+              <Box key={row.key}>
+                {row.languages ? (
+                  <Text
+                    fontSize="xs"
+                    fontFamily="mono"
+                    color="mutedForeground"
+                    pb={1}
+                  >
+                    {row.languages}
+                  </Text>
+                ) : null}
+                {renderRow(row)}
+              </Box>
+            ))}
+          </Stack>
         ) : null}
         <Box ref={listRef}>
           {shownCount > VIRTUALIZE_FROM && layout.scrollParent ? (

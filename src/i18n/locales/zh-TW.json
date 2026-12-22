@@ -1241,7 +1241,9 @@
     "deleteFeature": "刪除這個空特性",
     "rawFeatureLeftOut": "這個特性關閉時，其他程式碼已經轉成規則，所以不會收進字型。要用它，請到字型設定重新加入這段程式碼。",
     "composeGlyph": "拼出 {{glyph}}",
-    "useGlyph": "用 {{glyph}}"
+    "useGlyph": "用 {{glyph}}",
+    "ruleIncomplete": "未完成，不會收進字型",
+    "unreadableRules": "這個特性有 Kumiko 讀不懂的規則，這裡沒辦法顯示。"
   },
   "workspaceLayout": {
     "navigation": "切換面板",

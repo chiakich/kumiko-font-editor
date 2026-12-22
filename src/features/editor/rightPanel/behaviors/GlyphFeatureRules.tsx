@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FontData } from '@/domain'
 import type { OpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
 import { RuleCard } from '@/features/common/openTypeFeatures/components/rules/RuleCard'
 import { RuleContext } from '@/features/common/openTypeFeatures/components/rules/ruleContext'
 import { deleteLookupRule } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
@@ -70,6 +71,7 @@ function FeatureSection({
       fontData,
       state,
       onStateChange,
+      isIncomplete: createIncompleteRuleCheck(state),
     }),
     [feature.tag, fontData, onStateChange, state]
   )

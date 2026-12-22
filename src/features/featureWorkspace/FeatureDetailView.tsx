@@ -116,7 +116,9 @@ export function FeatureDetailView({
             tag={feature.tag}
             onStateChange={onStateChange}
           />
-          {lookups.every((lookup) => lookup.rules.length === 0) ? (
+          {lookups.every(
+            (lookup) => lookup.editable && lookup.rules.length === 0
+          ) ? (
             <Button
               size="sm"
               variant="outline"

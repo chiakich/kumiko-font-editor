@@ -10,6 +10,9 @@ import {
 } from '@/features/common/openTypeFeatures/utils/featureAuthoring'
 import type { OpenTypeFeaturesState, Rule } from '@/lib/openTypeFeatures'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
+import { setRawFeatureTextSource } from '@/lib/openTypeFeatures/featureSourceSections'
+import { validateFeatures } from '@/lib/openTypeFeatures/validateFeatures'
+import { listWorkspaceFeatures } from '@/features/featureWorkspace/workspaceFeatureModel'
 import { generateFea } from '@/lib/openTypeFeatures/generateFea'
 import { makeFontData } from '../openTypeFeatures/openTypeFeatureTestHelpers'
 import { renderWithProviders } from './renderWithProviders'
@@ -227,4 +230,56 @@ it('deletes an empty feature but keeps the others', () => {
   expect(
     deleteFeature(two.state, two.featureId).features.map(({ tag }) => tag)
   ).toEqual(['ss01'])
+})
+
+it('keeps source text that is still exported when an empty feature goes', () => {
+  const raw = setRawFeatureTextSource(
+    createEmptyOpenTypeFeaturesState(),
+    'feature calt { sub a by f; language DEU exclude_dflt; } calt;'
+  )
+  const added = createFeature(raw, 'calt')!
+  const next = deleteFeature(added.state, added.featureId)
+  expect(next.features).toEqual([])
+  expect(generateFea(next).text).toContain('feature calt')
+})
+
+it('leaves an unfinished rule out of the font and marks it', () => {
+  const state = makeState('ccmp', [
+    {
+      id: 'split',
+      kind: 'multipleSubstitution',
+      target: 'f_i',
+      replacement: [],
+      meta,
+    },
+  ])
+  renderList(state)
+  expect(screen.getByText('未完成，不會收進字型')).toBeInTheDocument()
+  expect(generateFea(state).text).not.toContain('sub f_i')
+  expect(
+    validateFeatures(state, fontData).filter(
+      ({ severity }) => severity === 'error'
+    )
+  ).toEqual([])
+  expect(listWorkspaceFeatures(state, [])[0].diagnosticsCount).toBe(1)
+})
+
+it('keeps the filter while it is in use', async () => {
+  const user = userEvent.setup()
+  renderList(
+    makeState(
+      'salt',
+      Array.from({ length: 12 }, (_, index) => ({
+        id: `r${index}`,
+        kind: 'singleSubstitution',
+        target: { kind: 'glyph', glyph: index === 3 ? 'i' : 'f' },
+        replacement: 'a.ss01',
+        meta,
+      }))
+    )
+  )
+  await user.type(screen.getByRole('searchbox'), 'i')
+  await user.click(screen.getByRole('button', { name: '刪除規則' }))
+  await user.clear(screen.getByRole('searchbox'))
+  expect(screen.getAllByRole('button', { name: /^目標：/ })).toHaveLength(11)
 })
