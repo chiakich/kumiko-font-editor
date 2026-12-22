@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest'
 import type { FontSource, GlyphData, GlyphLayerData } from '@/domain'
 import {
+  listIntermediateSources,
   listSourcesWithKerning,
-  makeIntermediateLayerConverter,
-  withoutIntermediateSources,
+  toIntermediateLayers,
+  withoutSources,
 } from '@/font/layerSources'
 
 const source = (id: string, Weight: number, ufoId: string): FontSource => ({
@@ -37,7 +38,12 @@ const MIDDLE = source('mid · {400}', 400, 'Light.ufo')
 const listIds = (...sources: FontSource[]) => {
   const project = makeProject(...sources)
   return {
-    masters: Object.keys(withoutIntermediateSources(project).sources),
+    masters: Object.keys(
+      withoutSources(
+        project,
+        listIntermediateSources(project).map((item) => item.source)
+      ).sources
+    ),
     kerned: listSourcesWithKerning(project.sources).map(({ id }) => id),
   }
 }
@@ -57,6 +63,15 @@ it('keeps a whole master that is a layer, without kerning of its own', () => {
   expect(listIds(LIGHT, source('Bold · bold', 700, 'Light.ufo'))).toEqual({
     masters: ['Light', 'Bold · bold'],
     kerned: ['Light'],
+  })
+})
+
+it('keeps the default master when it is a layer', () => {
+  const thin = source('Thin', 50, 'Thin.ufo')
+  const light = source('Light · light', 100, 'Thin.ufo')
+  expect(listIds(thin, light, BOLD)).toEqual({
+    masters: ['Thin', 'Light · light', 'Bold'],
+    kerned: ['Thin', 'Bold'],
   })
 })
 
@@ -84,9 +99,10 @@ it('gives glyphs an intermediate layer in place of the source', () => {
       [MIDDLE.id]: makeLayer(MIDDLE.id),
     },
   } as unknown as GlyphData
-  const convert = makeIntermediateLayerConverter(
+  const intermediates = listIntermediateSources(
     makeProject(LIGHT, BOLD, MIDDLE)
   )
+  const convert = (item: GlyphData) => toIntermediateLayers(item, intermediates)
   expect(convert(glyph).layers).toMatchObject({
     Light: { type: 'master', associatedMasterId: 'Light' },
     [MIDDLE.id]: {

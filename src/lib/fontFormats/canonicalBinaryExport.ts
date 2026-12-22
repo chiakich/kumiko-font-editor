@@ -63,10 +63,6 @@ import {
 } from '@/lib/openTypeFeatures'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import { activeLayer } from '@/domain/glyphLayer'
-import {
-  makeIntermediateLayerConverter,
-  withoutIntermediateSources,
-} from '@/font/layerSources'
 import type {
   FontAxes,
   FontAxis,
@@ -103,14 +99,10 @@ const getCanonicalBinaryExportGlyphIds = async (
 }
 
 const loadCanonicalGlyphs = async (
-  project: KumikoProjectRecord,
+  projectId: string,
   glyphIds: string[],
   batchSize = BINARY_EXPORT_GLYPH_BATCH_SIZE
 ) => {
-  const { projectId } = project
-  const toExportGlyph = makeIntermediateLayerConverter(
-    kumikoRecordsToFontData(project, [], { metadataOnly: true })
-  )
   const glyphs: GlyphData[] = []
   for (let index = 0; index < glyphIds.length; index += batchSize) {
     const batchGlyphIds = glyphIds.slice(index, index + batchSize)
@@ -127,7 +119,6 @@ const loadCanonicalGlyphs = async (
           Boolean(record)
         )
         .map(kumikoGlyphRecordToGlyphData)
-        .map(toExportGlyph)
     )
   }
   return glyphs
@@ -142,9 +133,7 @@ const loadExportFontData = (
   project: KumikoProjectRecord,
   { withoutFeatures }: FeatureExportOptions
 ) => {
-  const fontData = withoutIntermediateSources(
-    kumikoRecordsToFontData(project, [], { metadataOnly: true })
-  )
+  const fontData = kumikoRecordsToFontData(project, [], { metadataOnly: true })
   return withoutFeatures
     ? { ...fontData, openTypeFeatures: undefined }
     : fontData
@@ -247,7 +236,11 @@ export const exportCanonicalProjectAsBinary = async (
     input.projectId,
     project.glyphOrder
   )
-  const glyphs = await loadCanonicalGlyphs(project, glyphIds, input.batchSize)
+  const glyphs = await loadCanonicalGlyphs(
+    input.projectId,
+    glyphIds,
+    input.batchSize
+  )
 
   const fontData = loadExportFontData(project, input)
   const defaultMasterId = getDefaultMasterId(fontData, glyphs)
@@ -294,7 +287,11 @@ export const exportCanonicalProjectInstanceAsBinary = async (
     input.projectId,
     project.glyphOrder
   )
-  const glyphs = await loadCanonicalGlyphs(project, glyphIds, input.batchSize)
+  const glyphs = await loadCanonicalGlyphs(
+    input.projectId,
+    glyphIds,
+    input.batchSize
+  )
   const fontData = loadExportFontData(project, input)
   const baked = bakeStaticInstanceGlyphs({
     fontData,
@@ -673,7 +670,11 @@ export const exportCanonicalProjectAsVariableOtf = async (
     input.projectId,
     project.glyphOrder
   )
-  const glyphs = await loadCanonicalGlyphs(project, glyphIds, input.batchSize)
+  const glyphs = await loadCanonicalGlyphs(
+    input.projectId,
+    glyphIds,
+    input.batchSize
+  )
   const isDefaultSource = (source: FontSource) =>
     locationsMatch(source.location, {}, axes)
   if (!regularSources.some(isDefaultSource)) {

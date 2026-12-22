@@ -110,9 +110,13 @@ export const createKerningInterpolation = (
   if (
     Object.keys(fontData.kerningPairsByMaster ?? {}).length === 0 ||
     axes.length === 0 ||
-    sources.length < 2
+    sources.length === 0
   ) {
     return null
+  }
+  if (sources.length === 1) {
+    const pairs = getMasterKerningPairs(fontData, sources[0].id)
+    return () => pairs
   }
 
   const groupMaps = buildKerningGroupMaps(fontData.kerningGroups)

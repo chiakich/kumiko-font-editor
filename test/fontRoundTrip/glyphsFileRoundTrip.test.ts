@@ -1461,4 +1461,30 @@ it('writes a designspace source that is only a layer as an intermediate layer', 
       { associatedMasterId: 'Light', braceLocation: { Weight: 90 } },
     ])
   }
+
+  const middle = 'mid · {90}'
+  fontData.glyphs.B!.layers!.alt = {
+    ...layer('alt', 400),
+    type: 'bracket' as const,
+    associatedMasterId: middle,
+    bracketAxisRules: { Weight: { min: 80 } },
+  }
+  fontData.glyphs.B!.layerOrder!.push('alt')
+  await saveProjectDraft({
+    id: 'layer-source-alternate',
+    title: 'T',
+    lastModified: 1,
+    fontData,
+  })
+  const { blob } = await serializeCanonicalGlyphsProjectToBlob({
+    projectId: 'layer-source-alternate',
+    formatVersion: 3,
+  })
+  const { fontData: exported } = await read(await blob.text())
+  expect(Object.keys(exported.sources!)).toContain(middle)
+  expect(
+    Object.values(exported.glyphs.B!.layers!).find(
+      ({ type }) => type === 'bracket'
+    )
+  ).toMatchObject({ associatedMasterId: middle, metrics: { width: 400 } })
 })
