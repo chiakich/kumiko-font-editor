@@ -27,7 +27,13 @@ import {
 } from '@/domain/componentTransform'
 import type { ProjectSourceFormat } from '@/lib/project/projectFormats'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
-import { makeCmapTable, replaceFontTable } from '@/lib/fontFormats/cmapTable'
+import { makeCmapTable, replaceFontTables } from '@/lib/fontFormats/cmapTable'
+import {
+  MAX_FONT_GLYPHS,
+  needsCidKeys,
+  toCidKeyedFont,
+  withoutGlyphNames,
+} from '@/lib/fontFormats/cidKeyedFont'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
 const WOFF2_WASM_URL = new URL(
@@ -835,6 +841,15 @@ const mapCodePoints = (glyphs: GlyphData[], names: string[]) => {
 export const buildExportSfntBuffer = (
   input: Omit<ExportGlyphListInput, 'format'>
 ): ArrayBuffer => {
+  const hasNotdef = input.glyphs.some(
+    ({ id }) => id === NOTDEF || id === UNNAMED_NOTDEF
+  )
+  const glyphCount = input.glyphs.length + (hasNotdef ? 0 : 1)
+  if (glyphCount > MAX_FONT_GLYPHS) {
+    throw new Error(
+      `一個字型檔最多容納 ${MAX_FONT_GLYPHS.toLocaleString('en')} 個字符，這個專案有 ${glyphCount.toLocaleString('en')} 個。請先刪除用不到的字符再匯出。`
+    )
+  }
   const glyphsById = new Map(input.glyphs.map((glyph) => [glyph.id, glyph]))
   const glyphs = input.glyphs.map((glyph) => {
     const path = new opentype.Path()
@@ -866,6 +881,13 @@ export const buildExportSfntBuffer = (
       ? makeNotdefGlyph(input.fontData.unitsPerEm ?? 1000)
       : glyphs.splice(notdefIndex, 1)[0]
   )
+  const names = glyphs.map(({ name }) => name ?? '')
+  const isCidKeyed = needsCidKeys(glyphs.length)
+  if (isCidKeyed) {
+    glyphs.forEach((glyph) => {
+      glyph.name = NOTDEF
+    })
+  }
 
   const familyName =
     input.familyName || input.fontData.fontInfo?.familyName || 'KumikoExport'
@@ -897,16 +919,10 @@ export const buildExportSfntBuffer = (
     input.fontData.lineMetricsHorizontalLayout ?? {}
   font.ascender = ascender?.value ?? font.ascender
   font.descender = -Math.abs(descender?.value ?? font.descender)
-  return replaceFontTable(
-    font.toArrayBuffer(),
-    'cmap',
-    makeCmapTable(
-      mapCodePoints(
-        input.glyphs,
-        glyphs.map(({ name }) => name ?? '')
-      )
-    )
-  )
+  const buffer = replaceFontTables(font.toArrayBuffer(), {
+    cmap: makeCmapTable(mapCodePoints(input.glyphs, names)),
+  })
+  return isCidKeyed ? toCidKeyedFont(buffer, names) : buffer
 }
 
 export const exportGlyphListAsBinary = (
@@ -914,7 +930,7 @@ export const exportGlyphListAsBinary = (
 ) => {
   const sfntBuffer = buildExportSfntBuffer(input)
   const getOutputBuffer = async () => {
-    const compiledBuffer = await compileManagedFontFeatures(
+    const compiled = await compileManagedFontFeatures(
       sfntBuffer,
       input.fontData.openTypeFeatures,
       // Kerning rides along so kerning.plist data reaches the binary.
@@ -925,6 +941,10 @@ export const exportGlyphListAsBinary = (
         availableGlyphIds: new Set(input.glyphs.map((glyph) => glyph.id)),
       }
     )
+
+    const compiledBuffer = needsCidKeys(input.glyphs.length + 1)
+      ? withoutGlyphNames(compiled)
+      : compiled
 
     if (input.format === 'woff') {
       const fonteditorCore = await loadFontEditorCore()

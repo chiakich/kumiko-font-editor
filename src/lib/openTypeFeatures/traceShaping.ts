@@ -1,3 +1,4 @@
+import { makeGlyphNamer } from '@/lib/openTypeFeatures/glyphNamesTable'
 import { createHarfBuzzRuntimeStatus } from '@/lib/openTypeFeatures/harfbuzzRuntimeCapabilities'
 import type {
   HarfBuzzTraceEntry,
@@ -112,9 +113,7 @@ export const traceTextShaping = async (
             )
             return {
               ok: true,
-              steps: collectSteps(entries, (glyphId) =>
-                font.glyphName(glyphId)
-              ),
+              steps: collectSteps(entries, makeGlyphNamer(face, font)),
               runtimeStatus: createHarfBuzzRuntimeStatus(),
             }
           } finally {
