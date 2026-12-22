@@ -31,8 +31,14 @@ vi.mock('@/lib/fontFormats/variableFontExportWorkerClient', () => ({
     designspaceText: string,
     masters: { fileName: string; fontBuffer: ArrayBuffer }[]
   ) =>
-    (await buildVariableFontWithFontToolsRuntime({ designspaceText, masters }))
-      .fontBuffer,
+    (
+      await buildVariableFontWithFontToolsRuntime({
+        designspaceText,
+        masters: structuredClone(masters, {
+          transfer: masters.map(({ fontBuffer }) => fontBuffer),
+        }),
+      })
+    ).fontBuffer,
 }))
 
 const NAMES = ['a', 'b', 'x', 'y', 'a_b']

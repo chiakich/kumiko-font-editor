@@ -816,6 +816,9 @@ export const exportCanonicalProjectAsVariableOtf = async (
     variableExportInstances,
     deriveStatAxisLabels(axes, variableExportInstances)
   )
+  const defaultIndex = regularSources.findIndex(isDefaultSource)
+  // The worker takes the buffers of the masters away.
+  const defaultMasterBuffer = masters[defaultIndex].fontBuffer.slice(0)
   const variableBuffer = await buildVariableFontWithFontTools(
     designspaceText,
     masters.map((master) => ({
@@ -828,11 +831,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
       `無法建立 Variable OTF（fontTools varLib 合併失敗）：${detail}`
     )
   })
-  const defaultIndex = regularSources.findIndex(isDefaultSource)
-  const styledBuffer = copyStyleClasses(
-    masters[defaultIndex].fontBuffer,
-    variableBuffer
-  )
+  const styledBuffer = copyStyleClasses(defaultMasterBuffer, variableBuffer)
   const compiledBuffer = shouldCompileFeaturesBeforeVariableBuild
     ? styledBuffer
     : await compileManagedFontFeatures(

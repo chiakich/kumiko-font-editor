@@ -24,7 +24,10 @@ vi.mock('@/lib/fontFormats/variableFontExportWorkerClient', () => ({
   buildVariableFontWithFontTools: async (
     _: string,
     masters: { fontBuffer: ArrayBuffer }[]
-  ) => masters[0].fontBuffer,
+  ) =>
+    structuredClone(masters, {
+      transfer: masters.map(({ fontBuffer }) => fontBuffer),
+    })[0].fontBuffer,
 }))
 
 it('keeps the kerning when the features are left out', async () => {
