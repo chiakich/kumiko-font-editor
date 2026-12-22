@@ -72,7 +72,7 @@ const FIELDS_OF_VERSION = {
     'properties',
   ],
 }
-const WEIGHT_CLASSES: Record<string, number> = {
+export const WEIGHT_CLASSES: Record<string, number> = {
   Thin: 100,
   ExtraLight: 200,
   UltraLight: 200,

@@ -19,6 +19,9 @@ import type { KumikoProjectDraft } from '@/lib/project/projectTypes'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
+// Typing in the whole dialog takes seconds on slow machines.
+vi.setConfig({ testTimeout: 30_000 })
+
 vi.mock('@/lib/project/draftSaveWorkerClient', async () => {
   const { saveDraftSnapshot } = await import('@/lib/project/draftSave')
   return { saveDraftSnapshotInWorker: saveDraftSnapshot }
