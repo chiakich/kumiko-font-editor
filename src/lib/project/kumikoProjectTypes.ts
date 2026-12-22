@@ -46,6 +46,8 @@ export interface KumikoProjectSourceData {
     ufos?: Array<{
       ufoId: string
       relativePath: string
+      // Of a master added in Kumiko, whose id this UFO then has.
+      isAddedMaster?: boolean
       defaultLayerId: string
       layers: Array<{ layerId: string; glyphDir: string }>
       contents: Record<string, string>

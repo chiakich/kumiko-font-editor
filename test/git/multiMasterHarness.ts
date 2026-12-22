@@ -292,7 +292,7 @@ export const setup = async (
       },
     })
   }
-  const send = async () => {
+  const send = async (excludePaths: string[] = []) => {
     const result = await commitAndPushProject({
       projectId,
       pushRepo: 'contributor/repo',
@@ -301,6 +301,7 @@ export const setup = async (
       baseBranch: 'main',
       message: 'Update',
       author,
+      excludePaths,
       store,
     })
     await markGitCommitSynced({ projectId, ...result })

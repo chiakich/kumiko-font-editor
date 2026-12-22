@@ -52,6 +52,12 @@ import {
   listProjectUfoSources,
   makeContents,
 } from '@/lib/github/sync/kumikoUfoSync'
+import {
+  findAddedMaster,
+  listNewMasterUfos,
+  withAddedMastersRecorded,
+  type SentMasters,
+} from '@/lib/github/sync/ufoExportSources'
 import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
 import type { ParsedUfoFolder } from '@/lib/fontFormats/ufoFormat'
 import type {
@@ -167,6 +173,7 @@ export interface GitCommitAndPushResult {
   glyphIdByPath: ReadonlyMap<string, string>
   glyphRevisions: ReadonlyMap<string, number>
   projectRevision: string | null
+  sentMasters: SentMasters
 }
 
 // Commits the unsent changes and pushes. Contributors push to their own fork, so
@@ -290,6 +297,7 @@ const sendUnsentChanges = async (
     glyphIdByPath: changes.glyphIdByPath,
     glyphRevisions: changes.glyphRevisions,
     projectRevision: changes.projectRevision,
+    sentMasters: changes.sentMasters,
   }
 }
 
@@ -535,7 +543,24 @@ export const applyGitRemoteChanges = async (input: {
       `遠端移除了「${removedDesignspace.path}」，無法直接套用，請重新匯入這個專案。`
     )
   }
-  assertUfosExist(comparison.project, comparison.remoteOids)
+  assertUfosExist(
+    comparison.project,
+    comparison.remoteOids,
+    comparison.baseOids
+  )
+  const addedDesignspace = [...comparison.remoteOids.keys()].find(
+    (path) => path.endsWith('.designspace') && !comparison.baseOids.has(path)
+  )
+  if (
+    addedDesignspace &&
+    comparison.project &&
+    !comparison.project.sourceData?.ufo?.designspacePath &&
+    listNewMasterUfos(comparison.project).length > 0
+  ) {
+    throw new Error(
+      `遠端也新增了 master（「${addedDesignspace}」），和這裡新增的無法自動合併。請先送出修改，再重新匯入這個專案。`
+    )
+  }
   const remoteUfos = await readRemoteUfoFolders({
     worktree,
     remoteHeadSha,
@@ -641,16 +666,31 @@ export const applyGitRemoteChanges = async (input: {
 // A font folder that moved would otherwise read as every glyph being deleted.
 const assertUfosExist = (
   project: RemoteComparison['project'],
-  oids: ReadonlyMap<string, string>
+  oids: ReadonlyMap<string, string>,
+  // Set when only our side may have added a master since then.
+  baseOids?: ReadonlyMap<string, string>
 ) => {
   const paths = [...oids.keys()]
-  for (const { relativePath } of project
+  const newUfoIds = new Set(
+    project ? listNewMasterUfos(project).map(({ ufoId }) => ufoId) : []
+  )
+  for (const { relativePath, ufoId } of project
     ? listProjectUfoSources(project)
     : []) {
-    if (
-      paths.length > 0 &&
-      !paths.some((path) => path.startsWith(`${relativePath}/`))
-    ) {
+    const isIn = (path: string) => path.startsWith(`${relativePath}/`)
+    const isOnlyOurs =
+      newUfoIds.has(ufoId) ||
+      (baseOids !== undefined &&
+        project !== undefined &&
+        findAddedMaster(project, ufoId) &&
+        ![...baseOids.keys()].some(isIn))
+    if (paths.length > 0 && !isOnlyOurs && !paths.some(isIn)) {
+      const added = project && findAddedMaster(project, ufoId)
+      if (added && !baseOids) {
+        throw new Error(
+          `那個版本還沒有在 Kumiko 新增的 master「${added.name}」，合併之後才能切換過去。`
+        )
+      }
       throw new Error(
         `遠端沒有「${relativePath}」，無法直接套用，請重新匯入這個專案。`
       )
@@ -819,7 +859,11 @@ export const switchGitProjectBranch = async (input: {
   const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(
     input.target.projectId
   )
-  if (dirtyGlyphIds.length > 0 || project.syncDirty === 1) {
+  if (
+    dirtyGlyphIds.length > 0 ||
+    project.syncDirty === 1 ||
+    listNewMasterUfos(project).length > 0
+  ) {
     throw new Error('請先送出、暫存或放棄本機修改，再切換版本')
   }
 
@@ -1067,6 +1111,7 @@ export interface GitCommitSyncedInput {
   glyphIdByPath?: ReadonlyMap<string, string>
   glyphRevisions?: ReadonlyMap<string, number>
   projectRevision?: string | null
+  sentMasters?: SentMasters
 }
 
 // Canonical bookkeeping after a git commit. No blob baselines are written: with
@@ -1097,17 +1142,22 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
   const glyphs = await listKumikoGlyphSyncMetadataForProject(projectId)
 
   // Loaded last, so a draft saved while the push ran is not written over.
-  const project = await loadKumikoProjectRecord(projectId)
-  if (!project) {
+  const storedProject = await loadKumikoProjectRecord(projectId)
+  if (!storedProject) {
     return
   }
+  const project = withAddedMastersRecorded(
+    storedProject,
+    input.sentMasters ?? { ufos: [], removedUfoIds: [] },
+    input.writtenPaths ?? []
+  )
   // A held-back glyph edit stays unsent on its own record. Marking the project
   // for it too would offer font settings nobody touched. Font-level files carry
   // no glyph id, so only the project can keep those unsent.
   const hasPendingChanges =
     (input.isProjectHeldBack ?? (input.excludedPaths ?? []).length > 0) ||
     (input.projectRevision !== undefined &&
-      input.projectRevision !== projectRevisionOf(project))
+      input.projectRevision !== projectRevisionOf(storedProject))
 
   const timestamp = Date.now()
   const syncedTarget = {
@@ -1165,12 +1215,23 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
                 )?.glyphDir
               }`
               const liveContents = Object.fromEntries(
-                glyphs.map((glyph) => [
-                  glyph.glyphId,
-                  committedNames.get(layerDir)?.[glyph.glyphId] ??
-                    derived[glyph.glyphId] ??
-                    `${glyph.glyphId}.glif`,
-                ])
+                glyphs.flatMap(({ glyphId }) => {
+                  const committed = committedNames.get(layerDir)?.[glyphId]
+                  // Not every glyph has to be drawn in an added master.
+                  if (
+                    ufo.isAddedMaster &&
+                    !committed &&
+                    !(glyphId in ufo.contents)
+                  ) {
+                    return []
+                  }
+                  return [
+                    [
+                      glyphId,
+                      committed ?? derived[glyphId] ?? `${glyphId}.glif`,
+                    ],
+                  ]
+                })
               )
               const liveFiles = new Set(Object.values(liveContents))
               // A deletion that was held back, or made while the push ran, is

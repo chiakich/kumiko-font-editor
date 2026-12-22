@@ -33,6 +33,7 @@ import {
   buildProjectAdapters,
   listProjectedLayers,
 } from '@/lib/git/projectAdapters'
+import { matchDesignspaceSources } from '@/lib/fontFormats/designspaceSources'
 import { hashString } from '@/lib/hash'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 import type { GitWorktree } from '@/lib/git/worktree'
@@ -41,6 +42,12 @@ import {
   type KumikoUfoExportManifest,
   type KumikoUfoExportManifestUfo,
 } from '@/lib/github/sync/ufoExportManifest'
+import {
+  findAddedMaster,
+  listDeletedMasterUfos,
+  listNewMasterUfos,
+  type SentMasters,
+} from '@/lib/github/sync/ufoExportSources'
 import {
   listSyncDirtyKumikoGlyphIds,
   loadKumikoGlyphRecords,
@@ -73,6 +80,7 @@ export interface LocalChanges {
   // What was read, so a later edit is not mistaken for what was sent.
   glyphRevisions: Map<string, number>
   projectRevision: string | null
+  sentMasters: SentMasters
 }
 
 const readText = async (worktree: GitWorktree, oid: string) =>
@@ -192,6 +200,33 @@ export const withBackgroundNames = async <
   }
 }
 
+// One that others added is unknown here, and writing ours would undo it.
+const assertDesignspaceIsOurs = async (
+  worktree: GitWorktree,
+  manifest: KumikoUfoExportManifest,
+  headOids: ReadonlyMap<string, string>
+) => {
+  const { designspacePath, ufos } = manifest.project.sourceData?.ufo ?? {}
+  if (!ufos?.length || designspacePath || !manifest.designspace) {
+    return
+  }
+  for (const [path, oid] of headOids) {
+    if (!path.endsWith('.designspace')) continue
+    const theirs = parseDesignspace(await readText(worktree, oid), path)
+    if (
+      matchDesignspaceSources(theirs, ufos, path).length > 0 &&
+      !isSamePlistValue(
+        theirs,
+        parseDesignspace(manifest.designspace.text, path)
+      )
+    ) {
+      throw new Error(
+        `儲存庫裡已經有「${path}」，但這個專案還沒有它的內容，現在送出新增的 master 會蓋掉它。請重新匯入這個專案；還沒送出的修改請先匯出備份。`
+      )
+    }
+  }
+}
+
 // The unsent part of the project, as the exact edits a commit on top of the
 // head would make. The report and the commit both read this, so what the user
 // is shown is what gets sent.
@@ -205,7 +240,7 @@ export const collectLocalChanges = async (input: {
   // Unsent glyphs the user was shown. One that turned up later is held back.
   reviewedGlyphIds?: readonly string[]
 }): Promise<LocalChanges> => {
-  const { worktree, projectId, headOids } = input
+  const { worktree, projectId, headOids: treeOids } = input
   // Read before anything is serialized: an edit landing in between then counts
   // as newer than this send, never as part of it.
   const dirtyGlyphIds = new Set(await listSyncDirtyKumikoGlyphIds(projectId))
@@ -217,13 +252,24 @@ export const collectLocalChanges = async (input: {
     ).map((glyph) => [glyph.glyphId, glyph.updatedAt])
   )
   const storedProject = await loadKumikoProjectRecord(projectId)
-  const project = await withBackgroundNames(worktree, storedProject, headOids)
+  const project = await withBackgroundNames(worktree, storedProject, treeOids)
   const manifest = await buildKumikoUfoExportManifest(projectId, project)
   if (manifest.hasMisplacedOutlines) {
     throw new Error(
       '舊版 Kumiko 更新這個專案時，把部分外框放錯了 master，現在送出會蓋掉儲存庫裡的內容。請重新匯入這個專案；還沒送出的修改請先匯出備份。'
     )
   }
+  await assertDesignspaceIsOurs(worktree, manifest, treeOids)
+  // Whatever is where a new master goes has nothing to do with it.
+  const newUfoDirs = listNewMasterUfos(manifest.project).map(
+    ({ relativePath }) => `${relativePath}/`
+  )
+  const isInNewUfo = (path: string) =>
+    newUfoDirs.some((dir) => path.startsWith(dir))
+  const headOids =
+    newUfoDirs.length > 0
+      ? new Map([...treeOids].filter(([path]) => !isInNewUfo(path)))
+      : treeOids
   const adapters = await buildProjectAdapters(projectId, project)
   const scope = input.head.isTrusted ? 'dirty' : 'all'
   const oids = new Map<string, string | null>()
@@ -252,6 +298,20 @@ export const collectLocalChanges = async (input: {
     headOids.has(
       `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}/contents.plist`
     )
+
+  const missing = new Map(
+    manifest.ufos.flatMap((ufo) => {
+      if (!findAddedMaster(manifest.project, ufo.metadata.ufoId)) return []
+      const dir = `${ufo.metadata.relativePath}/${ufo.defaultLayer.glyphDir}`
+      const glyphIds = new Set(
+        ufo.glyphIds.filter((id) => !headOids.has(`${dir}/${ufo.contents[id]}`))
+      )
+      const isUfo = !isUfoInHead(ufo)
+      return isUfo || glyphIds.size > 0
+        ? [[ufo.metadata.ufoId, { isUfo, glyphIds }] as const]
+        : []
+    })
+  )
 
   // Rewriting a font-level file whose values are unchanged would only restyle
   // it, or bring back one that was removed upstream.
@@ -285,7 +345,12 @@ export const collectLocalChanges = async (input: {
   }
 
   const materializedPaths = new Set<string>()
-  for await (const file of materializeUfoTree({ projectId, scope, manifest })) {
+  for await (const file of materializeUfoTree({
+    projectId,
+    scope,
+    manifest,
+    missing,
+  })) {
     materializedPaths.add(file.path)
     if (file.path.endsWith('/contents.plist') || libPaths.has(file.path)) {
       derivedTexts.set(file.path, file.text)
@@ -394,6 +459,19 @@ export const collectLocalChanges = async (input: {
     oids.delete(path)
     if (glyphName !== null) {
       heldBackNames.add(glyphName)
+    }
+  }
+  // The designspace may not list a file that is gone.
+  const removedUfos = excluded.has(manifest.designspace?.relativePath ?? '')
+    ? []
+    : listDeletedMasterUfos(manifest.project)
+  for (const path of headOids.keys()) {
+    if (
+      removedUfos.some(({ relativePath }) =>
+        path.startsWith(`${relativePath}/`)
+      )
+    ) {
+      oids.set(path, null)
     }
   }
   const existsAfter = (path: string) =>
@@ -564,6 +642,17 @@ export const collectLocalChanges = async (input: {
     await setDerived(libPath, before, value, ufo)
   }
 
+  if (newUfoDirs.length > 0) {
+    for (const [path, oid] of treeOids) {
+      if (!isInNewUfo(path) || excludedPaths.includes(path)) continue
+      if (!oids.has(path)) {
+        oids.set(path, null)
+      } else if (oids.get(path) === oid) {
+        oids.delete(path)
+      }
+    }
+  }
+
   const liveGlyphIds = new Set(manifest.ufos.flatMap((ufo) => ufo.glyphIds))
   return {
     oids,
@@ -587,5 +676,15 @@ export const collectLocalChanges = async (input: {
     glyphIdByPath,
     glyphRevisions,
     projectRevision: storedProject ? projectRevisionOf(storedProject) : null,
+    sentMasters: {
+      ufos: manifest.ufos.flatMap(({ source, designspaceSource }) =>
+        (source.isAddedMaster || designspaceSource) &&
+        !source.ufoId.startsWith('brace:')
+          ? [{ source, designspaceSource }]
+          : []
+      ),
+      removedUfoIds: removedUfos.map(({ ufoId }) => ufoId),
+      designspacePath: manifest.designspace?.relativePath,
+    },
   }
 }
