@@ -1,5 +1,6 @@
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
 import { createIncompleteRuleCheck } from '@/lib/openTypeFeatures/incompleteRules'
+import { getRuleGlyphReferences } from '@/lib/openTypeFeatures/ruleReferences'
 import { splitGlyphList } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import type {
   AnchorPoint,
@@ -14,7 +15,7 @@ export const MISSING_GLYPH = 'missing-glyph'
 type HasGlyph = (glyphId: string) => boolean
 
 const isInFont = (name: string, hasGlyph: HasGlyph) => {
-  if (name === 'NULL' || hasGlyph(name)) return true
+  if (hasGlyph(name)) return true
   const escaped = /^\\(?:(\d+)|(.+))$/.exec(name)
   return Boolean(
     escaped && hasGlyph(escaped[2] ?? `cid${escaped[1].padStart(5, '0')}`)
@@ -46,6 +47,14 @@ const expandRange = (start: string, end: string) => {
 }
 
 const listRange = (name: string) => {
+  // CID numbers are written without the zeros that would pad them.
+  const cids = /^\\(\d+)-\\(\d+)$/.exec(name)
+  if (cids) {
+    const [first, last] = [Number(cids[1]), Number(cids[2])]
+    return first <= last && last <= 0xffff
+      ? Array.from({ length: last - first + 1 }, (_, i) => `\\${first + i}`)
+      : null
+  }
   for (const { index } of name.matchAll(/-/g)) {
     const names = expandRange(name.slice(0, index), name.slice(index + 1))
     if (names) return names
@@ -74,6 +83,17 @@ export const listMissingGlyphs = (
 
 export const listMissingMembers = (glyphs: string[], hasGlyph: HasGlyph) =>
   listMissingGlyphs(`[${glyphs.join(' ')}]`, hasGlyph)
+
+// NULL is only a word of the language in `sub a by NULL`.
+const deletesGlyph = (rule: Rule) =>
+  rule.kind === 'singleSubstitution' && rule.replacement === 'NULL'
+
+export const listMissingRuleGlyphs = (rule: Rule, hasGlyph: HasGlyph) =>
+  getRuleGlyphReferences(rule).flatMap((name) =>
+    name === 'NULL' && deletesGlyph(rule)
+      ? []
+      : listMissingGlyphs(name, hasGlyph)
+  )
 
 const BLANK: GlyphSelector = { kind: 'glyph', glyph: '' }
 
@@ -127,6 +147,8 @@ export const withoutMissingGlyphs = (
   const isComplete = (text: string) =>
     listMissingGlyphs(text, hasGlyph).length === 0 &&
     !(text.match(/@[\w.-]+/g) ?? []).some((name) => emptyClassNames.has(name))
+  const keepGlyphs = (glyphs: string[]) =>
+    isComplete(`[${glyphs.join(' ')}]`) ? glyphs : keepMembers(glyphs.join(' '))
   const keepName = (name: string): string => {
     if (isComplete(name)) return name
     if (!name.startsWith('[')) return ''
@@ -148,9 +170,7 @@ export const withoutMissingGlyphs = (
     size = emptyClassNames.size
     glyphClasses = glyphClasses.map((item) => ({
       ...item,
-      glyphs: isComplete(`[${item.glyphs.join(' ')}]`)
-        ? item.glyphs
-        : keepMembers(item.glyphs.join(' ')),
+      glyphs: keepGlyphs(item.glyphs),
     }))
     for (const { name, glyphs } of glyphClasses) {
       if (glyphs.length === 0) emptyClassNames.add(name)
@@ -188,6 +208,8 @@ export const withoutMissingGlyphs = (
           ? { ...next, componentAnchors }
           : { ...next, ligatures: BLANK }
       }
+      case 'singleSubstitution':
+        return deletesGlyph(rule) ? { ...next, replacement: 'NULL' } : next
       default:
         return next
     }
@@ -239,6 +261,6 @@ export const withoutMissingGlyphs = (
     glyphClasses,
     markClasses,
     lookups,
-    gdef: keepGdefGlyphs(state.gdef, hasGlyph),
+    gdef: keepGdefGlyphs(state.gdef, keepGlyphs),
   }
 }

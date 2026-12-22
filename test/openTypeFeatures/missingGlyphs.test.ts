@@ -73,6 +73,16 @@ describe('features that name glyphs the font does not have', () => {
       'feature kern { pos gone a -5; subtable; pos [x] [a] -50; subtable; pos [gone] [a] -9; pos [x] [b] -70; } kern;',
       'feature kern { pos [x] [a] -50; subtable; pos [x] [b] -70; } kern;',
     ],
+    [
+      'a rule for a glyph named NULL',
+      'feature ccmp { sub NULL by a; sub b by NULL; } ccmp; feature kern { pos [NULL a] x -9; } kern;',
+      'feature ccmp { sub b by NULL; } ccmp; feature kern { pos [a] x -9; } kern;',
+    ],
+    [
+      'classes of GDEF',
+      'lookup L { lookupflag IgnoreMarks; pos x a -9; pos x gone -9; } L; feature kern { lookup L; } kern; table GDEF { GlyphClassDef [a x gone], , [b - c], ; } GDEF;',
+      'lookup L { lookupflag IgnoreMarks; pos x a -9; } L; feature kern { lookup L; } kern; table GDEF { GlyphClassDef [a x], , [b c], ; } GDEF;',
+    ],
   ])('still work without them: %s', async (_, fea, wanted) => {
     const state = importFea(`${SYSTEMS} ${fea}`)
     const diagnostics = validateFeatures(state, makeFontData(NAMES))
@@ -95,9 +105,10 @@ describe('features that name glyphs the font does not have', () => {
   })
 
   it('are written the same when nothing is missing', () => {
-    const NAMES = ['a', 'b', 'c', 'f', 'i', 'x', 'f_i', 'cid00012', 'h-y']
+    const NAMES =
+      'a b c f i x f_i h-y cid00009 cid00010 cid00011 cid00012'.split(' ')
     const state = importFea(
-      `${SYSTEMS} @A = [a b]; markClass x <anchor 0 0> @T; lookup K { pos b -40; } K; feature kern { pos a' lookup K @A; pos [@A a-c] x -9; } kern; feature mark { pos base a <anchor 1 2> mark @T; } mark; feature ccmp { sub a by NULL; } ccmp; feature liga { sub \\f \\i by \\f_i; } liga; feature cpsp { pos x [\\a \\12 h-y] -10; pos x \\b -7; } cpsp; languagesystem latn TRK;`
+      `${SYSTEMS} @A = [a b]; markClass x <anchor 0 0> @T; lookup K { pos b -40; } K; feature kern { pos a' lookup K @A; pos [@A a-c] x -9; } kern; feature mark { pos base a <anchor 1 2> mark @T; } mark; feature ccmp { sub a by NULL; } ccmp; feature liga { sub \\f \\i by \\f_i; } liga; feature cpsp { pos x [\\a \\12 h-y] -10; pos x \\b -7; pos x [\\9-\\12] -5; } cpsp; languagesystem latn TRK;`
     )
     expect(
       generateFea(withoutMissingGlyphs(state, (id) => NAMES.includes(id))).text

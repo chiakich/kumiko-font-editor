@@ -5,6 +5,7 @@ import {
   MISSING_GLYPH,
   listMissingGlyphs,
   listMissingMembers,
+  listMissingRuleGlyphs,
   withoutMissingGlyphs,
 } from '@/lib/openTypeFeatures/missingGlyphs'
 import {
@@ -355,7 +356,7 @@ export const validateFeatures = (
         )
         continue
       }
-      const missing = getRuleGlyphReferences(rule).flatMap(listMissing)
+      const missing = listMissingRuleGlyphs(rule, hasGlyph)
       for (const glyph of missing) {
         diagnostics.push(
           makeDiagnostic(
