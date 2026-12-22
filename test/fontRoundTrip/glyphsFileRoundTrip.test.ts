@@ -561,6 +561,7 @@ const INFO_TEXTS = {
   versionMajor: 2,
   versionMinor: 5,
 }
+const INFO_NUMBERS = { 2: { openTypeOS2Type: [1] }, 3: {} }
 const withInfo = (version: 2 | 3) =>
   FILES[version].replace('unitsPerEm', `${INFO[version]}\nunitsPerEm`)
 
@@ -570,7 +571,7 @@ it.each([2, 3] as const)(
     const text = withInfo(version)
     expect((await read(text)).fontData.fontInfo).toEqual({
       ...INFO_TEXTS,
-      customData: {},
+      customData: INFO_NUMBERS[version],
     })
     await save(text, `info-${version}`)
     const same = parse(await exportAs(`info-${version}`, version))
@@ -582,7 +583,7 @@ it.each([2, 3] as const)(
     const other = await exportAs(`info-${version}`, version === 2 ? 3 : 2)
     expect((await read(other)).fontData.fontInfo).toEqual({
       ...INFO_TEXTS,
-      customData: {},
+      customData: INFO_NUMBERS[version],
     })
   }
 )
@@ -611,11 +612,166 @@ it.each([2, 3] as const)(
       copyright: '(c) New',
       trademark: 'Test is a trademark',
       versionMinor: 12,
-      customData: {},
+      customData: INFO_NUMBERS[version],
     })
     if (version === 3) expect(text).toContain('(c) Prüfung')
   }
 )
+
+const PARAMETERS = {
+  font: `customParameters = ( { name = "Use Typo Metrics"; value = 1; }, { name = panose; value = ( 2, 11, 5, 2, 4, 5, 4, 2, 2, 4 ); }, { name = codePageRanges; value = ( 1252, 950, "bit 29" ); }, { name = hheaLineGap; value = 90; } );`,
+  masters: [
+    'customParameters = ( { name = winAscent; value = 1050; }, { name = hheaAscender; value = 980; }, { name = underlinePosition; value = -120; }, { name = hheaDescender; value = -1; disabled = 1; } );',
+    'customParameters = ( { name = winAscent; value = 1050; }, { name = hheaAscender; value = 980; }, { name = underlinePosition; value = -140; } );',
+  ],
+}
+const PARAMETER_VALUES = {
+  openTypeOS2Selection: [7],
+  openTypeOS2Panose: [2, 11, 5, 2, 4, 5, 4, 2, 2, 4],
+  openTypeOS2CodePageRanges: [0, 20, 29],
+  openTypeHheaLineGap: 90,
+  openTypeOS2WinAscent: 1050,
+  openTypeHheaAscender: 980,
+  postscriptUnderlinePosition: -120,
+}
+const withParameters = (version: 2 | 3) =>
+  FILES[version]
+    .replace('unitsPerEm', `${PARAMETERS.font}\nunitsPerEm`)
+    .replace('id = "m-1";', `id = "m-1"; ${PARAMETERS.masters[0]}`)
+    .replace('id = "m-2";', `id = "m-2"; ${PARAMETERS.masters[1]}`)
+
+const listMasterValues = (document: GlyphsDocument, name: string) =>
+  (document.fontMaster as Record<string, unknown>[]).map(
+    ({ customParameters }) =>
+      (customParameters as { name: string; value: unknown }[]).find(
+        (item) => item.name === name
+      )?.value
+  )
+
+it.each([2, 3] as const)(
+  'reads and writes the line heights and flags of a Glyphs %i file',
+  async (version) => {
+    const text = withParameters(version)
+    const { fontInfo } = (await read(text)).fontData
+    expect(fontInfo!.customData).toEqual(PARAMETER_VALUES)
+
+    const id = `parameters-${version}`
+    await save(text, id)
+    const same = parse(await exportAs(id, version))
+    expect(same.customParameters).toEqual(parse(text).customParameters)
+    expect(same.fontMaster).toEqual(parse(text).fontMaster)
+    const other = await exportAs(id, version === 2 ? 3 : 2)
+    expect((await read(other)).fontData.fontInfo!.customData).toEqual(
+      PARAMETER_VALUES
+    )
+  }
+)
+
+it('writes edited line heights to the masters that shared them', async () => {
+  const values = {
+    openTypeOS2Selection: [8],
+    openTypeOS2CodePageRanges: [1, 30],
+    openTypeHheaLineGap: 0,
+    openTypeOS2WinAscent: 1100,
+    openTypeHheaDescender: -300,
+    postscriptUnderlinePosition: -130,
+  }
+  await save(withParameters(3), 'parameters-edited', (fontData) => ({
+    ...fontData,
+    fontInfo: {
+      ...fontData.fontInfo!,
+      customData: { ...fontData.fontInfo!.customData, ...values },
+    },
+  }))
+  const text = await exportAs('parameters-edited', 3)
+  expect((await read(text)).fontData.fontInfo!.customData).toEqual({
+    ...PARAMETER_VALUES,
+    ...values,
+  })
+  const document = parse(text)
+  expect(listMasterValues(document, 'winAscent')).toEqual([1100, 1100])
+  expect(listMasterValues(document, 'underlinePosition')).toEqual([-130, -140])
+  expect(listMasterValues(document, 'hheaLineGap')).toEqual([
+    undefined,
+    undefined,
+  ])
+})
+
+it('leaves line heights alone when the first master changes', async () => {
+  const text = withParameters(3)
+  const removeFirst = (fontData: FontData): FontData => ({
+    ...fontData,
+    sources: { 'm-2': fontData.sources!['m-2'] },
+  })
+  await save(text, 'parameters-removed', removeFirst)
+  expect(
+    listMasterValues(
+      parse(await exportAs('parameters-removed', 3)),
+      'underlinePosition'
+    )
+  ).toEqual([-140])
+
+  await save(text, 'parameters-removed-edited', (fontData) => ({
+    ...removeFirst(fontData),
+    fontInfo: {
+      ...fontData.fontInfo!,
+      customData: { postscriptUnderlinePosition: -100 },
+    },
+  }))
+  expect(
+    listMasterValues(
+      parse(await exportAs('parameters-removed-edited', 3)),
+      'underlinePosition'
+    )
+  ).toEqual([-100])
+
+  await save(text, 'parameters-default', (fontData) => ({
+    ...fontData,
+    axes: {
+      ...fontData.axes!,
+      axes: fontData.axes!.axes.map((axis) => ({
+        ...axis,
+        defaultValue: 'maxValue' in axis ? axis.maxValue : axis.defaultValue,
+      })),
+    },
+  }))
+  const { fontMaster } = parse(await exportAs('parameters-default', 3))
+  const values = Object.fromEntries(
+    (fontMaster as Record<string, unknown>[]).map((master) => [
+      master.id,
+      listMasterValues(
+        { fontMaster: [master] } as unknown as GlyphsDocument,
+        'underlinePosition'
+      )[0],
+    ])
+  )
+  expect(values).toEqual({ 'm-1': -120, 'm-2': -140 })
+})
+
+it('reads line heights as font files keep them', async () => {
+  const text = withParameters(2)
+    .replaceAll('value = 1050', 'value = "-1050.6"')
+    .replaceAll('value = 980', 'value = 979.6')
+  expect((await read(text)).fontData.fontInfo!.customData).toEqual({
+    ...PARAMETER_VALUES,
+    openTypeOS2WinAscent: 1051,
+  })
+  await save(text, 'parameters-rounded')
+  expect(parse(await exportAs('parameters-rounded', 2)).fontMaster).toEqual(
+    parse(text).fontMaster
+  )
+})
+
+it('keeps line heights that an older project did not read', async () => {
+  await save(withParameters(2), 'parameters-old', (fontData) => ({
+    ...fontData,
+    fontInfo: { ...fontData.fontInfo!, customData: {} },
+  }))
+  const document = parse(await exportAs('parameters-old', 2))
+  const before = parse(withParameters(2))
+  expect(document.customParameters).toEqual(before.customParameters)
+  expect(document.fontMaster).toEqual(before.fontMaster)
+})
 
 it('keeps font info of the file that an older project did not read', async () => {
   const saveInfo = (id: string, version = {}) =>

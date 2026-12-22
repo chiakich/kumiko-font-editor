@@ -5,6 +5,7 @@ import {
   type G2AxisField,
 } from '@/lib/fontFormats/glyphsAxes'
 import { readGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
+import { readGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
 import {
   getGlyphsFormatVersion,
   getGlyphsMasterId,
@@ -1362,7 +1363,7 @@ export const buildFontDataFromGlyphsDocument = (
     fontInfo: {
       ...(familyName && { familyName }),
       ...readGlyphsFontInfo(document),
-      customData: {},
+      customData: readGlyphsParameters(document, defaultMaster),
     },
     ...readGlyphsKerning(
       document,
