@@ -6,7 +6,7 @@ import type {
   KerningPair,
 } from '@/domain'
 import {
-  designspaceDefaultLocation,
+  isAtDesignspaceDefault,
   designspaceToExportInstances,
   designspaceToFontAxes,
   type Designspace,
@@ -34,7 +34,7 @@ import {
   isUfoBackgroundLayer,
   pickDefaultLayer,
 } from '@/lib/fontFormats/ufoFontData'
-import { basename, locationsEqual } from '@/lib/fontFormats/ufoWorkspace'
+import { basename } from '@/lib/fontFormats/ufoWorkspace'
 import type {
   UfoGlyphRecord,
   UfoMetadataRecord,
@@ -68,12 +68,9 @@ export const resolveSourceRefs = (
 export const resolveDefaultSourceRef = (
   refs: SourceRef[],
   designspace: Designspace
-): SourceRef | undefined => {
-  const defaultLocation = designspaceDefaultLocation(designspace)
-  return (
-    refs.find((ref) => locationsEqual(ref.location, defaultLocation)) ?? refs[0]
-  )
-}
+): SourceRef | undefined =>
+  refs.find((ref) => isAtDesignspaceDefault(designspace, ref.location)) ??
+  refs[0]
 
 interface MasterSource extends SourceRef {
   metadata: UfoMetadataRecord

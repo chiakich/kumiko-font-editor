@@ -2,6 +2,7 @@ import type { FontAxis, GlyphData, GlyphLayerData } from '@/domain'
 import {
   getGlyphMasterLayerForSource,
   getOrderedGlyphLayers,
+  toDesignAxes,
 } from '@/font/designspaceLocation'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import type { DesignspaceRule } from '@/lib/fontFormats/designspace'
@@ -50,19 +51,14 @@ export const defaultSubstituteName = (glyphId: string, layerId: string) =>
 const minOf = (rules: AxisRules, axis: string) => rules[axis]?.min ?? -Infinity
 const maxOf = (rules: AxisRules, axis: string) => rules[axis]?.max ?? Infinity
 
-// Axes run in user units, while rules use those of the design.
-const designValue = (axis: FontAxis, value: number) =>
-  axis.mapping?.length
-    ? axis.mapping.find(([user]) => user === value)?.[1]
-    : value
-
 // Without the limits that the axis has anyway.
-const clampRules = (rules: AxisRules, axes: FontAxis[]): AxisRules =>
-  Object.fromEntries(
+const clampRules = (rules: AxisRules, axes: FontAxis[]): AxisRules => {
+  const designAxes = toDesignAxes(axes)
+  return Object.fromEntries(
     Object.entries(rules).flatMap(([name, { min, max }]) => {
-      const axis = axes.find((item) => item.name === name)
-      const start = axis && designValue(axis, axis.minValue)
-      const end = axis && designValue(axis, axis.maxValue)
+      const axis = designAxes.find((item) => item.name === name)
+      const start = axis?.minValue
+      const end = axis?.maxValue
       const hasMin = min !== undefined && !(start !== undefined && min <= start)
       const hasMax = max !== undefined && !(end !== undefined && max >= end)
       return hasMin || hasMax
@@ -75,6 +71,7 @@ const clampRules = (rules: AxisRules, axes: FontAxis[]): AxisRules =>
         : []
     })
   )
+}
 
 const rulesKey = (rules: AxisRules) =>
   JSON.stringify(

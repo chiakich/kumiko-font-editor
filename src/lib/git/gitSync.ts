@@ -43,8 +43,7 @@ import {
 } from '@/lib/git/remoteComparison'
 import { decodeEntities } from '@/lib/fontFormats/xmlTree'
 import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
-import { designspaceDefaultLocation } from '@/lib/fontFormats/designspace'
-import { locationsEqual } from '@/lib/fontFormats/ufoWorkspace'
+import { isAtDesignspaceDefault } from '@/lib/fontFormats/designspace'
 import { serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import { buildProjectAdapters } from '@/lib/git/projectAdapters'
 import { readListedTree } from '@/lib/git/ufoListings'
@@ -990,12 +989,11 @@ export const switchGitProjectBranch = async (input: {
   // Trees are listed in no fixed order, and the last file applied becomes the
   // master a glyph opens on. Apply in reverse of how an import orders them.
   const designspace = readProjectDesignspace(project)
-  const defaultLocation = designspace && designspaceDefaultLocation(designspace)
   const masters = Object.values(project.sources ?? {})
   const defaultMaster =
     masters.find(
       (master) =>
-        defaultLocation && locationsEqual(master.location, defaultLocation)
+        designspace && isAtDesignspaceDefault(designspace, master.location)
     ) ?? masters[0]
   const applyOrder = [
     ...masters.filter((master) => master !== defaultMaster).reverse(),
