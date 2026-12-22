@@ -1,3 +1,5 @@
+import { withDraftSavesHeld } from '@/lib/project/flushPendingDraft'
+import { publishProjectDraftSaved } from '@/lib/project/projectBroadcast'
 import {
   listSyncDirtyKumikoGlyphIds,
   loadKumikoUiValue,
@@ -72,3 +74,31 @@ export const reloadProjectFromPersistence = async (projectId: string) => {
     })
   }
 }
+
+// Keeps draft saves from putting the previous version back.
+export const replaceOpenProject = <T>(
+  projectId: string,
+  replace: () => Promise<T>
+) =>
+  withDraftSavesHeld(projectId, () =>
+    replace().finally(async () => {
+      publishProjectDraftSaved({
+        projectId,
+        revision: null,
+        projectChanged: true,
+        uiStateChanged: false,
+        glyphIds: [],
+        deletedGlyphIds: [],
+      })
+      try {
+        await reloadProjectFromPersistence(projectId)
+      } catch (error) {
+        // Left open, the old version would be saved over the new one.
+        const store = useStore.getState()
+        if (store.projectId === projectId) {
+          store.closeProjectState()
+        }
+        throw error
+      }
+    })
+  )

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPendingDraft } from '@/lib/project/flushPendingDraft'
+import {
+  flushPendingDraft,
+  withDraftSavesHeld,
+} from '@/lib/project/flushPendingDraft'
 import type { FontData } from '@/domain'
 
 const mocks = vi.hoisted(() => ({
@@ -143,5 +146,54 @@ describe('flushPendingDraft', () => {
       glyphIds: ['A', 'B'],
       deletedGlyphIds: ['C'],
     })
+  })
+
+  it('drops saves requested while the project is being replaced', async () => {
+    const events: string[] = []
+    let finishSave = () => {}
+    let finishTask = () => {}
+    mocks.saveDraftSnapshotInWorker.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSave = () => {
+            events.push('saved')
+            resolve()
+          }
+        })
+    )
+
+    const running = flushPendingDraft(makeFlushInput(1))
+    await tick()
+    const replacement = withDraftSavesHeld('project-a', () => {
+      events.push('replacing')
+      return new Promise<void>((resolve) => {
+        finishTask = resolve
+      })
+    })
+    const dropped = makeFlushInput(2)
+    const during = flushPendingDraft(dropped)
+    await tick()
+    expect(events).toEqual([])
+
+    finishSave()
+    await running
+    await tick()
+    expect(events).toEqual(['saved', 'replacing'])
+
+    finishTask()
+    await replacement
+    expect(await during).toBe(false)
+    expect(dropped.markDraftSaved).not.toHaveBeenCalled()
+    expect(mocks.saveDraftSnapshotInWorker).toHaveBeenCalledTimes(1)
+
+    await flushPendingDraft(makeFlushInput(3))
+    expect(mocks.saveDraftSnapshotInWorker).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not hold back other projects', async () => {
+    await withDraftSavesHeld('project-b', () =>
+      flushPendingDraft(makeFlushInput(1))
+    )
+    expect(mocks.saveDraftSnapshotInWorker).toHaveBeenCalledTimes(1)
   })
 })

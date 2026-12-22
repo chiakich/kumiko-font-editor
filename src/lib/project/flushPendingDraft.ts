@@ -35,6 +35,7 @@ const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback
 
 const projectFlushChains = new Map<string, Promise<unknown>>()
+const projectReplacements = new Map<string, Promise<unknown>>()
 
 export const createDraftPersistenceFontDataSnapshot = (
   fontData: FontData,
@@ -139,7 +140,38 @@ const flushPendingDraftNow = async ({
   }
 }
 
+// For tasks that rewrite the stored project and then reload it.
+export const withDraftSavesHeld = async <T>(
+  projectId: string,
+  task: () => Promise<T>
+) => {
+  const previous = [
+    projectFlushChains.get(projectId),
+    projectReplacements.get(projectId),
+  ]
+  const current = (async () => {
+    await Promise.allSettled(previous)
+    return task()
+  })()
+  projectReplacements.set(projectId, current)
+
+  try {
+    return await current
+  } finally {
+    if (projectReplacements.get(projectId) === current) {
+      projectReplacements.delete(projectId)
+    }
+  }
+}
+
 export const flushPendingDraft = async (input: FlushPendingDraftInput) => {
+  const replacement = projectReplacements.get(input.projectId)
+  if (replacement) {
+    // This input holds the version being replaced; saving it would undo that.
+    await replacement.catch(() => {})
+    return false
+  }
+
   const previous = projectFlushChains.get(input.projectId)
   const current = (async () => {
     await previous?.catch(() => {})

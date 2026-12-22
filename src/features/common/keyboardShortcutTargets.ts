@@ -28,7 +28,9 @@ export const isGlobalShortcutBoundaryTarget = (target: EventTarget | null) => {
   }
 
   return Boolean(
-    target.closest('[role="dialog"], [data-kumiko-shortcut-boundary="true"]')
+    target.closest(
+      '[role="dialog"], [role="alertdialog"], [data-kumiko-shortcut-boundary="true"]'
+    )
   )
 }
 
