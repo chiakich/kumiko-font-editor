@@ -1,4 +1,10 @@
 import {
+  G2_AXIS_FIELDS,
+  findCustomParameter,
+  readGlyphsLayerPlace,
+  type G2AxisField,
+} from '@/lib/fontFormats/glyphsAxes'
+import {
   getGlyphsFormatVersion,
   getGlyphsMasterId,
   type GlyphsDocument,
@@ -68,7 +74,10 @@ const asNumber = (value: unknown, fallback = 0): number => {
   return fallback
 }
 
-const masterName = (master: Raw, location: Record<string, number>): string => {
+export const getMasterName = (
+  master: Raw,
+  location: Record<string, number>
+): string => {
   const explicit =
     asString(master.name) ??
     asString(master.customName) ??
@@ -91,18 +100,8 @@ interface AxisDef {
   // Index into a master's `axesValues` (Glyphs 3) when >= 0; otherwise the
   // location value is read from a Glyphs 2 master field.
   axesValueIndex: number
-  g2Field?: 'weightValue' | 'widthValue' | 'customValue'
+  g2Field?: G2AxisField
 }
-
-const G2_AXIS_DEFAULTS: Array<{
-  tag: string
-  name: string
-  field: 'weightValue' | 'widthValue' | 'customValue'
-}> = [
-  { tag: 'wght', name: 'Weight', field: 'weightValue' },
-  { tag: 'wdth', name: 'Width', field: 'widthValue' },
-  { tag: 'XXXX', name: 'Custom', field: 'customValue' },
-]
 
 // Resolve the axis definitions: Glyphs 3 declares them in `axes`; Glyphs 2 has no
 // axes block, so derive weight/width/custom axes only when masters actually vary.
@@ -110,26 +109,33 @@ const resolveAxisDefs = (
   document: GlyphsDocument,
   masters: Raw[]
 ): AxisDef[] => {
-  const declared = asArray((document as Raw).axes ?? (document as Raw).Axes)
+  const isG3 = getGlyphsFormatVersion(document) === 3
+  const declared = asArray(
+    (document as Raw).axes ??
+      (document as Raw).Axes ??
+      findCustomParameter(document, 'Axes')?.value
+  )
   if (declared.length > 0) {
     return declared.map((entry, index) => {
       const axis = asRecord(entry)
       return {
         name: asString(axis.Name) ?? asString(axis.name) ?? `axis${index}`,
         tag: asString(axis.Tag) ?? asString(axis.tag) ?? `AX${index}`,
-        axesValueIndex: index,
+        axesValueIndex: isG3 ? index : -1,
+        g2Field: isG3 ? undefined : G2_AXIS_FIELDS[index],
       }
     })
   }
 
   const defs: AxisDef[] = []
-  for (const { tag, name, field } of G2_AXIS_DEFAULTS) {
-    const values = masters.map((master) => asNumber(master[field], 100))
+  for (const g2Field of G2_AXIS_FIELDS.slice(0, 3)) {
+    const { tag, name, field, empty } = g2Field
+    const values = masters.map((master) => asNumber(master[field], empty))
     const varies = values.some((value) => value !== values[0])
     // Always keep a weight axis (Glyphs treats it as the primary axis) so even a
     // single-master file gets a sane design space; only add width/custom when used.
     if (field === 'weightValue' || varies) {
-      defs.push({ name, tag, axesValueIndex: -1, g2Field: field })
+      defs.push({ name, tag, axesValueIndex: -1, g2Field })
     }
   }
   return defs
@@ -145,7 +151,10 @@ const masterLocation = (
     if (def.axesValueIndex >= 0) {
       location[def.name] = asNumber(axesValues[def.axesValueIndex], 0)
     } else if (def.g2Field) {
-      location[def.name] = asNumber(master[def.g2Field], 100)
+      location[def.name] = asNumber(
+        master[def.g2Field.field],
+        def.g2Field.empty
+      )
     }
   }
   return location
@@ -445,33 +454,6 @@ const parsePoint = (value: unknown): { x: number; y: number } | null => {
   return null
 }
 
-const parseNumberRecord = (value: unknown): Record<string, number> | null => {
-  const record = asRecord(value)
-  const entries = Object.entries(record)
-    .map(
-      ([key, entryValue]) => [key, asNumber(entryValue, Number.NaN)] as const
-    )
-    .filter(([, entryValue]) => Number.isFinite(entryValue))
-  return entries.length > 0 ? Object.fromEntries(entries) : null
-}
-
-const parseAxisRules = (
-  value: unknown
-): Record<string, { min?: number; max?: number }> | null => {
-  const record = asRecord(value)
-  const entries = Object.entries(record).flatMap(([axisName, axisValue]) => {
-    const axisRule = asRecord(axisValue)
-    const min = asNumber(axisRule.min, Number.NaN)
-    const max = asNumber(axisRule.max, Number.NaN)
-    const rule = {
-      ...(Number.isFinite(min) ? { min } : {}),
-      ...(Number.isFinite(max) ? { max } : {}),
-    }
-    return Object.keys(rule).length > 0 ? [[axisName, rule] as const] : []
-  })
-  return entries.length > 0 ? Object.fromEntries(entries) : null
-}
-
 const parseOptionalBoolean = (value: unknown): boolean | undefined => {
   if (value === undefined || value === null) {
     return undefined
@@ -512,7 +494,6 @@ const GLYPHS_LAYER_CANONICAL_KEYS = new Set([
   'anchors',
   'guides',
   'guideLines',
-  'attributes',
   'backgroundImage',
   'background',
   'image',
@@ -1102,10 +1083,12 @@ export const buildFontDataFromGlyphsDocument = (
   const masters = asArray((document as Raw).fontMaster).map(asRecord)
   const axisDefs = resolveAxisDefs(document, masters)
 
+  const axisNames = axisDefs.map(({ name }) => name)
+
   const masterEntries = masters.map((master, index) => {
     const id = getGlyphsMasterId(master, index)
     const location = masterLocation(master, axisDefs)
-    return { id, master, location, name: masterName(master, location) }
+    return { id, master, location, name: getMasterName(master, location) }
   })
   const masterIdSet = new Set(masterEntries.map((entry) => entry.id))
   const defaultMasterId = masterEntries[0]?.id ?? null
@@ -1182,9 +1165,9 @@ export const buildFontDataFromGlyphsDocument = (
         asString(rawLayer.associatedMasterId) ??
         (masterIdSet.has(layerId) ? layerId : defaultMasterId)
       const isMaster = masterIdSet.has(layerId)
-      const attributes = asRecord(rawLayer.attributes)
-      const braceLocation = parseNumberRecord(attributes.coordinates)
-      const bracketAxisRules = parseAxisRules(attributes.axisRules)
+      const { braceLocation = null, bracketAxisRules = null } = isMaster
+        ? {}
+        : readGlyphsLayerPlace(rawLayer, axisNames, formatVersion)
       const content = parseLayerContent(rawLayer)
       // A master layer is keyed by its master id so getGlyphLayer(glyph, masterId)
       // and the store's master switcher resolve it; backup layers keep their own id.

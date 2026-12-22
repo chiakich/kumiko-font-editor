@@ -265,3 +265,245 @@ it('writes features made in the editor that read the same again', async () => {
     rules(openTypeFeatures)
   )
 })
+
+const PLACES = {
+  2: ['name = "Light {50}"; ', 'name = "Bold [60]"; ', 'name = "Old ]30]"; '],
+  3: [
+    'attributes = { coordinates = ( 50 ); }; name = a; ',
+    'attributes = { axisRules = ( { min = 60; } ); }; name = b; ',
+    'attributes = { axisRules = ( { max = 30; } ); }; name = c; ',
+  ],
+}
+
+it.each([2, 3] as const)(
+  'keeps the special layers of a Glyphs %i file in both versions',
+  async (version) => {
+    const extra = PLACES[version].map(
+      (fields, index) =>
+        `{ associatedMasterId = "m-1"; ${fields}layerId = "x${index}"; width = 610; }`
+    )
+    const text = FILES[version].replace(
+      '{ layerId = "m-2"; width = 600; }',
+      (master) => [master, ...extra].join(', ')
+    )
+    const expected = [
+      ['x0', 'brace', { Weight: 50 }, null],
+      ['x1', 'bracket', null, { Weight: { min: 60 } }],
+      ['x2', 'bracket', null, { Weight: { max: 30 } }],
+    ]
+    const places = async (file: string) =>
+      Object.values((await read(file)).fontData.glyphs.A.layers!)
+        .filter(({ type }) => type !== 'master')
+        .map((layer) => [
+          layer.id,
+          layer.type,
+          layer.braceLocation,
+          layer.bracketAxisRules,
+        ])
+    expect(await places(text)).toEqual(expected)
+    await save(text, `places-${version}`)
+    for (const target of [2, 3] as const) {
+      expect(await places(await exportAs(`places-${version}`, target))).toEqual(
+        expected
+      )
+    }
+  }
+)
+
+it.each([
+  [2, 3],
+  [3, 2],
+] as const)('converts the masters of a Glyphs %i file', async (from, to) => {
+  await save(FILES[from], `masters-${from}`)
+  const text = await exportAs(`masters-${from}`, to)
+  const [before, after] = [await read(FILES[from]), await read(text)]
+  const summary = ({ fontData }: typeof before) => ({
+    axes: fontData.axes,
+    sources: Object.values(fontData.sources!).map(({ id, location }) => [
+      id,
+      location,
+    ]),
+    kerning: [fontData.kerningPairs, fontData.kerningPairsByMaster],
+  })
+  expect(summary(after)).toEqual(summary(before))
+  const [first] = parse(text).fontMaster!
+  expect(Object.keys(first)).not.toContain(
+    to === 3 ? 'weightValue' : 'axesValues'
+  )
+})
+
+it('writes masters that were added, renamed or removed', async () => {
+  await save(FILES[3], 'changed', (fontData) => {
+    const [light, bold] = Object.values(fontData.sources!)
+    return {
+      ...fontData,
+      sources: {
+        [light.id]: { ...light, name: 'Thin' },
+        new: { ...bold, id: 'new', name: 'Black', location: { Weight: 120 } },
+      },
+    }
+  })
+  const masters = parse(await exportAs('changed', 3)).fontMaster!
+  expect(
+    masters.map(({ id, name, axesValues }) => [id, name, axesValues])
+  ).toEqual([
+    ['m-1', 'Thin', [17]],
+    ['new', 'Black', [120]],
+  ])
+  expect(masters[1].metricValues).toHaveLength(5)
+})
+
+const metrics = (ascender: number, descender: number) => ({
+  ascender: { value: ascender },
+  descender: { value: descender },
+})
+const layer = (id: string, width: number) => ({
+  id,
+  name: id,
+  type: 'master' as const,
+  associatedMasterId: id,
+  paths: [],
+  componentRefs: [],
+  anchors: [],
+  guidelines: [],
+  metrics: { width, lsb: 0, rsb: 0 },
+})
+const saveOther = (
+  id: string,
+  fontData: Partial<FontData>,
+  layerIds: string[]
+) =>
+  saveProjectDraft({
+    id,
+    title: id,
+    lastModified: 1,
+    fontData: {
+      glyphs: {
+        A: {
+          id: 'A',
+          name: 'A',
+          unicodes: ['0041'],
+          activeLayerId: layerIds[0],
+          layerOrder: layerIds,
+          layers: Object.fromEntries(
+            layerIds.map((key, index) => [key, layer(key, 500 + index)])
+          ),
+        },
+      },
+      unitsPerEm: 1000,
+      ...fontData,
+    } as FontData,
+    projectMetadata: { familyName: 'Other' },
+    projectSourceFormat: null,
+  } as unknown as Parameters<typeof saveProjectDraft>[0])
+
+it.each([2, 3] as const)(
+  'writes one master for a font without any in version %i',
+  async (version) => {
+    await saveOther(`blank-${version}`, {}, ['public.default'])
+    const text = await exportAs(`blank-${version}`, version)
+    const { fontData } = await read(text)
+    expect(Object.keys(fontData.sources!)).toHaveLength(1)
+    expect(fontData.lineMetricsHorizontalLayout).toMatchObject(
+      metrics(800, -200)
+    )
+    const [masterId] = Object.keys(fontData.sources!)
+    expect(fontData.glyphs.A.layers![masterId]).toMatchObject({
+      type: 'master',
+      metrics: { width: 500 },
+    })
+  }
+)
+
+it.each([2, 3] as const)(
+  'writes the masters of a designspace in version %i',
+  async (version) => {
+    const axes = [
+      {
+        name: 'Weight',
+        label: 'Weight',
+        tag: 'wght',
+        minValue: 100,
+        defaultValue: 400,
+        maxValue: 900,
+        mapping: [
+          [100, 20],
+          [400, 80],
+          [900, 200],
+        ] as [number, number][],
+      },
+      {
+        name: 'Slant',
+        label: 'Slant',
+        tag: 'slnt',
+        minValue: -10,
+        defaultValue: 0,
+        maxValue: 0,
+      },
+    ]
+    const source = (id: string, location: Record<string, number>) => ({
+      id,
+      name: id,
+      location,
+      lineMetricsHorizontalLayout: metrics(850, -150),
+    })
+    await saveOther(
+      `ds-${version}`,
+      {
+        axes: { axes, mappings: [] },
+        sources: {
+          Thin: source('Thin', { Weight: 20, Slant: 0 }),
+          Regular: source('Regular', { Weight: 80 }),
+          Italic: source('Italic', { Weight: 80, Slant: -10 }),
+        },
+        exportInstances: [
+          {
+            id: 'i',
+            name: 'Other Bold',
+            styleName: 'Bold',
+            location: { Weight: 160 },
+            weightClass: 700,
+            export: true,
+          },
+        ],
+      },
+      ['Thin', 'Regular', 'Italic']
+    )
+    const text = await exportAs(`ds-${version}`, version)
+    const { fontData } = await read(text)
+    // The default master comes first, as Glyphs has no other way to say it.
+    expect(
+      Object.values(fontData.sources!).map(({ id, location }) => [id, location])
+    ).toEqual([
+      ['Regular', { Weight: 80, Slant: 0 }],
+      ['Thin', { Weight: 20, Slant: 0 }],
+      ['Italic', { Weight: 80, Slant: -10 }],
+    ])
+    expect(fontData.axes!.axes.map(({ tag }) => tag)).toEqual(['wght', 'slnt'])
+    expect(fontData.lineMetricsHorizontalLayout).toMatchObject(
+      metrics(850, -150)
+    )
+    expect(fontData.glyphs.A.layers!.Thin.metrics.width).toBe(500)
+
+    const document = parse(text)
+    expect(document.fontMaster![1].customParameters).toEqual([
+      {
+        name: 'Axis Location',
+        value: [
+          { Axis: 'Weight', Location: 100 },
+          { Axis: 'Slant', Location: 0 },
+        ],
+      },
+    ])
+    expect(document.instances).toEqual([
+      version === 3
+        ? { axesValues: [160, 0], name: 'Bold', weightClass: 700 }
+        : {
+            interpolationWeight: 160,
+            interpolationWidth: 0,
+            name: 'Bold',
+            weightClass: 'Bold',
+          },
+    ])
+  }
+)
