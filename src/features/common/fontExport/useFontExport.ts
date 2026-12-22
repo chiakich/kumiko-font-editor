@@ -452,14 +452,14 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     canExportVariableFont,
     exportErrorReport,
     closeExportErrorReport: () => setExportErrorReport(null),
-    retryExportWithoutFeatures: () => {
-      if (exportErrorReport) {
-        void exportFont(exportErrorReport.formats, {
-          ...exportErrorReport.options,
-          withoutFeatures: true,
-        })
-      }
-    },
+    retryExportWithoutFeatures:
+      exportErrorReport && fontData?.openTypeFeatures
+        ? () =>
+            void exportFont(exportErrorReport.formats, {
+              ...exportErrorReport.options,
+              withoutFeatures: true,
+            })
+        : undefined,
     isExporting,
     loadingText,
     ufoExportProgress,

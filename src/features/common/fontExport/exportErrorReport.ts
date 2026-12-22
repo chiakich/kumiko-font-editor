@@ -66,7 +66,7 @@ export const createFontExportErrorReport = (
   }
 }
 
-// Only a failed feature compile has compiler output.
+// Failures before the feature compile have no compiler output.
 export const canRetryWithoutFeatures = (report: FontExportErrorReport) =>
   Boolean(report.rawCompilerOutput) && !report.options.withoutFeatures
 

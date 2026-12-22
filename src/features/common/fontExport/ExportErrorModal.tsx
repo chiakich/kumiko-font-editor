@@ -25,7 +25,7 @@ import type { FeatureDiagnostic } from '@/lib/openTypeFeatures'
 interface ExportErrorModalProps {
   report: FontExportErrorReport | null
   onClose: () => void
-  onRetryWithoutFeatures: () => void
+  onRetryWithoutFeatures?: () => void
 }
 
 const formatLabels: Record<string, string> = {
@@ -258,12 +258,12 @@ export function ExportErrorModal({
                 ) : null}
               </Stack>
             </Dialog.Body>
-            <Dialog.Footer>
+            <Dialog.Footer flexWrap="wrap" rowGap={2}>
               <Button variant="ghost" onClick={() => void handleCopyDetails()}>
                 <Copy width={18} height={18} strokeWidth={1.9} aria-hidden />
                 複製詳情
               </Button>
-              {canRetryWithoutFeatures(report) ? (
+              {onRetryWithoutFeatures && canRetryWithoutFeatures(report) ? (
                 <Button
                   ml={3}
                   variant="outline"

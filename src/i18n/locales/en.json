@@ -773,7 +773,7 @@
         "title": "Some imported rules are left out"
       },
       "validation-errors": {
-        "message": "Some rules or classes have errors; the feature workspace marks them. Source files can still be exported. Until the errors are fixed, font files can only be exported without OpenType features. The kerning of the project is kept.",
+        "message": "Some rules or classes have errors; the feature workspace marks them. A UFO can still be exported. Until the errors are fixed, font files can only be exported without OpenType features. Kerning set in the project is kept; kerning written as a kern feature, such as from an imported font, is not.",
         "title": "Features have errors"
       },
       "missing-glyphs": {
