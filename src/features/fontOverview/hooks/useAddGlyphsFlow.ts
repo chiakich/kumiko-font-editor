@@ -1,5 +1,5 @@
 import { toaster } from '@/components/ui/toaster'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   isCjkDefaultFullWidthCodePoint,
@@ -28,11 +28,6 @@ export function useAddGlyphsFlow({
   const addGlyphs = useStore((state) => state.addGlyphs)
   const [isAddingGlyphs, setIsAddingGlyphs] = useState(false)
   const [glyphInputValue, setGlyphInputValue] = useState('')
-  const existingGlyphKeys = useMemo(
-    () => getExistingGlyphLookupKeys(glyphMap),
-    [glyphMap]
-  )
-
   const closeAddGlyphModal = () => {
     setGlyphInputValue('')
     setIsAddingGlyphs(false)
@@ -58,6 +53,7 @@ export function useAddGlyphsFlow({
     }
 
     const defaultCjkWidth = fontData?.unitsPerEm ?? 1000
+    const existingGlyphKeys = getExistingGlyphLookupKeys(glyphMap)
     const missingCandidates = candidates
       .filter((candidate) => !hasGlyphCandidate(existingGlyphKeys, candidate))
       .map((candidate) => {

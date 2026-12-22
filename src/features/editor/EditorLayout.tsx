@@ -1,5 +1,5 @@
 import { ControlSlider, DesignPencil, Puzzle } from 'iconoir-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkspaceLayout } from '@/features/common/workspaceLayout/WorkspaceLayout'
 import type { WorkspacePane } from '@/features/common/workspaceLayout/workspacePane'
@@ -14,6 +14,23 @@ export function EditorLayout() {
   const { t } = useTranslation()
   const [activePane, setActivePane] = useState<WorkspacePane>(() =>
     useStore.getState().editorRightPanelTabRequest === null ? 'center' : 'right'
+  )
+
+  // On a phone the change would otherwise happen behind the open pane.
+  useEffect(
+    () =>
+      useStore.subscribe((state, previous) => {
+        if (state.editorGlyphIds.join() !== previous.editorGlyphIds.join()) {
+          setActivePane('center')
+        } else if (
+          state.editorRightPanelTabRequest !== null &&
+          state.editorRightPanelTabRequest !==
+            previous.editorRightPanelTabRequest
+        ) {
+          setActivePane('right')
+        }
+      }),
+    []
   )
 
   return (

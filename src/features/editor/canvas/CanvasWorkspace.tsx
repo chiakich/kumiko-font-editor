@@ -154,13 +154,19 @@ export function CanvasWorkspace() {
     (state) => state.futureStates.length
   )
 
-  const handleUndo = useCallback(() => {
-    useStore.temporal.getState().undo()
+  // Previous and next glyph read the overview list, so it must not keep a glyph
+  // that undo removed.
+  const applyHistory = useCallback((step: 'undo' | 'redo') => {
+    const glyphIdsOf = () =>
+      Object.keys(useStore.getState().fontData?.glyphs ?? {}).join('\0')
+    const before = glyphIdsOf()
+    useStore.temporal.getState()[step]()
+    if (glyphIdsOf() !== before) {
+      useStore.getState().refreshFilteredGlyphList()
+    }
   }, [])
-
-  const handleRedo = useCallback(() => {
-    useStore.temporal.getState().redo()
-  }, [])
+  const handleUndo = useCallback(() => applyHistory('undo'), [applyHistory])
+  const handleRedo = useCallback(() => applyHistory('redo'), [applyHistory])
 
   const { copySelection, cutSelection, pasteSelection } = useCanvasClipboard({
     activeEditorGlyphId,
@@ -497,7 +503,7 @@ export function CanvasWorkspace() {
     }
     void loadPromise.then((loadedGlyphs) => {
       if (useStore.getState().projectId === projectId) {
-        hydrateGlyphGeometry(loadedGlyphs)
+        hydrateGlyphGeometry(loadedGlyphs, { geometryOnly: true })
       }
     })
   }, [editorGlyphIds, hydrateGlyphGeometry, projectId])

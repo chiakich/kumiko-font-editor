@@ -66,17 +66,13 @@ export function useCanvasTextInput({
   const [draftTextInputValue, setDraftTextInputValue] = useState('')
   const [isComposingText, setIsComposingText] = useState(false)
   const [compositionText, setCompositionText] = useState('')
-  const glyphIdByCharacter = useMemo(
-    () => buildGlyphIdByCharacter(fontData),
-    [fontData]
-  )
   const textInputValue = isComposingText ? draftTextInputValue : editorText
 
   const commitTextInputValue = useCallback(
     (value: string, selectionStart: number | null) => {
       const commitPlan = buildTextInputCommitPlan({
         fontData,
-        glyphIdByCharacter,
+        glyphIdByCharacter: buildGlyphIdByCharacter(fontData),
         selectionStart,
         value,
       })
@@ -91,7 +87,7 @@ export function useCanvasTextInput({
       )
       setDraftTextInputValue(commitPlan.text)
     },
-    [addGlyphs, fontData, glyphIdByCharacter, setEditorTextState]
+    [addGlyphs, fontData, setEditorTextState]
   )
 
   const getCursorX = useCallback(

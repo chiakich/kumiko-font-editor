@@ -113,7 +113,7 @@ interface ExportAsset {
   warnings?: Array<{ code: string }>
 }
 
-export function useFontExport() {
+export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
   const [isExporting, setIsExporting] = useState(false)
   const [ufoExportProgress, setUfoExportProgress] = useState<{
     completed: number
@@ -144,7 +144,7 @@ export function useFontExport() {
   const compilerRuntimeStatus = useMemo(() => createCompilerRuntimeStatus(), [])
   const openTypeExportWarnings = useMemo(
     () =>
-      fontData?.openTypeFeatures
+      isModalOpen && fontData?.openTypeFeatures
         ? deriveOpenTypeExportWarnings(fontData.openTypeFeatures, {
             compilerRuntimeStatus,
             diagnostics: mergeFeatureDiagnostics(
@@ -156,17 +156,18 @@ export function useFontExport() {
             ),
           })
         : [],
-    [compilerRuntimeStatus, fontData]
+    [compilerRuntimeStatus, fontData, isModalOpen]
   )
   const hasBlockingOpenTypeWarnings = hasBlockingExportWarnings(
     openTypeExportWarnings
   )
   const glyphsExportWarnings = useMemo(
-    () => (fontData ? getGlyphsExportWarnings(fontData, 3) : []),
-    [fontData]
+    () => (isModalOpen && fontData ? getGlyphsExportWarnings(fontData, 3) : []),
+    [fontData, isModalOpen]
   )
 
   const canExport = Boolean(
+    isModalOpen &&
     fontData &&
     projectId &&
     !isExporting &&
