@@ -273,3 +273,90 @@ it.each(Object.entries(KEPT_AS_CODE))(
     expect(generateFea(upgraded).text).toBe(generateFea(importFea(text)).text)
   }
 )
+
+const withoutVersion = (state: OpenTypeFeaturesState) => ({
+  ...state,
+  sourceSections: state.sourceSections.map((section) => ({
+    ...section,
+    meta: { ...section.meta, classifierVersion: undefined },
+  })),
+})
+
+it('writes the source file back from a project saved as code', () => {
+  const text = `# mine\n${SYSTEMS}\nfeature liga { sub f i by f_i; } liga;`
+  const read = importFea(text)
+  const saved = withoutVersion({
+    ...createEmptyOpenTypeFeaturesState(),
+    rawFeatureSnippets: read.rawFeatureSnippets,
+    sourceSections: read.sourceSections.map((section) => ({
+      ...section,
+      stage: 'source' as const,
+      status: 'raw' as const,
+      recordRefs: [],
+      meta: { ...section.meta, classifiedIntoModel: false },
+    })),
+  })
+  const upgraded = upgradeRawFeatureRules(saved)
+  expect(upgraded.lookups).toHaveLength(1)
+  expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures: upgraded })).toBe(
+    text
+  )
+})
+
+it('keeps rules made by hand that use what the text defines', () => {
+  const read = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(
+      createEmptyOpenTypeFeaturesState(),
+      `lookup Q { sub f i by f_i; } Q;
+      feature ccmp { sub a by b; sub b by c c; } ccmp;`
+    ),
+    { acceptsMisread: true }
+  )
+  const byHand = withoutVersion({
+    ...read,
+    features: [
+      ...read.features,
+      {
+        ...read.features[0],
+        id: 'mine',
+        tag: 'rlig',
+        entries: [
+          {
+            ...read.features[0].entries[0],
+            id: 'mine_entry',
+            lookupIds: ['lookup_raw_Q'],
+          },
+        ],
+      },
+    ],
+  })
+  expect(upgradeRawFeatureRules(byHand).lookups).toEqual(read.lookups)
+})
+
+it('adds text without changing what the project has', async () => {
+  const kern = importFea('@LC = [a b]; feature kern { pos @LC x -100; } kern;')
+  const code = "feature salt { sub @LC' x by c; language DEU required; } salt;"
+  const added = appendRawFeatureText(kern, `@LC = [c];\n${code}`)
+  expect((await run(generateFea(added).text, 'ax'))[0].xAdvance).toBe(500)
+
+  const calt = importFea(
+    "feature calt { lookup foo { sub a by b; } foo; sub x a' lookup foo; } calt;"
+  )
+  const deleted = { ...calt, features: [], rawFeatureSnippets: undefined }
+  const again = appendRawFeatureText(
+    deleted,
+    "feature calt { lookup foo { sub a by c; } foo; sub x a' lookup foo; language DEU required; } calt;"
+  )
+  await run(generateFea(again).text, 'xa')
+})
+
+it('recognises an imported file that was laid out differently', async () => {
+  const imported = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), KERN, {
+      origin: 'ufo-import',
+    })
+  )
+  expect(imported.lookups[0].origin).toBe('imported')
+  const next = appendRawFeatureText(imported, KERN.replaceAll(';', ';\n'))
+  expect(await kernOf(next)).toBe(550)
+})

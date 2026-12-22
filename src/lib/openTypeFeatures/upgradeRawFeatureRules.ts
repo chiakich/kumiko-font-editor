@@ -47,6 +47,7 @@ const isUntouched = (
   )
   return (
     [...refIds].every((id) => keptIds.has(id)) &&
+    (!refIds.has('gdef') || isSame(state.gdef, fresh.gdef)) &&
     [...state.glyphClasses, ...state.markClasses]
       .filter(({ id }) => refIds.has(id))
       .every((item) => freshClasses.has(JSON.stringify(item))) &&
@@ -79,16 +80,37 @@ const isUntouched = (
   )
 }
 
+const listRecords = (state: OpenTypeFeaturesState) => [
+  ...state.lookups,
+  ...state.features,
+  ...state.glyphClasses,
+  ...state.markClasses,
+]
+
 const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   const section = state.sourceSections?.find(
     ({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID
   )
-  if (
-    !section ||
-    section.meta?.classifierVersion === RAW_CLASSIFIER_VERSION ||
-    !isRawFeatureTextClassified(state)
-  ) {
+  if (!section || section.meta?.classifierVersion === RAW_CLASSIFIER_VERSION) {
     return state
+  }
+  if (!isRawFeatureTextClassified(state)) {
+    const holdsOnlyText =
+      listRecords(state).length === 0 &&
+      !state.gdef &&
+      !state.rawFeatureSnippets?.some(({ disabled }) => disabled)
+    return holdsOnlyText ? classifyRawFeatureTextSource(state) : state
+  }
+  const asItIs: OpenTypeFeaturesState = {
+    ...state,
+    sourceSections: state.sourceSections.map((item) =>
+      item === section
+        ? {
+            ...item,
+            meta: { ...item.meta, classifierVersion: RAW_CLASSIFIER_VERSION },
+          }
+        : item
+    ),
   }
   const snippets = state.rawFeatureSnippets?.map((snippet) => ({
     ...snippet,
@@ -107,25 +129,26 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
     !isRawFeatureTextClassified(fresh) ||
     !isUntouched(state, fresh, refIds)
   ) {
-    return {
-      ...state,
-      sourceSections: state.sourceSections.map((item) =>
-        item === section
-          ? {
-              ...item,
-              meta: { ...item.meta, classifierVersion: RAW_CLASSIFIER_VERSION },
-            }
-          : item
-      ),
-    }
+    return asItIs
   }
-  const inactiveTags = new Set(
-    state.features.filter(({ isActive }) => !isActive).map(({ tag }) => tag)
-  )
   const next = classifyRawFeatureTextSource({
     ...state,
     rawFeatureSnippets: snippets,
   })
+  const nextIds = new Set(listRecords(next).map(({ id }) => id))
+  const otherRecords = JSON.stringify(
+    listRecords(state).filter(({ id }) => !refIds.has(id))
+  )
+  if (
+    [...refIds].some(
+      (id) => !nextIds.has(id) && otherRecords.includes(JSON.stringify(id))
+    )
+  ) {
+    return asItIs
+  }
+  const inactiveTags = new Set(
+    state.features.filter(({ isActive }) => !isActive).map(({ tag }) => tag)
+  )
   return {
     ...next,
     rawFeatureSnippets: state.rawFeatureSnippets,

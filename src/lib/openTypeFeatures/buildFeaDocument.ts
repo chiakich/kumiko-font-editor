@@ -1,4 +1,5 @@
 import type { FeaNode, MarkAttachment } from '@/lib/openTypeFeatures/feaAst'
+import { stripComments } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import { escapeFeaNameString } from '@/lib/openTypeFeatures/feaFormat'
 import {
   isSameLanguageSystem,
@@ -525,8 +526,23 @@ const orderLookupsForSerialization = (
   return orderedLookups
 }
 
-const LOOKUP_REFERENCE =
-  /\blookup\s+([A-Za-z_][A-Za-z0-9_.-]*)(?![A-Za-z0-9_.-]|\s*\{)/g
+const RAW_DEFINITIONS = [
+  /\blookup\s+([\w.-]+)\s*\{/g,
+  /(@[\w.-]+)\s*=/g,
+  /\bmarkClass\b[^;]*(@[\w.-]+)\s*;/g,
+]
+const RAW_NAMES = [/\blookup\s+([\w.-]+)/g, /(@[\w.-]+)/g]
+
+// Names the text uses but leaves to the rest of the project.
+const listUndefinedNames = (rawText: string) => {
+  const text = stripComments(rawText)
+  const list = (patterns: RegExp[]) =>
+    patterns.flatMap((pattern) =>
+      [...text.matchAll(pattern)].map(([, name]) => name)
+    )
+  const defined = new Set(list(RAW_DEFINITIONS))
+  return new Set(list(RAW_NAMES).filter((name) => !defined.has(name)))
+}
 
 // FEA wants DFLT dflt first, and the rest of DFLT before other scripts.
 const sortLanguageSystems = (systems: LanguageSystemTags[]) => {
@@ -564,12 +580,12 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
   const lookupNameById = new Map(
     state.lookups.map((lookup) => [lookup.id, lookup.name])
   )
-  const rawLookupNames = new Set(
-    [...(rawSource ?? '').matchAll(LOOKUP_REFERENCE)].map(([, name]) => name)
-  )
-  const rawUsesLookups = state.lookups.some(({ name }) =>
-    rawLookupNames.has(name)
-  )
+  const rawReferences = listUndefinedNames(rawSource ?? '')
+  const rawUsesProject =
+    state.lookups.some(({ name }) => rawReferences.has(name)) ||
+    [...state.glyphClasses, ...state.markClasses].some(({ name }) =>
+      rawReferences.has(toClassName(name))
+    )
   const gdefDerivedGlyphClasses = [
     ...(state.gdef?.markGlyphSets ?? []),
     ...(state.gdef?.markAttachClasses ?? []),
@@ -591,7 +607,7 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
       .flatMap((feature) => feature.entries.flatMap((entry) => entry.lookupIds))
       .concat(
         state.lookups
-          .filter(({ name }) => rawLookupNames.has(name))
+          .filter(({ name }) => rawReferences.has(name))
           .map(({ id }) => id)
       )
   )
@@ -655,6 +671,7 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
       script,
       language,
     })),
+    ...(rawUsesProject ? [] : rawStatements),
     // `@name = [];` is invalid FEA — a still-empty class (just created in the
     // class manager) stays out of the document until it has members.
     ...state.glyphClasses
@@ -689,9 +706,8 @@ export const buildFeaDocument = (state: OpenTypeFeaturesState) => {
           },
         ]
       : []),
-    ...(rawUsesLookups
-      ? [...lookupBlocks, ...rawStatements]
-      : [...rawStatements, ...lookupBlocks]),
+    ...lookupBlocks,
+    ...(rawUsesProject ? rawStatements : []),
     ...state.features
       .filter((feature) => feature.isActive)
       .flatMap((feature) => {

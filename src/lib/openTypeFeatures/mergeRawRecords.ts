@@ -26,6 +26,12 @@ const nextFree = (base: string, used: Set<string>) => {
   return value
 }
 
+// The same rule may have been typed in here and imported there.
+const describe = (record: object) =>
+  JSON.stringify(record, (key, value: unknown) =>
+    key === 'origin' ? undefined : value
+  )
+
 const listNamed = (
   records: Pick<RawRecords, 'glyphClasses' | 'markClasses' | 'lookups'>
 ) => [...records.glyphClasses, ...records.markClasses, ...records.lookups]
@@ -38,13 +44,11 @@ const renameTaken = (
 ): RawRecords => {
   const existing = [...listNamed(state), ...state.features]
   const incoming = [...listNamed(records), ...records.features]
-  const textById = new Map(
-    existing.map((item) => [item.id, JSON.stringify(item)])
-  )
+  const textById = new Map(existing.map((item) => [item.id, describe(item)]))
   const taken = new Set(
     incoming
       .filter(({ id }) => textById.has(id))
-      .filter((item) => textById.get(item.id) !== JSON.stringify(item))
+      .filter((item) => textById.get(item.id) !== describe(item))
       .map(({ id }) => id)
   )
   const names = new Map(listNamed(state).map((item) => [item.name, item.id]))

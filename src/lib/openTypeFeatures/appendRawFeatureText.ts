@@ -28,26 +28,32 @@ export const appendRawFeatureText = (
 ): OpenTypeFeaturesState => {
   const existing = getRawFeatureText(state)?.trimEnd()
   const known = new Set(state.rawFeatureSnippets?.map(({ text }) => text))
+  const snippets = splitRawFeatureTextIntoSnippets(addedText)
   const text = joinRawFeatureSnippets(
-    splitRawFeatureTextIntoSnippets(addedText).filter(
-      (snippet) => !known.has(snippet.text)
-    )
+    snippets.filter((snippet) => !known.has(snippet.text))
   )
   if (!text) {
     return state
   }
-  // Reading the old text again would undo edits made to its rules.
-  const separate = readText(
-    {
-      ...state,
-      rawFeatureText: undefined,
-      rawFeatureSnippets: undefined,
-      sourceSections: state.sourceSections.filter(
-        (section) => section.id !== RAW_FEATURE_TEXT_SOURCE_ID
-      ),
-    },
-    text
+  // The project may use a class name of the known part for something else.
+  const textWithPrefix = joinRawFeatureSnippets(
+    snippets.filter(
+      (snippet) => snippet.kind === 'prefix' || !known.has(snippet.text)
+    )
   )
+  // Reading the old text again would undo edits made to its rules.
+  const withoutText: OpenTypeFeaturesState = {
+    ...state,
+    rawFeatureText: undefined,
+    rawFeatureSnippets: undefined,
+    sourceSections: state.sourceSections.filter(
+      (section) => section.id !== RAW_FEATURE_TEXT_SOURCE_ID
+    ),
+  }
+  const withPrefix = readText(withoutText, textWithPrefix)
+  const separate = isRawFeatureTextClassified(withPrefix)
+    ? withPrefix
+    : readText(withoutText, text)
   if (
     isRawFeatureTextClassified(separate) &&
     separate.sourceSections.every(
