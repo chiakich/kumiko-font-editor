@@ -132,3 +132,151 @@ it('reads the settings of the project from the default master', async () => {
   expect(sent[LIGHT]).toBe(FILES[LIGHT])
   expect(sent[BOLD]).toContain('<integer>800</integer>')
 })
+
+const kerning = (value: number, first = 'A') =>
+  plist(
+    `<dict><key>${first}</key><dict><key>B</key><integer>${value}</integer></dict></dict>`
+  )
+
+it('still knows the default master after the axis gets another default', async () => {
+  const files = {
+    ...FILES,
+    'Font.designspace': BASE['Font.designspace']!.replace(
+      'default="100"',
+      'default="700"'
+    ),
+    'Light.ufo/kerning.plist': kerning(-10),
+    'Bold.ufo/kerning.plist': kerning(-50),
+  }
+  expect(files['Font.designspace']).toContain('default="700"')
+  const project = await setup('axis', {}, files)
+  const record = (await loadKumikoProjectRecord('axis'))!
+  await saveKumikoProjectRecord({
+    ...record,
+    syncDirty: 1,
+    updatedAt: record.updatedAt + 1,
+    axes: {
+      ...record.axes!,
+      axes: record.axes!.axes.map((axis) => ({ ...axis, defaultValue: 100 })),
+    },
+  })
+  const sent = await project.send()
+  heads.set(
+    'owner/repo:main',
+    await project.commit(
+      {
+        [LIGHT]: FILES[LIGHT]!.replace('880', '900'),
+        'Light.ufo/kerning.plist': kerning(-20),
+      },
+      sent
+    )
+  )
+  await project.pull()
+  await edit('axis', 'Next')
+  const last = await project.filesAt(await project.send())
+  expect(last['Light.ufo/kerning.plist']).toContain('-20')
+  expect(last['Bold.ufo/kerning.plist']).toContain('-50')
+  expect(last[LIGHT]).toContain('<integer>300</integer>')
+  expect(last[BOLD]).toContain('<integer>700</integer>')
+  expect(last[BOLD]).toContain('<string>Next</string>')
+})
+
+it('does not take an unsent edit for what a master says', async () => {
+  const project = await setup('discarded', {}, FILES)
+  await edit('discarded', 'Mine')
+  heads.set(
+    'owner/repo:main',
+    await project.commit(
+      { [LIGHT]: FILES[LIGHT]!.replace('880', '900') },
+      project.base
+    )
+  )
+  await project.pull({ [LIGHT]: 'takeRemote' })
+  const sent = await project.filesAt(await project.send())
+  expect(sent[BOLD]).toBe(FILES[BOLD])
+
+  await edit('discarded', 'Later')
+  const last = await project.filesAt(await project.send())
+  expect(last[LIGHT]).toContain('<string>Later</string>')
+  expect(last[BOLD]).toContain('<string>Later</string>')
+})
+
+it('renames the family of every master after a pull', async () => {
+  const withoutFamily = (path: string) =>
+    FILES[path]!.replace(/<key>familyName<\/key><string>Test<\/string>/, '')
+  const files = {
+    ...FILES,
+    [LIGHT]: withoutFamily(LIGHT),
+    [BOLD]: withoutFamily(BOLD),
+  }
+  const project = await setup('family', {}, files)
+  heads.set(
+    'owner/repo:main',
+    await project.commit(
+      { [LIGHT]: files[LIGHT]!.replace('880', '900') },
+      project.base
+    )
+  )
+  await project.pull()
+  const record = (await loadKumikoProjectRecord('family'))!
+  await saveKumikoProjectRecord({
+    ...record,
+    syncDirty: 1,
+    updatedAt: record.updatedAt + 1,
+    fontInfo: { ...record.fontInfo!, familyName: 'New Name' },
+  })
+  const sent = await project.filesAt(await project.send())
+  expect(sent[LIGHT]).toContain('<string>New Name</string>')
+  expect(sent[BOLD]).toContain('<string>New Name</string>')
+})
+
+it.each(['Light', 'Bold'])(
+  'keeps a kerning group only %s has after a pull',
+  async (master) => {
+    const id = `group-${master}`
+    const project = await setup(id, {}, FILES)
+    const groups = plist(
+      '<dict><key>public.kern1.X</key><array><string>A</string></array></dict>'
+    )
+    heads.set(
+      'owner/repo:main',
+      await project.commit(
+        {
+          [`${master}.ufo/groups.plist`]: groups,
+          [`${master}.ufo/kerning.plist`]: kerning(-77, 'public.kern1.X'),
+        },
+        project.base
+      )
+    )
+    await project.pull()
+    await edit(id, 'Next')
+    const sha = await project.send()
+    const sent = await project.filesAt(sha)
+    expect(sent[`${master}.ufo/groups.plist`]).toContain('public.kern1.X')
+    expect(sent[`${master}.ufo/kerning.plist`]).toContain('-77')
+    // The default master changing its groups must not lose those of the other.
+    heads.set(
+      'owner/repo:main',
+      await project.commit(
+        {
+          'Light.ufo/groups.plist': plist(
+            '<dict><key>public.kern1.Y</key><array><string>B</string></array></dict>'
+          ),
+          'Light.ufo/kerning.plist': kerning(-5, 'public.kern1.Y'),
+        },
+        sha
+      )
+    )
+    await project.pull()
+    const record = (await loadKumikoProjectRecord(id))!
+    const known = new Set(record.kerningGroups!.map((group) => group.id))
+    const pairs = [
+      ...record.kerningPairs!,
+      ...Object.values(record.kerningPairsByMaster!).flat(),
+    ]
+    for (const { left } of pairs) {
+      if (left.kind === 'class') expect(known).toContain(left.classId)
+    }
+    expect([...known].join()).toContain('Y')
+  }
+)

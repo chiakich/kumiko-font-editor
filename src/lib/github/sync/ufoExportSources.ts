@@ -95,9 +95,15 @@ export const getDefaultUfoSource = (
 ): KumikoProjectUfoSource | undefined => {
   const { designspace } = project.sourceData?.ufo ?? {}
   if (!designspace) return ufos[0]
-  const masters = listDesignspaceMasters(project).filter(
-    ({ isDefaultLayer, ufo }) => isDefaultLayer && !isBraceUfo(ufo)
+  const all = listDesignspaceMasters(project).filter(
+    ({ ufo }) => !isBraceUfo(ufo)
   )
+  // Import gives each of the others its own pairs. That stays true when the
+  // axis gets another default.
+  const unlisted = all.filter(
+    ({ sourceId }) => !project.kerningPairsByMaster?.[sourceId]
+  )
+  const masters = unlisted.length > 0 ? unlisted : all
   const defaultLocation = designspaceDefaultLocation(designspace)
   const { ufo } =
     masters.find(({ source }) =>

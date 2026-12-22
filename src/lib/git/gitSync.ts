@@ -33,6 +33,7 @@ import {
   projectRevisionOf,
   refreshSubstitutes,
   withBackgroundNames,
+  withFontInfoOfHead,
 } from '@/lib/git/localChanges'
 import {
   compareWithRemote,
@@ -622,8 +623,12 @@ export const applyGitRemoteChanges = async (input: {
     keepActiveDraft: true,
     // From HEAD, not the remote: that one may file backgrounds under names this
     // project is keeping out.
-    completeProject: (project) =>
-      withBackgroundNames(worktree, project, comparison.headOids),
+    completeProject: async (project) =>
+      withFontInfoOfHead(
+        worktree,
+        await withBackgroundNames(worktree, project, comparison.headOids),
+        comparison.headOids
+      ),
     beforeWrite: () => markPullOpen(worktree, remoteHeadSha),
   })
 
