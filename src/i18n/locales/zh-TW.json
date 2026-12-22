@@ -872,6 +872,10 @@
       "validation-errors": {
         "message": "必須先修正驗證錯誤，才能執行 feature compilation 或 export。",
         "title": "OpenType feature state 有錯誤"
+      },
+      "unfinished-rules": {
+        "message": "這些規則不會收進字型。特性工作區裡會標出是哪幾條。",
+        "title": "有規則還沒完成"
       }
     },
     "featureCodeIsOrganizedByScript": "Feature code is organized by script/language entries and the lookups they reference.",
