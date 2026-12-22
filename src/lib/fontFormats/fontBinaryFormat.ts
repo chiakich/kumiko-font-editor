@@ -45,6 +45,12 @@ import {
   toCidKeyedFont,
   withoutGlyphNames,
 } from '@/lib/fontFormats/cidKeyedFont'
+import {
+  getExportStyleName,
+  getPostScriptStyleName,
+  makeInfoTables,
+  type ExportStyle,
+} from '@/lib/fontFormats/fontInfoTables'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
 const WOFF2_WASM_URL = new URL(
@@ -223,6 +229,61 @@ const mergeLocalizedNames = (nameRecords: OpenTypeNameTable) => {
   return merged
 }
 
+const readVendorId = (font: opentype.Font) => {
+  const { achVendID } = getOpenTypeOs2Table(font) ?? {}
+  return typeof achVendID === 'string'
+    ? achVendID.replace(/\0/g, '').trim() || undefined
+    : undefined
+}
+
+const listBits = (value: number) =>
+  Array.from({ length: 16 }, (_, bit) => bit).filter(
+    (bit) => value & (1 << bit)
+  )
+
+const readFontInfoNumbers = (font: opentype.Font): FontInfo['customData'] => {
+  const tables = font.tables as unknown as Record<
+    string,
+    Record<string, number | undefined> | undefined
+  >
+  const { hhea = {}, post = {}, os2 } = tables
+  if (!os2) return {}
+  const panose = os2.panose as unknown as number[] | undefined
+  const familyClass = (os2.sFamilyClass ?? 0) & 0xffff
+  // Bold, italic and regular follow from the style.
+  const selection = listBits(os2.fsSelection ?? 0).filter(
+    (bit) => ![0, 5, 6].includes(bit)
+  )
+  const isOwnLine =
+    hhea.ascender !== os2.sTypoAscender || hhea.descender !== os2.sTypoDescender
+  const numbers = {
+    openTypeOS2WeightClass: os2.usWeightClass || undefined,
+    openTypeOS2WidthClass: os2.usWidthClass || undefined,
+    openTypeOS2Type: listBits(os2.fsType ?? 0),
+    openTypeOS2Selection: selection.length > 0 ? selection : undefined,
+    openTypeOS2FamilyClass: familyClass
+      ? [familyClass >> 8, familyClass & 0xff]
+      : undefined,
+    openTypeOS2Panose: panose?.some(Boolean) ? panose : undefined,
+    openTypeOS2TypoLineGap: os2.sTypoLineGap || undefined,
+    openTypeOS2WinAscent: os2.usWinAscent || undefined,
+    openTypeOS2WinDescent: os2.usWinAscent ? os2.usWinDescent : undefined,
+    openTypeHheaAscender: isOwnLine ? hhea.ascender : undefined,
+    openTypeHheaDescender: isOwnLine ? hhea.descender : undefined,
+    openTypeHheaLineGap: hhea.lineGap || undefined,
+    postscriptUnderlinePosition: post.underlineThickness
+      ? post.underlinePosition
+      : undefined,
+    postscriptUnderlineThickness: post.underlineThickness || undefined,
+    italicAngle: post.italicAngle || undefined,
+  }
+  return Object.fromEntries(
+    Object.entries(numbers).filter(
+      (entry): entry is [string, number | number[]] => entry[1] !== undefined
+    )
+  )
+}
+
 const buildFontInfoFromOpenTypeFont = (font: opentype.Font): FontInfo => {
   const openTypeNameRecords = cloneNameRecords(font)
   const versionText = getLocalizedName(font, 'version')
@@ -246,9 +307,12 @@ const buildFontInfoFromOpenTypeFont = (font: opentype.Font): FontInfo => {
     versionMinor: versionMatch?.[2]
       ? Number.parseInt(versionMatch[2], 10)
       : undefined,
+    sampleText: getLocalizedName(font, 'sampleText'),
+    vendorID: readVendorId(font),
     localizedNames: mergeLocalizedNames(openTypeNameRecords),
     openTypeNameRecords,
     customData: {
+      ...readFontInfoNumbers(font),
       ...(versionText ? { openTypeNameVersion: versionText } : {}),
       ...(fullName ? { openTypeNameCompatibleFullName: fullName } : {}),
     },
@@ -798,7 +862,7 @@ export const toPostScriptFontName = (familyName: string, styleName: string) => {
   return (name || 'KumikoExport').slice(0, 63)
 }
 
-interface ExportGlyphListInput {
+interface ExportGlyphListInput extends ExportStyle {
   // Masters that will be merged need the same tables.
   isSetVertically?: boolean
   fontData: Pick<
@@ -812,16 +876,6 @@ interface ExportGlyphListInput {
     | 'verticalKerningPairs'
   >
   glyphs: GlyphData[]
-  familyName?: string
-  styleName?: string
-  // OS/2 classification for exported instances (e.g. a SemiBold static instance
-  // must report usWeightClass 600, not the default 400).
-  weightClass?: number
-  widthClass?: number
-  italicAngle?: number
-  // Explicit OS/2.fsSelection bits for style linking; when omitted opentype.js
-  // derives them from weightClass/italicAngle.
-  fsSelection?: number
 }
 
 const makeNotdefGlyph = (unitsPerEm: number) => {
@@ -953,27 +1007,19 @@ export const buildExportSfntBuffer = (
 
   const familyName =
     input.familyName || input.fontData.fontInfo?.familyName || 'KumikoExport'
-  const styleName = input.styleName || 'Regular'
+  const styleName = getExportStyleName(input.fontData.fontInfo, input)
+  const postScriptName = toPostScriptFontName(
+    familyName,
+    getPostScriptStyleName(input.fontData.fontInfo, input)
+  )
   const font = new opentype.Font({
     familyName,
     styleName,
-    postScriptName: toPostScriptFontName(familyName, styleName),
+    postScriptName,
     unitsPerEm: input.fontData.unitsPerEm ?? 1000,
     ascender: 800,
     descender: -200,
     glyphs,
-    // @types/opentype.js types these OS/2 fields as strings, but the runtime
-    // (and the sfnt it writes) expects numbers; cast to satisfy the checker.
-    ...(input.weightClass
-      ? { weightClass: input.weightClass as unknown as string }
-      : {}),
-    ...(input.widthClass
-      ? { widthClass: input.widthClass as unknown as string }
-      : {}),
-    ...(input.italicAngle ? { italicAngle: input.italicAngle } : {}),
-    ...(input.fsSelection !== undefined
-      ? { fsSelection: input.fsSelection as unknown as string }
-      : {}),
   })
   // The constructor refuses an ascender or descender of 0. A descender above 0
   // comes from fonts that leave out the minus sign.
@@ -981,7 +1027,9 @@ export const buildExportSfntBuffer = (
     input.fontData.lineMetricsHorizontalLayout ?? {}
   font.ascender = ascender?.value ?? font.ascender
   font.descender = -Math.abs(descender?.value ?? font.descender)
-  const buffer = replaceFontTables(font.toArrayBuffer(), {
+  const plain = font.toArrayBuffer()
+  const buffer = replaceFontTables(plain, {
+    ...makeInfoTables(plain, { ...input, postScriptName }),
     cmap: makeCmapTable(mapCodePoints(input.glyphs, names)),
     ...((input.isSetVertically ?? isSetVertically(input.glyphs)) &&
       buildVerticalTables(input, names, glyphs)),

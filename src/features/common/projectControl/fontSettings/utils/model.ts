@@ -288,7 +288,7 @@ export const buildFontInfoFromDrafts = (
     const value = openTypeDraft[setting.key] ?? ''
     const parsed: FontInfoCustomDataValue | undefined =
       setting.type === 'number'
-        ? parseInteger(value)
+        ? parseNumber(value)
         : setting.type === 'array'
           ? parseArrayValue(value)
           : value.trim() || undefined

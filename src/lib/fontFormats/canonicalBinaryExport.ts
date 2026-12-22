@@ -17,6 +17,12 @@ import {
   exportGlyphListAsBinary,
   type BinaryFontExportFormat,
 } from '@/lib/fontFormats/fontBinaryFormat'
+import {
+  copyStyleClasses,
+  getWeightClassByName,
+  getWeightName,
+  type ExportStyle,
+} from '@/lib/fontFormats/fontInfoTables'
 import { isSetVertically } from '@/lib/fontFormats/verticalMetrics'
 import { buildVariableFontWithFontTools } from '@/lib/fontFormats/variableFontExportWorkerClient'
 import {
@@ -53,6 +59,7 @@ import {
   compileManagedFontFeatures,
   needsOpenTypeFeatureCompilationForBinaryExport,
 } from '@/lib/openTypeFeatures'
+import { mapBackward, mapForward } from '@/font/fontra-ported/var-model'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import { activeLayer } from '@/domain/glyphLayer'
 import type {
@@ -131,6 +138,91 @@ const loadExportFontData = (
     : fontData
 }
 
+const getWeightAtLocation = (
+  axes: FontAxes | undefined,
+  location: Record<string, number>
+) => {
+  const axis = axes?.axes.find(({ tag }) => tag === 'wght')
+  const weight =
+    axis &&
+    (axis.name in location
+      ? mapBackward(location, [axis])[axis.name]
+      : axis.defaultValue)
+  // Some fonts measure this axis in units of their own.
+  return weight && weight >= 100 && weight <= 1000
+    ? Math.round(weight)
+    : undefined
+}
+
+const getInstanceStyle = (
+  { axes }: Pick<FontData, 'axes'>,
+  instance: FontExportInstance
+): ExportStyle => {
+  const styleName = instance.styleName || instance.name
+  return {
+    familyName: instance.familyName,
+    styleName,
+    weightClass:
+      instance.weightClass ??
+      getWeightClassByName(styleName) ??
+      getWeightAtLocation(axes, instance.location),
+    widthClass: instance.widthClass,
+    italicAngle: instance.italicAngle,
+    isBold: instance.isBold,
+    isItalic: instance.isItalic,
+  }
+}
+
+const STYLE_WORD =
+  /^(?:(?:extra|ultra|semi|demi|thin|light|normal|regular|medium|bold|black|heavy|condensed|narrow|expanded|extended|italic|oblique)+|w[1-9]|標準體?|标准体?|粗體|粗体)$/i
+
+const getSourceStyle = (
+  { axes, fontInfo }: Pick<FontData, 'axes' | 'fontInfo'>,
+  source: FontSource
+): ExportStyle => {
+  const { familyName = '', localizedNames, customData } = fontInfo ?? {}
+  if (localizedNames?.preferredSubfamily ?? localizedNames?.fontSubfamily) {
+    return {}
+  }
+  const words = (
+    source.name.startsWith(familyName)
+      ? source.name.slice(familyName.length)
+      : source.name
+  )
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+  // "NotoSansTC-Light" has a style at the end; "Default" and "Master 1" do not.
+  const name = words
+    .slice(words.findLastIndex((word) => !STYLE_WORD.test(word)) + 1)
+    .join(' ')
+  const weightClass =
+    (customData?.openTypeOS2WeightClass as number | undefined) ??
+    getWeightClassByName(name) ??
+    getWeightAtLocation(axes, source.location) ??
+    name.split(' ').map(getWeightClassByName).find(Boolean)
+  return {
+    styleName: name || (weightClass && getWeightName(weightClass)) || undefined,
+    weightClass,
+  }
+}
+
+const getDefaultStyle = (
+  fontData: Pick<FontData, 'axes' | 'exportInstances' | 'fontInfo' | 'sources'>
+): ExportStyle => {
+  const axes = fontData.axes?.axes ?? []
+  const defaults = mapForward(
+    Object.fromEntries(axes.map((axis) => [axis.name, axis.defaultValue])),
+    axes
+  )
+  const isAtDefault = ({ location }: { location: Record<string, number> }) =>
+    locationsMatch({ ...defaults, ...location }, defaults, axes)
+  const instance =
+    axes.length > 0 && fontData.exportInstances?.find(isAtDefault)
+  if (instance) return getInstanceStyle(fontData, instance)
+  const source = Object.values(fontData.sources ?? {}).find(isAtDefault)
+  return source ? getSourceStyle(fontData, source) : {}
+}
+
 export const exportCanonicalProjectAsBinary = async (
   input: {
     projectId: string
@@ -157,6 +249,7 @@ export const exportCanonicalProjectAsBinary = async (
   const defaultMasterId = getDefaultMasterId(fontData, glyphs)
 
   return exportGlyphListAsBinary({
+    ...getDefaultStyle(fontData),
     fontData: {
       ...fontData,
       kerningPairs: getMasterKerningPairs(fontData, defaultMasterId),
@@ -233,33 +326,11 @@ export const exportCanonicalProjectInstanceAsBinary = async (
     },
     glyphs: baked.glyphs,
     format: input.format,
-    familyName: instance.familyName,
-    styleName: instance.styleName || instance.name,
-    weightClass: instance.weightClass,
-    widthClass: instance.widthClass,
-    italicAngle: instance.italicAngle,
-    fsSelection: styleLinkingFsSelection(instance),
+    ...getInstanceStyle(fontData, instance),
   })
 }
 
 const blobToArrayBuffer = (blob: Blob) => blob.arrayBuffer()
-
-// OS/2.fsSelection bits. Returns undefined when no style linking is set so the
-// binary exporter falls back to deriving bits from weightClass/italicAngle.
-const FS_SELECTION_ITALIC = 0x01
-const FS_SELECTION_BOLD = 0x20
-const FS_SELECTION_REGULAR = 0x40
-const styleLinkingFsSelection = (
-  instance: Pick<FontExportInstance, 'isBold' | 'isItalic'>
-): number | undefined => {
-  if (!instance.isBold && !instance.isItalic) {
-    return undefined
-  }
-  let selection = 0
-  if (instance.isBold) selection |= FS_SELECTION_BOLD
-  if (instance.isItalic) selection |= FS_SELECTION_ITALIC
-  return selection === 0 ? FS_SELECTION_REGULAR : selection
-}
 
 // Pass axes through unchanged: discrete `values` are now serialized as a
 // designspaceLib-compatible `values` attribute so varLib treats the axis as
@@ -607,11 +678,9 @@ export const exportCanonicalProjectAsVariableOtf = async (
   const defaultLocation = Object.fromEntries(
     axes.map((axis) => [axis.name, axis.defaultValue])
   )
-  if (
-    !regularSources.some((source) =>
-      locationsMatch(source.location, defaultLocation, axes)
-    )
-  ) {
+  const isDefaultSource = (source: FontSource) =>
+    locationsMatch(source.location, defaultLocation, axes)
+  if (!regularSources.some(isDefaultSource)) {
     throw new Error('Variable OTF 匯出需要一個位於軸預設值的 default source。')
   }
   const variableSources = getVariableMasterSources(regularSources, glyphs, axes)
@@ -652,6 +721,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
           )
         )))
   const familyName = fontData.fontInfo?.familyName || project.title || 'Kumiko'
+  const style = getDefaultStyle(fontData)
   const variableBuildMasterNames = makeVariableBuildMasterNames(
     familyName,
     variableSources
@@ -723,8 +793,8 @@ export const exportCanonicalProjectAsVariableOtf = async (
         },
         glyphs: master.glyphs,
         format: 'otf',
-        familyName: master.buildNames.familyName,
-        styleName: master.buildNames.styleName,
+        ...style,
+        familyName,
         isSetVertically: hasVerticalMetrics,
       })
       return {
@@ -758,10 +828,15 @@ export const exportCanonicalProjectAsVariableOtf = async (
       `無法建立 Variable OTF（fontTools varLib 合併失敗）：${detail}`
     )
   })
+  const defaultIndex = regularSources.findIndex(isDefaultSource)
+  const styledBuffer = copyStyleClasses(
+    masters[defaultIndex].fontBuffer,
+    variableBuffer
+  )
   const compiledBuffer = shouldCompileFeaturesBeforeVariableBuild
-    ? variableBuffer
+    ? styledBuffer
     : await compileManagedFontFeatures(
-        variableBuffer,
+        styledBuffer,
         fontData.openTypeFeatures,
         {
           kerningGroups: fontData.kerningGroups,
