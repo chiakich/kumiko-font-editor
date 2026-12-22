@@ -91,11 +91,6 @@ const describeBody = (
         title: `${basisPrefix(reason)}，字面偏${high ? '高' : '矮'}`,
         action: `將字面高度${high ? '壓低' : '加高'}約 ${delta}`,
       }
-    case 'face:aspect':
-      return {
-        title: `字面比例偏${high ? '扁寬' : '瘦長'}`,
-        action: null,
-      }
     case 'gap:x':
       return {
         title: `${basisPrefix(reason)}，左右部件間隔偏${high ? '開' : '擠'}`,

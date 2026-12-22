@@ -150,6 +150,15 @@ describe('buildRobustStat / radarZScore', () => {
     expect(Math.abs(radarZScore(6, stat))).toBeGreaterThan(3)
     expect(radarZScore(14, stat)).toBeLessThan(2)
   })
+
+  it('treats a value that a tenth of the peers share as ordinary', () => {
+    const values = Array.from({ length: 100 }, (_, index) =>
+      index < 85 ? 40 + (index % 11) : 90
+    )
+    const stat = buildRobustStat(values)!
+    expect(radarZScore(90, stat)).toBeLessThan(2)
+    expect(radarZScore(200, stat)).toBeGreaterThan(3)
+  })
 })
 
 const makeSquarePath = (
@@ -894,6 +903,92 @@ describe('reference interval', () => {
     expect(flagsWidth('full')).toBe(false)
     expect(flagsWidth('partial')).toBe(false)
     expect(flagsWidth('beyond')).toBe(true)
+  })
+})
+
+describe('characters that are extreme by nature', () => {
+  const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+
+  it('allows more variation the further a character is from its peers', () => {
+    const samples = Array.from({ length: 60 }, (_, index) =>
+      makeStratumSample(`peer${index}`, 700 + ((index % 5) - 2) * 4, 140000, 0)
+    )
+    samples.push(
+      makeStratumSample('narrow', 230, 140000, 0),
+      makeStratumSample('ordinary', 630, 140000, 0)
+    )
+    const radar = computeRadarFromSamples(samples, bodyBox, undefined, {
+      source: 'Synthetic residuals',
+      residualsByCharacter: {
+        narrow: { 'face:widthRatio': { value: -0.4, confidence: 1 } },
+        ordinary: { 'face:widthRatio': { value: 0, confidence: 1 } },
+      },
+    })!
+    const flagsWidth = (id: string) =>
+      radar.evaluationByGlyphId
+        .get(id)!
+        .reasons.some((reason) => reason.key === 'face:widthRatio')
+    expect(flagsWidth('narrow')).toBe(false)
+    expect(flagsWidth('ordinary')).toBe(true)
+  })
+
+  it('does not judge a flat glyph by its aspect ratio', () => {
+    const makeBar = (id: string, height: number): GlyphGeometrySample => {
+      const sample = makeStratumSample(id, 900, 80000, 0)
+      const bounds = {
+        ...sample.bounds,
+        yMin: 380 - height / 2,
+        yMax: 380 + height / 2,
+      }
+      return {
+        ...sample,
+        bounds,
+        ink: { ...sample.ink, bounds },
+      }
+    }
+    const radar = computeRadarFromSamples(
+      [
+        ...Array.from({ length: 40 }, (_, index) =>
+          makeBar(`bar${index}`, 88 + (index % 5))
+        ),
+        makeBar('一', 76),
+      ],
+      bodyBox
+    )!
+    expect(radar.suspects.some((suspect) => suspect.glyphId === '一')).toBe(
+      false
+    )
+  })
+
+  it('finds a misplaced glyph among peers with uneven natural balance', () => {
+    const residualsByCharacter: RadarReferenceData['residualsByCharacter'] = {}
+    const makePlaced = (id: string, natural: number, drift: number) => {
+      residualsByCharacter[id] = {
+        'balance:centroidY': { value: natural, confidence: 1 },
+      }
+      return makeStratumSample(
+        id,
+        700,
+        100000,
+        0,
+        'branching',
+        380 + (natural + drift) * 1000
+      )
+    }
+    const samples = Array.from({ length: 60 }, (_, index) =>
+      makePlaced(
+        `peer${index}`,
+        ((index % 7) - 3) * 0.03,
+        ((index % 5) - 2) * 0.002
+      )
+    )
+    samples.push(makePlaced('一', 0, 0.08), makePlaced('下', 0.09, 0))
+    const radar = computeRadarFromSamples(samples, bodyBox, undefined, {
+      source: 'Synthetic residuals',
+      residualsByCharacter,
+    })!
+    const suspects = radar.suspects.map((suspect) => suspect.glyphId)
+    expect(suspects).toEqual(['一'])
   })
 })
 

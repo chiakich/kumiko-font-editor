@@ -18,7 +18,6 @@ import type {
 export const RADAR_REFERENCE_FEATURE_KEYS = new Set<RadarReferenceFeatureKey>([
   'face:widthRatio',
   'face:heightRatio',
-  'face:aspect',
   'balance:centroidX',
   'balance:centroidY',
   'ink:toFace',
@@ -48,7 +47,6 @@ export const referenceFeatureKeyOf = (
 const STYLE_ADAPTIVE_REFERENCE_KEYS = new Set<RadarReferenceFeatureKey>([
   'face:widthRatio',
   'face:heightRatio',
-  'face:aspect',
   'ink:toFace',
   'gap:x',
   'gap:y',
@@ -127,15 +125,16 @@ export const referenceResidualRange = (
 export const shiftStat = (
   stat: RadarRobustStat,
   medianShift: number,
-  scaleFloor = 0
+  scaleFloor = 0,
+  spread = 0
 ): RadarRobustStat => ({
   ...stat,
   median: stat.median + medianShift,
   p10: stat.p10 + medianShift,
   p90: stat.p90 + medianShift,
-  scale: Math.max(stat.scale, scaleFloor),
-  scaleBelow: Math.max(stat.scaleBelow, scaleFloor),
-  scaleAbove: Math.max(stat.scaleAbove, scaleFloor),
+  scale: Math.hypot(Math.max(stat.scale, scaleFloor), spread),
+  scaleBelow: Math.hypot(Math.max(stat.scaleBelow, scaleFloor), spread),
+  scaleAbove: Math.hypot(Math.max(stat.scaleAbove, scaleFloor), spread),
 })
 
 export const buildReferenceStyleScales = (

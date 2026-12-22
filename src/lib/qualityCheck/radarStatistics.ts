@@ -9,6 +9,7 @@ import type {
 
 const MAD_TO_SIGMA = 1.4826
 const IQR_TO_SIGMA = 1 / 1.349
+const DECILE_TO_SIGMA = 1 / 1.2816
 const MIN_WINDOW_SIZE = 40
 const MAX_WINDOW_SIZE = 150
 const WINDOW_STRIDE_DIVISOR = 3
@@ -44,7 +45,12 @@ const oneSidedScale = (
   }
   const sideMad = quantileOf(deviations, 0.5)
   if (sideMad > 0) {
-    return sideMad * MAD_TO_SIGMA
+    // The MAD misses long tails; the middle 80% of peers is ordinary.
+    const tail = quantileOf(sorted, side === 'below' ? 0.1 : 0.9)
+    return Math.max(
+      sideMad * MAD_TO_SIGMA,
+      Math.abs(tail - median) * DECILE_TO_SIGMA
+    )
   }
   // Most peers share one value (no gap at all); ask the ones that differ.
   const distinct = deviations.filter((deviation) => deviation > 0)
@@ -101,6 +107,9 @@ export const glyphComplexity = (
   unitsPerEm: number
 ) => (ink.strokeWidth ? ink.inkArea / ink.strokeWidth / unitsPerEm : 0)
 
+export const correctedStatKey = (featureKey: string) =>
+  `${featureKey}~corrected`
+
 export interface GlyphFeatureEntry {
   sample: GlyphGeometrySample
   complexity: number
@@ -110,12 +119,17 @@ export interface GlyphFeatureEntry {
 /**
  * 放置類特徵：邊距與重心描述的是「字放在字身框的哪裡」，
  * 排印慣例（部件形式、間距形式）因字體而異，參考字體單獨不可信，
- * 同儕統計也會被天生特殊的字誤導。這類特徵要兩把尺同向才算異常。
+ * 同儕統計也會被天生特殊的字誤導。邊距要兩把尺同向才算異常；
+ * 重心則先扣掉每個字的自然偏移，再和同樣扣過的同儕比。
  * 形狀類特徵先經目前字體的 style scale／error 校正，再平移期待值。
  */
 
 export const buildStrata = (
-  glyphFeatures: GlyphFeatureEntry[]
+  glyphFeatures: GlyphFeatureEntry[],
+  naturalOffsetOf?: (
+    character: string,
+    feature: RadarFeatureValue
+  ) => number | null
 ): RadarStrata => {
   const sorted = [...glyphFeatures].sort(
     (left, right) => left.complexity - right.complexity
@@ -149,6 +163,16 @@ export const buildStrata = (
               character: entry.sample.character,
             })
             entriesByKey.set(statKey, values)
+          }
+          const offset = naturalOffsetOf?.(entry.sample.character, feature)
+          if (offset !== null && offset !== undefined) {
+            const key = correctedStatKey(feature.key)
+            const values = entriesByKey.get(key) ?? []
+            values.push({
+              value: feature.value - offset,
+              character: entry.sample.character,
+            })
+            entriesByKey.set(key, values)
           }
         }
       }
