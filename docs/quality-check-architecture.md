@@ -81,8 +81,12 @@
 複雜度定義為：
 
 ```ts
-glyphComplexity = sqrt(inkArea) / unitsPerEm
+glyphComplexity = inkArea / strokeWidth / unitsPerEm
 ```
+
+也就是**筆畫總長**。早期用墨水面積開根號，但畫太粗的字墨多，會被當成「更複雜的字」去跟更黑的字比；畫太細則相反。粗細錯誤因此被自己抵消，整字粗細差 20% 幾乎抓不到。筆畫總長不隨粗細改變，字會留在正確的同儕裡。
+
+Noto residual 資料仍是用舊定義分窗建置的。residual 是相對值，改用新定義重建另一份參考資料實測，誤報與召回的差異都在 1 個百分點內，所以暫不重建。
 
 `RadarStrata.windows` 會依複雜度排序後建立重疊滑動視窗：
 
@@ -100,12 +104,15 @@ glyphComplexity = sqrt(inkArea) / unitsPerEm
 ```ts
 referenceResidual = referenceGlyphFeature - referencePeerMedian
 expectedFeature =
-  currentPeerMedian + referenceResidual * confidence * referenceStyleScale
+  currentPeerMedian +
+  [referenceResidual * referenceStyleScale .. referenceResidual]
 ```
+
+期待值是一段**區間**，不是一個點：從「目前字體學到的幅度」到「參考字體的完整幅度」之間都算自然，超出任一端才算偏離。早期版本把 `confidence`（0.75）和 `referenceStyleScale`（方體約 0.7–0.8）連乘，等於打了兩次折，天生就窄的字（月、肖、胃）只補償到一半多一點，成為優質字體上最常見的誤報來源。現在 `confidence` 只當擬合權重，以及共同字不足、學不到 style scale 時的替代值。
 
 也就是說，參考字體只提供「這個字相對同儕的自然偏移」。目前字體自己的整體風格仍由 `currentPeerMedian` 決定；`referenceStyleScale` 則從目前字體數千個共同字 robust fit，描述這套字沿用參考字逐字差異的幅度。一般方體可能接近 1，窄體或高度風格化字體可以自動收縮到接近 0，不用靠辨識字體名稱或預設「窄體模式」。
 
-風格縮放只套用形狀類 residual。每個 feature 至少要有 100 個有效共同字，使用三輪 Huber IRLS 擬合通過原點的 slope，降低少量畫壞字與參考特例的影響；樣本不足時維持 1。系統也保存映射後 residual 的 robust error，作為 reference z-score 的額外尺度下限。這表示即使平均縮放可以對齊，只要兩套字在逐字決策上仍常不一致，reference 尺就會自動降低自信。
+風格縮放只套用形狀類 residual。每個 feature 至少要有 100 個有效共同字，使用三輪 Huber IRLS 擬合通過原點的 slope，降低少量畫壞字與參考特例的影響；樣本不足時改用 `confidence`。系統也保存映射後 residual 的 robust error，作為 reference z-score 的額外尺度下限。這表示即使平均縮放可以對齊，只要兩套字在逐字決策上仍常不一致，reference 尺就會自動降低自信。
 
 例如「人」如果在參考資料中比同複雜度字的視覺重心自然低 4% UPM，而目前這套字的同儕重心本來就整體偏低 5% UPM，系統會把「人」的期待重心放在約 -9% UPM。若設計師正在做一套重心偏低的字體，這個設計方向會被同儕尺吸收；「人」不會只因為低於幾何中央就全部被警告。只有當「人」比「目前字體風格 + 參考結構偏移」還要更低時，才會顯示重心偏低的建議。
 
@@ -141,12 +148,12 @@ pnpm data:quality-reference [font-path-or-url] [output-json]
 
 1. 主執行緒用 `resolveFontGlyphs(fontData)` 把 store glyph/layer 轉成純資料 `ResolvedFont`。這是唯一能碰 store 的步驟。
 2. Worker 執行 `runPopulationAnalysis(resolvedFont)`。
-3. `buildFontGeometrySamples` 走訪所有漢字 glyph。
+3. `buildFontGeometrySamples` 走訪所有漢字 glyph，但略過 `艹`、`宀`、`扌`、`灬` 這類**部件字形**（`isPartFormCharacter`）。它們天生偏向一側、不會單獨出現在內文，早期版本的風險榜前十名常有一半以上是它們。
 4. 每個 glyph 的 component 遞迴展開，closed path 轉成 polygon。
 5. 同一份 polygon 產出：
    - `bounds`：真實外框。
    - `sides`：四邊 framing / branching 分類與 bearing。
-   - `ink`：墨量、重心、密度分布。
+   - `ink`：墨量、重心、平均筆畫粗細、投影空帶。
 
 這樣可以避免結構分析、radar、墨量分析各自攤平一次，尤其大字體不會在主執行緒反覆卡住。
 
@@ -187,10 +194,19 @@ bearing 的座標定義：
 
 - **boundary**：四邊 bearing，key 形如 `bearing:left:framing`。同時用對側類型做 cohort，避免左框右枝和左右皆框的字混在一起。
 - **proportion**：`face:widthRatio`、`face:heightRatio`、`face:aspect`。依左右／上下框架數分 cohort。
-- **ink**：`ink:toFace`、`ink:toEm`、`ink:spreadX`、`ink:spreadY`。
+- **ink**：`ink:toFace`、`ink:toEm`、`ink:stroke`、`part-stroke:x` / `part-stroke:y`。
 - **balance**：`bearing:symmetryH`、`balance:centroidX`、`balance:centroidY`。
 
 proportion 另含**投影間隙** `gap:x` / `gap:y`：把輪廓線段投影到軸向 bin，取字面內最寬「無墨空帶」相對字面的比例（封閉輪廓在某列有墨，邊界必穿過該列，故無線段跨越＝真空帶）。左右／上下部件被拉開時，外框、邊距、重心可能都不動，只有這個特徵會動——它是整字聚合特徵抓不到的失效模式。州、三這類天生大間隙的字由 style-adapted reference residual 吸收。
+
+ink 裡直接量粗細的有兩個：
+
+- `ink:stroke` 是**平均筆畫粗細**。把每個實心輪廓看成一條兩端收筆的長條、每個挖空看成把長條接回成環，用面積與周長就能解出筆寬，不需要辨識筆畫。
+- `part-stroke:x` / `part-stroke:y` 是左右或上下兩個部件的**粗細比**，用來找「複製來的部件沒有跟著調粗細」。它先跟相同左部件／上部件的字比，樣本不足再退回同軸結構。
+
+這兩個特徵沒有參考字體 residual，而字形天生就有差異（點多的字偏粗、框多的字偏細），所以 `|z|` 會先扣 1 再計分。
+
+早期的 `ink:spreadX` / `ink:spreadY`（墨水分布寬度）已移除：它沒有參考資料可以校正，也給不出設計師能動手做的建議，在優質字體上幾乎只產生誤報。
 
 proportion 也含**語意部件介面間距** `part-gap:x` / `part-gap:y`。`partSpacingMetrics.ts` 從 GlyphWiki 直接組成資料辨識兩部件的左右／上下配置，以語意分界將攤平輪廓分到兩側，再沿兩部件共同覆蓋的 64 條 scanline 計算相向邊緣距離，取中位數正規化到字面。它跟全域投影空帶的差別是：少量橫筆跨過部件介面時，其他 scanline 仍可量到真正間距。
 
@@ -199,7 +215,9 @@ proportion 也含**語意部件介面間距** `part-gap:x` / `part-gap:y`。`par
 部件介面間距使用兩層基準：
 
 - **批次檢查**：優先和相同左部件／上部件的字比較，樣本不足退回同軸結構。因單一參考字體沒有這項 residual，peer z 另做保守收縮，避免成熟字體的天然部件差異變成誤報。
-- **編輯即時檢查**：母體快照保留同一 glyph 的 `partSpacing`，目前字和編輯前快照直接比較。這條 `basis: 'baseline'` 的尺不必猜「語」天生應留多少空間，能對小幅部件移動保持敏感。
+- **編輯即時檢查**：母體快照保留同一 glyph 的 `partSpacing`，目前字和編輯前快照直接比較。這條 `basis: 'baseline'` 的尺不必猜「語」天生應留多少空間，能對小幅部件移動保持敏感。整體調粗細時相向邊緣也會移動，所以比較前會先扣掉兩側筆寬的變化，避免把「調細」說成「部件拉開」。
+
+挖空輪廓一律跟著它所屬的實心輪廓分到同一側，否則「貝」裡的空格會被分到上方部件，間距與粗細都會算錯。
 
 ### Raster mask 分件原型
 
@@ -229,12 +247,14 @@ raster 對所有有語意配置的字都能產生量測，也完全消除負 gap
 
 每個 feature 的比較基準是**複雜度同儕視窗**（每個 feature/cohort 至少 20 個樣本才成立），若該字有 reference residual，再依特徵類別套用不同的信任規則：
 
-- **形狀類**（`face:*`、`ink:toFace`）：reference residual 先乘目前字體學到的 style scale，並以映射誤差擴張不確定範圍，再取代同儕中位（`basis: 'reference'`）。這讓「冑本來就窄」仍能得到結構校正，但 Road Font／中明體不必完整沿用 Noto 的逐字寬度振幅。
+- **形狀類**（`face:*`、`ink:toFace`）：以 `[residual × style scale, residual]` 的區間取代同儕中位（`basis: 'reference'`），並以映射誤差擴張不確定範圍；落在區間內不算異常，超出時取偏離較小的一端。這讓「冑本來就窄」仍能得到結構校正，但 Road Font／中明體不必完整沿用 Noto 的逐字寬度振幅。
 - **放置類**（四邊 bearing、`balance:centroid*`）：**兩把尺同向才算異常**——同儕 z 與 reference z 同號時取 |z| 較小者，異號時歸零。單一參考字體的排印慣例（部件置中方式、特定字的留白分配）不足以定罪，天生放置特殊的字也不因偏離同儕被誤殺。
+
+cohort 湊不滿 20 個樣本時，邊距、長寬比、間隙與字面墨量會退回同視窗**不分框架型**的統計，並把 z 乘 0.8。比較對象混了不同外型，結論要打折，但對剛起步的字庫來說，粗一點的尺比完全不量好。
 
 統計使用 robust median / MAD，並針對偏態分布使用 double-MAD：高於 median 與低於 median 各自有尺度。這是因為邊距分布常常不是對稱鐘形分布，單一尺度會高估長尾側、低估短尾側。
 
-尺度另有**感知下限**（scale floor）：母體高度一致時 MAD 會縮到肉眼無法分辨的量級，把毫無視覺意義的差異放大成極端 z 值。邊距下限 1% UPM、置中偏移 1.5% UPM、比例類 1%、長寬比 0.02。低於這些量級的偏差在字身框尺度下難以目視分辨，不產生建議。
+尺度另有**感知下限**（scale floor）：母體高度一致時 MAD 會縮到肉眼無法分辨的量級，把毫無視覺意義的差異放大成極端 z 值。邊距下限 1% UPM、置中偏移 1.5% UPM、比例類 1%、長寬比 0.02、筆畫粗細 0.1% UPM、部件粗細比 0.03。低於這些量級的偏差在字身框尺度下難以目視分辨，不產生建議。
 
 peer-mismatch 折扣（字的複雜度離視窗中心越遠，z 越收縮）只適用尺寸類特徵（boundary/proportion/ink）：延伸性讓字面大小、邊距、墨量本來就隨複雜度變動，複雜度不匹配才會讓比較失真。balance 維度不折扣——置中與重心不隨複雜度共變，簡單字也該放對位置，而且畫壞的字複雜度本身常是偏的，折扣會遮蔽它的置中錯誤。
 
@@ -243,6 +263,7 @@ peer-mismatch 折扣（字的複雜度離視窗中心越遠，z 越收縮）只�
 - `|z| > 2` 才列為 reason。
 - `|z| >= 2.5` 才計入維度離群。
 - 單一 feature 的 `|z|` 封頂為 8，避免極端字以天文數字霸佔排序。
+- 總分 `score >= RADAR_SUSPECT_SCORE`（1）才算可疑字。modal 排名、範圍檢查的離群數，以及編輯頁卡片的橘色標籤都用同一條線；未達門檻的輕微差異在卡片上仍會列出，但標示為可以不處理。
 - 同一維度多個 feature 只取最大偏離計分，避免「字面偏小」同時疊加邊距、比例、密度造成重複懲罰。
 - `RadarReason.basis` 會標記建議來自 `peers`、`reference` 或 `baseline`，UI 文案會顯示「複雜度相近的字」、「參考結構校正值」或「編輯前的字形」。
 
@@ -265,10 +286,34 @@ QUALITY_CALIBRATION=1 pnpm vitest run test/qualityCheck/radarCalibration.test.ts
 
 兩個量測目標：
 
-- **誤報率**：優質字體被列為可疑的比例要低。加入 reference style adaptation 後，金萱為 2.40%、LINE Seed 為 1.66%、Road Font 為 3.21%，中明體兩個 TTC face 都是 3.82%。Road Font 的 `face:widthRatio` style scale 自動學到 0.422（固定 residual 版本為 5.40% suspect），中明體為 0.312；金萱與 LINE Seed 分別為 0.805、0.687。中明體兩個 face 的漢字輪廓與指標相同，差異主要不在漢字區。
-- **召回率**：除了整體右移 6% UPM、字面縮小 15%、直接竄改 gap 到字面 30% 的舊測試，現在會依 GlyphWiki 語意分界真的把兩側輪廓各向外移 1% UPM，再完整重算 bounds、ink、side 與 part spacing。金萱 199/200、LINE Seed 200/200、Road Font 200/200 被列為 suspect；三套分別有 199/200、200/200、199/200 給出正確的 `part-gap` baseline 理由。
+- **誤報率**：優質字體被列為可疑的比例要低。
+- **召回率**：把正常字做歪（移動、縮放、調粗細、拉開部件），重算幾何後應該被抓到。
 
-修改評分邏輯時應重跑校正，確認兩個數字沒有回退。
+harness 會檢查整體右移 6% UPM、字面縮小 15%、gap 拉到字面 30%、粗細 ±25%，以及依語意分界把兩側輪廓各外移 1% UPM，五項都要求 80% 以上。
+
+最近一次調整以四套字體調參數（翔鶴黑體、金萱、宋體 TC、冬青黑體），另外四套只用來驗收（蘋方 TC、ヒラギノ明朝、ヒラギノ丸ゴ、圓體 TC）：
+
+| 量測                                        | 調參字體，前 → 後   | 驗收字體，前 → 後   |
+| ------------------------------------------- | ------------------- | ------------------- |
+| 誤報：modal 可疑字                          | 1.5–3.2% → 1.0–2.8% | 1.8–2.8% → 1.2–2.4% |
+| 誤報：編輯卡片橘色標籤（未編輯的字）        | 12–20% → 1.0–2.8%   | 12–16% → 1.2–2.4%   |
+| 召回：整字細 20%                            | 4% → 82%            | 4% → 83%            |
+| 召回：整字粗 20%                            | 7% → 82%            | 8% → 87%            |
+| 召回：單一部件粗 30%                        | 15% → 71%           | 16% → 78%           |
+| 召回：字面縮小 6%                           | 81% → 82%           | 79% → 86%           |
+| 召回：整體左右移 4% UPM                     | 81% → 79%           | 87% → 82%           |
+| 召回：部件拉開 3% UPM（批次，無編輯前基準） | 43% → 39%           | 46% → 41%           |
+
+最後兩列是代價：誤報變少的同時，小幅移位也比較不容易進榜。編輯時有編輯前基準，部件拉開 1% UPM 仍有約 94% 會提示。
+
+已知限制：
+
+- 筆畫粗細對比強的字體，粗細 ±20% 的召回較低（宋體約五成、金萱約六成）。
+- 單一筆畫移位幾乎抓不到（移 4% UPM 只有約一成），因為所有特徵都是整字或部件層級的聚合值。
+- 字數未滿 300（`RADAR_RELIABLE_SAMPLES`）時許多 cohort 還湊不滿；60–100 字的召回約六成多，30 字約四成。UI 會提示「沒有提示不代表沒有問題」。
+- 重疊而未合併的筆畫，墨量會重複計算。
+
+修改評分邏輯時應重跑校正，確認兩個數字沒有回退；也要看一次風險榜前幾名的圖，比例正常不代表排在最前面的字合理。
 
 ## 編輯頁怎麼使用這把尺
 

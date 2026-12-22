@@ -290,6 +290,24 @@ const scaleSampleFace = (
   }
 }
 
+const scaleStrokeWeight = (
+  sample: GlyphGeometrySample,
+  factor: number
+): GlyphGeometrySample => {
+  const scale = (value: number | null) =>
+    value === null ? null : value * factor
+  return {
+    ...sample,
+    ink: {
+      ...sample.ink,
+      inkArea: sample.ink.inkArea * factor,
+      inkToFaceRatio: scale(sample.ink.inkToFaceRatio),
+      inkToEmRatio: scale(sample.ink.inkToEmRatio),
+      strokeWidth: scale(sample.ink.strokeWidth),
+    },
+  }
+}
+
 const movePartsOutward = (
   sample: GlyphGeometrySample,
   polygons: ReturnType<typeof openTypePathToPolygons>,
@@ -398,6 +416,7 @@ describe.runIf(enabled)('radar calibration on good-quality fonts', () => {
       let shiftCaught = 0
       let shrinkCaught = 0
       let gapCaught = 0
+      let weightCaught = 0
       for (const sample of candidates) {
         const shifted = evaluateSampleAgainstRadar(
           shiftSampleRight(sample, Math.round(upm * 0.06)),
@@ -423,13 +442,24 @@ describe.runIf(enabled)('radar calibration on good-quality fonts', () => {
         if (widened.score >= RADAR_SUSPECT_SCORE) {
           gapCaught += 1
         }
+        for (const factor of [0.75, 1.25]) {
+          const reweighted = evaluateSampleAgainstRadar(
+            scaleStrokeWeight(sample, factor),
+            radar,
+            bodyBox
+          )
+          if (reweighted.score >= RADAR_SUSPECT_SCORE) {
+            weightCaught += 0.5
+          }
+        }
       }
       console.log(
-        `${fontFile} recall: shift ${shiftCaught}/${candidates.length}, shrink ${shrinkCaught}/${candidates.length}, gap ${gapCaught}/${candidates.length}`
+        `${fontFile} recall: shift ${shiftCaught}/${candidates.length}, shrink ${shrinkCaught}/${candidates.length}, gap ${gapCaught}/${candidates.length}, weight ±25% ${weightCaught}/${candidates.length}`
       )
       expect(shiftCaught / candidates.length).toBeGreaterThan(0.8)
       expect(shrinkCaught / candidates.length).toBeGreaterThan(0.8)
       expect(gapCaught / candidates.length).toBeGreaterThan(0.8)
+      expect(weightCaught / candidates.length).toBeGreaterThan(0.8)
 
       // 真實輪廓擾動：依語意分界把兩側 contour 各向外移 1% UPM，
       // 再完整重算幾何；不能只竄改 sample.gapX。
