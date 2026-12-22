@@ -82,7 +82,7 @@ export const getMasterName = (
   const explicit =
     asString(master.name) ??
     asString(master.customName) ??
-    [asString(master.weight), asString(master.width), asString(master.custom)]
+    [asString(master.width), asString(master.weight), asString(master.custom)]
       .filter(Boolean)
       .join(' ')
   if (explicit) {
@@ -127,6 +127,8 @@ const resolveAxisDefs = (
       }
     })
   }
+
+  if (isG3) return []
 
   const defs: AxisDef[] = []
   for (const g2Field of G2_AXIS_FIELDS.slice(0, 3)) {
@@ -1084,7 +1086,13 @@ export const buildFontDataFromGlyphsDocument = (
   const masters = asArray((document as Raw).fontMaster).map(asRecord)
   const axisDefs = resolveAxisDefs(document, masters)
 
-  const axisNames = axisDefs.map(({ name }) => name)
+  // Glyphs 2 reads by the position of its own fields.
+  const axisNames = axisDefs.some(({ g2Field }) => g2Field)
+    ? G2_AXIS_FIELDS.map(
+        (field) =>
+          axisDefs.find(({ g2Field }) => g2Field === field)?.name ?? null
+      )
+    : axisDefs.map(({ name }) => name)
 
   const masterEntries = masters.map((master, index) => {
     const id = getGlyphsMasterId(master, index)
@@ -1168,7 +1176,12 @@ export const buildFontDataFromGlyphsDocument = (
       const isMaster = masterIdSet.has(layerId)
       const { braceLocation = null, bracketAxisRules = null } = isMaster
         ? {}
-        : readGlyphsLayerPlace(rawLayer, axisNames, formatVersion)
+        : readGlyphsLayerPlace(
+            rawLayer,
+            axisNames,
+            formatVersion,
+            associated ? sources[associated]?.location : undefined
+          )
       const content = parseLayerContent(rawLayer)
       // A master layer is keyed by its master id so getGlyphLayer(glyph, masterId)
       // and the store's master switcher resolve it; backup layers keep their own id.

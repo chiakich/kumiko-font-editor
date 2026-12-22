@@ -644,3 +644,235 @@ features = ( { code = "sub A B by AB;\\n"; tag = liga; }, { code = ""; disabled 
     (parse(text).featurePrefixes as unknown[])[0]
   )
 })
+
+const small = (masters: string, layers: string, fields = '') => `{
+${fields}
+familyName = Small;
+fontMaster = ( ${masters} );
+glyphs = ( { glyphname = A; layers = ( ${layers} ); unicode = 0041; } );
+unitsPerEm = 1000;
+versionMajor = 1;
+versionMinor = 0;
+}`
+const plain = (id: string, fields = '') =>
+  `{ layerId = "${id}"; associatedMasterId = "${id}"; width = 500; ${fields} }`
+const special = (id: string, master: string, name: string) =>
+  `{ associatedMasterId = "${master}"; layerId = "${id}"; name = "${name}"; width = 500; }`
+const layersIn = (text: string) =>
+  parse(text).glyphs![0].layers as Record<string, unknown>[]
+const convert = async (text: string, id: string, to: 2 | 3) => {
+  await save(text, id)
+  return exportAs(id, to)
+}
+
+it('takes axes that a layer does not mention from its master', async () => {
+  const text = small(
+    '{ id = a; weightValue = 50; }, { id = b; weightValue = 50; widthValue = 1000; }',
+    [
+      plain('a'),
+      plain('b'),
+      special('x', 'a', '{75}'),
+      special('y', 'b', '{75}'),
+    ].join(', ')
+  )
+  const { layers } = (await read(text)).fontData.glyphs.A
+  expect(layers!.x.braceLocation).toEqual({ Weight: 75, Width: 100 })
+  expect(layers!.y.braceLocation).toEqual({ Weight: 75, Width: 1000 })
+  const converted = layersIn(await convert(text, 'brace-width', 3))
+  expect(converted[3].attributes).toEqual({ coordinates: [75, 1000] })
+  const same = layersIn(await exportAs('brace-width', 2))
+  expect(same.map(({ name }) => name).slice(2)).toEqual(['{75}', '{75}'])
+})
+
+it('reads and writes Glyphs 2 axes by position', async () => {
+  const text = small(
+    '{ id = a; weightValue = 50; }, { customValue = 80; id = b; weightValue = 90; }',
+    [plain('a'), plain('b'), special('x', 'a', 'mid {70, 100, 50}')].join(', ')
+  )
+  const { fontData } = await read(text)
+  expect(fontData.glyphs.A.layers!.x.braceLocation).toEqual({
+    Weight: 70,
+    Custom: 50,
+  })
+  const document = parse(await convert(text, 'position', 2))
+  expect(document.fontMaster).toEqual(parse(text).fontMaster)
+  expect(document.customParameters).toEqual([])
+  expect(
+    (document.glyphs![0].layers as Record<string, unknown>[])[2].name
+  ).toBe('mid {70, 100, 50}')
+})
+
+it('lists the axes for Glyphs 2 when they are in another order', async () => {
+  const text = `{
+.formatVersion = 3;
+axes = ( { name = Width; tag = wdth; }, { name = Weight; tag = wght; } );
+fontMaster = (
+{ axesValues = ( 75, 400 ); id = a; name = Regular; },
+{ axesValues = ( 100, 700 ); id = b; name = Bold; }
+);
+glyphs = ( { glyphname = A; layers = ( ${plain('a')}, ${plain('b')},
+{ associatedMasterId = a; attributes = { coordinates = ( 75, 500 ); }; layerId = x; name = b; width = 1; },
+{ associatedMasterId = a; attributes = { axisRules = ( { min = 90; } ); }; layerId = y; name = c; width = 1; },
+{ associatedMasterId = a; layerId = z; name = "Test [2]"; width = 1; } ); } );
+unitsPerEm = 1000;
+}`
+  const converted = await convert(text, 'order', 2)
+  expect(parse(converted).customParameters).toEqual([
+    {
+      name: 'Axes',
+      value: [
+        { Name: 'Width', Tag: 'wdth' },
+        { Name: 'Weight', Tag: 'wght' },
+      ],
+    },
+  ])
+  const { fontData } = await read(converted)
+  expect(Object.values(fontData.sources!).map((s) => s.location)).toEqual([
+    { Width: 75, Weight: 400 },
+    { Width: 100, Weight: 700 },
+  ])
+  const { x, y, z } = fontData.glyphs.A.layers!
+  expect(x.braceLocation).toEqual({ Width: 75, Weight: 500 })
+  expect(y.bracketAxisRules).toEqual({ Width: { min: 90 } })
+  expect([z.type, z.name]).toEqual(['backup', 'Test (2)'])
+})
+
+it('leaves masters of older projects as the file had them', async () => {
+  const text = small(
+    '{ id = a; }, { customValue = 50; id = b; weightValue = 90; }',
+    [plain('a'), plain('b')].join(', ')
+  )
+  await save(text, 'old-custom', (fontData) => ({
+    ...fontData,
+    sources: Object.fromEntries(
+      Object.values(fontData.sources!).map((source) => [
+        source.id,
+        {
+          ...source,
+          location: {
+            ...source.location,
+            Custom: source.location.Custom || 100,
+          },
+        },
+      ])
+    ),
+  }))
+  expect(parse(await exportAs('old-custom', 2)).fontMaster).toEqual(
+    parse(text).fontMaster
+  )
+})
+
+it('converts the metrics, angle and classes of each master', async () => {
+  const text = small(
+    `{ ascender = 800; capHeight = 700; descender = -200; id = a; italicAngle = 11; weight = Light; weightValue = 20; width = Condensed; xHeight = 517; },
+{ ascender = 810; capHeight = 700; descender = -210; id = b; weightValue = 90; xHeight = 547; }`,
+    [plain('a'), plain('b')].join(', '),
+    `instances = ( { interpolationWeight = 90; name = Bold; weightClass = Bold; widthClass = Condensed; } );`
+  )
+  const converted = parse(await convert(text, 'metrics', 3))
+  expect(converted.fontMaster).toMatchObject([
+    {
+      name: 'Condensed Light',
+      metricValues: [
+        { pos: 800 },
+        { pos: 700 },
+        { pos: 517 },
+        {},
+        { pos: -200 },
+        { pos: 11 },
+      ],
+    },
+    {
+      name: 'Regular',
+      metricValues: [
+        { pos: 810 },
+        { pos: 700 },
+        { pos: 547 },
+        {},
+        { pos: -210 },
+        {},
+      ],
+    },
+  ])
+  expect(converted.instances).toMatchObject([
+    { axesValues: [90], weightClass: 700, widthClass: 3 },
+  ])
+  const back = parse(
+    await convert(await exportAs('metrics', 3), 'metrics-back', 2)
+  )
+  expect(back.fontMaster).toMatchObject([
+    { italicAngle: 11, xHeight: 517 },
+    { descender: -210, xHeight: 547 },
+  ])
+  expect(back.instances).toMatchObject([
+    { weightClass: 'Bold', widthClass: 'Condensed' },
+  ])
+})
+
+it('writes edited metrics and leaves out layers of a removed master', async () => {
+  const extra = '{ layerId = "old"; associatedMasterId = "m-2"; name = old; }'
+  const text = FILES[3].replace(
+    '{ layerId = "m-2"; width = 600; }',
+    (layer) => `${layer}, ${extra}`
+  )
+  await save(text, 'removed', (fontData) => {
+    const [light] = Object.values(fontData.sources!)
+    return {
+      ...fontData,
+      sources: {
+        [light.id]: {
+          ...light,
+          lineMetricsHorizontalLayout: { ascender: { value: 950 } },
+        },
+      },
+    }
+  })
+  const document = parse(await exportAs('removed', 3))
+  expect(document.fontMaster).toEqual([
+    {
+      ...parse(text).fontMaster![0],
+      metricValues: [
+        { pos: 950 },
+        ...(parse(text).fontMaster![0].metricValues as object[]).slice(1),
+      ],
+    },
+  ])
+  const layers = document.glyphs!.flatMap(
+    (item) => item.layers as Record<string, unknown>[]
+  )
+  expect(new Set(layers.map((item) => item.associatedMasterId))).toEqual(
+    new Set(['m-1'])
+  )
+})
+
+it('does not make up an axis for a file without any', async () => {
+  const text = `{
+.formatVersion = 3;
+fontMaster = ( { id = a; name = Regular; } );
+glyphs = ( { glyphname = A; layers = ( ${plain('a')} ); } );
+unitsPerEm = 1000;
+}`
+  const document = parse(await convert(text, 'no-axes', 3))
+  expect(document.axes).toBeUndefined()
+  expect(document.fontMaster).toEqual(parse(text).fontMaster)
+})
+
+it('gives an added master a place for the user like the others', async () => {
+  const axisLocation = (value: number) =>
+    `customParameters = ( { name = "Axis Location"; value = ( { Axis = Weight; Location = ${value}; } ); } );`
+  const text = small(
+    `{ ${axisLocation(300)} id = a; weightValue = 20; }, { ${axisLocation(700)} id = b; weightValue = 100; }`,
+    [plain('a'), plain('b')].join(', ')
+  )
+  await save(text, 'mapped', (fontData) => ({
+    ...fontData,
+    sources: {
+      ...fontData.sources,
+      c: { id: 'c', name: 'Mid', location: { Weight: 60 } },
+    },
+  }))
+  const { fontMaster } = parse(await exportAs('mapped', 2))
+  expect(fontMaster![2].customParameters).toEqual([
+    { name: 'Axis Location', value: [{ Axis: 'Weight', Location: 500 }] },
+  ])
+})

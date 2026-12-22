@@ -11,8 +11,10 @@ import {
   listSyncDirtyKumikoGlyphIds,
   loadKumikoGlyphRecords,
   loadKumikoProjectRecord,
+  loadKumikoUiValue,
   makeKumikoGlyphKey,
 } from '@/lib/project/kumikoProjectPersistence'
+import { PROJECT_METADATA_UI_KEY } from '@/lib/project/projectRepository'
 import {
   kumikoGlyphRecordToGlyphData,
   kumikoRecordsToFontData,
@@ -93,14 +95,23 @@ export async function* materializeGlyphsPackage(
 
   // Font-level fields only; glyph geometry is streamed separately below.
   const fontData = kumikoRecordsToFontData(project, [])
-  const context = makeGlyphsRecordContext(fontData, 3)
+  const metadata = await loadKumikoUiValue<Record<string, unknown>>(
+    project.projectId,
+    PROJECT_METADATA_UI_KEY
+  )
+  const documentOptions = {
+    formatVersion: 3,
+    source: getGlyphsSourceDocument(project),
+  } as const
+  const context = makeGlyphsRecordContext(fontData, metadata, documentOptions)
   const includeFontLevel = scope === 'all' || project.syncDirty === 1
 
   if (includeFontLevel) {
-    const document = createBaseGlyphsDocument(fontData, null, {
-      formatVersion: 3,
-      source: getGlyphsSourceDocument(project),
-    })
+    const document = createBaseGlyphsDocument(
+      fontData,
+      metadata,
+      documentOptions
+    )
     const fontInfoDocument = { ...document }
     delete fontInfoDocument.glyphs
     yield {

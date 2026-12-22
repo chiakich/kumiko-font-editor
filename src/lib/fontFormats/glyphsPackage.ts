@@ -259,12 +259,17 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
   packageName?: string | null
   source?: GlyphsSourceDocument
 }): Promise<GlyphsPackageBatchResult> => {
+  const options = { formatVersion: 3, source: input.source } as const
   const document = createBaseGlyphsDocument(
     input.baseFontData,
     input.projectMetadata,
-    { formatVersion: 3, source: input.source }
+    options
   )
-  const context = makeGlyphsRecordContext(input.baseFontData, 3)
+  const context = makeGlyphsRecordContext(
+    input.baseFontData,
+    input.projectMetadata,
+    options
+  )
 
   const fontInfoDocument = { ...document }
   delete fontInfoDocument.glyphs
