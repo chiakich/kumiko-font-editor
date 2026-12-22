@@ -69,6 +69,16 @@ it('writes as many glyphs as a font can have', async () => {
   const finished = withoutGlyphNames(font)
   expect(readFontTables(finished).has(GLYPH_NAMES_TABLE)).toBe(false)
 
+  const view = (tag: string) => {
+    const bytes = readFontTables(finished).get(tag)!
+    return new DataView(bytes.buffer, bytes.byteOffset)
+  }
+  const bounds = [36, 38, 40, 42].map((at) => view('head').getInt16(at))
+  expect(bounds).toEqual([0, 0, 799, 799])
+  expect(view('hhea').getUint16(10)).toBe(1099)
+  expect(view('OS/2').getInt16(2)).toBeGreaterThan(600)
+  expect(view('OS/2').getUint16(74)).toBe(799)
+
   const { fontData: read } = await importBinaryFontFile(
     new File([finished], 'full.otf')
   )

@@ -884,8 +884,9 @@ export const buildExportSfntBuffer = (
   const names = glyphs.map(({ name }) => name ?? '')
   const isCidKeyed = needsCidKeys(glyphs.length)
   if (isCidKeyed) {
-    glyphs.forEach((glyph) => {
-      glyph.name = NOTDEF
+    // opentype.js leaves glyphs called .notdef out of the font's bounds.
+    glyphs.slice(1).forEach((glyph) => {
+      glyph.name = 'space'
     })
   }
 
