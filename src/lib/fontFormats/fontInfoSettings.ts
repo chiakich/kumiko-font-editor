@@ -188,6 +188,79 @@ export const openTypeFontInfoSettings: OpenTypeFontInfoSetting[] = [
     description:
       'Ten non-negative integers for Panose categories. Fontra defaults to a sans-serif profile.',
   },
+  {
+    key: 'openTypeHheaAscender',
+    label: 'hhea ascender',
+    type: 'number',
+    defaultValue: null,
+    description:
+      'Top of a line in browsers and on Mac. Follows the ascender if empty.',
+  },
+  {
+    key: 'openTypeHheaDescender',
+    label: 'hhea descender',
+    type: 'number',
+    defaultValue: null,
+    description:
+      'Bottom of a line in browsers and on Mac. Follows the descender if empty.',
+  },
+  {
+    key: 'openTypeHheaLineGap',
+    label: 'hhea line gap',
+    type: 'number',
+    defaultValue: 0,
+    description: 'Space between lines in browsers and on Mac.',
+  },
+  {
+    key: 'openTypeOS2TypoAscender',
+    label: 'OS/2 typo ascender',
+    type: 'number',
+    defaultValue: null,
+    description: 'Follows the ascender if empty.',
+  },
+  {
+    key: 'openTypeOS2TypoDescender',
+    label: 'OS/2 typo descender',
+    type: 'number',
+    defaultValue: null,
+    description: 'Follows the descender if empty.',
+  },
+  {
+    key: 'openTypeOS2TypoLineGap',
+    label: 'OS/2 typo line gap',
+    type: 'number',
+    defaultValue: 0,
+    description: 'Space between lines in apps that use the typo values.',
+  },
+  {
+    key: 'openTypeOS2WinAscent',
+    label: 'OS/2 win ascent',
+    type: 'number',
+    defaultValue: null,
+    description: 'Top of a line in Windows apps. The highest outline if empty.',
+  },
+  {
+    key: 'openTypeOS2WinDescent',
+    label: 'OS/2 win descent',
+    type: 'number',
+    defaultValue: null,
+    description:
+      'Bottom of a line in Windows apps, above 0. The lowest outline if empty.',
+  },
+  {
+    key: 'postscriptUnderlinePosition',
+    label: 'Underline position',
+    type: 'number',
+    defaultValue: null,
+    description: 'Center of the underline, below 0.',
+  },
+  {
+    key: 'postscriptUnderlineThickness',
+    label: 'Underline thickness',
+    type: 'number',
+    defaultValue: null,
+    description: 'Thickness of the underline.',
+  },
 ]
 
 export const fontInfoUfoNameMap: Record<FontInfoGeneralKey, string> = {
