@@ -64,6 +64,12 @@ const componentTransformToSvg = (
   return `matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`
 }
 
+// Another glyph has the same masters, but backups of its own.
+export const getComponentLayerId = (layer: GlyphLayerData) =>
+  (layer.type ?? 'master') === 'master'
+    ? layer.id
+    : (layer.associatedMasterId ?? null)
+
 const buildGlyphPreviewShapes = (
   glyph: GlyphData,
   glyphMap: Record<string, GlyphData>,
@@ -97,7 +103,7 @@ const buildGlyphPreviewShapes = (
     const nestedShapes = buildGlyphPreviewShapes(
       baseGlyph,
       glyphMap,
-      layer.id,
+      getComponentLayerId(layer),
       nextVisited,
       depth + 1
     )

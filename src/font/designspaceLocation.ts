@@ -81,9 +81,13 @@ export const getDefaultMasterId = (
 ): string | null => {
   const sources = Object.values(fontData.sources ?? {})
   const layerIds = listMasterIdsWithLayers(glyphs)
-  // A font that began without sources has a "default" one that no layer names.
+  // The first master of a font that began without sources is in this layer, and
+  // no source names it. Font Settings may add a "default" one without layers.
+  const hasUnnamedMaster =
+    layerIds.has('public.default') && !fontData.sources?.['public.default']
   if (
     sources.length === 0 ||
+    hasUnnamedMaster ||
     sources.some((source) => !layerIds.has(source.id))
   ) {
     return null

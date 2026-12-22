@@ -274,15 +274,32 @@ describe('OTF import → export round-trip', () => {
     }
     expect(await exportedWidth('bold-first', boldFirst)).toBe(500)
 
-    // Font Settings names the first master "default" when a font had no sources.
-    const addedBold = variableFontData()
+    // A font that had no sources keeps its first master in this layer.
+    const added = variableFontData()
+    const unnamed = 'public.default'
+    added.glyphs.A = {
+      ...added.glyphs.A!,
+      layerOrder: [unnamed, 'Bold'],
+      layers: {
+        [unnamed]: {
+          ...added.glyphs.A!.layers!.Light!,
+          id: unnamed,
+          associatedMasterId: unnamed,
+        },
+        Bold: added.glyphs.A!.layers!.Bold!,
+      },
+    }
     const { Bold } = variableSources
-    addedBold.sources = {
+    added.sources = { Bold }
+    expect(await exportedWidth('added-bold', added)).toBe(500)
+
+    // Font Settings then names it "default", with a kerning entry.
+    added.sources = {
       default: { id: 'default', name: 'Regular', location: { Weight: 0 } },
       Bold,
     }
-    addedBold.kerningPairsByMaster = { default: [] }
-    expect(await exportedWidth('added-bold', addedBold)).toBe(500)
+    added.kerningPairsByMaster = { default: [] }
+    expect(await exportedWidth('applied-bold', added)).toBe(500)
   })
 
   it('uses CFF-safe names for variable build masters', () => {
