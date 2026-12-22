@@ -516,3 +516,31 @@ json.dumps({
     widths: [100, 125, 200],
   })
 }, 180000)
+
+it('interpolates kerning where a source has only a layer', async () => {
+  const fontData = makeFontData()
+  const middle = 'mid · {50}'
+  fontData.sources = {
+    Light: { ...fontData.sources!.Light, ufoId: 'Light.ufo' },
+    [middle]: {
+      id: middle,
+      name: middle,
+      location: { Weight: 50 },
+      ufoId: 'Light.ufo',
+    },
+    Bold: { ...fontData.sources!.Bold, ufoId: 'Bold.ufo' },
+  }
+  const { a } = fontData.glyphs
+  a!.layers![middle] = makeLayer(middle, 300)
+  a!.layerOrder!.push(middle)
+  fontData.kerningPairs = pairs('a x -20')
+  fontData.kerningPairsByMaster = {
+    Bold: pairs('a x -60'),
+    // Import reads the kerning of the UFO again for each layer.
+    [middle]: pairs('a x -20'),
+  }
+  const shape = await exportFont('layer-source', fontData)
+  expect(await shape(0, 'ax')).toEqual(['a -20', 'x 0'])
+  expect(await shape(50, 'ax')).toEqual(['a -40', 'x 0'])
+  expect(await shape(100, 'ax')).toEqual(['a -60', 'x 0'])
+}, 180000)
