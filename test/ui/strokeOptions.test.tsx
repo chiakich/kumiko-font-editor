@@ -1,0 +1,249 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useRef, useState } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('paper/dist/paper-core', () => ({ default: {} }))
+
+import { toaster } from '@/components/ui/toaster'
+import { activeLayer, type FontData, type GlyphLayerData } from '@/domain'
+import type { ToolId } from '@/features/editor/canvas/workspace/types'
+import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
+import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
+import { useSelectionResize } from '@/features/editor/resize/useSelectionResize'
+import { setKeepsStrokeWeight } from '@/lib/preferences/strokeWeightPreference'
+import { readStroke, type Stroke } from '@/lib/strokes/stroke'
+import { useStore } from '@/store'
+import { renderWithProviders } from './renderWithProviders'
+
+const LEVEL: Stroke = {
+  line: [
+    { kind: 'oncurve', x: 100, y: 300 },
+    { kind: 'oncurve', x: 500, y: 300 },
+  ],
+  weight: { x: 80, y: 60 },
+  cut: 'square',
+  startWeight: 100,
+  endWeight: 100,
+}
+const CURVE: Stroke = {
+  ...LEVEL,
+  line: [
+    { kind: 'oncurve', x: 500, y: 800 },
+    { kind: 'offcurve', x: 480, y: 500 },
+    { kind: 'offcurve', x: 380, y: 200 },
+    { kind: 'oncurve', x: 100, y: 0 },
+  ],
+}
+
+const makeLayer = (id: string): GlyphLayerData => ({
+  id,
+  name: id,
+  type: 'master',
+  associatedMasterId: id,
+  paths: [],
+  componentRefs: [],
+  anchors: [],
+  guidelines: [],
+  metrics: { width: 1000, lsb: 0, rsb: 0 },
+})
+
+const store = () => useStore.getState()
+const paths = () => activeLayer(store().fontData!.glyphs['A']!).paths
+const strokes = () => paths().map((path) => readStroke(path))
+const steps = () => useStore.temporal.getState().pastStates.length
+
+function Workspace({ canEdit = true }: { canEdit?: boolean }) {
+  const [toolId, setToolId] = useState<ToolId>('pointer')
+  const glyph = useStore((state) => state.fontData!.glyphs['A']!)
+  const selectedNodeIds = useStore((state) => state.selectedNodeIds)
+  const { movingNodes, resizeSelection } = useSelectionResize(
+    glyph,
+    selectedNodeIds,
+    (updates) => store().updateNodePositions('A', updates)
+  )
+  useStrokeWorkspace('A', toolId, useRef(null))
+  return (
+    <>
+      <StrokeOptions
+        glyph={glyph}
+        canEdit={canEdit}
+        toolId={toolId}
+        onSelectTool={setToolId}
+      />
+      <button onClick={() => setToolId('stroke')}>stroke tool</button>
+      <button
+        onClick={() =>
+          resizeSelection(
+            movingNodes.map(({ pathId, nodeId, x, y }) => ({
+              pathId,
+              nodeId,
+              newPos: { x: x * 2, y },
+            }))
+          )
+        }
+      >
+        twice as wide
+      </button>
+    </>
+  )
+}
+
+const setNumber = async (name: string, value: string) => {
+  const user = userEvent.setup()
+  await user.click(screen.getByLabelText(name))
+  await user.keyboard(`${value}{Enter}`)
+}
+
+beforeEach(() => {
+  setKeepsStrokeWeight(false)
+  store().loadProjectState('p', 'P', {
+    unitsPerEm: 1000,
+    glyphs: {
+      A: {
+        id: 'A',
+        name: 'A',
+        activeLayerId: 'light',
+        layerOrder: ['light', 'bold'],
+        layers: { light: makeLayer('light'), bold: makeLayer('bold') },
+      },
+    },
+  } as FontData)
+  store().setSelectedGlyphId('A')
+  useStore.temporal.getState().clear()
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  store().closeProjectState()
+})
+
+it('stays away until a stroke is selected', () => {
+  store().addStroke('A', LEVEL)
+  store().setSelectedNodeIds([])
+  renderWithProviders(<Workspace />)
+  expect(screen.queryByRole('group')).toBeNull()
+  act(() => store().setSelectedNodeIds([`${paths()[0]!.id}:x`]))
+  expect(screen.queryByRole('group')).not.toBeNull()
+})
+
+it('offers nothing where the shown shape cannot be edited', () => {
+  store().addStroke('A', LEVEL)
+  renderWithProviders(<Workspace canEdit={false} />)
+  expect(screen.queryByRole('group')).toBeNull()
+})
+
+it('shows only the weight that a level stroke has', () => {
+  store().addStroke('A', LEVEL)
+  renderWithProviders(<Workspace />)
+  expect(screen.getByLabelText('橫畫粗細')).toHaveProperty('value', '60')
+  expect(screen.queryByLabelText('直畫粗細')).toBeNull()
+})
+
+it('changes all selected strokes in one step', async () => {
+  store().addStroke('A', LEVEL)
+  store().addStroke('A', { ...CURVE, endWeight: 20 })
+  act(() =>
+    store().setSelectedNodeIds(
+      paths().flatMap(({ id, nodes }) => nodes.map((n) => `${id}:${n.id}`))
+    )
+  )
+  renderWithProviders(<Workspace />)
+  // They differ there.
+  expect(screen.getByLabelText('收筆處的粗細比例')).toHaveProperty('value', '')
+  const before = steps()
+  await setNumber('橫畫粗細', '90')
+  expect(strokes().map((stroke) => stroke!.weight)).toEqual([
+    { x: 80, y: 90 },
+    { x: 80, y: 90 },
+  ])
+  expect(steps()).toBe(before + 1)
+  fireEvent.click(screen.getByLabelText('圓頭'))
+  expect(strokes().map((stroke) => stroke!.cut)).toEqual(['round', 'round'])
+  expect(store().selectedNodeIds).toHaveLength(
+    paths().reduce((sum, { nodes }) => sum + nodes.length, 0)
+  )
+})
+
+it('leaves the stroke alone when nothing or nonsense was typed', async () => {
+  store().addStroke('A', CURVE)
+  renderWithProviders(<Workspace />)
+  const before = steps()
+  await setNumber('直畫粗細', 'abc')
+  expect(steps()).toBe(before)
+  expect(screen.getByLabelText('直畫粗細')).toHaveProperty('value', '80')
+})
+
+it('makes an ordinary outline of a stroke without changing it', () => {
+  store().addStroke('A', CURVE)
+  const { nodes } = paths()[0]!
+  renderWithProviders(<Workspace />)
+  fireEvent.click(screen.getByText('轉成一般輪廓'))
+  expect(paths()[0]!.stroke).toBeUndefined()
+  expect(paths()[0]!.nodes).toEqual(nodes)
+  expect(screen.queryByRole('group')).toBeNull()
+})
+
+it('keeps the weight chosen before the first point', async () => {
+  renderWithProviders(<Workspace />)
+  fireEvent.click(screen.getByText('stroke tool'))
+  await setNumber('直畫粗細', '123')
+  expect(useStrokeState.getState().next.weight?.x).toBe(123)
+  expect(steps()).toBe(0)
+})
+
+it.each([false, true])(
+  'widens a stroke but does not thicken it, with the switch %s',
+  (isOn) => {
+    setKeepsStrokeWeight(isOn)
+    store().addStroke('A', { ...LEVEL, line: CURVE.line })
+    renderWithProviders(<Workspace />)
+    const before = steps()
+    fireEvent.click(screen.getByText('twice as wide'))
+    expect(strokes()[0]!.weight).toEqual(LEVEL.weight)
+    expect(strokes()[0]!.line[0]!.x).toBeGreaterThan(900)
+    expect(steps()).toBe(before + 1)
+  }
+)
+
+it('selects the whole outline that undo brings back', () => {
+  const id = store().addStroke('A', LEVEL)!
+  renderWithProviders(<Workspace />)
+  act(() => store().updateStrokes('A', [{ pathId: id, stroke: CURVE }]))
+  act(() => useStore.temporal.getState().undo())
+  expect(store().selectedNodeIds).toEqual(
+    paths()[0]!.nodes.map((node) => `${id}:${node.id}`)
+  )
+  act(() => useStore.temporal.getState().redo())
+  expect(store().selectedNodeIds).toHaveLength(paths()[0]!.nodes.length)
+})
+
+it('says once that an edited outline has no weight to set any more', () => {
+  const create = vi.spyOn(toaster, 'create')
+  const id = store().addStroke('A', LEVEL)!
+  renderWithProviders(<Workspace />)
+  act(() => store().releaseStrokes('A', [id]))
+  act(() => useStore.temporal.getState().undo())
+  expect(create).not.toHaveBeenCalled()
+  const edit = () => {
+    const [node] = paths()[0]!.nodes
+    act(() =>
+      store().updateNodePositions('A', [
+        {
+          pathId: id,
+          nodeId: node!.id,
+          newPos: { x: node!.x - 40, y: node!.y },
+        },
+      ])
+    )
+  }
+  edit()
+  expect(strokes()).toEqual([null])
+  expect(create).toHaveBeenCalledTimes(1)
+  act(() => useStore.temporal.getState().undo())
+  expect(strokes()[0]).not.toBeNull()
+  edit()
+  expect(create).toHaveBeenCalledTimes(1)
+})

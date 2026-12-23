@@ -86,11 +86,3 @@ export const withoutStroke = (path: PathData): PathData => {
   delete plain.stroke
   return plain
 }
-
-// Centre lines of contours that were changed since are of no use to anyone.
-export const dropOldStrokes = (paths: PathData[]): PathData[] =>
-  paths.some((path) => path.stroke && !hasOwnOutline(path))
-    ? paths.map((path) =>
-        path.stroke && !hasOwnOutline(path) ? withoutStroke(path) : path
-      )
-    : paths

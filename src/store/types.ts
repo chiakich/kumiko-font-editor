@@ -397,7 +397,16 @@ export interface GlobalState {
   createPath: (glyphId: string, path: PathData) => void
   // Tells the id of the new path, which is selected as well.
   addStroke: (glyphId: string, stroke: Stroke) => string | null
-  updateStroke: (glyphId: string, pathId: string, stroke: Stroke) => void
+  updateStrokes: (
+    glyphId: string,
+    updates: Array<{ pathId: string; stroke: Stroke }>
+  ) => void
+  copyStrokes: (
+    glyphId: string,
+    layerId: string,
+    pathIds: string[],
+    ratios: Record<string, { x: number; y: number }>
+  ) => void
   releaseStrokes: (glyphId: string, pathIds: string[]) => void
   // Skips glyphs whose outlines are no longer the expected ones.
   replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => string[]

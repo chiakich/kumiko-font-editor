@@ -1,4 +1,4 @@
-import { current } from 'immer'
+import { current, original } from 'immer'
 import type { StateCreator } from 'zustand'
 import type { GlyphLayerData, PathData } from '@/domain'
 import { generateId, recomputeGlyphSidebearings } from '@/domain/glyphGeometry'
@@ -9,7 +9,12 @@ import {
   pickOutlineKind,
   runsClockwise,
 } from '@/lib/strokes/reshapeStroke'
-import { withoutStroke, type Stroke } from '@/lib/strokes/stroke'
+import {
+  hasOwnOutline,
+  readStroke,
+  withoutStroke,
+  type Stroke,
+} from '@/lib/strokes/stroke'
 import { markGlyphDirty } from '@/store/dirtyState'
 import type { GlobalState } from '@/store/types'
 
@@ -24,7 +29,8 @@ export interface NodeMove {
 }
 
 const getOutlineKind = (state: GlobalState, layer: GlyphLayerData) =>
-  pickOutlineKind(layer.paths, state.fontData?.settings?.outlineType)
+  // Reading a whole font through a draft is slow.
+  pickOutlineKind(layer.paths, original(state)?.fontData)
 
 const selectPath = (state: GlobalState, path: PathData) => {
   state.selectedNodeIds = path.nodes.map((node) => `${path.id}:${node.id}`)
@@ -105,24 +111,64 @@ export const buildStrokeActions = (set: ImmerSet) => ({
     return addedId
   },
 
-  updateStroke: (glyphId: string, pathId: string, stroke: Stroke) =>
+  updateStrokes: (
+    glyphId: string,
+    updates: Array<{ pathId: string; stroke: Stroke }>
+  ) =>
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
       const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const index = layer?.paths.findIndex(({ id }) => id === pathId) ?? -1
-      const path =
-        layer &&
-        index >= 0 &&
-        drawStroke(
-          current(layer.paths[index]!),
-          stroke,
-          getOutlineKind(state, layer)
-        )
-      if (!path) return
-      layer.paths[index] = path
+      if (!layer) return
+      const kind = getOutlineKind(state, layer)
+      const strokes = updates.flatMap(({ pathId, stroke }) => {
+        const path = layer.paths.find(({ id }) => id === pathId)
+        return (path && drawStroke(current(path), stroke, kind)) ?? []
+      })
+      if (strokes.length === 0) return
+      placeStrokes(state, layer, strokes)
       recomputeGlyphSidebearings(layer)
-      reselectPath(state, path)
       markGlyphDirty(state, glyphId)
+    }),
+
+  // Puts strokes into other layers, by how much thicker they are there.
+  copyStrokes: (
+    glyphId: string,
+    layerId: string,
+    pathIds: string[],
+    ratios: Record<string, { x: number; y: number }>
+  ) =>
+    set((state) => {
+      const glyph = state.fontData?.glyphs[glyphId]
+      const source = glyph?.layers?.[layerId]
+      if (!glyph || !source) return
+      const strokes = current(source).paths.filter(
+        (path) => pathIds.includes(path.id) && hasOwnOutline(path)
+      )
+      let didChange = false
+      for (const [otherId, ratio] of Object.entries(ratios)) {
+        const layer = glyph.layers?.[otherId]
+        if (!layer || otherId === layerId) continue
+        const kind = getOutlineKind(state, layer)
+        for (const path of strokes) {
+          const index = layer.paths.findIndex(({ id }) => id === path.id)
+          const old =
+            index < 0 ? null : readStroke(current(layer).paths[index]!)
+          // An outline that was made from it by hand is not thrown away.
+          if (index >= 0 && !old) continue
+          const stroke = readStroke(path)!
+          const weight = old?.weight ?? {
+            x: Math.max(1, Math.round(stroke.weight.x * ratio.x)),
+            y: Math.max(1, Math.round(stroke.weight.y * ratio.y)),
+          }
+          const drawn = drawStroke(path, { ...stroke, weight }, kind)
+          if (!drawn) continue
+          if (index < 0) layer.paths.push(drawn)
+          else layer.paths[index] = drawn
+          recomputeGlyphSidebearings(layer)
+          didChange = true
+        }
+      }
+      if (didChange) markGlyphDirty(state, glyphId)
     }),
 
   // The outline stays as it is.

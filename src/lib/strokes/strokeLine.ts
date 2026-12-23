@@ -110,6 +110,16 @@ export const measureLine = (line: StrokeNode[]) =>
     { length: 0, last: null as Point | null }
   ).length
 
+export const measureLineBox = (line: StrokeNode[]) => {
+  const places = listPlaces(line)
+  const xs = places.map(({ x }) => x)
+  const ys = places.map(({ y }) => y)
+  return {
+    x: [Math.min(...xs), Math.max(...xs)] as const,
+    y: [Math.min(...ys), Math.max(...ys)] as const,
+  }
+}
+
 export const findMiddle = (line: StrokeNode[]): LinePlace => {
   const places = listPlaces(line)
   let left = measureLine(line) / 2

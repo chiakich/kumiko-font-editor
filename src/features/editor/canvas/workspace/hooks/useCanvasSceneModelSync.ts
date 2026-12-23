@@ -9,7 +9,7 @@ import { VarPackedPath } from '@/font/VarPackedPath'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { buildReferenceCharPath } from '@/lib/referenceFont/referenceFontStore'
 import { parsePointSelection } from '@/lib/glyph/glyphSelection'
-import { buildSelectionTransformBounds } from '@/features/editor/tools/PointerTool/transform'
+import { buildSelectionBox } from '@/features/editor/strokes/selectionBox'
 import {
   getGlyphLayer,
   getNodeSegmentType,
@@ -36,9 +36,11 @@ const buildPath2DFromPaths = (paths: PathData[]) =>
       paths.map((path) => ({
         isClosed: path.closed,
         points: path.nodes.map((node, index) => {
-          const nextOnCurve = path.nodes
-            .slice(index + 1)
-            .find((candidate) => !isOffCurveNode(candidate))
+          // The last points of a closed contour belong to its first node.
+          const nextOnCurve = [
+            ...path.nodes.slice(index + 1),
+            ...path.nodes,
+          ].find((candidate) => !isOffCurveNode(candidate))
           return {
             x: node.x,
             y: node.y,
@@ -275,8 +277,8 @@ export function useCanvasSceneModelSync({
       activeToolId === 'pointer' &&
       !sceneController.selectedPathHit &&
       positionedGlyph?.glyph.path?.getPoint
-        ? buildSelectionTransformBounds(
-            positionedGlyph.glyph.path,
+        ? buildSelectionBox(
+            sceneController.sceneModel,
             parsePointSelection(selectionPointIds)
           )
         : undefined

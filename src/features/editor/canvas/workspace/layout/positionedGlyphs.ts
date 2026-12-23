@@ -18,6 +18,7 @@ import {
 } from '@/domain'
 import type { ComponentData, GuidelineData, PositionedGlyph } from '@/sceneView'
 import { getComponentMatrix } from '@/domain/componentTransform'
+import { listShownStrokes } from '@/lib/strokes/shownStrokes'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import {
@@ -82,12 +83,14 @@ const toGuidelineData = (
     name,
   }))
 
-const pathDataToVarPackedPath = (paths: PathData[]) => {
+export const pathDataToVarPackedPath = (paths: PathData[]) => {
   const contours = paths.map((pathData) => ({
     points: pathData.nodes.map((node, index) => {
-      const nextOnCurve = pathData.nodes
-        .slice(index + 1)
-        .find((candidate) => !isOffCurveNode(candidate))
+      // The last points of a closed contour belong to its first node.
+      const nextOnCurve = [
+        ...pathData.nodes.slice(index + 1),
+        ...pathData.nodes,
+      ].find((candidate) => !isOffCurveNode(candidate))
       return {
         x: node.x,
         y: node.y,
@@ -104,6 +107,27 @@ const pathDataToVarPackedPath = (paths: PathData[]) => {
 
   return VarPackedPath.fromUnpackedContours(contours)
 }
+
+const listPointRefs = (paths: PathData[]) =>
+  paths.flatMap((path) =>
+    path.nodes.map((node) => ({ pathId: path.id, nodeId: node.id }))
+  )
+
+// The same glyph with other outlines, to show what an edit will do.
+export const withPreviewPaths = (
+  positioned: PositionedGlyph,
+  paths: PathData[]
+): PositionedGlyph => ({
+  ...positioned,
+  glyph: {
+    ...positioned.glyph,
+    path: pathDataToVarPackedPath(paths),
+    flattenedPath2d: undefined,
+    closedContoursPath2d: undefined,
+  },
+  pointRefs: listPointRefs(paths),
+  strokes: listShownStrokes(paths),
+})
 
 const resolveGlyphLayerForLocation = (
   fontData: FontData,
@@ -303,12 +327,7 @@ export const buildPositionedGlyphs = ({
         components = cachedGeometry.components
         guidelines = cachedGeometry.guidelines
       } else {
-        pointRefs = activeLayer.paths.flatMap((path) =>
-          path.nodes.map((node) => ({
-            pathId: path.id,
-            nodeId: node.id,
-          }))
-        )
+        pointRefs = listPointRefs(activeLayer.paths)
         varPath = pathDataToVarPackedPath(activeLayer.paths)
         components = []
         for (const componentRef of activeLayer.componentRefs) {
@@ -394,6 +413,7 @@ export const buildPositionedGlyphs = ({
         x: cursorX,
         y: 0,
         pointRefs: resolvedLayer.isInterpolated ? [] : pointRefs,
+        strokes: isEditing ? listShownStrokes(activeLayer.paths) : undefined,
         sourceGlyphIds: run.sourceGlyphIds,
         sourceStartIndex: run.sourceStartIndex,
         sourceLength: run.sourceLength,

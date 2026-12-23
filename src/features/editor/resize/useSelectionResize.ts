@@ -11,6 +11,7 @@ import {
   readScaling,
   resizePart,
 } from '@/lib/components/partResize'
+import { getStroke } from '@/lib/strokes/stroke'
 import { getKeepsStrokeWeight } from '@/lib/preferences/strokeWeightPreference'
 
 export const useSelectionResize = (
@@ -22,7 +23,11 @@ export const useSelectionResize = (
     const paths = glyph ? activeLayer(glyph).paths : []
     const selected = new Set(selectedNodeIds)
     return {
-      part: findSelectedPart(paths, selected),
+      // The store draws strokes with a centre line anew by itself.
+      part: findSelectedPart(
+        paths.filter((path) => !getStroke(path)),
+        selected
+      ),
       // A double-click selects only the points of a contour.
       movingNodes: paths.flatMap((path) => {
         const nodes = getAllNodes([path])
@@ -48,13 +53,15 @@ export const useSelectionResize = (
         updates.map(({ newPos }) => newPos)
       )
     )
-    onMove(
-      getAllNodes(paths).map(({ pathId, nodeId, x, y }) => ({
+    const resized = new Set(paths.map(({ id }) => id))
+    onMove([
+      ...updates.filter(({ pathId }) => !resized.has(pathId)),
+      ...getAllNodes(paths).map(({ pathId, nodeId, x, y }) => ({
         pathId,
         nodeId,
         newPos: { x, y },
-      }))
-    )
+      })),
+    ])
     showResizeNote(note)
   }
 

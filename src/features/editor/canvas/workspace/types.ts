@@ -1,6 +1,7 @@
 export type ToolId =
   | 'pointer'
   | 'pen'
+  | 'stroke'
   | 'brush'
   | 'shape-rect'
   | 'shape-ellipse'

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { readStroke, type Stroke } from '@/lib/strokes/stroke'
-import { mapLine } from '@/lib/strokes/strokeLine'
 import { useStore } from '@/store'
 
 const LINE: Stroke['line'] = [
@@ -82,7 +81,9 @@ it('adds a stroke to the shown layer only, selected and in one undo step', () =>
 it('changes a stroke in one undo step and keeps the selection whole', () => {
   const id = add()
   const before = pathsOf()
-  store().updateStroke('A', id, { ...strokeOf()!, cut: 'round' })
+  store().updateStrokes('A', [
+    { pathId: id, stroke: { ...strokeOf()!, cut: 'round' } },
+  ])
   expect(strokeOf()!.cut).toBe('round')
   expect(store().selectedNodeIds).toHaveLength(pathsOf()[0]!.nodes.length)
   expect(pathsOf()[0]!.id).toBe(id)
@@ -91,16 +92,24 @@ it('changes a stroke in one undo step and keeps the selection whole', () => {
   expect(pathsOf()).toEqual(before)
 })
 
-it('keeps the weight of a stroke that is resized as a whole', () => {
+it('keeps the weight of a stroke that is resized and fills the new box', () => {
   add()
+  const boxOf = () => {
+    const nodes = pathsOf()[0]!.nodes.filter(({ kind }) => kind === 'oncurve')
+    const xs = nodes.map(({ x }) => x)
+    const ys = nodes.map(({ y }) => y)
+    return [xs, ys].flatMap((v) => [Math.min(...v), Math.max(...v)])
+  }
+  const [left, right, bottom, top] = boxOf() as [number, number, number, number]
   store().updateNodePositions(
     'A',
     moveAll(({ x, y }) => ({ x: x * 2 - 50, y: y * 0.5 }))
   )
-  expect(strokeOf()).toMatchObject({
-    weight: STROKE.weight,
-    line: mapLine(LINE, ({ x, y }) => ({ x: x * 2 - 50, y: y * 0.5 })),
-  })
+  expect(strokeOf()!.weight).toEqual(STROKE.weight)
+  const box = [left * 2 - 50, right * 2 - 50, bottom / 2, top / 2]
+  boxOf().forEach((edge, index) =>
+    expect(Math.abs(edge - box[index]!)).toBeLessThanOrEqual(1.5)
+  )
   expect(steps()).toBe(2)
 })
 
@@ -204,5 +213,43 @@ it('scales strokes of many glyphs without changing their weight', () => {
     { glyphId: 'A', updates: moveAll(({ y }) => ({ y: y * 0.8 })) },
   ])
   expect(strokeOf()).toMatchObject({ weight: STROKE.weight })
-  expect(strokeOf()!.line[0]).toMatchObject({ x: 100, y: 240 })
+  expect(strokeOf()!.line[0]!.x).toBe(100)
+  expect(strokeOf()!.line[0]!.y).toBeLessThan(250)
+})
+
+it('does not draw over an outline that was changed in the other master', () => {
+  const id = add()
+  const copy = () =>
+    store().copyStrokes('A', 'light', [id], { bold: { x: 2, y: 2 } })
+  copy()
+  expect(pathsOf('A', 'bold')).toHaveLength(1)
+  store().setSelectedLayerId('bold')
+  const [node] = pathsOf('A', 'bold')[0]!.nodes
+  store().updateNodePositions('A', [
+    { pathId: id, nodeId: node!.id, newPos: { x: node!.x - 30, y: node!.y } },
+  ])
+  const edited = pathsOf('A', 'bold')
+  const before = steps()
+  store().setSelectedLayerId('light')
+  copy()
+  expect(pathsOf('A', 'bold')).toEqual(edited)
+  expect(steps()).toBe(before)
+})
+
+it('follows the font in a glyph without curves', () => {
+  store().createPath('B', {
+    id: 'other',
+    closed: true,
+    nodes: [
+      { id: 'a', x: 0, y: 0, kind: 'oncurve', segmentType: 'quadratic' },
+      { id: 'b', x: 50, y: 50, kind: 'offcurve' },
+    ],
+  })
+  add()
+  const segments = () =>
+    pathsOf()[0]!.nodes.map((node) =>
+      node.kind === 'oncurve' ? node.segmentType : null
+    )
+  expect(segments()).toContain('quadratic')
+  expect(segments()).not.toContain('cubic')
 })

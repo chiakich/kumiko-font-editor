@@ -1,0 +1,49 @@
+import { create } from 'zustand'
+import type { StrokeCut } from '@/domain'
+import type { Point } from '@/lib/curves/bezier'
+import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
+
+export type PenMode = 'pen' | 'stroke'
+
+// A stroke that is being set point by point.
+export interface StrokeDrawing {
+  glyphId: string
+  layerId: string
+  // Null while there is only its first point.
+  pathId: string | null
+  start: Point
+}
+
+interface StrokeState {
+  penMode: PenMode
+  // Null leaves the weight to the character and the font.
+  next: { weight: StrokeWeight | null; cut: StrokeCut }
+  // By master.
+  fontWeights: Record<string, StrokeWeight> | null
+  // The point of a centre line that was clicked last. It is only that point
+  // while the line has as many.
+  activePoint: { pathId: string; index: number; count: number } | null
+  drawing: StrokeDrawing | null
+}
+
+export const useStrokeState = create<StrokeState>(() => ({
+  penMode: 'pen',
+  next: { weight: null, cut: 'square' },
+  fontWeights: null,
+  activePoint: null,
+  drawing: null,
+}))
+
+export const setActiveStrokePoint = (
+  activePoint: StrokeState['activePoint']
+) => {
+  if (activePoint || useStrokeState.getState().activePoint) {
+    useStrokeState.setState({ activePoint })
+  }
+}
+
+export const finishDrawing = () => {
+  if (useStrokeState.getState().drawing) {
+    useStrokeState.setState({ drawing: null })
+  }
+}

@@ -74,10 +74,7 @@ export function useCanvasClipboard({
     const paths = materializeClipboardPaths(
       payload,
       undefined,
-      pickOutlineKind(
-        glyph ? activeLayer(glyph).paths : [],
-        store.fontData?.settings?.outlineType
-      )
+      pickOutlineKind(glyph ? activeLayer(glyph).paths : [], store.fontData)
     )
     if (!paths.length) {
       return

@@ -652,6 +652,12 @@ export const importBinaryFontFile = async (file: File) => {
     fontInfo: buildFontInfoFromOpenTypeFont(font),
     unitsPerEm: font.unitsPerEm,
     lineMetricsHorizontalLayout: lineMetrics,
+    settings: {
+      outlineType:
+        (font as { outlinesFormat?: string }).outlinesFormat === 'truetype'
+          ? 'quadratic'
+          : 'cubic',
+    },
   } as FontData
 
   fontData.openTypeFeatures = extractBinaryFeatures(

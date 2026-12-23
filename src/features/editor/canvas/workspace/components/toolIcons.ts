@@ -16,6 +16,7 @@ type ToolIcon = typeof CursorPointer
 export const TOOL_ICONS: Record<ToolId, ToolIcon> = {
   pointer: CursorPointer,
   pen: DesignNib,
+  stroke: DesignNib,
   brush: EditPencil,
   'shape-rect': Square,
   'shape-ellipse': Circle,
