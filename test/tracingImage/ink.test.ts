@@ -274,6 +274,24 @@ describe('findCharacters with more than characters in the picture', () => {
     ).toEqual(places)
   })
 
+  it('finds the few characters in a table with lines as thick as strokes', () => {
+    const lines = [0, 1, 2, 3, 4].flatMap((index): Rect[] => [
+      [20, 20 + index * 220, 892, 12],
+      [20 + index * 220, 20, 12, 892],
+    ])
+    const places = [
+      [86, 86],
+      [306, 86],
+      [526, 86],
+      [746, 86],
+      [86, 306],
+    ]
+    const written = places.flatMap(([x, y]) => drawWang(x!, y!))
+    expect(
+      findCharacters(drawPicture(932, 932, [...lines, ...written]))
+    ).toEqual(places.map(([x, y]) => ({ x, y, width: 100, height: 100 })))
+  })
+
   it('takes no desk for a character', () => {
     const desk: Rect[] = [
       [0, 0, 520, 20],

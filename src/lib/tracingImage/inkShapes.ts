@@ -359,7 +359,11 @@ const isTable = (shape: Shape, shapes: Shape[]) => {
   )
     return false
   const written = held.filter((other) => longSide(other) > sheet.size * 0.3)
-  if (shape.thickness < median(written.map((other) => other.thickness)))
+  if (
+    // Very thin for its size, as in a table that is hardly filled in.
+    shape.thickness < longSide(shape) * 0.015 ||
+    shape.thickness < median(written.map((other) => other.thickness))
+  )
     return true
   const box = uniteBoxes(sheet.characters)!
   return (
