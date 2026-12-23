@@ -6,6 +6,7 @@ import {
   endDirection,
   startDirection,
   subtract,
+  turnAt,
   turnBetween,
   type Curve,
   type Point,
@@ -100,12 +101,6 @@ const curveOf = (shape: Shape, index: number): Curve => [
   ...shape.segments[index]!.handles,
   nextKnot(shape, index),
 ]
-
-const reverse = (direction: Point | null) =>
-  direction && { x: -direction.x, y: -direction.y }
-
-const turnAt = (into: Curve, out: Curve) =>
-  turnBetween(reverse(endDirection(into)), startDirection(out))
 
 const readTurns = (shape: Shape) => {
   shape.knots.forEach(({ id }, index) => {

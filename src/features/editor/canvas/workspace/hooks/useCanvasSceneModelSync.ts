@@ -1,3 +1,4 @@
+import { packPaths } from '@/font/packPaths'
 import { useEffect, useMemo, type RefObject } from 'react'
 import type { CanvasController, PositionedGlyph } from '@/sceneView'
 import { SceneController } from '@/features/editor/tools'
@@ -5,18 +6,11 @@ import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 import { buildStructureGuideModel } from '@/features/editor/insight/structureGuideModel'
 import { consumePendingEditorViewportRect } from '@/features/common/viewTransition/pendingEditorViewport'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
-import { VarPackedPath } from '@/font/VarPackedPath'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { buildReferenceCharPath } from '@/lib/referenceFont/referenceFontStore'
 import { parsePointSelection } from '@/lib/glyph/glyphSelection'
 import { buildSelectionBox } from '@/features/editor/strokes/selectionBox'
-import {
-  getGlyphLayer,
-  getNodeSegmentType,
-  isOffCurveNode,
-  type FontData,
-  type PathData,
-} from '@/domain'
+import { getGlyphLayer, type FontData, type PathData } from '@/domain'
 
 const hexColorToRgba = (hexColor: string, opacity: number) => {
   const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hexColor)
@@ -31,30 +25,7 @@ const hexColorToRgba = (hexColor: string, opacity: number) => {
 }
 
 const buildPath2DFromPaths = (paths: PathData[]) =>
-  new Path2D(
-    VarPackedPath.fromUnpackedContours(
-      paths.map((path) => ({
-        isClosed: path.closed,
-        points: path.nodes.map((node, index) => {
-          // The last points of a closed contour belong to its first node.
-          const nextOnCurve = [
-            ...path.nodes.slice(index + 1),
-            ...path.nodes,
-          ].find((candidate) => !isOffCurveNode(candidate))
-          return {
-            x: node.x,
-            y: node.y,
-            type: isOffCurveNode(node)
-              ? getNodeSegmentType(nextOnCurve) === 'quadratic'
-                ? ('offCurveQuad' as const)
-                : ('offCurveCubic' as const)
-              : ('onCurve' as const),
-            smooth: isOffCurveNode(node) ? false : (node.smooth ?? false),
-          }
-        }),
-      }))
-    ).toSVGPath()
-  )
+  new Path2D(packPaths(paths).toSVGPath())
 
 interface CanvasSceneModelSyncOptions {
   activeEditorGlyphId: string | null

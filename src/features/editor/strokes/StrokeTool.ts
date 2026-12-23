@@ -6,7 +6,7 @@ import {
   getDrawing,
   getPaths,
 } from '@/features/editor/strokes/drawing'
-import { pathDataToVarPackedPath } from '@/features/editor/canvas/workspace/layout/positionedGlyphs'
+import { packPaths } from '@/font/packPaths'
 import { alignPoint, lockToAxis } from '@/features/editor/strokes/strokeSnap'
 import {
   finishDrawing,
@@ -192,9 +192,7 @@ export class StrokeTool extends BaseTool {
       })
     this.sceneModel.shapePreviewPath = nodes
       ? new Path2D(
-          pathDataToVarPackedPath([
-            { id: 'preview', closed: true, nodes },
-          ]).toSVGPath()
+          packPaths([{ id: 'preview', closed: true, nodes }]).toSVGPath()
         )
       : this.markStart()
     if (!stroke) this.sceneModel.alignmentGuides = []

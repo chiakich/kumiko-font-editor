@@ -15,7 +15,8 @@ import {
   type Curve,
   type Point,
 } from '@/lib/curves/bezier'
-import { fitCubicToSpan, searchCubicForSpan } from '@/lib/curves/fitSpan'
+import { fitCubicToSpan } from '@/lib/curves/fitSpan'
+import { searchSpan } from '@/lib/curves/searchSpan'
 import {
   getQuadraticControls,
   type Cubic,
@@ -97,8 +98,13 @@ const fitSpan = (trace: SidePoint[], splits = 0): Curve[] => {
       ...fitSpan(points.slice(middle), splits + 1),
     ]
   }
-  const best = fit ?? searchCubicForSpan(span)
-  return [best?.curve ?? [start, end]]
+  if (fit) return [fit.curve]
+  const handles = searchSpan(span, {
+    kind: 'cubic',
+    count: 2,
+    turnOf: () => 0,
+  })
+  return [[start, ...(handles ?? []), end]]
 }
 
 const fitSide = (side: Side): Curve[] => {

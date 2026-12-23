@@ -4,10 +4,10 @@ import type { GlyphData } from '@/domain'
 export interface OverviewPreviewWorkerRequest {
   cacheKey: string
   glyphId: string
+  layerId: string | null
 }
 
 export interface BuildOverviewPreviewsPayload {
-  activeMasterId: string | null
   glyphs: Record<string, GlyphData>
   requests: OverviewPreviewWorkerRequest[]
   unitsPerEm?: number

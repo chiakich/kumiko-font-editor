@@ -28,12 +28,10 @@ interface UseOverviewGlyphPreviewsOptions {
 const WORKER_FALLBACK_TIMEOUT_MS = 800
 
 const buildOverviewGlyphPreviewsSync = ({
-  activeMasterId,
   glyphs,
   requests,
   unitsPerEm,
 }: {
-  activeMasterId: string | null
   glyphs: Record<string, GlyphData>
   requests: OverviewPreviewWorkerRequest[]
   unitsPerEm?: number
@@ -44,7 +42,7 @@ const buildOverviewGlyphPreviewsSync = ({
       cacheKey: request.cacheKey,
       glyphId: request.glyphId,
       preview: glyph
-        ? buildGlyphPreviewData(glyph, glyphs, unitsPerEm, activeMasterId, {
+        ? buildGlyphPreviewData(glyph, glyphs, unitsPerEm, request.layerId, {
             dependencyKey: request.cacheKey,
           })
         : null,
@@ -83,7 +81,11 @@ export function useOverviewGlyphPreviews({
       }
 
       latestKeys.set(glyphId, snapshot.cacheKey)
-      requests.push({ cacheKey: snapshot.cacheKey, glyphId })
+      requests.push({
+        cacheKey: snapshot.cacheKey,
+        glyphId,
+        layerId: snapshot.layerId,
+      })
       snapshots.set(glyphId, snapshot.glyphs)
     }
 
@@ -154,7 +156,6 @@ export function useOverviewGlyphPreviews({
       }
       applyResults(
         buildOverviewGlyphPreviewsSync({
-          activeMasterId,
           glyphs,
           requests: stillPendingRequests,
           unitsPerEm,
@@ -203,7 +204,6 @@ export function useOverviewGlyphPreviews({
     )
 
     void buildOverviewGlyphPreviews({
-      activeMasterId,
       glyphs,
       requests,
       unitsPerEm,
@@ -217,7 +217,7 @@ export function useOverviewGlyphPreviews({
         console.warn('Overview preview worker failed.', error)
         applySyncFallback()
       })
-  }, [activeMasterId, previewRequestModel, unitsPerEm])
+  }, [previewRequestModel, unitsPerEm])
 
   return useMemo(() => {
     const previews: Record<string, GlyphPreviewData> = {}

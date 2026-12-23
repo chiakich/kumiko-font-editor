@@ -1,4 +1,5 @@
 import type { GlyphData, PathData, PathNode, PathSegmentType } from '@/domain'
+import { addImpliedPoints } from '@/domain/impliedPoints'
 import { activeLayer } from '@/domain'
 import {
   readStrokesAttribute,
@@ -317,7 +318,16 @@ function serializePathAsSvgPathData(
   path: ClipboardPathPayload['paths'][number],
   bounds: { xMin: number; yMin: number; xMax: number; yMax: number }
 ) {
-  const nodes = path.nodes
+  const { nodes } = addImpliedPoints({
+    id: '',
+    closed: path.closed,
+    nodes: path.nodes.map((node, index): PathNode => {
+      const place = { id: String(index), x: node.x, y: node.y }
+      return isOffCurveNode(node)
+        ? { ...place, kind: 'offcurve' }
+        : { ...place, kind: 'oncurve', segmentType: node.segmentType }
+    }),
+  })
   const firstOnCurveIndex = nodes.findIndex((node) => !isOffCurveNode(node))
   if (firstOnCurveIndex < 0) {
     return ''
