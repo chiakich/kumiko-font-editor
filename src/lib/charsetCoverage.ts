@@ -33,8 +33,12 @@ const getUnicodeKey = (unicode: string) => `U+${unicode.toUpperCase()}`
 
 // Names differ by case (a, A), but uni4e00 and uni4E00 are the same character.
 const getGlyphNameKeys = (glyphName: string) => {
-  const hex = /^(?:uni([0-9a-f]{4,6})|u([0-9a-f]{5,6}))$/i.exec(glyphName)
-  return hex ? [glyphName, getUnicodeKey(hex[1] ?? hex[2]!)] : [glyphName]
+  const match = /^(?:uni([0-9a-f]{4,6})|u([0-9a-f]{5,6}))(\..+)?$/i.exec(
+    glyphName
+  )
+  return match
+    ? [glyphName, getUnicodeKey(match[1] ?? match[2]!) + (match[3] ?? '')]
+    : [glyphName]
 }
 
 export const getGlyphLookupKeys = (

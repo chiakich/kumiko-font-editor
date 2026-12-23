@@ -90,6 +90,10 @@ describe('computeCharsetCoverage', () => {
     const one = makeGlyph({ id: 'uni4e00', drawn: true })
 
     expect(cover([one], ['uni4E00']).missingGlyphNames).toEqual([])
+    const vertical = makeGlyph({ id: 'uni30a1.vert', drawn: true })
+    expect(
+      cover([vertical], ['uni30A1.vert', 'uni30A1']).missingGlyphNames
+    ).toEqual(['uni30A1'])
   })
 
   it('finds a glyph with a name of its own by its code points', () => {

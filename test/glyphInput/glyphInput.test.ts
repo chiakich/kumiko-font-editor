@@ -49,6 +49,11 @@ describe('parseGlyphAdditionInput with GlyphData lookup', () => {
     expect(candidate?.unicode).toBe('007C')
   })
 
+  it('resolves a production name', () => {
+    const [candidate] = parseGlyphAdditionInput('arrowleft', infoMap)
+    expect(candidate?.unicode).toBe('2190')
+  })
+
   it('keeps unicode null for an unencoded named glyph but retains production', () => {
     const [candidate] = parseGlyphAdditionInput('Asmall', infoMap)
     expect(candidate).toMatchObject({ unicode: null, production: 'uni1D00' })

@@ -1,4 +1,3 @@
-import { activeLayer } from '@/domain/glyphLayer'
 import type { GlyphData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
@@ -55,8 +54,10 @@ export const hasDrawableGlyphContent = (glyph: GlyphData) => {
     return true
   }
 
-  const layer = activeLayer(glyph)
-  return layer.paths.length > 0 || layer.componentRefs.length > 0
+  // As saved, so that it does not depend on what is in memory.
+  return Object.values(glyph.layers ?? {}).some(
+    (layer) => layer.paths.length > 0 || layer.componentRefs.length > 0
+  )
 }
 
 export const isEmptyGlyphToEdit = (glyph: GlyphData) =>
