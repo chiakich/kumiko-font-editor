@@ -25,6 +25,34 @@ const WEIGHTS = {
   shape: 1,
   detail: 12,
   direction: 60,
+  hold: 500,
+}
+
+const MAX_FLAT_SLOPE = 0.03
+
+// Bars that only get wider must stay in line with those of other parts.
+export const findHeldColumns = (
+  { segments }: Outline,
+  isAxisHeld: { x: boolean; y: boolean },
+  minLength: number
+): ReadonlySet<number> => {
+  const held = new Set<number>()
+  for (const { controls, length } of segments) {
+    const [from, to] = controls as [Anchor, Anchor]
+    if (controls.length > 2 || length < minLength) {
+      continue
+    }
+    const dx = Math.abs(to.x - from.x)
+    const dy = Math.abs(to.y - from.y)
+    const nodes = [...from.nodes, ...to.nodes]
+    if (isAxisHeld.x && dx <= dy * MAX_FLAT_SLOPE) {
+      nodes.forEach((node) => held.add(node * 2))
+    }
+    if (isAxisHeld.y && dy <= dx * MAX_FLAT_SLOPE) {
+      nodes.forEach((node) => held.add(node * 2 + 1))
+    }
+  }
+  return held
 }
 
 const SMOOTH_TURN = 0.1
@@ -68,7 +96,8 @@ export const solvePositions = (
   stemFactor: Point,
   detailShapes: DetailShape[],
   anchorWeight: number,
-  pins: BoxPin[]
+  pins: BoxPin[],
+  held: ReadonlySet<number>
 ): Point[] => {
   const { nodeCount, segments } = outline
   // Both axes of a node lie side by side, which leaves the solver more zeros.
@@ -103,7 +132,7 @@ export const solvePositions = (
   }
 
   for (let index = 0; index < nodeCount * 2; index += 1) {
-    system.add([index], [1], 0, anchorWeight)
+    system.add([index], [1], 0, held.has(index) ? WEIGHTS.hold : anchorWeight)
   }
 
   for (const { edge, start, end, size } of stemSpans) {

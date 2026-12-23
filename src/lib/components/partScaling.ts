@@ -26,6 +26,7 @@ import {
   SIDES,
   excessOf,
   type BoxPin,
+  findHeldColumns,
   findPins,
   solvePositions,
 } from '@/lib/components/partScaling/solvePositions'
@@ -56,6 +57,8 @@ export interface PartScalingOptions {
   // Weight to end up with. Defaults to the weight the part is drawn with.
   targetStems?: Partial<StemWidths>
   round?: boolean
+  // Keeps bars at their height when only the width changes, and the reverse.
+  holdsUnscaledAxis?: boolean
 }
 
 export interface PartScalingResult {
@@ -198,6 +201,15 @@ export const fitPart = (
       stemSize
     ),
   }
+  const isHeld = (ratio: number, factor: number) =>
+    Boolean(options.holdsUnscaledAxis) &&
+    Math.abs(ratio - 1) < 0.001 &&
+    factor === 1
+  const held = findHeldColumns(
+    outline,
+    { x: isHeld(scale.x, stemFactor.x), y: isHeld(scale.y, stemFactor.y) },
+    stemSize / 2
+  )
   const isSolved = countNodes(paths) <= MAX_SOLVED_NODES
   if (!isSolved) {
     issues.add('manyNodes')
@@ -261,7 +273,8 @@ export const fitPart = (
         reachedFactor,
         detailShapes,
         anchorWeight,
-        pins
+        pins,
+        held
       )
       const placeSolved = (anchor: Anchor) => placeAnchor(anchor, solved)
       const outside = findPins(edges, placeSolved, targetBox, 1)

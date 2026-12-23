@@ -22,6 +22,8 @@ import {
   MirrorControls,
   OffsetControls,
 } from '@/features/common/transform/components/TransformPanelSections'
+import { StrokeWeightSwitch } from '@/features/editor/resize/StrokeWeightSwitch'
+import { useSelectionResize } from '@/features/editor/resize/useSelectionResize'
 import { hasOffsetableContour } from '@/lib/outlineOffset'
 import {
   AlignControls,
@@ -83,6 +85,12 @@ export function TransformCard({
     () => getSelectionBounds(selectedNodes),
     [selectedNodes]
   )
+  const { part, resizeSelection } = useSelectionResize(
+    glyph,
+    selectedNodeIds,
+    selectedNodes,
+    onMoveSelection
+  )
   const selectedClosedPathIds = useMemo(() => {
     const selectedPathIds = new Set(
       selectedNodeIds.flatMap((selectionKey) => {
@@ -135,7 +143,7 @@ export function TransformCard({
       origin
     )
     if (updates.length > 0) {
-      onMoveSelection(updates)
+      resizeSelection(updates)
     }
   }
 
@@ -205,7 +213,7 @@ export function TransformCard({
     const factor = direction === 1 ? amount / 100 : 100 / amount
     const scaleX = isScaleLocked || axis === 'x' ? factor : 1
     const scaleY = isScaleLocked || axis === 'y' ? factor : 1
-    onMoveSelection(
+    resizeSelection(
       buildScaledUpdates(selectedNodes, bounds, scaleX, scaleY, origin)
     )
   }
@@ -316,6 +324,7 @@ export function TransformCard({
         <Separator borderColor="muted" />
 
         <Stack gap={3}>
+          <StrokeWeightSwitch blocker={part.blocker} isDisabled={isDisabled} />
           <ScaleActionGroup
             scaleX={actionDrafts.scaleX}
             scaleY={actionDrafts.scaleY}

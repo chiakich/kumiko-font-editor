@@ -5,7 +5,7 @@ import {
   type EventStream,
   type ToolEvent,
 } from '@/features/editor/tools/BaseTool'
-import type { PathHitInfo, Point } from '@/sceneView/SceneView'
+import type { PathHitInfo, Point, PositionedGlyph } from '@/sceneView/SceneView'
 import {
   getIndexedPointSelectionInRect,
   pointSelectionKey,
@@ -56,11 +56,13 @@ import {
   updatePointPosition,
 } from '@/features/editor/tools/PointerTool/pathEditing'
 import { commitMovedPoints } from '@/features/editor/tools/PointerTool/commit'
+import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
 
 export class PointerTool extends BaseTool {
   identifier = 'pointer-tool'
 
   private dragState: PointerDragState = createInitialPointerDragState()
+  private strokeKeeping: StrokeKeepingDrag | null = null
   private doubleClickSelectionBase:
     | {
         selection: Set<string>
@@ -302,6 +304,10 @@ export class PointerTool extends BaseTool {
       this.sceneModel.alignmentGuides = []
     }
 
+    this.showMovedPoints(path)
+  }
+
+  private showMovedPoints(path: PositionedGlyph['glyph']['path']) {
     this.updateSelectionTransformBounds()
     this.updatePreviewGlyphMetrics(path)
     invalidateGlyphPathCache(this.sceneModel.glyph?.glyph)
@@ -328,6 +334,8 @@ export class PointerTool extends BaseTool {
 
   private handleDragEnd(event?: ToolEvent) {
     void event
+    this.strokeKeeping?.finish()
+    this.strokeKeeping = null
     let finalRectSelection: Set<string> | undefined
     if (this.dragState.mode === 'rect-select') {
       finalRectSelection = this.getSelectionInRect(this.dragState.currentPoint)
@@ -563,6 +571,11 @@ export class PointerTool extends BaseTool {
       this.dragState.pathSnapshot = capturePointSnapshot(
         path,
         this.dragState.activePointIndices
+      )
+      this.strokeKeeping = StrokeKeepingDrag.start(
+        this.sceneModel.glyph,
+        this.dragState.pathSnapshot,
+        () => this.showMovedPoints(path)
       )
       this.sceneController.setSelectedPathHit(undefined)
       return
@@ -831,7 +844,7 @@ export class PointerTool extends BaseTool {
       return
     }
 
-    for (const update of getTransformScaleUpdate({
+    const updates = getTransformScaleUpdate({
       activePointIndices: this.dragState.activePointIndices,
       altKey,
       bounds,
@@ -839,7 +852,12 @@ export class PointerTool extends BaseTool {
       handle,
       isProportional: shiftKey,
       pathSnapshot: this.dragState.pathSnapshot,
-    })) {
+    })
+    if (this.strokeKeeping) {
+      this.strokeKeeping.show(updates, this.canvasController.magnification)
+      return
+    }
+    for (const update of updates) {
       updatePointPosition(path, {
         index: update.index,
         x: update.x,
