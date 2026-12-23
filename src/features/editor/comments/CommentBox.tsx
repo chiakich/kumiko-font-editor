@@ -19,6 +19,7 @@ import {
   clipText,
   commentDraftKey,
   getCommentAuthorName,
+  NAME_DRAFT_KEY,
   type NumberedComment,
 } from '@/features/editor/comments/shownComments'
 import { useCommentAuthor } from '@/features/editor/comments/useCommentAuthor'
@@ -160,9 +161,20 @@ export function CommentBox({ opened, item, place }: CommentBoxProps) {
 
   const finish = () => {
     if (!comment) return
-    const reply = useStore.getState().commentDrafts[draftKey]
-    setCommentDone(glyphId, comment.id, true, author, reply)
-    if (author) setDraft(draftKey, null)
+    const { commentDrafts, setCommentName } = useStore.getState()
+    const reply = commentDrafts[draftKey]?.trim()
+    const name = commentDrafts[NAME_DRAFT_KEY]?.trim()
+    const by = author ?? (name ? { author: name } : null)
+    if (reply && !by) {
+      boxRef.current?.querySelector('input')?.focus()
+      return
+    }
+    if (!author && name) {
+      setCommentName(name)
+      setDraft(NAME_DRAFT_KEY, null)
+    }
+    setDraft(draftKey, null)
+    setCommentDone(glyphId, comment.id, true, by, reply)
     close()
   }
 

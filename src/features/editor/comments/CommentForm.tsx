@@ -2,6 +2,7 @@ import { Button, HStack, Input, Stack, Text, Textarea } from '@chakra-ui/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isComposing } from '@/features/editor/comments/isComposing'
+import { NAME_DRAFT_KEY } from '@/features/editor/comments/shownComments'
 import { useCommentAuthor } from '@/features/editor/comments/useCommentAuthor'
 import { MAX_COMMENT_LENGTH } from '@/lib/glyph/glyphComments'
 import { useStore, type CommentAuthor } from '@/store'
@@ -32,7 +33,8 @@ export function CommentForm({
   const text = useStore((state) => state.commentDrafts[draftKey] ?? initialText)
   const setDraft = useStore((state) => state.setCommentDraft)
   const setCommentName = useStore((state) => state.setCommentName)
-  const [name, setName] = useState('')
+  const name = useStore((state) => state.commentDrafts[NAME_DRAFT_KEY] ?? '')
+  const setName = (value: string) => setDraft(NAME_DRAFT_KEY, value)
   const [isRenaming, setIsRenaming] = useState(author === null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
@@ -49,7 +51,10 @@ export function CommentForm({
       textRef.current?.focus()
       return
     }
-    if (asksName && typedName) setCommentName(typedName)
+    if (asksName && typedName) {
+      setCommentName(typedName)
+      setDraft(NAME_DRAFT_KEY, null)
+    }
     setIsRenaming(false)
     setDraft(draftKey, null)
     onSend(text, signer)

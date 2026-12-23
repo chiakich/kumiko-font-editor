@@ -66,6 +66,9 @@ export const commentDraftKey = (
   editingId = ''
 ) => JSON.stringify([glyphId, commentId ?? null, editingId])
 
+// The name that was typed and not used yet.
+export const NAME_DRAFT_KEY = 'name'
+
 export const clipText = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length)}…` : text
 

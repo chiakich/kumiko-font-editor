@@ -295,6 +295,24 @@ it('answers and finishes from the list, and hides what is done', async () => {
   expect(comments()![0]!.done).toBe(false)
 })
 
+it('does not lose a reply that was typed before the name', async () => {
+  await show([comment('a')])
+  fireEvent.click(screen.getByRole('button', { name: /^1\. a/ }))
+  type('回覆', '改好了')
+  fireEvent.click(screen.getByRole('button', { name: '完成' }))
+  expect(comments()![0]!.done).toBeUndefined()
+  expect(document.activeElement).toBe(
+    screen.getByRole('textbox', { name: '你的名字' })
+  )
+  type('你的名字', '小明')
+  fireEvent.click(screen.getByRole('button', { name: '完成' }))
+  expect(comments()![0]).toMatchObject({
+    done: true,
+    replies: [{ text: '改好了', author: '小明' }],
+  })
+  expect(store().commentName).toBe('小明')
+})
+
 it('edits and deletes only what is one’s own', async () => {
   useStore.setState({ commentName: '小明' })
   await show([comment('a', { author: '小明' })])
