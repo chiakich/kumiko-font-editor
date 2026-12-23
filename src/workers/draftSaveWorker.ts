@@ -3,6 +3,7 @@ import {
   saveDraftSnapshot,
   type SaveDraftSnapshotInput,
 } from '@/lib/project/draftSave'
+import { GlyphSaveError } from '@/lib/project/glyphSaveError'
 import { saveProjectUiState } from '@/lib/project/projectRepository'
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 
@@ -34,6 +35,7 @@ interface SaveErrorResponse {
   payload: {
     requestId: string
     message: string
+    failedGlyphIds?: string[]
   }
 }
 
@@ -54,6 +56,8 @@ const postError = (requestId: string, error: unknown) => {
     payload: {
       requestId,
       message: error instanceof Error ? error.message : 'Unable to save draft.',
+      failedGlyphIds:
+        error instanceof GlyphSaveError ? error.glyphIds : undefined,
     },
   }
   self.postMessage(message)

@@ -11,14 +11,11 @@ import type {
 } from '@/lib/project/kumikoProjectTypes'
 import type {
   FontData,
-  GlyphAnchor,
   GlyphComponentRef,
-  GlyphGuideline,
   GlyphData,
   GlyphLayerContent,
   GlyphLayerData,
   GlyphSourceData,
-  PathData,
   PathSegmentType,
 } from '@/domain'
 import { hashString } from '@/lib/hash'
@@ -47,55 +44,6 @@ const normalizeUnicodeValues = (values: readonly string[]) => {
 
 const storageIndexKey = (projectId: string, value: string) =>
   `${projectId}\0${value}`
-
-const GEOMETRY_SOURCE_DATA_KEYS = new Set([
-  'paths',
-  'nodes',
-  'points',
-  'contours',
-  'segments',
-  'components',
-  'shapes',
-])
-
-export const findGeometryBearingSourceDataKey = (
-  value: unknown,
-  path = 'sourceData'
-): string | null => {
-  if (!value || typeof value !== 'object') {
-    return null
-  }
-  if (Array.isArray(value)) {
-    for (let index = 0; index < value.length; index += 1) {
-      const found = findGeometryBearingSourceDataKey(
-        value[index],
-        `${path}[${index}]`
-      )
-      if (found) {
-        return found
-      }
-    }
-    return null
-  }
-  for (const [key, child] of Object.entries(value)) {
-    const childPath = `${path}.${key}`
-    if (GEOMETRY_SOURCE_DATA_KEYS.has(key)) {
-      return childPath
-    }
-    const found = findGeometryBearingSourceDataKey(child, childPath)
-    if (found) {
-      return found
-    }
-  }
-  return null
-}
-
-const assertSourceDataHasNoGeometry = (value: unknown, path: string) => {
-  const found = findGeometryBearingSourceDataKey(value, path)
-  if (found) {
-    throw new Error(`Kumiko sourceData cannot contain geometry key: ${found}`)
-  }
-}
 
 const omitRecordKeys = (record: object, keys: Set<string>) =>
   Object.fromEntries(Object.entries(record).filter(([key]) => !keys.has(key)))
@@ -265,10 +213,6 @@ const deriveComponentGlyphIds = (
 const toKumikoComponentRefRecord = (
   componentRef: GlyphComponentRef
 ): KumikoGlyphComponentRefRecord => {
-  assertSourceDataHasNoGeometry(
-    componentRef.sourceData,
-    `component(${componentRef.id}).sourceData`
-  )
   return {
     id: componentRef.id,
     identifier: componentRef.identifier,
@@ -282,48 +226,9 @@ const toKumikoComponentRefRecord = (
   }
 }
 
-const assertPathSourceDataHasNoGeometry = (path: PathData) => {
-  assertSourceDataHasNoGeometry(path.sourceData, `path(${path.id}).sourceData`)
-  for (const node of path.nodes) {
-    assertSourceDataHasNoGeometry(
-      node.sourceData,
-      `node(${node.id}).sourceData`
-    )
-  }
-}
-
-const assertAnchorSourceDataHasNoGeometry = (anchor: GlyphAnchor) => {
-  assertSourceDataHasNoGeometry(
-    anchor.sourceData,
-    `anchor(${anchor.id}).sourceData`
-  )
-}
-
-const assertGuidelineSourceDataHasNoGeometry = (guideline: GlyphGuideline) => {
-  assertSourceDataHasNoGeometry(
-    guideline.sourceData,
-    `guideline(${guideline.id}).sourceData`
-  )
-}
-
-const assertLayerContentSourceDataHasNoGeometry = (
-  content: GlyphLayerContent
-) => {
-  content.paths.forEach(assertPathSourceDataHasNoGeometry)
-  content.componentRefs.forEach((componentRef) =>
-    assertSourceDataHasNoGeometry(
-      componentRef.sourceData,
-      `component(${componentRef.id}).sourceData`
-    )
-  )
-  content.anchors.forEach(assertAnchorSourceDataHasNoGeometry)
-  content.guidelines.forEach(assertGuidelineSourceDataHasNoGeometry)
-}
-
 const toKumikoLayerContentRecord = (
   content: GlyphLayerContent
 ): KumikoGlyphLayerContentRecord => {
-  assertLayerContentSourceDataHasNoGeometry(content)
   return {
     paths: content.paths,
     componentRefs: content.componentRefs.map(toKumikoComponentRefRecord),
@@ -365,11 +270,6 @@ const toKumikoLayerRecord = (
   layer: GlyphLayerData,
   projectOutlineType?: 'cubic' | 'quadratic'
 ): KumikoGlyphLayerRecord => {
-  assertSourceDataHasNoGeometry(
-    layer.sourceData,
-    `layer(${layer.id}).sourceData`
-  )
-  assertLayerContentSourceDataHasNoGeometry(layer)
   return {
     id: layer.id,
     name: layer.name,
@@ -411,7 +311,6 @@ export const fontDataToKumikoProjectRecord = (input: {
   exportDirty?: boolean
   syncDirty?: boolean
 }): KumikoProjectRecord => {
-  assertSourceDataHasNoGeometry(input.sourceData, 'project.sourceData')
   const record: KumikoProjectRecord = {
     schemaVersion: 1,
     projectId: input.projectId,
@@ -476,10 +375,6 @@ export const glyphDataToKumikoGlyphRecord = (input: {
   const unicodes = getGlyphUnicodes(input.glyph)
   const componentGlyphIds = deriveComponentGlyphIds(layers)
   const hasDrawableContent = hasDrawableLayer(layers)
-  assertSourceDataHasNoGeometry(
-    input.glyph.sourceData,
-    `glyph(${input.glyph.id}).sourceData`
-  )
 
   const record: KumikoGlyphRecord = {
     schemaVersion: 1,

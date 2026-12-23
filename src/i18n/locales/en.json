@@ -872,6 +872,7 @@
     "localizedNames": "Localized names",
     "localSaveFailedFallback": "Local save failed",
     "localSaveFailedRetryTooltip": "Local save failed: {{message}}. Click to retry.",
+    "localSaveGlyphsFailed": "{{count}} glyph(s) were not saved: {{glyphs}} ({{reason}})",
     "localSaveRetryFailed": "Local save still failed",
     "localSaveRetrySucceeded": "Local save updated",
     "localSaveNow": "Save locally now",
