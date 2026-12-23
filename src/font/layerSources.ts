@@ -8,7 +8,7 @@ type SourceProject = Pick<FontData, 'axes' | 'sources'>
 const isNamedAfterLayer = ({ id }: FontSource) =>
   / · (?!public\.default(?: \(\d+\))?$)/.test(id)
 
-const findMasterOfSameUfo = (sources: Sources, source: FontSource) =>
+export const findMasterOfSameUfo = (sources: Sources, source: FontSource) =>
   source.ufoId && isNamedAfterLayer(source)
     ? Object.values(sources ?? {}).find(
         (item) => item.ufoId === source.ufoId && !isNamedAfterLayer(item)

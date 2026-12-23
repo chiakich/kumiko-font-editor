@@ -6,6 +6,11 @@ import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
 import { renameAxisKeys } from '@/font/renameAxes'
 import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import { writeGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
+import {
+  readGlyphsMasterGuide,
+  readGlyphsMasterGuidelines,
+} from '@/lib/fontFormats/glyphsImport'
+import { reuseUnchangedGuides } from '@/lib/fontFormats/guidelineRecords'
 import { withoutReviewMark } from '@/lib/glyph/glyphReview'
 import {
   writeGlyphsLayerPlace,
@@ -34,6 +39,7 @@ import {
 import type {
   FontData,
   GlyphData,
+  GlyphGuideline,
   GlyphImage,
   GlyphLayerData,
   GlyphLayerContent,
@@ -266,10 +272,13 @@ const serializeLayerAnchors = (layer: GlyphLayerData) =>
     position: formatPointTuple(anchor.x, anchor.y),
   }))
 
-const serializeLayerGuides = (layer: GlyphLayerData) =>
-  layer.guidelines.map((guide) => ({
+// Guides are often placed between units.
+const roundGuide = (value: number) => Math.round(value * 1000) / 1000
+
+const serializeGuides = (guidelines: GlyphGuideline[]) =>
+  guidelines.map((guide) => ({
     ...sourceGlyphsFields(guide.sourceData),
-    position: formatPointTuple(guide.x, guide.y),
+    position: `{${roundGuide(guide.x)}, ${roundGuide(guide.y)}}`,
     angle: guide.angle,
     locked: guide.locked ? 1 : 0,
     ...(guide.identifier ? { identifier: guide.identifier } : {}),
@@ -419,10 +428,10 @@ const serializeLayerAnchorsG3 = (layer: GlyphLayerData) =>
     ),
   }))
 
-const serializeLayerGuidesG3 = (layer: GlyphLayerData) =>
-  layer.guidelines.map((guide) => ({
+const serializeGuidesG3 = (guidelines: GlyphGuideline[]) =>
+  guidelines.map((guide) => ({
     ...sourceGlyphsFields(guide.sourceData),
-    pos: new RawGlyphsValue(`(${Math.round(guide.x)},${Math.round(guide.y)})`),
+    pos: new RawGlyphsValue(`(${roundGuide(guide.x)},${roundGuide(guide.y)})`),
     ...(guide.angle ? { angle: guide.angle } : {}),
     ...(guide.locked ? { locked: 1 } : {}),
     ...(guide.identifier ? { identifier: guide.identifier } : {}),
@@ -460,7 +469,7 @@ const serializeGlyphsBackground = (
       width: Math.round(content.metrics.width),
       shapes: serializeLayerShapesG3(layer),
       anchors: serializeLayerAnchorsG3(layer),
-      guides: serializeLayerGuidesG3(layer),
+      guides: serializeGuidesG3(layer.guidelines),
     }
   }
   return {
@@ -468,7 +477,7 @@ const serializeGlyphsBackground = (
     paths: serializeLayerPaths(layer),
     components: serializeLayerComponents(layer),
     anchors: serializeLayerAnchors(layer),
-    guideLines: serializeLayerGuides(layer),
+    guideLines: serializeGuides(layer.guidelines),
   }
 }
 
@@ -545,7 +554,7 @@ export const applyLayerEdits = (
   if (formatVersion >= 3) {
     targetLayer.shapes = serializeLayerShapesG3(layer)
     targetLayer.anchors = serializeLayerAnchorsG3(layer)
-    targetLayer.guides = serializeLayerGuidesG3(layer)
+    targetLayer.guides = serializeGuidesG3(layer.guidelines)
     // Drop any stale Glyphs 2 keys carried over from the source layer.
     delete targetLayer.paths
     delete targetLayer.components
@@ -556,7 +565,7 @@ export const applyLayerEdits = (
   targetLayer.paths = serializeLayerPaths(layer)
   targetLayer.components = serializeLayerComponents(layer)
   targetLayer.anchors = serializeLayerAnchors(layer)
-  targetLayer.guideLines = serializeLayerGuides(layer)
+  targetLayer.guideLines = serializeGuides(layer.guidelines)
   delete targetLayer.guides
 }
 
@@ -605,6 +614,31 @@ export interface GlyphsDocumentOptions {
   source?: GlyphsSourceDocument
 }
 
+const writeMasterGuides = (
+  master: Record<string, unknown>,
+  guidelines: GlyphGuideline[] | undefined,
+  formatVersion: GlyphsFormatVersion
+): Record<string, unknown> => {
+  if (!guidelines) return master
+  const [key, serialize] =
+    formatVersion === 3
+      ? (['guides', serializeGuidesG3] as const)
+      : (['guideLines', serializeGuides] as const)
+  const rawGuides = master[key]
+  const list = reuseUnchangedGuides(
+    guidelines,
+    Array.isArray(rawGuides) ? rawGuides : [],
+    readGlyphsMasterGuide,
+    (guide) => serialize([guide])[0]
+  )
+  const next = { ...master, [key]: list }
+  // Emptied by the user. Otherwise it was empty in the file.
+  if (list.length === 0 && readGlyphsMasterGuidelines(master).guidelines) {
+    delete next[key]
+  }
+  return next
+}
+
 export const createBaseGlyphsDocument = (
   fontData: FontData,
   projectMetadata: Record<string, unknown> | null,
@@ -651,7 +685,13 @@ export const createBaseGlyphsDocument = (
       formatVersion
     ),
     ...fields,
-    fontMaster: parameters.fontMaster as GlyphsDocument['fontMaster'],
+    fontMaster: parameters.fontMaster.map((master, index) =>
+      writeMasterGuides(
+        master,
+        fontData.sources?.[masterIds[index]]?.guidelines,
+        formatVersion
+      )
+    ) as GlyphsDocument['fontMaster'],
     ...(writeGlyphsFontInfo(
       { ...sameVersionFields, customParameters: parameters.customParameters },
       fontData.fontInfo,

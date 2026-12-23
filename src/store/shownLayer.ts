@@ -41,6 +41,7 @@ export const showGlyphLayer = (state: GlobalState, id: string | null) => {
   state.selectedLayerId = id
   state.selectedNodeIds = []
   state.selectedSegment = null
+  state.selectedGuideline = null
   activateShownLayer(state, state.fontData)
 }
 

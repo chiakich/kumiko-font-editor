@@ -61,6 +61,9 @@ import {
 } from '@/lib/fontFormats/designspaceSubstitutes'
 import type { UfoGlyphRecord } from '@/lib/fontFormats/ufoTypes'
 import { buildKerningGroupMaps } from '@/lib/kerning/resolveKerning'
+import { findMasterOfUfo } from '@/font/fontGuidelines'
+import { listSourcesWithKerning } from '@/font/layerSources'
+import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import {
   pullFontInfos,
@@ -158,6 +161,28 @@ const pickPulledFontFields = (input: {
       ? { openTypeFeatures: remote.openTypeFeatures }
       : {}),
   }
+}
+
+const takePulledGuidelines = (
+  sources: NonNullable<KumikoProjectRecord['sources']>,
+  getTakenFontInfo: (ufoId: string) => Record<string, unknown> | null
+) => {
+  const next = { ...sources }
+  for (const source of listSourcesWithKerning(sources)) {
+    const { openedUfoId } = source
+    const isOpenedAlone =
+      openedUfoId && findMasterOfUfo(sources, openedUfoId) === source
+    const fontinfo = getTakenFontInfo(
+      isOpenedAlone ? openedUfoId : getSourceUfoId(source)
+    )
+    if (!fontinfo) continue
+    next[source.id] = {
+      ...source,
+      guidelines: undefined,
+      ...readUfoFontGuidelines(fontinfo),
+    }
+  }
+  return next
 }
 
 // Pairs name their groups by id here and by groups.plist key in a UFO. Taking
@@ -1250,6 +1275,17 @@ export const applyKumikoRemoteSnapshot = async (input: {
       ? { verticalKerningPairsByMaster: nextVerticalKerningPairsByMaster }
       : {}),
     ...designspaceFields?.project,
+    ...(tookAny('fontinfo.plist') && project.sources
+      ? {
+          sources: takePulledGuidelines(
+            designspaceFields?.project.sources ?? project.sources,
+            (ufoId) =>
+              tookFile(ufoId, 'fontinfo.plist')
+                ? (remoteFontLevelByUfoId.get(ufoId)?.fontinfo ?? {})
+                : null
+          ),
+        }
+      : {}),
     glyphOrder: nextGlyphOrder,
     sourceData: {
       ...project.sourceData,

@@ -217,6 +217,7 @@ export const buildProjectActions = (
           state.selectedGlyphId = Object.keys(hotFontData.glyphs)[0] ?? null
           state.selectedNodeIds = []
           state.selectedSegment = null
+          state.selectedGuideline = null
         } else if (!state.selectedGlyphId) {
           state.selectedGlyphId = Object.keys(hotFontData.glyphs)[0] ?? null
         }
@@ -426,6 +427,7 @@ export const buildProjectActions = (
           }
           state.selectedNodeIds = []
           state.selectedSegment = null
+          state.selectedGuideline = null
         }
         activateShownLayer(state, state.fontData)
         syncFilteredGlyphList(state)
@@ -457,6 +459,7 @@ export const buildProjectActions = (
       state.filteredGlyphList = []
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       state.selectedLayerId = null
       state.activeMasterId = null
       state.editLocation = {}

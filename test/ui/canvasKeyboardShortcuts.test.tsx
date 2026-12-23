@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
 import type { FontData } from '@/domain'
+import { useStore } from '@/store'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 
 const actions = {
@@ -26,11 +27,13 @@ function Canvas({
   isCovered = false,
   isBehindDialog = false,
   fontData = null,
+  nodeIds = ['p:n'],
 }: {
   toolId?: ToolId
   isCovered?: boolean
   isBehindDialog?: boolean
   fontData?: FontData | null
+  nodeIds?: string[]
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const temporaryToolRef = useRef<ToolId | null>(null)
@@ -42,7 +45,7 @@ function Canvas({
     canvasRef,
     fontData,
     selectedLayerId: null,
-    selectedNodeIds: ['p:n'],
+    selectedNodeIds: nodeIds,
     temporaryToolRef,
   })
   return (
@@ -56,6 +59,7 @@ function Canvas({
       </div>
       <div role="menu" tabIndex={0} />
       <div role="slider" aria-valuenow={1} tabIndex={0} />
+      <input aria-label="value" />
     </>
   )
 }
@@ -156,4 +160,40 @@ it('moves selected nodes by one unit, or ten with Shift', () => {
   moveTo(6, 7)
   press('ArrowDown', document.body, { shiftKey: true })
   moveTo(5, -3)
+})
+
+it('takes the focus out of a field when the canvas is pressed', () => {
+  render(<Canvas />)
+  const field = query('input') as HTMLInputElement
+  field.focus()
+  fireEvent.pointerDown(field)
+  expect(document.activeElement).toBe(field)
+  const order: string[] = []
+  field.addEventListener('blur', () => order.push('blur'))
+  query('canvas').addEventListener('pointerdown', () => order.push('drag'))
+  fireEvent.pointerDown(query('canvas'))
+  expect(order).toEqual(['blur', 'drag'])
+  // Text is typed into a hidden field.
+  const hidden = query('textarea') as HTMLTextAreaElement
+  hidden.focus()
+  fireEvent.pointerDown(query('canvas'))
+  expect(document.activeElement).toBe(hidden)
+})
+
+it('moves the selected guide with the arrow keys', () => {
+  const nudge = vi.fn(() => true)
+  const original = useStore.getState().nudgeSelectedGuideline
+  useStore.setState({ nudgeSelectedGuideline: nudge })
+  render(<Canvas nodeIds={[]} />)
+  expect(press('ArrowUp')).toBe(false)
+  press('ArrowLeft', document.body, { shiftKey: true })
+  expect(nudge.mock.calls).toEqual([
+    ['A', 0, 1],
+    ['A', -10, 0],
+  ])
+  cleanup()
+  render(<Canvas nodeIds={[]} toolId="hand" />)
+  press('ArrowUp')
+  expect(nudge).toHaveBeenCalledTimes(2)
+  useStore.setState({ nudgeSelectedGuideline: original })
 })

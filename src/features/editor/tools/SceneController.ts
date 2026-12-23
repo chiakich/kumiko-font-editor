@@ -1,6 +1,7 @@
 // 場景控制器 - 管理編輯狀態和互動
 
 import { Bezier } from 'bezier-js'
+import type { GuidelineRef } from '@/domain'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { PathHitInfo, Point, SceneModel } from '@/sceneView/SceneView'
 import {
@@ -51,6 +52,12 @@ export interface SceneControllerOptions {
     metrics: { lsb: number; rsb: number; width: number }
   ) => void
   onClearPreviewGlyphMetrics?: (glyphId?: string) => void
+  onSelectGuideline?: (guide: GuidelineRef | null) => void
+  onMoveGuideline?: (
+    glyphId: string,
+    guide: GuidelineRef,
+    place: { x: number; y: number }
+  ) => void
 }
 
 type IndexedPoint = Point & { index: number }
@@ -87,6 +94,7 @@ export class SceneController {
   private readonly boundHandlePointerDown = this.handlePointerDown.bind(this)
   private readonly boundHandlePointerMove = this.handlePointerMove.bind(this)
   private readonly boundHandlePointerUp = this.handlePointerUp.bind(this)
+  private readonly boundHandlePointerLeave = this.handlePointerLeave.bind(this)
   private readonly boundHandleDoubleClick = this.handleDoubleClick.bind(this)
   private readonly boundPreventContextMenu = (event: MouseEvent) => {
     event.preventDefault()
@@ -105,6 +113,8 @@ export class SceneController {
   onUpdateNodeType: SceneControllerOptions['onUpdateNodeType']
   onPreviewGlyphMetrics: SceneControllerOptions['onPreviewGlyphMetrics']
   onClearPreviewGlyphMetrics: SceneControllerOptions['onClearPreviewGlyphMetrics']
+  onSelectGuideline: SceneControllerOptions['onSelectGuideline']
+  onMoveGuideline: SceneControllerOptions['onMoveGuideline']
   private activePointerId: number | null = null
   private lastTap:
     | (Point & { time: number; count: number; target: string })
@@ -126,6 +136,8 @@ export class SceneController {
     this.onUpdateNodeType = options.onUpdateNodeType
     this.onPreviewGlyphMetrics = options.onPreviewGlyphMetrics
     this.onClearPreviewGlyphMetrics = options.onClearPreviewGlyphMetrics
+    this.onSelectGuideline = options.onSelectGuideline
+    this.onMoveGuideline = options.onMoveGuideline
 
     this.tools.set(
       'pointer',
@@ -179,6 +191,7 @@ export class SceneController {
     this.sceneModel.selectionTransformBounds = undefined
     this.setHoverSelection(new Set())
     this.setHoverPathHit(undefined)
+    this.sceneModel.hoveredGuideline = null
 
     this.activeTool = this.tools.get(toolName) || null
     if (this.activeTool) {
@@ -234,6 +247,7 @@ export class SceneController {
     canvas.addEventListener('pointermove', this.boundHandlePointerMove)
     canvas.addEventListener('pointerup', this.boundHandlePointerUp)
     canvas.addEventListener('pointercancel', this.boundHandlePointerUp)
+    canvas.addEventListener('pointerleave', this.boundHandlePointerLeave)
     canvas.addEventListener('dblclick', this.boundHandleDoubleClick)
     canvas.addEventListener('contextmenu', this.boundPreventContextMenu)
   }
@@ -244,11 +258,18 @@ export class SceneController {
     canvas.removeEventListener('pointermove', this.boundHandlePointerMove)
     canvas.removeEventListener('pointerup', this.boundHandlePointerUp)
     canvas.removeEventListener('pointercancel', this.boundHandlePointerUp)
+    canvas.removeEventListener('pointerleave', this.boundHandlePointerLeave)
     canvas.removeEventListener('dblclick', this.boundHandleDoubleClick)
     canvas.removeEventListener('contextmenu', this.boundPreventContextMenu)
     this.touchGesture.reset()
     this._eventStream?.end()
     this._eventStream = null
+  }
+
+  private handlePointerLeave() {
+    if (!this.sceneModel.hoveredGuideline) return
+    this.sceneModel.hoveredGuideline = null
+    this.canvasController.requestUpdate()
   }
 
   private handlePointerDown(event: PointerEvent) {

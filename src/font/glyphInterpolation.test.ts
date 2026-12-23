@@ -157,7 +157,7 @@ describe('interpolateGlyphLayer', () => {
     expect(result.issues.map((issue) => issue.code)).toContain('path-count')
   })
 
-  it('reports guideline mismatches without blocking interpolation', () => {
+  it('does not mind masters with guides of their own', () => {
     const mismatchedGuidelines = {
       ...layer('Bold', 700, 200, 700),
       guidelines: [],
@@ -171,9 +171,7 @@ describe('interpolateGlyphLayer', () => {
     })
 
     expect(result.layer).not.toBeNull()
-    expect(result.issues.map((issue) => issue.code)).toContain(
-      'guideline-count'
-    )
+    expect(result.issues).toEqual([])
     expect(result.layer?.metrics.width).toBeCloseTo(600)
     expect(result.layer?.paths[0].nodes[1].x).toBeCloseTo(150)
   })

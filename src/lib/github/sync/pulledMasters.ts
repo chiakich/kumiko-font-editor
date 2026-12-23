@@ -40,6 +40,8 @@ export const pullFontInfos = (
     const { former, isTaken, next, isAddedMaster } = master
     const stated = isTaken ? next : former
     const valueOf = (key: string) => {
+      // Masters have guides of their own, however alike they may be.
+      if (key === 'guidelines') return stated[key]
       const isFollowing =
         isSame(former[key], first.former[key]) ||
         (isAddedMaster && former[key] === undefined)

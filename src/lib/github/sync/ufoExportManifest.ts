@@ -52,6 +52,7 @@ import {
   getUfoSource,
   isBraceUfo,
   listDesignspaceMasters,
+  listMastersWithoutUfo,
   listProjectUfoSources,
   makeBackgroundContents,
   makeContents,
@@ -509,6 +510,7 @@ export const buildMetadata = (
       // Each UFO's lib carries its own master's vertical kerning, with group
       // references mapped to this UFO's group keys.
       verticalKerning: ufoKerning.verticalKerning,
+      mastersWithoutUfo: listMastersWithoutUfo(project).map(({ id }) => id),
     }),
     groups: ufoKerning.groups,
     kerning: ufoKerning.kerning,
