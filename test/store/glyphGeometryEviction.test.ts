@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { useStore } from '@/store'
+import { getGlyphMapIndex } from '@/store/glyphMapIndex'
 import type { FontData, GlyphData } from '@/domain'
 
 const makeGlyph = (id: string): GlyphData =>
@@ -93,6 +94,33 @@ describe('glyph geometry eviction', () => {
     expect(glyphs?.B && isGlyphGeometryLoaded(glyphs.B)).toBe(true)
     expect(glyphs?.C && isGlyphGeometryLoaded(glyphs.C)).toBe(false)
     expect(glyphs?.D && isGlyphGeometryLoaded(glyphs.D)).toBe(true)
+  })
+
+  it('knows which glyphs are loaded without scanning again', () => {
+    loadFont()
+    const glyphsInStore = () => useStore.getState().fontData!.glyphs
+    const scan = () => {
+      const glyphs = glyphsInStore()
+      return {
+        count: Object.keys(glyphs).length,
+        loadedIds: new Set(
+          Object.keys(glyphs).filter((id) => isGlyphGeometryLoaded(glyphs[id]))
+        ),
+      }
+    }
+    expect(getGlyphMapIndex(glyphsInStore())).toEqual(scan())
+
+    const { A } = glyphsInStore()
+    useStore.getState().hydrateGlyphGeometry([makeGlyph('A'), makeGlyph('D')], {
+      geometryOnly: true,
+      maxLoadedGlyphs: 2,
+    })
+    expect(getGlyphMapIndex(glyphsInStore())).toEqual(scan())
+    expect([...scan().loadedIds]).toEqual(['A', 'D'])
+    expect(glyphsInStore().A).toBe(A)
+
+    useStore.getState().deleteGlyphs(['D'])
+    expect(getGlyphMapIndex(glyphsInStore())).toEqual(scan())
   })
 
   it('keeps the overview list as it is when only outlines are loaded', () => {

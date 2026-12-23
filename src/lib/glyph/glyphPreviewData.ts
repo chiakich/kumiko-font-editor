@@ -34,7 +34,13 @@ const PREVIEW_ASCENDER = 900
 const PREVIEW_DESCENDER = -220
 const PREVIEW_FLIP_BASELINE = 800
 
+const pathSvgCache = new WeakMap<GlyphLayerData['paths'], string>()
+
 export const buildPathSvg = (layer: Pick<GlyphLayerData, 'paths'>) => {
+  const known = pathSvgCache.get(layer.paths)
+  if (known !== undefined) {
+    return known
+  }
   const contours = layer.paths.map((path) => ({
     isClosed: path.closed,
     points: path.nodes.map((node, index) => {
@@ -54,7 +60,12 @@ export const buildPathSvg = (layer: Pick<GlyphLayerData, 'paths'>) => {
     }),
   }))
 
-  return VarPackedPath.fromUnpackedContours(contours).toSVGPath()
+  const svg = VarPackedPath.fromUnpackedContours(contours).toSVGPath()
+  // Paths in the store are frozen; others may still change in place.
+  if (Object.isFrozen(layer.paths)) {
+    pathSvgCache.set(layer.paths, svg)
+  }
+  return svg
 }
 
 const componentTransformToSvg = (

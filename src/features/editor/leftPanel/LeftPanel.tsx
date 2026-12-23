@@ -1,5 +1,6 @@
 import { Box } from '@chakra-ui/react'
-import { useMemo } from 'react'
+import { useDeferredValue, useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { GlyphData } from '@/domain'
 import { useStore } from '@/store'
 import { LeftPanelContent } from '@/features/editor/leftPanel/components/LeftPanelContent'
@@ -7,9 +8,15 @@ import { LeftPanelContent } from '@/features/editor/leftPanel/components/LeftPan
 const EMPTY_GLYPH_MAP: Record<string, GlyphData> = {}
 
 export function LeftPanel() {
-  const fontData = useStore((state) => state.fontData)
-  const selectedGlyphId = useStore((state) => state.selectedGlyphId)
-  const glyphMap = fontData?.glyphs ?? EMPTY_GLYPH_MAP
+  // The canvas shows an edit first; this panel follows when there is time.
+  const { glyphMap, selectedGlyphId } = useDeferredValue(
+    useStore(
+      useShallow((state) => ({
+        glyphMap: state.fontData?.glyphs ?? EMPTY_GLYPH_MAP,
+        selectedGlyphId: state.selectedGlyphId,
+      }))
+    )
+  )
 
   const glyphs = useMemo(() => Object.values(glyphMap), [glyphMap])
   const selectedGlyph = selectedGlyphId

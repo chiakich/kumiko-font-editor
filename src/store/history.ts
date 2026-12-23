@@ -45,12 +45,17 @@ export const areTemporalTrackedStatesEqual = (
 
 const listChanges = <T extends object>(before: T, after: T) => {
   const changes = new Map<string, Change<T[keyof T]>>()
-  for (const key of Object.keys({ ...before, ...after }) as Array<
-    keyof T & string
-  >) {
+  const compare = (key: keyof T & string) => {
     if (before[key] !== after[key]) {
       changes.set(key, { before: before[key], after: after[key] })
     }
+  }
+  const keys = Object.keys(before) as Array<keyof T & string>
+  keys.forEach(compare)
+  // Merging the two key sets of a large font takes most of a frame.
+  const nextKeys = Object.keys(after) as Array<keyof T & string>
+  if (nextKeys.some((key, index) => key !== keys[index])) {
+    nextKeys.filter((key) => !(key in before)).forEach(compare)
   }
   return changes
 }
