@@ -80,7 +80,8 @@ export const editPaths = (
     if (paths) {
       followed.push({ id: other.id, before: other.paths, after: paths })
       recomputeGlyphSidebearings(writePaths(state, glyphId, other.id, paths))
-    } else {
+    } else if (haveCompatiblePaths(layer, other)) {
+      // Masters that were unlike before are not news.
       missedIds.push(other.id)
     }
   }

@@ -188,7 +188,7 @@ it('drops the note when another master or glyph is shown', async () => {
 })
 
 it('names a master that did not follow, once', async () => {
-  load([box(0, 40)], [box(0, 90), box(200, 90)])
+  load([box(0, 40), box(600, 40)], [box(580, 90), box(0, 90)])
   renderNote()
   deletePoint(1)
   expect(await screen.findByText('Bold 沒有跟著改')).toBeInTheDocument()
@@ -198,8 +198,16 @@ it('names a master that did not follow, once', async () => {
     expect(screen.queryByText('Bold 沒有跟著改')).not.toBeInTheDocument()
   )
   deletePoint(1)
-  expect(useStore.getState().masterEdit!.missedIds).toEqual(['bold'])
-  expect(screen.queryByText('Bold 沒有跟著改')).not.toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+})
+
+it('says nothing of a master that was unlike before', () => {
+  load([box(0, 40)], [box(0, 90), box(200, 90)])
+  renderNote()
+  deletePoint(1)
+  expect(pathsOf('light')[0]!.nodes).toHaveLength(3)
+  expect(useStore.getState().masterEdit!.missedIds).toEqual([])
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
 })
 
 it('says where edits do not follow, though it cannot help', () => {

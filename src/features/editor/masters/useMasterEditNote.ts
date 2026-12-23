@@ -44,7 +44,7 @@ const showNote = (source: typeof toaster, state: GlobalState) => {
   const edit = state.masterEdit!
   const { layers, missedIds } = edit
   const missed = keyOf(edit, missedIds)
-  if (layers.length === 0 && missed === knownMissed) return
+  if (layers.length === 0 && (!missed || missed === knownMissed)) return
   knownMissed = missed
   // Only another duration starts the time of a visible toast anew.
   duration = duration === 4000 ? 4001 : 4000
