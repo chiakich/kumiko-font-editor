@@ -66,12 +66,21 @@ const analysisCache = new WeakMap<
 const GLYPHS_PER_LOAD = 500
 
 const MAX_BUSY_MS = 8
-const HIDDEN_PAGE_WAIT_MS = 100
+const MAX_FRAME_WAIT_MS = 100
 
-// Lets a frame be drawn first. A hidden page draws none.
+// Lets a frame be drawn first. A hidden page draws none and slows its timers.
 const yieldToPage = () =>
   new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, HIDDEN_PAGE_WAIT_MS)
+    if (document.hidden) {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => {
+        port1.close()
+        resolve()
+      }
+      port2.postMessage(null)
+      return
+    }
+    const timer = setTimeout(resolve, MAX_FRAME_WAIT_MS)
     requestAnimationFrame(() => {
       clearTimeout(timer)
       setTimeout(resolve, 0)
