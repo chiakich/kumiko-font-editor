@@ -6,10 +6,16 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { FontData, GlyphLayerData, PathData } from '@/domain'
 import { Toaster } from '@/components/ui/toaster'
 import { MastersAlikeSwitch } from '@/features/editor/masters/MastersAlikeSwitch'
+import {
+  keepNoteAbove,
+  NOTE_OFFSET,
+} from '@/features/editor/masters/noteOffset'
+import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { getStroke } from '@/lib/strokes/stroke'
 import { MasterEditNote } from '@/features/editor/masters/MasterEditNote'
 import { InterpolationDiagnosticsCard } from '@/features/editor/rightPanel/components/InterpolationDiagnosticsCard'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
@@ -263,6 +269,62 @@ it('copies a contour drawn in one master only', () => {
   expect(screen.getByText('Bold：加上 1 個輪廓')).toBeInTheDocument()
   fireEvent.click(button('複製缺少的輪廓'))
   expect(pathsOf('bold')).toHaveLength(2)
+})
+
+it('gives a copied stroke the weight of the other master', async () => {
+  load([], [])
+  useStrokeState.setState({
+    fontWeights: { light: { x: 40, y: 30 }, bold: { x: 80, y: 60 } },
+  })
+  const line = [
+    { kind: 'oncurve' as const, x: 100, y: 700 },
+    { kind: 'offcurve' as const, x: 110, y: 400 },
+    { kind: 'offcurve' as const, x: 60, y: 200 },
+    { kind: 'oncurve' as const, x: 0, y: 100 },
+  ]
+  useStore.getState().addStroke('A', {
+    line,
+    weight: { x: 40, y: 32 },
+    cut: 'round',
+    startWeight: 100,
+    endWeight: 40,
+  })
+  useStore.temporal.getState().clear()
+  renderWithProviders(<Card />)
+  fireEvent.click(button('複製缺少的輪廓'))
+  await waitFor(() => expect(pathsOf('bold')).toHaveLength(1))
+  expect(getStroke(pathsOf('bold')[0]!)).toMatchObject({
+    line,
+    weight: { x: 80, y: 64 },
+  })
+  expect(getStroke(pathsOf('light')[0]!)!.weight).toEqual({ x: 40, y: 32 })
+  expect(
+    checkGlyphInterpolationCompatibility([
+      glyph().layers!.light!,
+      glyph().layers!.bold!,
+    ]).issues
+  ).toEqual([])
+  expect(useStore.temporal.getState().pastStates).toHaveLength(1)
+})
+
+it('keeps the note above the bars over the toolbar', () => {
+  const offset = () =>
+    document.documentElement.style.getPropertyValue(NOTE_OFFSET)
+  const place = (top: number, height: number) => {
+    const bar = document.createElement('div')
+    bar.getBoundingClientRect = () => new DOMRect(0, top, 300, height)
+    return keepNoteAbove(bar)!
+  }
+  vi.stubGlobal('innerHeight', 760)
+  const removeLow = place(560, 60)
+  const removeHigh = place(500, 120)
+  place(0, 0)
+  expect(offset()).toBe('268px')
+  removeHigh()
+  expect(offset()).toBe('208px')
+  removeLow()
+  expect(offset()).toBe('')
+  vi.unstubAllGlobals()
 })
 
 it('offers no repair where it would have to guess', () => {

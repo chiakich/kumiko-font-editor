@@ -24,6 +24,7 @@ import {
   type CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
 import { keepStroke } from '@/lib/strokes/reshapeStroke'
+import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
 import type { PathData, PathNode } from '@/domain'
 import type {
   CurveEditResult,
@@ -663,10 +664,10 @@ export const buildPathActions = (set: ImmerSet) => ({
       state.masterEdit = null
     }),
 
-  repairMasters: (glyphId: string) => {
+  repairMasters: (glyphId: string, weights?: Record<string, StrokeWeight>) => {
     let repair: MasterRepair | null = null
     set((state) => {
-      repair = repairMasters(state, glyphId)
+      repair = repairMasters(state, glyphId, weights)
     })
     return repair as MasterRepair | null
   },

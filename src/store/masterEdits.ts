@@ -11,6 +11,7 @@ import {
   planMasterRepair,
 } from '@/lib/masters/repairMasters'
 import { getStroke } from '@/lib/strokes/stroke'
+import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { markGlyphDirty } from '@/store/dirtyState'
 import type { GlobalState, MasterEdit } from '@/store/types'
@@ -205,11 +206,18 @@ export const revertOtherMasters = (state: GlobalState) => {
   markGlyphDirty(state, glyphId)
 }
 
-export const repairMasters = (state: GlobalState, glyphId: string) => {
+export const repairMasters = (
+  state: GlobalState,
+  glyphId: string,
+  weights?: Record<string, StrokeWeight>
+) => {
   const open = readOpenLayer(state, glyphId)
   const repair =
     open &&
-    planMasterRepair(listMastersTogether(open.fontData, open.glyph, open.layer))
+    planMasterRepair(
+      listMastersTogether(open.fontData, open.glyph, open.layer),
+      weights
+    )
   if (!repair) return null
   for (const [layerId, paths] of Object.entries(repair.paths)) {
     recomputeGlyphSidebearings(writePaths(state, glyphId, layerId, paths))

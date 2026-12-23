@@ -5,6 +5,21 @@ import { getStroke, type Stroke } from '@/lib/strokes/stroke'
 
 export type StrokeWeight = PathStroke['weight']
 
+// How much heavier one is than another, where both are known.
+export const compareWeights = (
+  own: StrokeWeight | undefined,
+  other: StrokeWeight | undefined
+): StrokeWeight =>
+  own && other ? { x: other.x / own.x, y: other.y / own.y } : { x: 1, y: 1 }
+
+export const scaleWeight = (
+  weight: StrokeWeight,
+  ratio: StrokeWeight
+): StrokeWeight => ({
+  x: Math.max(1, Math.round(weight.x * ratio.x)),
+  y: Math.max(1, Math.round(weight.y * ratio.y)),
+})
+
 const FALLBACK: StrokeWeight = { x: 0.075, y: 0.065 }
 
 const roundWeight = ({ x, y }: StrokeWeight): StrokeWeight => ({

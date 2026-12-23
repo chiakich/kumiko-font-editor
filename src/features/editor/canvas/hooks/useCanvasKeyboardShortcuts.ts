@@ -9,6 +9,11 @@ import { handleStrokeKey } from '@/features/editor/strokes/strokeKeys'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import type { GlyphLayerData, PathData } from '@/domain'
+import {
+  waitForPaste,
+  type PastedContent,
+} from '@/features/editor/tracingImage/incomingPictures'
+import { handleTracingKey } from '@/features/editor/tracingImage/tracingKeys'
 
 interface UseCanvasKeyboardShortcutsOptions {
   activeEditorGlyphId: string | null
@@ -19,9 +24,11 @@ interface UseCanvasKeyboardShortcutsOptions {
   deleteSelectedNodesPlainly: (glyphId: string, nodeIds: string[]) => void
   fontData: FontData | null
   getPreviousPenSelection: () => string | null
+  isCommentInFrontRef?: RefObject<boolean>
+  onCloseMenu?: () => void
   onCopySelection: () => Promise<void>
   onCutSelection: () => Promise<void>
-  onPasteSelection: () => Promise<void>
+  onPasteSelection: (pasted: Promise<PastedContent | null>) => Promise<void>
   onRedo: () => void
   onSelectTool: (toolId: ToolId) => void
   onSwitchTool: (toolId: ToolId) => void
@@ -158,6 +165,8 @@ export function useCanvasKeyboardShortcuts({
   deleteSelectedNodesPlainly,
   fontData,
   getPreviousPenSelection,
+  isCommentInFrontRef,
+  onCloseMenu,
   onCopySelection,
   onCutSelection,
   onPasteSelection,
@@ -257,6 +266,12 @@ export function useCanvasKeyboardShortcuts({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (onCloseMenu && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        onCloseMenu()
+        return
+      }
       if (
         shouldIgnoreGlobalShortcut(event.target, {
           ignoreKumikoHiddenTextInput: activeToolId !== 'text',
@@ -265,6 +280,10 @@ export function useCanvasKeyboardShortcuts({
         // Focus can fall back to the page while a dialog is open.
         canvasRef.current?.closest('[aria-hidden="true"]')
       ) {
+        return
+      }
+
+      if (handleTracingKey(event)) {
         return
       }
 
@@ -287,6 +306,13 @@ export function useCanvasKeyboardShortcuts({
       if (event.key === ' ') {
         event.preventDefault()
         event.stopPropagation()
+      }
+      if (
+        isCommentInFrontRef?.current &&
+        (event.key === 'Backspace' || event.key === 'Delete')
+      ) {
+        event.preventDefault()
+        return
       }
       // The hand tool hides the nodes these keys would change.
       if (
@@ -315,8 +341,7 @@ export function useCanvasKeyboardShortcuts({
           event.preventDefault()
           void onCutSelection()
         } else if (canEdit && (event.key === 'v' || event.key === 'V')) {
-          event.preventDefault()
-          void onPasteSelection()
+          void onPasteSelection(waitForPaste())
         } else if (canEdit && (event.key === 'a' || event.key === 'A')) {
           event.preventDefault()
           event.stopPropagation()
@@ -423,6 +448,8 @@ export function useCanvasKeyboardShortcuts({
     deleteSelectedNodesPlainly,
     fontData,
     getPreviousPenSelection,
+    isCommentInFrontRef,
+    onCloseMenu,
     onCopySelection,
     onCutSelection,
     onPasteSelection,

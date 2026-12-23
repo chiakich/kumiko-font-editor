@@ -3,6 +3,7 @@
 import type { GuidelineRef } from '@/domain'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { SceneModel } from '@/sceneView/SceneView'
+import type { TracingBox } from '@/lib/tracingImage/placement'
 
 export interface ToolEvent {
   x: number
@@ -158,6 +159,7 @@ export interface SceneControllerInterface {
     guide: GuidelineRef,
     place: { x: number; y: number }
   ) => void
+  onMoveTracingImage?: (box: TracingBox) => void
   setSelection(selection: Set<string>): void
   previewSelection(selection: Set<string>): void
 }

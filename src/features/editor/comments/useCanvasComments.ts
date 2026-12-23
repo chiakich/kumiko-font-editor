@@ -17,10 +17,32 @@ import {
 import type { SceneController } from '@/features/editor/tools'
 import { getTransformHandleAtPoint } from '@/features/editor/tools/PointerTool/transform'
 import { useStableCallback } from '@/hooks/useStableCallback'
+import {
+  findStrokeOfPoint,
+  findStrokeTarget,
+  getEditableStrokes,
+  getOnlySelectedStroke,
+} from '@/lib/strokes/shownStrokes'
 import { useStore } from '@/store'
 
 // How near a point keeps a press from opening the pin over it.
 const POINT_MARGIN = 10
+
+const isOnPoint = (controller: SceneController, point: Point) => {
+  const strokes = getEditableStrokes(controller.sceneModel)
+  const selected = getOnlySelectedStroke(strokes, controller.selection)
+  const { magnification } = controller.canvasController
+  const reach = POINT_MARGIN / magnification
+  const target =
+    selected && findStrokeTarget(selected.stroke, point, reach, magnification)
+  if (target?.kind === 'point') return true
+  const hit = controller.hitTestAtPoint(point, POINT_MARGIN)
+  return (
+    (hit.type === 'point' || hit.type === 'handle') &&
+    // All of a stroke answers as if it were a point.
+    !findStrokeOfPoint(strokes, hit.pointIndex)
+  )
+}
 
 const isReadingTool = (toolId: ToolId) =>
   toolId === 'pointer' || toolId === 'hand'
@@ -36,6 +58,8 @@ interface UseCanvasCommentsOptions {
   sceneControllerRef: RefObject<SceneController | null>
   viewport: CanvasView['viewport']
   onSwitchTool: (toolId: ToolId) => void
+  // Ends what only lasts for a while, and tells which tool was in use before.
+  settleTool: () => ToolId
 }
 
 export const useCanvasComments = ({
@@ -48,6 +72,7 @@ export const useCanvasComments = ({
   sceneControllerRef,
   viewport,
   onSwitchTool,
+  settleTool,
 }: UseCanvasCommentsOptions) => {
   const glyph = useStore((state) =>
     glyphId ? (state.fontData?.glyphs[glyphId] ?? null) : null
@@ -76,6 +101,12 @@ export const useCanvasComments = ({
   const isReady = Boolean(origin && glyph && canvasSize.width > 0)
   const openedHere =
     isReady && opened && opened.glyphId === glyphId ? opened : null
+
+  // Until the canvas is pressed again, Delete is not meant for the glyph.
+  const isInFront = useRef(false)
+  useEffect(() => {
+    isInFront.current = openedHere !== null
+  }, [openedHere])
 
   const all = useMemo(
     () => (glyph ? listNumberedComments(glyph, sources, masterId) : []),
@@ -106,9 +137,7 @@ export const useCanvasComments = ({
     )
     if (!pin || activeToolId === 'hand' || !canAdd) return pin ?? null
     const local = toGlyphPoint(point, view)
-    const hit = controller.hitTestAtPoint(local, POINT_MARGIN)
-    return hit.type === 'point' ||
-      hit.type === 'handle' ||
+    return isOnPoint(controller, local) ||
       getTransformHandleAtPoint(
         local,
         controller.sceneModel.selectionTransformBounds,
@@ -135,6 +164,7 @@ export const useCanvasComments = ({
 
   // Called before the tool sees the press.
   const handlePress = useStableCallback((event: PointerEvent) => {
+    isInFront.current = false
     const pin = event.button === 0 ? findPin(event) : null
     const { selectedNodeIds, selectedSegment } = useStore.getState()
     pressed.current = pin && {
@@ -223,10 +253,12 @@ export const useCanvasComments = ({
         return
       }
       openComment(null)
-      setPlacing({ tool: activeToolId === 'text' ? 'pointer' : activeToolId })
+      const tool = settleTool()
+      setPlacing({ tool: tool === 'text' ? 'pointer' : tool })
       onSwitchTool('hand')
     },
     addAt,
+    isInFront,
     handlePress,
     handleClick,
   }

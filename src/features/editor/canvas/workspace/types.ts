@@ -9,6 +9,8 @@ export type ToolId =
   | 'ruler'
   | 'hand'
   | 'text'
+  // Only while the drawing to trace is adjusted; it has no button.
+  | 'tracing'
 
 export const AVAILABLE_TOOLS = [
   { id: 'pointer', label: 'Pointer', shortcut: 'V', status: 'ready' },

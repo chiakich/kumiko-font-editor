@@ -26,8 +26,10 @@ import { StrokeTool } from '@/features/editor/strokes/StrokeTool'
 import { KnifeTool } from '@/features/editor/tools/KnifeTool'
 import { TouchGesture } from '@/features/editor/tools/touchGesture'
 import { PowerRulerTool } from '@/features/editor/tools/PowerRulerTool'
+import { TracingImageTool } from '@/features/editor/tools/TracingImageTool'
 import type { BaseTool, ToolEvent } from '@/features/editor/tools/BaseTool'
 import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
+import type { TracingBox } from '@/lib/tracingImage/placement'
 
 export interface SceneControllerOptions {
   canvasController: CanvasController
@@ -65,6 +67,7 @@ export interface SceneControllerOptions {
     guide: GuidelineRef,
     place: { x: number; y: number }
   ) => void
+  onMoveTracingImage?: (box: TracingBox) => void
 }
 
 type IndexedPoint = Point & { index: number }
@@ -117,6 +120,7 @@ export class SceneController {
   onClearPreviewGlyphMetrics: SceneControllerOptions['onClearPreviewGlyphMetrics']
   onSelectGuideline: SceneControllerOptions['onSelectGuideline']
   onMoveGuideline: SceneControllerOptions['onMoveGuideline']
+  onMoveTracingImage: SceneControllerOptions['onMoveTracingImage']
   private activePointerId: number | null = null
   private lastTap:
     | (Point & { time: number; count: number; target: string })
@@ -140,6 +144,7 @@ export class SceneController {
     this.onClearPreviewGlyphMetrics = options.onClearPreviewGlyphMetrics
     this.onSelectGuideline = options.onSelectGuideline
     this.onMoveGuideline = options.onMoveGuideline
+    this.onMoveTracingImage = options.onMoveTracingImage
 
     this.tools.set(
       'pointer',
@@ -180,6 +185,10 @@ export class SceneController {
     this.tools.set(
       'text',
       new TextTool(this.canvasController, this, this.sceneModel)
+    )
+    this.tools.set(
+      'tracing',
+      new TracingImageTool(this.canvasController, this, this.sceneModel)
     )
 
     this.sceneModel.activeToolIdentifier = 'pointer'

@@ -9,6 +9,7 @@ import '@/sceneView/layers/powerRuler'
 import '@/sceneView/layers/stroke'
 import '@/sceneView/layers/structureGuide'
 import '@/sceneView/layers/textMetrics'
+import '@/sceneView/layers/tracingImage'
 
 export {
   registerVisualizationLayerDefinition,

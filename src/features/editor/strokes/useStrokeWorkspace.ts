@@ -15,23 +15,57 @@ import { selectWholePaths } from '@/features/editor/strokes/selectedStrokes'
 import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 
-let hasSaidSo = false
+let hasToldOfEdits = false
+let note: { id: string; glyphId: string; pathIds: string[] } | null = null
 
 // An outline that was changed by hand has no centre line any more.
-const lostStroke = (before: GlyphData, after: GlyphData) => {
-  if (getActiveLayerId(before) !== getActiveLayerId(after)) return false
+const findLostStrokes = (before: GlyphData, after: GlyphData) => {
+  const lost = { edited: [] as string[], replaced: [] as string[] }
+  if (getActiveLayerId(before) !== getActiveLayerId(after)) return lost
   const [old, now] = [activeLayer(before).paths, activeLayer(after).paths]
-  if (old === now) return false
+  if (old === now) return lost
   const paths = new Map(now.map((path) => [path.id, path]))
   const oldIds = new Set(old.map(({ id }) => id))
   const hasNewPaths = now.some(({ id }) => !oldIds.has(id))
-  return old.some((path) => {
+  for (const path of old) {
     const next = paths.get(path.id)
-    if (next === path || !getStroke(path)) return false
+    if (next === path || !getStroke(path)) continue
     // Cutting or merging puts other contours in its place.
-    if (!next) return hasNewPaths
-    return next.nodes !== path.nodes && !getStroke(next)
-  })
+    if (!next) {
+      if (hasNewPaths) lost.replaced.push(path.id)
+    } else if (next.nodes !== path.nodes && !getStroke(next)) {
+      lost.edited.push(path.id)
+    }
+  }
+  return lost
+}
+
+const tellOfLostStrokes = (before: GlyphData, after: GlyphData) => {
+  if (note?.glyphId === after.id) {
+    const { id, pathIds } = note
+    const { paths } = activeLayer(after)
+    const isBack = pathIds.every((pathId) =>
+      paths.some((path) => path.id === pathId && getStroke(path))
+    )
+    if (isBack) {
+      toaster.dismiss(id)
+      note = null
+    }
+  }
+  const { edited, replaced } = findLostStrokes(before, after)
+  // Points are moved on purpose, but a merge takes strokes unnoticed.
+  if (replaced.length === 0 && (edited.length === 0 || hasToldOfEdits)) return
+  if (edited.length > 0) hasToldOfEdits = true
+  if (note) toaster.dismiss(note.id)
+  note = {
+    id: toaster.create({
+      title: i18n.t('editor.strokeLost'),
+      type: 'info',
+      duration: 7000,
+    }),
+    glyphId: after.id,
+    pathIds: [...edited, ...replaced],
+  }
 }
 
 export const useStrokeWorkspace = (
@@ -83,15 +117,7 @@ export const useStrokeWorkspace = (
     if (!glyphId) return
     return useStore.subscribe(({ fontData }, { fontData: old }) => {
       const [after, before] = [fontData?.glyphs[glyphId], old?.glyphs[glyphId]]
-      if (hasSaidSo || !after || !before || after === before) return
-      if (lostStroke(before, after)) {
-        hasSaidSo = true
-        toaster.create({
-          title: i18n.t('editor.strokeLost'),
-          type: 'info',
-          duration: 7000,
-        })
-      }
+      if (after && before && after !== before) tellOfLostStrokes(before, after)
     })
   }, [glyphId])
 }

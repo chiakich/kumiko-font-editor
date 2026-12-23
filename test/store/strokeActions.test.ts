@@ -695,3 +695,20 @@ it('keeps the centre line of a stroke that a repair turns', () => {
   expect(bold!.nodes[0]!.id).toBe(path.nodes[0]!.id)
   expect(readStroke(bold!)).toMatchObject({ line: S_LINE, weight: { x: 44 } })
 })
+
+it('keeps masters alike when a repair copies a stroke with another weight', () => {
+  const thin = drawThin('p0', 40)
+  load([thin], [])
+  store().repairMasters('A', {
+    light: { x: 30, y: 30 },
+    bold: { x: 120, y: 120 },
+  })
+  const kinds = bothMasters().map(({ nodes }) => kindsOf(nodes))
+  expect(kinds[0]).not.toEqual(kindsOf(thin.nodes))
+  expect(kinds[0]).toEqual(kinds[1])
+  expect(bothMasters().map((path) => readStroke(path)!)).toMatchObject([
+    { line: S_LINE, weight: { x: 40, y: 40 } },
+    { line: S_LINE, weight: { x: 160, y: 160 } },
+  ])
+  expect(pathsOf()[0]!.id).toBe('p0')
+})

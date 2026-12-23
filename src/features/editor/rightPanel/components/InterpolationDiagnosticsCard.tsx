@@ -17,6 +17,8 @@ import {
   listLayerNames,
 } from '@/features/editor/masters/masterMessages'
 import { useMasterRepair } from '@/features/editor/masters/useMasterRepair'
+import { loadLayerWeights } from '@/features/editor/strokes/layerWeights'
+import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 
 interface InterpolationDiagnosticsCardProps {
@@ -47,8 +49,15 @@ export function InterpolationDiagnosticsCard({
   ]
   const remainingCount = problems.length - MAX_VISIBLE_ITEMS
 
-  const runRepair = () => {
-    const done = repairMasters(glyph.id)
+  const runRepair = async () => {
+    const layers = Object.values(glyph.layers ?? {})
+    const hasStrokes = layers.some(({ paths }) => paths.some(getStroke))
+    const done = repairMasters(
+      glyph.id,
+      repair?.kind === 'copy' && hasStrokes
+        ? await loadLayerWeights(layers)
+        : undefined
+    )
     if (!done) {
       return
     }

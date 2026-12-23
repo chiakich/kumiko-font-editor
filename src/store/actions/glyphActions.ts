@@ -22,6 +22,7 @@ import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { readRawFeatureVerbatimText } from '@/lib/openTypeFeatures/featureSourceSections'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
+import { copyTracingImage } from '@/lib/tracingImage/tracingImagePersistence'
 import {
   findSourceIdAtLocation,
   getBatchLayer,
@@ -268,7 +269,9 @@ export const buildGlyphActions = (set: ImmerSet) => ({
 
   renameGlyph: (oldGlyphId: string, newGlyphId: string) => {
     let renamed = false
+    let projectId: string | null = null
     set((state) => {
+      projectId = state.projectId
       const fontData = state.fontData
       const glyph = fontData?.glyphs[oldGlyphId]
       const trimmedNewGlyphId = newGlyphId.trim()
@@ -313,6 +316,11 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       syncFilteredGlyphList(state)
       renamed = true
     })
+    if (renamed && projectId) {
+      copyTracingImage(projectId, oldGlyphId, newGlyphId.trim()).catch(
+        console.warn
+      )
+    }
     return renamed
   },
 

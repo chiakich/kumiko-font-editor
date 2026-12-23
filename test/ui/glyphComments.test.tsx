@@ -5,6 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphComment } from '@/domain'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { CommentsCard } from '@/features/editor/comments/CommentsCard'
+import {
+  cancelAdjusting,
+  finishAdjusting,
+  startAdjusting,
+  useTracingImageStore,
+} from '@/features/editor/tracingImage/tracingImageStore'
+import type { Stroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -56,6 +63,17 @@ const master = (id: string) => ({
   guidelines: [],
   metrics: { width: 500, lsb: 0, rsb: 0 },
 })
+// Its upper edge runs through the pin of a comment.
+const LINE: Stroke = {
+  line: [
+    { kind: 'oncurve', x: -300, y: 171 },
+    { kind: 'oncurve', x: 350, y: 171 },
+  ],
+  weight: { x: 60, y: 80 },
+  cut: 'square',
+  startWeight: 100,
+  endWeight: 100,
+}
 const comment = (id: string, rest: Partial<GlyphComment> = {}) => ({
   id,
   text: id,
@@ -257,6 +275,92 @@ it('opens a pin with a click, but not over a point or after a drag', async () =>
   expect(box()).toBeNull()
 })
 
+it('opens a pin over a stroke, but not over a point of its centre line', async () => {
+  await show([comment('a')])
+  const { x, y } = pinPlace('1')
+  let id = ''
+  act(() => {
+    id = store().addStroke('A', LINE)!
+  })
+  const keys = () => [...store().selectedNodeIds]
+  for (const isSelected of [true, false]) {
+    act(() => {
+      if (!isSelected) store().setSelectedNodeIds([])
+    })
+    const before = keys()
+    click(x, y)
+    expect(box()?.getAttribute('aria-label')).toBe('意見 1')
+    expect(keys()).toEqual(before)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+  }
+
+  const line = [
+    LINE.line[0]!,
+    { kind: 'oncurve' as const, x: 211, y: 211 },
+    LINE.line[1]!,
+  ]
+  act(() => {
+    store().updateStrokes('A', [{ pathId: id, stroke: { ...LINE, line } }])
+    const path = store().fontData!.glyphs.A!.layers!.light!.paths.at(-1)!
+    store().setSelectedNodeIds(path.nodes.map((node) => `${id}:${node.id}`))
+  })
+  click(x, y)
+  expect(box()).toBeNull()
+})
+
+it('leaves the glyph alone when Delete is pressed for an open comment', async () => {
+  await show([comment('a')])
+  const { x, y } = pinPlace('1')
+  const points = () =>
+    store().fontData!.glyphs.A!.layers!.light!.paths[0]?.nodes.length ?? 0
+  act(() => store().setSelectedNodeIds(['p:n100']))
+  click(x, y)
+  fireEvent.keyDown(document.body, { key: 'Backspace' })
+  fireEvent.keyDown(document.body, { key: 'Delete' })
+  expect(points()).toBe(2)
+
+  click(100, 0)
+  expect(store().selectedNodeIds).toEqual(['p:n100'])
+  fireEvent.keyDown(document.body, { key: 'Backspace' })
+  expect(points()).toBe(1)
+})
+
+it('ends the adjusting of a picture first, and goes back to the tool before it', async () => {
+  await show()
+  const tool = (name: string) => screen.getByRole('button', { name })
+  const isAdjusting = () =>
+    useTracingImageStore.getState().adjustedFrom !== null
+  const record = { box: { x: 0, y: 0, width: 9, height: 9 } }
+  const add = () => screen.getByRole('button', { name: /加意見/ })
+  const leave = [
+    () => fireEvent.keyDown(document.body, { key: 'Escape' }),
+    () => fireEvent.click(add()),
+    () => click(-200, 100),
+  ]
+  for (const end of leave) {
+    fireEvent.keyDown(document.body, { key: 'v' })
+    act(() => {
+      useTracingImageStore.setState({ record } as never)
+      startAdjusting()
+    })
+    expect(isAdjusting()).toBe(true)
+    fireEvent.click(add())
+    expect(isAdjusting()).toBe(false)
+    expect(tool('Hand').getAttribute('aria-pressed')).toBe('true')
+    end()
+    expect(tool('Pointer').getAttribute('aria-pressed')).toBe('true')
+    act(() => store().openComment(null))
+  }
+  // The other way round.
+  for (const end of [finishAdjusting, cancelAdjusting]) {
+    fireEvent.click(add())
+    act(startAdjusting)
+    act(end)
+    expect(screen.queryByText('點一下字上要說明的地方')).toBeNull()
+    expect(tool('Pointer').getAttribute('aria-pressed')).toBe('true')
+  }
+})
+
 it('leaves pins alone while drawing', async () => {
   await show([comment('a')])
   const { x, y } = pinPlace('1')
@@ -376,4 +480,33 @@ it('opens the menu under a finger that rests, and keeps it when lifted', async (
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('uses nothing in the menu that opened under the finger', async () => {
+  await show()
+  act(() => store().setSelectedNodeIds(['p:n0', 'p:n100']))
+  const cut = () => screen.queryByRole('button', { name: /剪下/ })
+  const points = () =>
+    store().fontData!.glyphs.A!.layers!.light!.paths[0]?.nodes.length ?? 0
+  const rest = () => {
+    vi.useFakeTimers()
+    send('pointerdown', -100, 150, 'touch')
+    act(() => void vi.advanceTimersByTime(700))
+    vi.useRealTimers()
+    send('pointerup', -100, 150, 'touch')
+  }
+  rest()
+  fireEvent.click(cut()!)
+  expect(cut()).toBeTruthy()
+  expect(points()).toBe(2)
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(cut()).toBeNull()
+  expect(store().selectedNodeIds).toHaveLength(2)
+
+  // Without that click, the next tap counts.
+  rest()
+  fireEvent.pointerDown(cut()!, { pointerType: 'touch', isPrimary: true })
+  fireEvent.click(cut()!)
+  await act(async () => {})
+  expect(cut()).toBeNull()
 })

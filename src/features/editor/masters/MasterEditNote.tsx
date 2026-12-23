@@ -1,5 +1,6 @@
 import { createToaster, useBreakpointValue } from '@chakra-ui/react'
 import { Toaster, toaster } from '@/components/ui/toaster'
+import { NOTE_OFFSET } from '@/features/editor/masters/noteOffset'
 import { useMasterEditNote } from '@/features/editor/masters/useMasterEditNote'
 
 // Other toasts lie over the tabs of a phone, but this one has a button and
@@ -11,7 +12,7 @@ const phoneToaster = createToaster({
     left: '1rem',
     right: '1rem',
     top: '1rem',
-    bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8.5rem)',
+    bottom: `var(${NOTE_OFFSET}, calc(env(safe-area-inset-bottom, 0px) + 8.5rem))`,
   },
 })
 

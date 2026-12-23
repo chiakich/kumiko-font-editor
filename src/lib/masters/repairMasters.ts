@@ -4,7 +4,18 @@ import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { writeContour, type Contour } from '@/lib/curves/contour'
 import { assignRows } from '@/lib/masters/assign'
 import { isFilledAlike } from '@/lib/masters/filledShape'
-import { keepStroke } from '@/lib/strokes/reshapeStroke'
+import { drawAlike } from '@/lib/strokes/alikeStrokes'
+import {
+  drawStroke,
+  keepStroke,
+  pickOutlineKind,
+} from '@/lib/strokes/reshapeStroke'
+import { getStroke } from '@/lib/strokes/stroke'
+import {
+  compareWeights,
+  scaleWeight,
+  type StrokeWeight,
+} from '@/lib/strokes/strokeDefaults'
 import {
   fitContour,
   haveMatchingPoints,
@@ -27,7 +38,8 @@ export interface MasterChange {
 }
 
 export interface MasterRepair {
-  // Copying asks for more work, as the strokes keep the weight they had.
+  // Copying asks for more work, as only strokes with a centre line get the
+  // weight of the other master.
   kind: 'align' | 'copy'
   paths: Record<string, PathData[]>
   changes: MasterChange[]
@@ -364,12 +376,24 @@ const copyPath = (path: PathData): PathData => ({
   })),
 })
 
-const copyMissing = (layers: GlyphLayerData[]): MasterRepair | null => {
+const copyMissing = (
+  layers: GlyphLayerData[],
+  weights: Record<string, StrokeWeight>
+): MasterRepair | null => {
   const most = Math.max(...layers.map(({ paths }) => paths.length))
   const rich = layers.find(({ paths }) => paths.length === most)!
   const changes = layers.map(({ id }) => makeChange(id))
+  const kind = pickOutlineKind(rich.paths)
   const results: PathData[][] = []
-  for (const [master, { paths }] of layers.entries()) {
+  for (const [master, { id, paths }] of layers.entries()) {
+    const ratio = compareWeights(weights[rich.id], weights[id])
+    const copy = (path: PathData) => {
+      const stroke = getStroke(path)
+      const weight = stroke && scaleWeight(stroke.weight, ratio)
+      return copyPath(
+        (weight && drawStroke(path, { ...stroke, weight }, kind)) || path
+      )
+    }
     results.push(paths)
     if (paths.length === most) continue
     if (paths.length > 0) {
@@ -386,20 +410,43 @@ const copyMissing = (layers: GlyphLayerData[]): MasterRepair | null => {
       if (!isClear) return null
       results[master] = rich.paths.map((path, column) => {
         const row = order.indexOf(column)
-        return row < 0 ? copyPath(path) : paths[row]!
+        return row < 0 ? copy(path) : paths[row]!
       })
     } else {
-      results[master] = rich.paths.map(copyPath)
+      results[master] = rich.paths.map(copy)
     }
     changes[master]!.copied = most - paths.length
   }
-  return finish('copy', layers, results, changes)
+  const repair = finish('copy', layers, results, changes)
+  if (!repair) return null
+  // Another weight can need other points, which all of them get.
+  rich.paths.forEach((path, column) => {
+    const others = results.map((paths) => paths[column]!)
+    const isCopied = layers.some(
+      ({ paths }, master) => !paths.includes(others[master]!)
+    )
+    if (!isCopied) return
+    const drawn = drawAlike(
+      path,
+      others.filter((other) => other !== path),
+      kind
+    )
+    layers.forEach(({ id }, master) => {
+      const next = drawn.get(others[master]!)
+      if (!next) return
+      repair.paths[id] = (repair.paths[id] ?? results[master]!).map((own) =>
+        own === others[master] ? next : own
+      )
+    })
+  })
+  return repair
 }
 
 // What can be put right without a guess, the default master first. Shapes stay
 // as they are.
 export const planMasterRepair = (
-  layers: GlyphLayerData[]
+  layers: GlyphLayerData[],
+  weights: Record<string, StrokeWeight> = {}
 ): MasterRepair | null => {
   if (layers.length < 2) return null
   const [base] = layers
@@ -410,7 +457,7 @@ export const planMasterRepair = (
   const isAlikeOtherwise = layers.every(
     ({ componentRefs }) => componentRefs.length === base!.componentRefs.length
   )
-  return isAlikeOtherwise ? copyMissing(layers) : null
+  return isAlikeOtherwise ? copyMissing(layers, weights) : null
 }
 
 // The paths of another master in the order of these, or null when they do not
