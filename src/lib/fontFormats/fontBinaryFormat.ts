@@ -1040,13 +1040,14 @@ export const buildExportSfntBuffer = (
   const familyName =
     input.familyName || input.fontData.fontInfo?.familyName || 'KumikoExport'
   const styleName = getExportStyleName(input.fontData.fontInfo, input)
-  const postScriptName = toPostScriptFontName(
-    familyName,
-    getPostScriptStyleName(input.fontData.fontInfo, input)
-  )
+  const postScriptStyle = getPostScriptStyleName(input.fontData.fontInfo, input)
+  const postScriptName = toPostScriptFontName(familyName, postScriptStyle)
+  // For the CFF table, which holds ASCII only. The name table is made below.
+  const toAscii = (name: string, fallback: string) =>
+    /^[\x20-\x7e]+$/.test(name) ? name : fallback
   const font = new opentype.Font({
-    familyName,
-    styleName,
+    familyName: toAscii(familyName, toPostScriptFontName(familyName, '')),
+    styleName: toAscii(styleName, toAscii(postScriptStyle, 'Regular')),
     postScriptName,
     unitsPerEm: input.fontData.unitsPerEm ?? 1000,
     ascender: 800,
