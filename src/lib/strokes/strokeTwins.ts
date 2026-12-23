@@ -72,6 +72,9 @@ export const findTwins = (
   const gaps = rows.map((row) =>
     columns.map((column) => measureGap(row, column))
   )
+  // A stroke moved far away from its copy may have a second one.
+  const isNearCopy = (row: Traced, column: Traced, at: number, to: number) =>
+    isCopy(row, column) && gaps[at]![to]! <= getReach(row, column)
   const twins = new Map<string, PathData>()
   rows.forEach((row, at) => {
     columns.forEach((column, to) => {
@@ -81,8 +84,8 @@ export const findTwins = (
         isCopy(row, column) ||
         (gaps[at]!.every((rival, index) => index === to || rival > gap * 2) &&
           gaps.every((line, index) => index === at || line[to]! > gap * 2) &&
-          !columns.some((other) => isCopy(row, other)) &&
-          !rows.some((other) => isCopy(other, column)))
+          !columns.some((other, index) => isNearCopy(row, other, at, index)) &&
+          !rows.some((other, index) => isNearCopy(other, column, index, to)))
       if (isBest) twins.set(row.path.id, column.path)
     })
   })

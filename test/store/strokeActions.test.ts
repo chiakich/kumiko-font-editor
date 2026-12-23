@@ -397,6 +397,19 @@ it('adds a stroke next to another one that was drawn in the other master', () =>
   expect(steps()).toBe(1)
 })
 
+it('copies a stroke only once to where it was moved', () => {
+  const at = (x: number): Array<[number, number]> => [
+    [x, 800],
+    [x + 60, 700],
+  ]
+  load([draw('path_aaaaaa', at(600))], [draw('path_aaaaaa', at(100))])
+  copy('path_aaaaaa')
+  expect(pathsOf('A', 'bold')).toHaveLength(2)
+  copy('path_aaaaaa')
+  copy('path_aaaaaa')
+  expect(pathsOf('A', 'bold')).toHaveLength(2)
+})
+
 it('adds every stroke where the number of contours comes to agree', () => {
   const others = [square('p0', 0, 0), square('p1', 200, 0)]
   load(
