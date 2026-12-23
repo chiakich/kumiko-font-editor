@@ -90,6 +90,14 @@ export interface GitHubCommitModalProps {
 
 const shortSha = (sha: string | null) => (sha ? sha.slice(0, 7) : null)
 
+// While the version is switched, a dialog of its own blocks the page.
+const isUnchangedWhileClosed = (
+  before: GitHubCommitModalProps,
+  after: GitHubCommitModalProps
+) =>
+  isClosedDialog(before, after) &&
+  before.isSwitchingGitBranch === after.isSwitchingGitBranch
+
 export const GitHubCommitModal = memo(function GitHubCommitModal({
   isOpen,
   onClose,
@@ -588,4 +596,4 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
       </Portal>
     </Dialog.Root>
   )
-}, isClosedDialog)
+}, isUnchangedWhileClosed)

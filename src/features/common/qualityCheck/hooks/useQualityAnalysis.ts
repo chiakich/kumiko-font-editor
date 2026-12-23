@@ -206,6 +206,8 @@ const analyzeInWorker = (
         if (type === 'analysis-success') {
           resolve(analysisReceiver.finish(frame!))
         } else {
+          // It may have counted parts as sent that never arrived.
+          discardWorker()
           reject(new Error(payload.message))
         }
       }
@@ -224,6 +226,7 @@ const analyzeInWorker = (
         const startedAt = performance.now()
         while (
           waiting.length > 0 &&
+          !hasFailed &&
           performance.now() - startedAt < MAX_BUSY_MS
         ) {
           receive(waiting.shift()!)

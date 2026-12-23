@@ -185,9 +185,12 @@ const createNodeLookup = (layer: GlyphLayerData) => {
   return (pathId: string, nodeId: string) => {
     let nodes = nodesByPathId.get(pathId)
     if (!nodes) {
-      nodes = new Map(
-        findPath(layer, pathId)?.nodes.map((node) => [node.id, node])
-      )
+      nodes = new Map()
+      for (const node of findPath(layer, pathId)?.nodes ?? []) {
+        if (!nodes.has(node.id)) {
+          nodes.set(node.id, node)
+        }
+      }
       nodesByPathId.set(pathId, nodes)
     }
     return nodes.get(nodeId)
