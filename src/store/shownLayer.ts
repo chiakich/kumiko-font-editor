@@ -44,12 +44,14 @@ export const showGlyphLayer = (state: GlobalState, id: string | null) => {
   activateShownLayer(state, state.fontData)
 }
 
+export const masterIdOf = (layer: GlyphLayerData) =>
+  (layer.type ?? 'master') === 'master'
+    ? (layer.associatedMasterId ?? layer.id)
+    : null
+
 export const showLayer = (state: GlobalState, layer: GlyphLayerData) => {
-  const masterId = layer.associatedMasterId ?? layer.id
-  if (
-    (layer.type ?? 'master') === 'master' &&
-    state.fontData?.sources?.[masterId]
-  ) {
+  const masterId = masterIdOf(layer)
+  if (masterId && state.fontData?.sources?.[masterId]) {
     showMaster(state, masterId)
   } else {
     showGlyphLayer(state, layer.id)

@@ -18,6 +18,7 @@ import { buildKerningActions } from '@/store/actions/kerningActions'
 import {
   areTemporalTrackedStatesEqual,
   createHistoryActions,
+  forgetMasterListHistory,
   createHistoryEntry,
   partializeTemporalState,
   type TemporalTrackedState,
@@ -127,6 +128,16 @@ export const useStore = create<GlobalState>()(
       ...buildDraftActions(set),
       ...buildBehaviorActions(set),
       ...buildKerningActions(set),
+
+      setActiveMasterId: (id: string | null) => {
+        buildGlyphActions(set).setActiveMasterId(id)
+        forgetMasterListHistory(useStore.temporal)
+      },
+
+      setEditLocation: (location: Record<string, number>) => {
+        buildGlyphActions(set).setEditLocation(location)
+        forgetMasterListHistory(useStore.temporal)
+      },
 
       // ── Path / node actions ──────────────────────────────────────────────
       ...buildPathActions(set),

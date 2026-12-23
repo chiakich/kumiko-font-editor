@@ -224,6 +224,10 @@ export class SceneController {
     this.sceneModel.hoverPathHit = pathHit
   }
 
+  get isDragging() {
+    return this.activePointerId !== null
+  }
+
   private bindEvents() {
     const canvas = this.canvasController.canvas
     canvas.addEventListener('pointerdown', this.boundHandlePointerDown)

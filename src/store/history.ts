@@ -10,6 +10,7 @@ import {
 import {
   findSourceIdAtLocation,
   getShownLayer,
+  isInterpolatedEditLocation,
 } from '@/font/designspaceLocation'
 import {
   markGlyphsAdded,
@@ -18,7 +19,12 @@ import {
   markProjectDirty,
   markUiStateDirty,
 } from '@/store/dirtyState'
-import { activateShownLayer, showLayer } from '@/store/shownLayer'
+import {
+  activateShownLayer,
+  masterIdOf,
+  showLayer,
+  showMaster,
+} from '@/store/shownLayer'
 import type { GlobalState } from '@/store/types'
 
 interface Change<T> {
@@ -126,28 +132,53 @@ const restoreGlyph = (
     : restored
 }
 
-// The view may have moved to another master or backup since the step.
-const revealChangedLayer = (state: GlobalState, { glyphs }: HistoryStep) => {
-  const { fontData, selectedGlyphId } = state
-  const change = glyphs.get(selectedGlyphId ?? '')
-  const glyph = fontData?.glyphs[selectedGlyphId ?? '']
-  if (!glyph || !change?.before || !change.after) {
-    return
-  }
-  const { before, after } = change
-  const changedIds = Object.keys(glyph.layers ?? {}).filter(
-    (id) =>
-      before.layers?.[id] &&
-      after.layers?.[id] &&
+const listChangedLayers = (glyph: GlyphData, change: Change<unknown>) => {
+  const { before, after } = change as Change<GlyphData | undefined>
+  return Object.values(glyph.layers ?? {}).filter(
+    ({ id }) =>
+      before?.layers?.[id] &&
+      after?.layers?.[id] &&
       before.layers[id] !== after.layers[id]
   )
-  const shown = getShownLayer(
-    glyph,
-    state.selectedLayerId,
-    findSourceIdAtLocation(fontData, state.editLocation, state.activeMasterId)
+}
+
+// The view may have moved to another master or backup since the step.
+const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
+  const fontData = state.fontData!
+  const { activeMasterId, editLocation, selectedGlyphId } = state
+  const isInstance = isInterpolatedEditLocation(fontData, editLocation)
+  const layersOf = (glyphId: string) => {
+    const glyph = fontData.glyphs[glyphId]
+    const change = glyphs.get(glyphId)
+    return glyph && change ? listChangedLayers(glyph, change) : []
+  }
+
+  const ownLayers = layersOf(selectedGlyphId ?? '')
+  if (ownLayers.length > 0) {
+    const shown = isInstance
+      ? null
+      : getShownLayer(
+          fontData.glyphs[selectedGlyphId!],
+          state.selectedLayerId,
+          findSourceIdAtLocation(fontData, editLocation, activeMasterId)
+        )
+    if (!ownLayers.some(({ id }) => id === shown?.id)) {
+      showLayer(state, ownLayers[0]!)
+      markUiStateDirty(state)
+    }
+    return
+  }
+
+  const masterIds = new Set(
+    [...glyphs.keys()].flatMap((id) => layersOf(id).map(masterIdOf))
   )
-  if (changedIds.length > 0 && !changedIds.includes(shown?.id ?? '')) {
-    showLayer(state, glyph.layers![changedIds[0]!]!)
+  for (const key of ['kerningPairsByMaster', 'verticalKerningPairsByMaster']) {
+    const { before, after } = project.get(key) ?? {}
+    listChanges(before ?? {}, after ?? {}).forEach((_, id) => masterIds.add(id))
+  }
+  const masterId = [...masterIds].find((id) => fontData.sources?.[id ?? ''])
+  if (masterId && (isInstance || !masterIds.has(activeMasterId ?? ''))) {
+    showMaster(state, masterId)
     markUiStateDirty(state)
   }
 }
@@ -198,8 +229,12 @@ const applyStep = (
             describeAxes(state.fontData.axes)
           )
         )
+    const masterIds = Object.keys(state.fontData.sources ?? {})
+    if (state.activeMasterId && !master && masterIds.length > 0) {
+      showMaster(state, masterIds[0]!)
+    }
   }
-  revealChangedLayer(state, { glyphs: glyphChanges, project })
+  revealChange(state, { glyphs: glyphChanges, project })
   activateShownLayer(state, state.fontData)
 }
 
@@ -242,21 +277,43 @@ export const createHistoryActions = (
   }
 }
 
-// Undoing these steps would bring back glyphs that were since replaced, and the
-// steps before them can only be reached through them.
-export const forgetGlyphHistory = (
-  history: Pick<StoreApi<History>, 'getState' | 'setState'>,
-  glyphIds: readonly string[]
+type HistoryApi = Pick<StoreApi<History>, 'getState' | 'setState'>
+
+// The steps before a forgotten one can only be reached through it.
+const forgetSteps = (
+  history: HistoryApi,
+  shouldForget: (step: HistoryStep) => boolean
 ) => {
   const keepReachable = (entries: History['pastStates']) =>
     entries.slice(
-      entries.findLastIndex(({ step }) =>
-        glyphIds.some((glyphId) => step?.glyphs?.has(glyphId))
-      ) + 1
+      entries.findLastIndex(({ step }) => step && shouldForget(step)) + 1
     )
   const { pastStates, futureStates } = history.getState()
-  history.setState({
+  const kept = {
     pastStates: keepReachable(pastStates),
     futureStates: keepReachable(futureStates),
-  })
+  }
+  if (
+    kept.pastStates.length < pastStates.length ||
+    kept.futureStates.length < futureStates.length
+  ) {
+    history.setState(kept)
+  }
 }
+
+// Undoing these steps would bring back glyphs that were since replaced.
+export const forgetGlyphHistory = (
+  history: HistoryApi,
+  glyphIds: readonly string[]
+) =>
+  forgetSteps(history, ({ glyphs }) =>
+    glyphIds.some((glyphId) => glyphs.has(glyphId))
+  )
+
+// Undoing these steps would only bring back the layers of glyphs in memory.
+export const forgetMasterListHistory = (history: HistoryApi) =>
+  forgetSteps(history, ({ project }) => {
+    const { before, after } = project.get('sources') ?? {}
+    const idsOf = (sources: unknown) => Object.keys(sources ?? {}).sort()
+    return idsOf(before).join('\0') !== idsOf(after).join('\0')
+  })
