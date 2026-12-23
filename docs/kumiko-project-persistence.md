@@ -328,14 +328,12 @@ master at `braceLocation` in design space), and `bracket` (a conditional
 alternate active within `bracketAxisRules`). Glyphs brace/bracket layers carry
 outlines, so they are canonical layer types, not `sourceData` blobs.
 
-`outlineKind` is a layer-level asserted invariant over the layer's paths, not the
-geometric source of truth. The authoritative curve labels live on on-curve path
-nodes as `segmentType: 'line' | 'cubic' | 'quadratic'`; `outlineKind` must be
-derivable from those node labels and is used to select export encoding, validate
-that a layer does not mix curve models, and avoid format adapters inferring a
-layer-wide mode ad hoc. If a stored `outlineKind` disagrees with the nodes, the
-record is invalid and the importer/loader must repair it from nodes or reject
-the glyph.
+`outlineKind` is a layer-level summary of the layer's paths, not the geometric
+source of truth. The authoritative curve labels live on on-curve path nodes as
+`segmentType: 'line' | 'cubic' | 'quadratic'`; `outlineKind` is derived from
+them on every save. A layer that mixes both kinds, as when an ellipse is drawn in
+a quadratic glyph, is recorded as `cubic`. Saving never refuses an outline: one
+glyph that cannot be saved would keep all others from being saved as well.
 
 `FontProjectSettings.outlineType`, layer `outlineKind`, and node `segmentType`
 have different scopes:
@@ -343,17 +341,13 @@ have different scopes:
 - `FontProjectSettings.outlineType` is the project-level default/export target
   policy: PostScript/CFF projects use `cubic`, TrueType projects use
   `quadratic`.
-- `KumikoGlyphLayerRecord.outlineKind` is the validated per-layer invariant
-  derived from that layer's nodes.
+- `KumikoGlyphLayerRecord.outlineKind` is the per-layer summary derived from that
+  layer's nodes.
 - `PathNode.segmentType` is the per-segment geometry source of truth.
 
-Interpolable source layers must not vary freely. In a variable/interpolating
-project, every master/source layer that participates in interpolation must match
-`FontProjectSettings.outlineType`, and all master layers of the same glyph must
-share the same `outlineKind`; cubic and quadratic outlines cannot interpolate
-against each other. Non-interpolating layers such as backup/background may carry
-a different `outlineKind`, but any export path that promotes them into
-interpolable sources must normalize or reject them first.
+Cubic and quadratic outlines cannot interpolate against each other. Masters of
+one glyph that differ are saved as they are, and reported by the compatibility
+check, not by the storage layer.
 
 Background and layer images are canonical fields, not source blobs. A background
 is the backdrop of one specific layer, so it is the `background` content field on
@@ -434,10 +428,12 @@ it: GLIF notes map to `note`, point identifiers map to element `identifier`
 fields, colors map to `KumikoColor`, and image records map to `image`. Only
 unknown scalar leftovers stay in `sourceData`.
 
-This boundary is enforced by a test, not by convention alone: a round-trip test
-walks every `sourceData` subtree and fails if it finds a geometry-bearing key
-(`paths`, `nodes`, `points`, `contours`, `segments`, `components`, `shapes`).
-Geometry has a canonical home; `sourceData` is non-vector metadata only.
+This boundary binds what Kumiko itself writes, and tests of the importers check
+it there. It is never checked while saving or importing. `sourceData` also
+carries data of other tools (a UFO's `contents`, `lib` entries, Glyphs
+`userData`), where any key may occur: a glyph may be called `points`, a plug-in
+may keep a list named `components`. Saving must not refuse the user's work
+because of such names.
 
 Compiled binary tables are the one deliberate loss. Binary import is a
 decompilation into editable source: outlines, anchors, kerning, and the parts of
@@ -545,6 +541,15 @@ the glyph's geometry tier is unloaded, the persistence layer performs a
 metadata patch against the existing `KumikoGlyphRecord` or loads the full record
 first. It must not write an empty `layers` object or recompute
 `componentGlyphIds` from missing geometry.
+
+### When One Glyph Cannot Be Stored
+
+A draft save builds each dirty glyph on its own. A glyph that throws does not
+hold back the project record or the other glyphs: those are stored and marked as
+saved, the failed glyph stays dirty, and the save still ends in the `error`
+status, which names it. Export, Git sync, and closing the project therefore stay
+blocked. Pending deletions wait until every glyph is stored, because a renamed
+glyph that failed exists only under its old name.
 
 ### Glyph Identity and the Three Names
 

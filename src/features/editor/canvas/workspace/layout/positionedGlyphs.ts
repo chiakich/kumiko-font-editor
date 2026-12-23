@@ -1,3 +1,4 @@
+import { packPaths } from '@/font/packPaths'
 import { VarPackedPath } from '@/font/VarPackedPath'
 import {
   findSourceIdAtLocation,
@@ -7,14 +8,10 @@ import {
 import { findGuidelineSource } from '@/font/fontGuidelines'
 import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
 import {
-  getEffectiveNodeType,
-  getNodeSegmentType,
-  isOffCurveNode,
   type FontData,
   type GlyphGuideline,
   type GlyphLayerData,
   type GuidelineScope,
-  type PathData,
 } from '@/domain'
 import type { ComponentData, GuidelineData, PositionedGlyph } from '@/sceneView'
 import { getComponentMatrix } from '@/domain/componentTransform'
@@ -83,29 +80,6 @@ const toGuidelineData = (
     locked,
     name,
   }))
-
-const pathDataToVarPackedPath = (paths: PathData[]) => {
-  const contours = paths.map((pathData) => ({
-    points: pathData.nodes.map((node, index) => {
-      const nextOnCurve = pathData.nodes
-        .slice(index + 1)
-        .find((candidate) => !isOffCurveNode(candidate))
-      return {
-        x: node.x,
-        y: node.y,
-        type: (isOffCurveNode(node)
-          ? getNodeSegmentType(nextOnCurve) === 'quadratic'
-            ? 'offCurveQuad'
-            : 'offCurveCubic'
-          : 'onCurve') as 'onCurve' | 'offCurveQuad' | 'offCurveCubic',
-        smooth: getEffectiveNodeType(pathData, node) === 'smooth',
-      }
-    }),
-    isClosed: pathData.closed,
-  }))
-
-  return VarPackedPath.fromUnpackedContours(contours)
-}
 
 const resolveGlyphLayerForLocation = (
   fontData: FontData,
@@ -195,7 +169,7 @@ const buildComponentPath2D = (
     sourceCachedGeometry &&
     sourceCachedGeometry.layerRef === sourceLayer
       ? sourceCachedGeometry.varPath
-      : pathDataToVarPackedPath(sourceLayer.paths)
+      : packPaths(sourceLayer.paths)
   const combinedPath = new Path2D(sourceVarPath.toSVGPath())
 
   for (const componentRef of sourceLayer.componentRefs) {
@@ -317,7 +291,7 @@ export const buildPositionedGlyphs = ({
             nodeId: node.id,
           }))
         )
-        varPath = pathDataToVarPackedPath(activeLayer.paths)
+        varPath = packPaths(activeLayer.paths)
         components = []
         for (const componentRef of activeLayer.componentRefs) {
           const basePath2d = buildComponentPath2D(

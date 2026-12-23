@@ -1,13 +1,11 @@
+import { packPaths } from '@/font/packPaths'
 import { Box, Text } from '@chakra-ui/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { VarPackedPath } from '@/font/VarPackedPath'
 import { getPathsBounds, type Rect } from '@/lib/components/componentAssembly'
 import { getComponentMatrix } from '@/domain/componentTransform'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import {
   activeLayer,
-  getNodeSegmentType,
-  isOffCurveNode,
   type GlyphData,
   type GlyphComponentRef,
   type PathData,
@@ -65,33 +63,11 @@ const buildPart = (id: string, paths: PathData[]): PreviewPart | null => {
   }
   return {
     id,
-    path2d: new Path2D(buildVarPackedPathForPaths(paths).toSVGPath()),
+    path2d: new Path2D(packPaths(paths).toSVGPath()),
     pathsToInsert: paths.map(clonePath),
     bounds,
   }
 }
-
-const buildVarPackedPathForPaths = (paths: PathData[]) =>
-  VarPackedPath.fromUnpackedContours(
-    paths.map((path) => ({
-      isClosed: path.closed,
-      points: path.nodes.map((node, index) => {
-        const nextOnCurve = path.nodes
-          .slice(index + 1)
-          .find((candidate) => !isOffCurveNode(candidate))
-        return {
-          x: node.x,
-          y: node.y,
-          type: isOffCurveNode(node)
-            ? getNodeSegmentType(nextOnCurve) === 'quadratic'
-              ? 'offCurveQuad'
-              : 'offCurveCubic'
-            : 'onCurve',
-          smooth: isOffCurveNode(node) ? false : (node.smooth ?? false),
-        }
-      }),
-    }))
-  )
 
 const transformNode = (node: PathNode, matrix: DOMMatrix): PathNode => {
   const point = new DOMPoint(node.x, node.y).matrixTransform(matrix)
@@ -138,7 +114,7 @@ const buildRootPathParts = (sourcePaths: PathData[]): PreviewPart[] => {
   const singles = sourcePaths.map((path) => ({
     path,
     bounds: getPathBounds(path),
-    path2d: new Path2D(buildVarPackedPathForPaths([path]).toSVGPath()),
+    path2d: new Path2D(packPaths([path]).toSVGPath()),
     sample: path.nodes[0]
       ? { x: path.nodes[0].x, y: path.nodes[0].y }
       : { x: 0, y: 0 },

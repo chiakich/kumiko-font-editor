@@ -544,94 +544,80 @@ describe('projectRepository canonical storage', () => {
     expect(dirtyState.exportDirtyGlyphIds).toEqual([])
   })
 
-  it('rejects interpolable source layers that mix outline kinds', async () => {
-    const mixedOutlineFontData: FontData = {
-      ...fontData,
-      settings: { outlineType: 'cubic' },
-      glyphs: {
-        A: {
-          ...fontData.glyphs.A,
-          layers: {
-            master1: {
-              ...fontData.glyphs.A.layers!['public.default']!,
-              id: 'master1',
-              name: 'master1',
-              type: 'master',
-              paths: [
-                {
-                  id: 'cubic-path',
-                  closed: false,
-                  nodes: [
-                    {
-                      id: 'n1',
-                      kind: 'oncurve',
-                      segmentType: 'line',
-                      x: 0,
-                      y: 0,
-                    },
-                    { id: 'h1', kind: 'offcurve', x: 10, y: 0 },
-                    { id: 'h2', kind: 'offcurve', x: 20, y: 0 },
-                    {
-                      id: 'n2',
-                      kind: 'oncurve',
-                      segmentType: 'cubic',
-                      x: 30,
-                      y: 0,
-                    },
-                  ],
-                },
-              ],
+  it('saves whatever the tools draw, cubic and quadratic together', async () => {
+    const curve = (id: string, segmentType: 'cubic' | 'quadratic') => ({
+      id,
+      closed: true,
+      nodes: [
+        { id: `${id}1`, kind: 'oncurve' as const, segmentType, x: 0, y: 0 },
+        { id: `${id}2`, kind: 'offcurve' as const, x: 10, y: 0 },
+        { id: `${id}3`, kind: 'offcurve' as const, x: 20, y: 10 },
+        { id: `${id}4`, kind: 'oncurve' as const, segmentType, x: 20, y: 20 },
+        { id: `${id}5`, kind: 'offcurve' as const, x: 10, y: 20 },
+        { id: `${id}6`, kind: 'offcurve' as const, x: 0, y: 10 },
+      ],
+    })
+    const base = fontData.glyphs.A.layers!['public.default']!
+    const withPaths = (
+      paths: Record<string, ReturnType<typeof curve>[]>
+    ): FontData => ({
+      glyphOrder: ['A', 'B'],
+      settings: { outlineType: 'quadratic' },
+      glyphs: Object.fromEntries(
+        ['A', 'B'].map((id) => [
+          id,
+          {
+            ...fontData.glyphs.A,
+            id,
+            name: id,
+            layers: {
+              light: { ...base, id: 'light', paths: paths.light! },
+              bold: { ...base, id: 'bold', paths: paths.bold! },
             },
-            master2: {
-              ...fontData.glyphs.A.layers!['public.default']!,
-              id: 'master2',
-              name: 'master2',
-              type: 'master',
-              paths: [
-                {
-                  id: 'quad-path',
-                  closed: false,
-                  nodes: [
-                    {
-                      id: 'q1',
-                      kind: 'oncurve',
-                      segmentType: 'line',
-                      x: 0,
-                      y: 0,
-                    },
-                    { id: 'qh1', kind: 'offcurve', x: 10, y: 0 },
-                    {
-                      id: 'q2',
-                      kind: 'oncurve',
-                      segmentType: 'quadratic',
-                      x: 20,
-                      y: 0,
-                    },
-                  ],
-                },
-              ],
-            },
+            layerOrder: ['light', 'bold'],
           },
-          layerOrder: ['master1', 'master2'],
-        },
-      },
+        ])
+      ),
+    })
+    const project = {
+      id: 'project-mixed-outline',
+      title: 'Mixed Outline',
+      lastModified: 20,
+      createdAt: 10,
+      updatedAt: 20,
+      sourceName: 'Mixed.ufo',
+      sourceType: 'local' as const,
+      projectMetadata: null,
+      projectSourceData: null,
+      projectSourceFormat: 'ufo' as const,
+    }
+    const quadratic = curve('q', 'quadratic')
+    const cubic = curve('c', 'cubic')
+    await saveProjectDraft({
+      ...project,
+      fontData: withPaths({ light: [quadratic], bold: [quadratic] }),
+    })
+
+    const drawn = withPaths({ light: [quadratic, cubic], bold: [cubic] })
+    await saveDraftSnapshot({
+      projectId: project.id,
+      projectTitle: project.title,
+      fontData: drawn,
+      dirtyGlyphIds: ['A', 'B'],
+      deletedGlyphIds: [],
+      glyphEditTimes: { A: 30, B: 30 },
+      selectedLayerId: 'light',
+    })
+
+    const loaded = await loadProjectDraft(project.id)
+    for (const id of ['A', 'B']) {
+      const layers = loaded!.fontData.glyphs[id]!.layers!
+      expect(layers.light!.paths).toMatchObject([quadratic, cubic])
+      expect(layers.bold!.paths).toMatchObject([cubic])
     }
 
-    await expect(
-      saveProjectDraft({
-        id: 'project-mixed-outline',
-        title: 'Mixed Outline',
-        lastModified: 20,
-        createdAt: 10,
-        updatedAt: 20,
-        sourceName: 'Mixed.ufo',
-        sourceType: 'local',
-        fontData: mixedOutlineFontData,
-        projectMetadata: null,
-        projectSourceData: null,
-        projectSourceFormat: 'ufo',
-      })
-    ).rejects.toThrow(/mixed outline kinds|outlineKind quadratic/)
+    await saveProjectDraft({ ...project, id: 'imported', fontData: drawn })
+    expect(await loadProjectDraft('imported')).toBeTruthy()
   })
 
   it('persists editor UI state outside canonical glyph records', async () => {
@@ -1027,14 +1013,14 @@ describe('projectRepository canonical storage', () => {
     expect(clean?.exportedDigest).not.toBe(original?.exportedDigest)
   })
 
-  it('rejects geometry-bearing sourceData in metadata patches', async () => {
+  it('accepts foreign sourceData in metadata patches', async () => {
     await saveProjectDraft({
-      id: 'project-bad-metadata-patch',
-      title: 'Bad Metadata Patch',
+      id: 'project-foreign-metadata-patch',
+      title: 'Foreign Metadata Patch',
       lastModified: 20,
       createdAt: 10,
       updatedAt: 20,
-      sourceName: 'BadMetadataPatch.ufo',
+      sourceName: 'ForeignMetadataPatch.ufo',
       sourceType: 'local',
       fontData,
       projectMetadata: null,
@@ -1042,26 +1028,17 @@ describe('projectRepository canonical storage', () => {
       projectSourceFormat: 'ufo',
     })
 
-    await expect(
-      patchKumikoGlyphMetadata({
-        projectId: 'project-bad-metadata-patch',
-        glyphId: 'A',
-        patch: {
-          sourceData: {
-            glyphs: {
-              fields: {
-                paths: [],
-              },
-            },
-          },
-        },
-      })
-    ).rejects.toThrow(/geometry key/)
+    const sourceData = { glyphs: { fields: { paths: [] } } }
+    await patchKumikoGlyphMetadata({
+      projectId: 'project-foreign-metadata-patch',
+      glyphId: 'A',
+      patch: { sourceData },
+    })
 
     const glyph = await loadKumikoGlyphRecord(
-      makeKumikoGlyphKey('project-bad-metadata-patch', 'A')
+      makeKumikoGlyphKey('project-foreign-metadata-patch', 'A')
     )
-    expect(glyph?.sourceData).toBeUndefined()
+    expect(glyph?.sourceData).toEqual(sourceData)
   })
   it('prunes glyphs dropped from the font data on a full save', async () => {
     const draft = {
