@@ -116,6 +116,15 @@ const checkPaths = (
   }
 }
 
+export const haveCompatiblePaths = (
+  base: GlyphLayerData,
+  layer: GlyphLayerData
+) => {
+  const issues: GlyphCompatibilityIssue[] = []
+  checkPaths(base.paths, layer, issues)
+  return issues.length === 0
+}
+
 const checkComponents = (
   base: GlyphComponentRef[],
   layer: GlyphLayerData,
