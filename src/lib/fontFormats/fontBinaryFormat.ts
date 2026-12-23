@@ -127,11 +127,23 @@ const NOTDEF = '.notdef'
 // What earlier versions called it on import when a font has no glyph names.
 const UNNAMED_NOTDEF = 'glyph-0'
 
-const toGlyphId = (glyph: opentype.Glyph, idx: number) => {
+const getGlyphName = (font: opentype.Font, glyph: opentype.Glyph) => {
+  const name: unknown = glyph.name
+  if (typeof name === 'string') return name
+  // opentype.js leaves the number when the font lists its CIDs one by one.
+  return typeof name === 'number' &&
+    (font as unknown as { isCIDFont?: boolean }).isCIDFont
+    ? `cid${String(name).padStart(5, '0')}`
+    : undefined
+}
+
+const toGlyphId = (font: opentype.Font, idx: number) => {
   if (idx === 0) return NOTDEF
+  const glyph = font.glyphs.get(idx)
+  const ownName = getGlyphName(font, glyph)
   // Features cannot name a glyph such as "alef;".
-  const name = glyph.name?.replace(/[^\w.-]/g, '_').replace(/^(?=[\d-])/, '_')
-  if (name && (name === glyph.name || /[A-Za-z0-9]/.test(name))) return name
+  const name = ownName?.replace(/[^\w.-]/g, '_').replace(/^(?=[\d-])/, '_')
+  if (name && (name === ownName || /[A-Za-z0-9]/.test(name))) return name
   if (glyph.unicode !== undefined)
     return `uni${glyph.unicode.toString(16).toUpperCase().padStart(4, '0')}`
   return `glyph-${idx}`
@@ -139,7 +151,7 @@ const toGlyphId = (glyph: opentype.Glyph, idx: number) => {
 
 const listGlyphIds = (font: opentype.Font) => {
   const names = Array.from({ length: font.glyphs.length }, (_, idx) =>
-    toGlyphId(font.glyphs.get(idx), idx)
+    toGlyphId(font, idx)
   )
   const taken = new Set(names)
   const used = new Set<string>()
