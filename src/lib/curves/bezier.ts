@@ -106,6 +106,12 @@ export const turnBetween = (from: Point | null, to: Point | null) =>
     ? (Math.abs(Math.atan2(cross(from, to), dot(from, to))) * 180) / Math.PI
     : 0
 
+// The turn where one curve ends and the next one begins.
+export const turnAt = (into: Curve, out: Curve) => {
+  const back = endDirection(into)
+  return turnBetween(back && { x: -back.x, y: -back.y }, startDirection(out))
+}
+
 export interface HandleAnchor {
   point: Point
   direction: Point

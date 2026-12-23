@@ -219,6 +219,9 @@ export const createKumikoGlyphDigest = (record: KumikoGlyphRecord) => {
   return hashString(deterministicStringify(content))
 }
 
+const isContourOfHandles = ({ closed, nodes }: PathData) =>
+  closed && nodes.length > 0 && nodes.every(({ kind }) => kind === 'offcurve')
+
 // null when the layer has no curve segments at all (empty, components only, or
 // straight lines): such a layer is compatible with either outline type.
 const deriveLayerCurveKind = (
@@ -233,11 +236,12 @@ const deriveLayerCurveKind = (
     }
   }
   // Tools draw cubic curves in quadratic glyphs too, and all of it must be saved.
-  return segmentTypes.has('cubic')
-    ? 'cubic'
-    : segmentTypes.has('quadratic')
-      ? 'quadratic'
-      : null
+  if (segmentTypes.has('cubic')) {
+    return 'cubic'
+  }
+  return segmentTypes.has('quadratic') || layer.paths.some(isContourOfHandles)
+    ? 'quadratic'
+    : null
 }
 
 const deriveLayerOutlineKind = (

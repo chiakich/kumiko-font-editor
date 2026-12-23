@@ -1,12 +1,14 @@
 import { getComponentLayerId } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import { getGlyphLayer } from '@/domain/glyphLayer'
+import { getBatchLayer } from '@/font/designspaceLocation'
 import type { GlyphData, GlyphLayerData } from '@/domain'
 
 export interface OverviewGlyphPreviewSnapshot {
   cacheKey: string
   glyphs: Record<string, GlyphData>
   isReady: boolean
+  layerId: string | null
 }
 
 const MAX_COMPONENT_DEPTH = 8
@@ -27,7 +29,7 @@ const getLayerIdentityKey = (layer: GlyphLayerData) => {
 export const createOverviewGlyphPreviewSnapshot = (
   glyphId: string,
   glyphMap: Record<string, GlyphData>,
-  layerId: string | null,
+  activeMasterId: string | null,
   glyphEditTimes: GlyphEditTimes
 ): OverviewGlyphPreviewSnapshot | null => {
   const rootGlyph = glyphMap[glyphId]
@@ -87,11 +89,14 @@ export const createOverviewGlyphPreviewSnapshot = (
     }
   }
 
+  // The layer that edits of many glyphs change, also where a backup is open.
+  const layerId = getBatchLayer(rootGlyph, activeMasterId)?.id ?? activeMasterId
   visit(glyphId, layerId, 0, new Set())
 
   return {
     cacheKey: keyParts.join('|'),
     glyphs,
     isReady,
+    layerId,
   }
 }

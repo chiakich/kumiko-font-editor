@@ -19,7 +19,7 @@ import {
   type CurveCommand,
   type CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
-import type { PathData, PathNode } from '@/domain'
+import type { GlyphLayerData, PathData, PathNode } from '@/domain'
 import type {
   CurveEditResult,
   GlobalState,
@@ -34,6 +34,7 @@ import {
   lerp,
   orientOpenPathNodesForConnection,
   recomputeGlyphSidebearings,
+  reverseNodes,
 } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
 import { getBatchLayer } from '@/font/designspaceLocation'
@@ -104,16 +105,15 @@ const withoutNodes = (path: PathData, nodeIds: Set<string>) => {
   }
 }
 
-const groupByPath = (selectedNodeIds: string[]) => {
+// Only points that the layer still has.
+const groupByPath = (layer: GlyphLayerData, selectedNodeIds: string[]) => {
+  const selected = new Set(selectedNodeIds)
   const selectedByPath = new Map<string, Set<string>>()
-  for (const selectedNodeId of selectedNodeIds) {
-    const [pathId, nodeId] = selectedNodeId.split(':')
-    if (!pathId || !nodeId) {
-      continue
-    }
-    const ids = selectedByPath.get(pathId) ?? new Set<string>()
-    ids.add(nodeId)
-    selectedByPath.set(pathId, ids)
+  for (const { id: pathId, nodes } of layer.paths) {
+    const nodeIds = nodes.flatMap(({ id }) =>
+      selected.has(`${pathId}:${id}`) ? [id] : []
+    )
+    if (nodeIds.length > 0) selectedByPath.set(pathId, new Set(nodeIds))
   }
   return selectedByPath
 }
@@ -685,7 +685,7 @@ export const buildPathActions = (set: ImmerSet) => ({
           continue
         }
 
-        path.nodes = [...path.nodes].reverse()
+        path.nodes = reverseNodes(path.nodes, path.closed)
         didReverse = true
       }
 
@@ -723,11 +723,14 @@ export const buildPathActions = (set: ImmerSet) => ({
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
       const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      if (!glyph || !layer || selectedNodeIds.length === 0) {
+      if (!glyph || !layer) {
         return
       }
 
-      const selectedByPath = groupByPath(selectedNodeIds)
+      const selectedByPath = groupByPath(layer, selectedNodeIds)
+      if (selectedByPath.size === 0) {
+        return
+      }
       layer.paths = layer.paths
         .map((path) => {
           const nodeIds = selectedByPath.get(path.id)
@@ -747,11 +750,14 @@ export const buildPathActions = (set: ImmerSet) => ({
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
       const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      if (!glyph || !layer || selectedNodeIds.length === 0) {
+      if (!glyph || !layer) {
         return
       }
 
-      const selectedByPath = groupByPath(selectedNodeIds)
+      const selectedByPath = groupByPath(layer, selectedNodeIds)
+      if (selectedByPath.size === 0) {
+        return
+      }
       layer.paths = current(layer.paths)
         .flatMap((path) => {
           const nodeIds = selectedByPath.get(path.id)
