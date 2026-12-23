@@ -7,8 +7,9 @@ import { getGlyphLayer } from '@/domain/glyphLayer'
 const drawGlyphSheet = vi.hoisted(() =>
   vi.fn(async (glyphs: Array<{ label: string }>) => glyphs.length.toString())
 )
-vi.mock('@/features/common/assistant/drawGlyphSheet', () => ({
-  drawGlyphSheet,
+vi.mock(import('@/features/common/assistant/drawGlyphSheet'), async (load) => ({
+  ...(await load()),
+  drawGlyphSheet: drawGlyphSheet as never,
 }))
 const loadClosure = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>())
 vi.mock(import('@/lib/project/projectRepository'), async (load) => ({
@@ -502,4 +503,142 @@ it('measures where the parts of a drawn character are', async () => {
   expect(right).toMatchObject({ part: '月', box: { xMax: bounds.xMax } })
   expect(left.isGuess).toBeUndefined()
   expect((await partsOf('晴'))[0].isGuess).toBe(true)
+})
+
+const edit = (request: Record<string, unknown>) =>
+  ask('edit_draft', { character: '晴', ...request })
+
+const boxesOf = ({ pieces }: { pieces: Array<{ box: number[] }> }) =>
+  pieces.map(({ box }) => box)
+
+it('repairs single strokes of a draft and saves the result', async () => {
+  await draft({ character: '晴' })
+  const before = await edit({})
+  const count = before.pieces.length
+
+  const after = await edit({
+    edits: [
+      { piece: 1, move: { x: 0, y: 10 } },
+      { piece: 2, remove: true },
+      {
+        from: '明',
+        pieces: [3],
+        box: { xMin: 0, yMin: 0, xMax: 90, yMax: 40 },
+      },
+    ],
+  })
+
+  expect(after).toMatchObject({ pieces: { length: count } })
+  const [first] = boxesOf(before)
+  expect(boxesOf(after)[0]).toEqual([
+    first![0],
+    first![1]! + 10,
+    first![2],
+    first![3]! + 10,
+  ])
+  expect(boxesOf(after).at(-1)).toEqual([0, 0, 90, 40])
+  expect(after.canBeSaved).toBe(true)
+  await ask('save_glyphs', { characters: ['晴'] })
+  expect(pathsOf('晴')).toHaveLength(count)
+})
+
+it('changes a saved draft that is no longer in memory', async () => {
+  await draft({ character: '晴' })
+  await ask('save_glyphs', { characters: ['晴'] })
+  useStore.setState({ projectId: `project-${Math.random()}` })
+
+  const count = pathsOf('晴')!.length
+  const { pieces } = await edit({ edits: [{ piece: 1, remove: true }] })
+
+  expect(pieces).toHaveLength(count - 1)
+  await ask('save_glyphs', { characters: ['晴'] })
+  expect(pathsOf('晴')).toHaveLength(count - 1)
+})
+
+it('does not touch what the user has drawn', async () => {
+  expect((await ask('edit_draft', { character: '明' })).error).toContain(
+    'There is no draft'
+  )
+})
+
+it('leaves the draft alone when an edit cannot be done', async () => {
+  await draft({ character: '晴' })
+  const before = await edit({})
+  for (const [request, problem] of [
+    [{ piece: 99, remove: true }, 'a number from 1 to'],
+    [{ piece: 1 }, 'Say what to do'],
+    [{ piece: 1, move: { x: 'far', y: 0 } }, 'needs x and y'],
+    [{ piece: 1, points: [{ point: 9, x: 0, y: 0 }] }, 'from 1 to 4'],
+    [
+      {
+        piece: 1,
+        points: [
+          { point: 2, x: -500, y: 0 },
+          { point: 3, x: -500, y: 800 },
+        ],
+      },
+      'Nothing was changed',
+    ],
+    [
+      {
+        piece: 1,
+        cut: [
+          { x: 0, y: 2000 },
+          { x: 900, y: 2000 },
+        ],
+      },
+      'start and end outside',
+    ],
+    [{ from: '晴', pieces: [1] }, 'not drawn'],
+    [{ from: '明', pieces: [99] }, 'only the pieces 1 to'],
+  ] as const) {
+    expect((await edit({ edits: [request] })).error).toContain(problem)
+  }
+  expect((await edit({})).pieces).toEqual(before.pieces)
+})
+
+it('says that building a draft again drops the edits', async () => {
+  await draft({ character: '晴' })
+  await edit({ edits: [{ piece: 1, move: { x: 5, y: 0 } }] })
+  const again = await draft({
+    character: '晴',
+    parts: [{ part: '日', weight: 1.2 }],
+  })
+  expect(again.warning).toContain('edit_draft are gone')
+  expect(again.parts[0].strokes[0]).toBe(72)
+})
+
+it('takes a part by its pieces from any character', async () => {
+  addGlyphs(glyph('曜', [...ladder(60, 390, 3), ...ladder(470, 940, 6)]))
+  const box = { xMin: 40, yMin: -200, xMax: 370, yMax: 800 }
+  const request = { part: '日', from: '曜', box }
+  const refused = await draft({ character: '晴', parts: [request] })
+  expect(refused.missingParts[0].problem).toContain('"pieces"')
+
+  const { parts, canBeSaved } = await draft({
+    character: '晴',
+    parts: [{ ...request, pieces: [1, 2, 3, 4, 5] }],
+  })
+
+  expect(canBeSaved).toBe(true)
+  expect(
+    parts.find(({ part }: { part: string }) => part === '日')
+  ).toMatchObject({
+    from: '曜',
+    box,
+  })
+})
+
+it('keeps strokes apart that are added twice', async () => {
+  await draft({ character: '晴' })
+  const { pieces } = await edit({})
+  const again = { from: '明', pieces: [1] }
+
+  const after = await edit({ edits: [again, again] })
+
+  expect(after.pieces).toHaveLength(pieces.length + 2)
+  const removed = await edit({
+    edits: [{ piece: after.pieces.length, remove: true }],
+  })
+  expect(removed.pieces).toHaveLength(pieces.length + 1)
 })

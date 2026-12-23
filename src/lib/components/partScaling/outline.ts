@@ -78,7 +78,10 @@ const evaluate = (controls: Anchor[], t: number): Anchor => {
 
 export const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
 
-const splitSegments = (path: PathData, firstNode: number): Anchor[][] => {
+export const splitSegments = (
+  path: PathData,
+  firstNode: number
+): Anchor[][] => {
   const count = path.nodes.length
   const anchors = path.nodes.map(
     ({ x, y }, index): Anchor => ({

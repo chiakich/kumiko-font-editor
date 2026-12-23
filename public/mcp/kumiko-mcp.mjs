@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { basename } from 'node:path'
 
-const VERSION = 2
+const VERSION = 3
 const SITE = 'https://kumiko.chiaki.ch'
 const FIRST_PORT = 47620
 const PORT_COUNT = 30
@@ -35,6 +35,25 @@ const GLYPH = {
   type: 'string',
   description: 'A character such as 煙, or a glyph name such as uni7159.',
 }
+
+const BOX = {
+  type: 'object',
+  required: ['xMin', 'yMin', 'xMax', 'yMax'],
+  properties: {
+    xMin: { type: 'number' },
+    yMin: { type: 'number' },
+    xMax: { type: 'number' },
+    yMax: { type: 'number' },
+  },
+}
+
+const POSITION = {
+  type: 'object',
+  required: ['x', 'y'],
+  properties: { x: { type: 'number' }, y: { type: 'number' } },
+}
+
+const PIECES = { type: 'array', items: { type: 'integer', minimum: 1 } }
 
 const TOOLS = [
   {
@@ -68,7 +87,7 @@ const TOOLS = [
   {
     name: 'get_glyph',
     description:
-      'Gives the metrics, layers and outlines of one glyph. Outlines are SVG path data in font units with y going up. For a Chinese character it also gives its parts and the box that each fills, in the same units; isGuess marks boxes that could not be measured.',
+      'Gives the metrics, layers and outlines of one glyph. Outlines are SVG path data in font units with y going up. For a Chinese character it also gives its parts and the box that each fills, in the same units; strokes gives the thickness of its vertical and horizontal strokes, and isGuess marks boxes that could not be measured.',
     properties: {
       glyph: GLYPH,
       layer: {
@@ -87,6 +106,11 @@ const TOOLS = [
       guides: {
         type: 'boolean',
         description: 'Draw the em box and baseline. Default true.',
+      },
+      pieces: {
+        type: 'boolean',
+        description:
+          'Number the pieces of each glyph. A piece is an outline with its holes. Default false.',
       },
     },
     required: ['glyphs'],
@@ -134,16 +158,21 @@ const TOOLS = [
                       'A character of the font to take the part from, e.g. one of otherSources.',
                   },
                   box: {
-                    type: 'object',
+                    ...BOX,
                     description:
                       'Where the outline of the part ends up, in font units with y going up.',
-                    required: ['xMin', 'yMin', 'xMax', 'yMax'],
-                    properties: {
-                      xMin: { type: 'number' },
-                      yMin: { type: 'number' },
-                      xMax: { type: 'number' },
-                      yMax: { type: 'number' },
-                    },
+                  },
+                  pieces: {
+                    ...PIECES,
+                    description:
+                      'Only with from: the numbers of the pieces that make up the part there, as view_glyphs shows them. For parts that Kumiko cannot take out by itself, or cuts wrongly.',
+                  },
+                  weight: {
+                    type: 'number',
+                    minimum: 0.8,
+                    maximum: 1.25,
+                    description:
+                      'Makes the strokes of the part heavier (1.08 is 8% more) or lighter inside the same box. Default 1.',
                   },
                 },
               },
@@ -153,6 +182,76 @@ const TOOLS = [
       },
     },
     required: ['glyphs'],
+  },
+  {
+    name: 'edit_draft',
+    description:
+      'Repairs single strokes of a draft, or of a glyph that you saved and the user has not changed. Shows the draft before and after, and its pieces with their numbers, boxes and stroke thickness (vertical, horizontal). Without edits it only shows them. Changes nothing in the font. The numbers in one call refer to the pieces before that call; afterwards they are counted anew. Building the character again with draft_glyphs undoes these edits, so finish the parts first.',
+    properties: {
+      character: { type: 'string', description: 'Such as 煙.' },
+      edits: {
+        type: 'array',
+        maxItems: 50,
+        description:
+          'Each edit has either "piece" and what to do with it, or "from" and "pieces" to add strokes of another character.',
+        items: {
+          type: 'object',
+          properties: {
+            piece: { type: 'integer', minimum: 1 },
+            remove: { type: 'boolean' },
+            cut: {
+              type: 'array',
+              minItems: 2,
+              maxItems: 2,
+              items: POSITION,
+              description:
+                'Cuts the piece in two along a short straight line between two points outside of the ink. Use it when strokes are merged into one outline: cut a stray stroke off where it leaves the others, then remove it in the next call.',
+            },
+            move: { ...POSITION, description: 'How far, in font units.' },
+            box: {
+              ...BOX,
+              description:
+                'New bounds of the piece, or of the added pieces together. Strokes keep their thickness.',
+            },
+            points: {
+              type: 'array',
+              description:
+                'New positions of points, by the numbers from showPoints. Handles next to a moved point go along. Look at the points first.',
+              items: {
+                type: 'object',
+                required: ['point', 'x', 'y'],
+                properties: {
+                  point: { type: 'integer', minimum: 1 },
+                  x: { type: 'number' },
+                  y: { type: 'number' },
+                },
+              },
+            },
+            from: {
+              type: 'string',
+              description:
+                'A character of the font to copy strokes from. Without box they stay where they are there.',
+            },
+            pieces: {
+              ...PIECES,
+              description: 'Which pieces of from, as view_glyphs shows them.',
+            },
+          },
+        },
+      },
+      showPoints: {
+        type: 'array',
+        maxItems: 4,
+        description:
+          'Pieces to show enlarged with numbered points, by their numbers after the edits. With box only the points in that area; keep it small, as pieces can have hundreds.',
+        items: {
+          type: 'object',
+          required: ['piece'],
+          properties: { piece: { type: 'integer', minimum: 1 }, box: BOX },
+        },
+      },
+    },
+    required: ['character'],
   },
   {
     name: 'save_glyphs',
@@ -187,7 +286,10 @@ To add missing characters:
    Parts that stand close are not a defect. The draft already has the spacing of this font, and designers let parts nearly touch or interlock, above all in dense characters. Moving or narrowing parts only to open a gap usually makes the character worse.
 3. For a defect, first try another source (otherSources) without a box. Then try a box: start from the box in the report and move only the side that is wrong, by a few percent of the em. If the new draft is not better, go back to the earlier boxes.
 4. If Kumiko does not know the parts, look for a character that differs from the missing one by a single part, and take its boxes from get_glyph. Do not make up round numbers.
-5. Call save_glyphs. Tell the user which ones you are unsure about.
+5. If Kumiko cannot take a part out of any character, or cuts it wrongly, but you can see it as separate outlines: call view_glyphs with pieces and name those of the part in draft_glyphs.
+6. When the parts are right, repair what is left with edit_draft: remove a stray stroke (cut it off first if it is merged with others), copy a missing one from a similar character, or move or resize one that is out of place. Move single points only for a visible flaw at one spot, such as a stroke end that sticks out, and look at the result.
+7. Correct the weight of a part only if its strokes differ clearly (about 8% or more) from those of the same part in characters that are equally dense. Compare the numbers under strokes, not the picture. Dense characters have thinner strokes on purpose.
+8. Call save_glyphs. Tell the user which ones you are unsure about.
 What professional fonts have in common, for judging a box. Similar characters of this font count for more:
 - Where two parts are closest, 1.5-3% of the em between them is normal. That looks tight in the picture. Their boxes may overlap, more so in Song styles.
 - Width of a left radical, of the whole character: 氵 28%, 口 日 30%, 亻 彳 33%, 忄 月 35%, 扌 土 犭 37%, 木 火 女 39%, 糸 言 石 40%, 虫 42%, 金 車 馬 44%. It gets 2-3% narrower for each further vertical stroke of the part beside it. On the right: 刂 31%, 阝 37%, 頁 攵 57%, 隹 64%.

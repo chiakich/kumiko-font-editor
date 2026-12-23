@@ -1,5 +1,5 @@
 import { toaster } from '@/components/ui/toaster'
-import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
+import type { PathData } from '@/domain'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
@@ -12,12 +12,25 @@ import {
   type Arguments,
 } from '@/features/common/assistant/assistantProject'
 import {
+  canInterpolate,
+  createContext,
+  drafts,
+  draftKeyOf,
+  explainWhyNot,
+  hasFiniteNodes,
+  ISSUES,
+  keepDraft,
+  nameNewGlyph,
+  requireMaster,
+  UNUSABLE,
+  type DraftContext,
+} from '@/features/common/assistant/draftContext'
+import { drawGlyphSheet } from '@/features/common/assistant/drawGlyphSheet'
+import {
   planLayout,
   readPartRequests,
   readWidth,
 } from '@/features/common/assistant/partRequests'
-import { drawGlyphSheet } from '@/features/common/assistant/drawGlyphSheet'
-import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import i18n from '@/i18n'
 import {
   getFontVerticalBox,
@@ -28,142 +41,29 @@ import {
   assembleGlyph,
   type AssembledPart,
   type Assembly,
-  type DrawnCharacter,
   type LayoutPart,
 } from '@/lib/components/glyphAssembly'
-import { canShareLayer } from '@/lib/components/partReplacement'
-import type { PartScalingIssue } from '@/lib/components/partScaling'
-import {
-  isEmptyGlyphToEdit,
-  isKnownBlankGlyph,
-} from '@/lib/glyph/glyphBlankness'
+import { measureStemWidths } from '@/lib/components/partScaling/stems'
 import { buildPathSvg } from '@/lib/glyph/glyphPreviewData'
-import { isUnchangedSinceDraft, needsReview } from '@/lib/glyph/glyphReview'
-import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
-import {
-  getEstimatedCompositionMap,
-  getGlyphwikiCompositionMap,
-  type GlyphwikiPartPlacement,
-} from '@/lib/glyph/glyphwikiComposition'
-import {
-  canonicalizeComponent,
-  getGlyphwikiVariantMap,
-} from '@/lib/glyph/glyphwikiVariants'
-import { getKumikoComponentRefMatrix } from '@/lib/project/kumikoFontDataAdapter'
-import { unicodeHexToCharacter } from '@/lib/project/unicode'
 import { useStore } from '@/store'
 import { getDraftLayer } from '@/store/draftLayer'
 
 const MAX_DRAFTS = 12
 const MAX_SAVED = 50
-const MAX_KEPT_DRAFTS = 500
 const MAX_SHOWN_SOURCES = 5
-const MAX_COMPONENT_DEPTH = 5
 const CLEAR_OVERLAP = 0.06
 const SLIGHT_OVERLAP = 0.015
-
-const ISSUES: Record<PartScalingIssue, string> = {
-  empty: 'The source is empty.',
-  invalidBox: 'The box has no size.',
-  openPath: 'The source has open outlines, so it was not resized.',
-  tooManyNodes:
-    'The source has too many points, so it was not resized. Take the part from another character.',
-  manyNodes:
-    'The source has many points, so slanted strokes may have changed their weight.',
-  noStems: 'No strokes were found, so their weight may be off.',
-  tooSmall: 'The box is too small for the strokes.',
-  extremeRatio: 'The part was resized by more than half or double.',
-  crossing: 'Outlines cross.',
-  flippedContour: 'A counter closed up.',
-  collapsedCounter: 'A counter became very narrow.',
-  unevenStems: 'Some strokes changed their weight.',
-  thinnedStems: 'Strokes were made thinner to fit.',
-  distortedDetails: 'Stroke ends changed their shape.',
-}
-
-// A box just under a stroke is normal for parts such as 一, so tooSmall is not here.
-const UNUSABLE = new Set<PartScalingIssue>([
-  'empty',
-  'invalidBox',
-  'openPath',
-  'tooManyNodes',
-  'flippedContour',
-])
-
-interface Draft {
-  layout: LayoutPart[]
-  // The same with the boxes and sources that the draft ended up with.
-  settled: LayoutPart[]
-  paths: PathData[]
-  width: number
-  isComplete: boolean
-}
-
-// By project, master and character, so that a later call can adjust them.
-const drafts = new Map<string, Draft>()
-const draftKeyOf = (
-  { projectId, activeMasterId }: ReturnType<typeof getProject>,
-  character: string
-) => [projectId, activeMasterId, character].join('/')
-
-const keepDraft = (key: string, draft: Draft) => {
-  drafts.delete(key)
-  drafts.set(key, draft)
-  if (drafts.size > MAX_KEPT_DRAFTS) {
-    drafts.delete(drafts.keys().next().value!)
-  }
-}
-
-const requireMaster = ({
-  fontData,
-  activeMasterId,
-}: ReturnType<typeof getProject>) => {
-  if (Object.keys(fontData.sources ?? {}).length > 1 && !activeMasterId) {
-    throw new Error(
-      'The user is looking at a style between two masters. Ask them to select a master first.'
-    )
-  }
-}
-
-// Outlines of a layer with its components drawn in.
-const flattenLayer = (
-  project: ReturnType<typeof getProject>,
-  glyphs: Record<string, GlyphData>,
-  id: string,
-  depth = 0
-): PathData[] | null => {
-  const glyph = glyphs[id]
-  const layer =
-    glyph && getDraftLayer(project.fontData, glyph, project.activeMasterId)
-  if (!layer || depth > MAX_COMPONENT_DEPTH) {
-    return null
-  }
-  const paths = [...layer.paths]
-  for (const ref of layer.componentRefs) {
-    const inner = flattenLayer(project, glyphs, ref.glyphId, depth + 1)
-    if (!inner) {
-      return null
-    }
-    const { a, b, c, d, e, f } = getKumikoComponentRefMatrix(ref)
-    paths.push(
-      ...inner.map((path) => ({
-        ...path,
-        id: `${ref.id}/${path.id}`,
-        nodes: path.nodes.map((node) => ({
-          ...node,
-          x: a * node.x + c * node.y + e,
-          y: b * node.x + d * node.y + f,
-        })),
-      }))
-    )
-  }
-  return paths
-}
 
 const roundBox = (box: Rect) =>
   Object.fromEntries(
     Object.entries(box).map(([side, value]) => [side, Math.round(value)])
   )
+
+// How thick vertical and horizontal strokes are.
+export const describeStrokes = (paths: PathData[]) => {
+  const strokes = measureStemWidths(paths)
+  return strokes ? [strokes.x, strokes.y].map(Math.round) : undefined
+}
 
 const describePart = ({
   layout,
@@ -172,160 +72,27 @@ const describePart = ({
   scale,
   otherSources,
   issues,
+  paths,
 }: AssembledPart) => ({
   part: layout.part,
   from,
   box: roundBox(box),
+  strokes: describeStrokes(paths),
   scale: [scale.x, scale.y].map((value) => Math.round(value * 100) / 100),
   otherSources: otherSources.join('') || undefined,
   warnings:
     issues.length > 0 ? issues.map((issue) => ISSUES[issue]) : undefined,
 })
 
-const listDrawnCharacters = ({ glyphs }: FontData) =>
-  Object.values(glyphs).flatMap((glyph) =>
-    // A draft would hand on its flaws.
-    isEmptyGlyphToEdit(glyph) || needsReview(glyph)
-      ? []
-      : getGlyphUnicodes(glyph).flatMap(
-          (unicode) => unicodeHexToCharacter(unicode) ?? []
-        )
-  )
-
-const nameNewGlyph = (character: string) => {
-  const unicode = character
-    .codePointAt(0)!
-    .toString(16)
-    .toUpperCase()
-    .padStart(4, '0')
-  const name = `${unicode.length > 4 ? 'u' : 'uni'}${unicode}`
-  return { id: name, name, unicode }
-}
-
-const isBlankOnPurpose = (character: string, glyph: GlyphData | undefined) => {
-  const { unicode, ...named } = nameNewGlyph(character)
-  return (
-    isKnownBlankGlyph({ ...named, unicodes: [unicode] }) ||
-    Boolean(glyph && isKnownBlankGlyph(glyph))
-  )
-}
-
-const listOtherLayers = (glyph: GlyphData, layer: GlyphLayerData | null) =>
-  Object.values(glyph.layers ?? {}).filter(
-    ({ id, type }) => id !== layer?.id && type !== 'backup'
-  )
-
-const canInterpolate = (
-  { fontData, activeMasterId }: ReturnType<typeof getProject>,
-  glyph: GlyphData | undefined,
-  paths: PathData[]
-) =>
-  !glyph ||
-  Object.keys(fontData.sources ?? {}).length < 2 ||
-  listOtherLayers(glyph, getDraftLayer(fontData, glyph, activeMasterId))
-    .filter(
-      (other) =>
-        (other.type ?? 'master') === 'master' &&
-        (other.paths.length > 0 || other.componentRefs.length > 0)
-    )
-    .every(
-      (other) =>
-        checkGlyphInterpolationCompatibility([
-          other,
-          { ...other, paths, componentRefs: [] },
-        ]).compatible
-    )
-
-const explainWhyNot = (
-  character: string,
-  fontData: FontData,
-  glyph: GlyphData | undefined,
-  activeMasterId: string | null,
-  paths: PathData[]
-) => {
-  if (isBlankOnPurpose(character, glyph)) {
-    return 'This character is blank on purpose.'
-  }
-  if (!glyph) {
-    return null
-  }
-  const layer = getDraftLayer(fontData, glyph, activeMasterId)
-  if (
-    layer &&
-    (layer.paths.length > 0 || layer.componentRefs.length > 0) &&
-    !isUnchangedSinceDraft(glyph, layer)
-  ) {
-    return 'The font already has this character drawn. Only the user can replace it.'
-  }
-  return listOtherLayers(glyph, layer).every((other) =>
-    canShareLayer(other.paths, paths)
-  )
-    ? null
-    : 'The other masters of this glyph use another kind of curves.'
-}
-
 const explainMissingPart = ({ otherCurves }: Assembly, layout: LayoutPart) => {
-  const { part, from } = layout
+  const { part, from, pieces } = layout
   return otherCurves.includes(layout)
     ? `${from ?? 'The font'} has ${part} only with another kind of curves (cubic or quadratic) than the parts before it, and one glyph cannot mix them. Take the parts from characters with the same kind.`
     : from
-      ? `${part} could not be taken out of ${from}.`
+      ? pieces
+        ? `${from} does not have these pieces, or is not drawn or not reviewed yet.`
+        : `${part} could not be taken out of ${from}. If you can see it there, look at ${from} with view_glyphs and "pieces", and name those of the part.`
       : `The font has no character to take ${part} from.`
-}
-
-const hasFiniteNodes = (paths: PathData[]) =>
-  paths.every(({ nodes }) =>
-    nodes.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))
-  )
-
-interface DraftContext {
-  project: ReturnType<typeof getProject>
-  compositionMap: Map<string, GlyphwikiPartPlacement[]>
-  isEstimated: (character: string) => boolean
-  toForm: (part: string) => string
-  drawnCharacters: string[]
-  loadCharacters: (
-    characters: string[]
-  ) => Promise<ReadonlyMap<string, DrawnCharacter>>
-}
-
-const createContext = async (): Promise<DraftContext> => {
-  const project = getProject()
-  requireMaster(project)
-  const [knownMap, estimatedMap, variantMap] = await Promise.all([
-    getGlyphwikiCompositionMap(),
-    getEstimatedCompositionMap(),
-    getGlyphwikiVariantMap(),
-  ])
-  const { fontData, activeMasterId } = project
-  const known = new Map<string, DrawnCharacter>()
-  return {
-    project,
-    compositionMap: new Map([...estimatedMap, ...knownMap]),
-    isEstimated: (character) => !knownMap.has(character),
-    toForm: (part) => canonicalizeComponent(variantMap, part),
-    drawnCharacters: listDrawnCharacters(fontData),
-    loadCharacters: async (characters) => {
-      const ids = new Map(
-        characters
-          .filter((character) => !known.has(character))
-          .flatMap((character) => {
-            const glyph = findCharacter(fontData, character)
-            return glyph ? [[character, glyph.id] as const] : []
-          })
-      )
-      const glyphs = await loadGlyphs([...new Set(ids.values())])
-      for (const [character, id] of ids) {
-        const paths = flattenLayer(project, glyphs, id)
-        const layer =
-          glyphs[id] && getDraftLayer(fontData, glyphs[id], activeMasterId)
-        if (paths?.length && layer) {
-          known.set(character, { paths, advanceWidth: layer.metrics.width })
-        }
-      }
-      return known
-    },
-  }
 }
 
 const draftGlyph = async (
@@ -362,7 +129,11 @@ const draftGlyph = async (
     unitsPerEm
   )
   const layout = planLayout(
-    (earlier && (earlier.width === width ? earlier.settled : earlier.layout)) ??
+    (earlier?.layout.length
+      ? earlier.width === width
+        ? earlier.settled
+        : earlier.layout
+      : undefined) ??
       (compositionMap.get(character) ?? []).map(({ char, box }) => ({
         part: char,
         slot: box,
@@ -395,6 +166,7 @@ const draftGlyph = async (
   const isComplete =
     assembly.missing.length === 0 && paths.length > 0 && !isBroken
   requireSameProject(project)
+  const wasEdited = drafts.get(key)?.isEdited
   keepDraft(key, {
     layout: [...assembly.parts.map((part) => part.layout), ...assembly.missing],
     settled: [
@@ -436,6 +208,7 @@ const draftGlyph = async (
             : assembly.overlap > SLIGHT_OVERLAP
               ? ['Parts touch each other. Check whether they should.']
               : [],
+          wasEdited ? ['The changes made with edit_draft are gone.'] : [],
           !requests && context.isEstimated(character)
             ? [
                 'Where the parts go is only a rough guess here. Compare it with similar characters of the font.',

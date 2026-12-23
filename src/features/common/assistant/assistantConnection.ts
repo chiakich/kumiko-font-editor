@@ -5,7 +5,7 @@ import {
 } from '@/features/common/assistant/assistantPermission'
 
 // The program that the AI assistant runs: public/mcp/kumiko-mcp.mjs
-const VERSION = 2
+const VERSION = 3
 const FIRST_PORT = 47620
 const PORT_COUNT = 30
 const SEARCH_SETTLE_MS = 700

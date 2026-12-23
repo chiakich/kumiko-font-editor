@@ -15,11 +15,17 @@ import {
   type AssistantResult,
 } from '@/features/common/assistant/assistantProject'
 import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
+import { flattenLayer } from '@/features/common/assistant/draftContext'
+import { editDraft } from '@/features/common/assistant/draftEdits'
 import {
+  describeStrokes,
   draftGlyphs,
   saveGlyphs,
 } from '@/features/common/assistant/glyphDrafts'
-import { drawGlyphSheet } from '@/features/common/assistant/drawGlyphSheet'
+import {
+  drawGlyphSheet,
+  markPieces,
+} from '@/features/common/assistant/drawGlyphSheet'
 import { requestQualityAnalysis } from '@/features/common/qualityCheck/hooks/useQualityAnalysis'
 import { loadQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { computeCharsetCoverage } from '@/lib/charsetCoverage'
@@ -43,6 +49,7 @@ import {
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { needsReview } from '@/lib/glyph/glyphReview'
 import { getGlyphNameInfoMap } from '@/lib/glyph/glyphNameInfo'
+import { listPieces } from '@/lib/components/outlinePieces'
 import { cutPartFromCharacter } from '@/lib/components/partReplacement'
 import { getGlyphwikiComposition } from '@/lib/glyph/glyphwikiComposition'
 import { unicodeHexToCharacter } from '@/lib/project/unicode'
@@ -245,6 +252,7 @@ const listParts = async (
       box: Object.fromEntries(
         Object.entries(rect).map(([side, value]) => [side, Math.round(value)])
       ),
+      strokes: cut ? describeStrokes(cut) : undefined,
       isGuess: measured ? undefined : true,
     }
   })
@@ -318,8 +326,9 @@ const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
   })
 }
 
-const viewGlyphs = async ({ glyphs: names, guides }: Arguments) => {
-  const { fontData, activeMasterId } = getProject()
+const viewGlyphs = async ({ glyphs: names, guides, pieces }: Arguments) => {
+  const project = getProject()
+  const { fontData, activeMasterId } = project
   const { glyphs: found, notes } = findGlyphs(fontData, names, 24)
   const ids = found.map(({ id }) => id)
   const glyphs = await loadGlyphs(ids)
@@ -335,6 +344,14 @@ const viewGlyphs = async ({ glyphs: names, guides }: Arguments) => {
         activeMasterId,
         { useCache: false }
       ).shapes,
+      ...(pieces === true
+        ? {
+            isPale: true,
+            marks: markPieces(
+              listPieces(flattenLayer(project, glyphs, id) ?? [])
+            ),
+          }
+        : {}),
     }
   })
   return [
@@ -440,6 +457,7 @@ export const assistantTools: Record<
   view_glyphs: viewGlyphs,
   check_quality: checkQuality,
   draft_glyphs: draftGlyphs,
+  edit_draft: editDraft,
   save_glyphs: saveGlyphs,
 }
 
