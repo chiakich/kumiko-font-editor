@@ -208,7 +208,12 @@ export class PointerTool extends BaseTool {
 
     let lastEvent: ToolEvent | undefined
     const applyModifiers = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
-      if (lastEvent) {
+      // A held key repeats, which is no movement.
+      const hasChanged =
+        altKey !== lastEvent?.altKey ||
+        ctrlKey !== lastEvent.ctrlKey ||
+        shiftKey !== lastEvent.shiftKey
+      if (lastEvent && hasChanged) {
         lastEvent = { ...lastEvent, altKey, ctrlKey, shiftKey }
         this.handleDragMove(lastEvent)
       }
@@ -575,7 +580,8 @@ export class PointerTool extends BaseTool {
       this.strokeKeeping = StrokeKeepingDrag.start(
         this.sceneModel.glyph,
         this.dragState.pathSnapshot,
-        () => this.showMovedPoints(path)
+        () => this.sceneModel.glyph?.glyph.path,
+        (shownPath) => this.showMovedPoints(shownPath)
       )
       this.sceneController.setSelectedPathHit(undefined)
       return

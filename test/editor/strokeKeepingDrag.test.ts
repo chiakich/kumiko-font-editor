@@ -76,16 +76,17 @@ const pathsNow = () =>
 const MOUTH = [0, 1, 2, 3, 4, 5, 6, 7]
 
 const setUp = (selected: number[], magnification = 1) => {
-  const state = useStore.getState()
-  const [glyph] = buildPositionedGlyphs({
-    activeToolId: 'pointer',
-    editLocation: {},
-    editorActiveGlyphIndex: 0,
-    editorGlyphIds: ['口'],
-    fontData: state.fontData,
-    selectedLayerId: null,
-    layerGeometryCache: new Map(),
-  })
+  const positionGlyph = () =>
+    buildPositionedGlyphs({
+      activeToolId: 'pointer',
+      editLocation: {},
+      editorActiveGlyphIndex: 0,
+      editorGlyphIds: ['口'],
+      fontData: useStore.getState().fontData,
+      selectedLayerId: null,
+      layerGeometryCache: new Map(),
+    })[0]
+  const glyph = positionGlyph()
   const selection = new Set(selected.map((index) => `point/${index}`))
   const model = {
     glyph,
@@ -130,7 +131,13 @@ const setUp = (selected: number[], magnification = 1) => {
     controller,
     canvasController,
     shown: () =>
-      MOUTH.map((index) => path.getPoint!(index)).map(({ x, y }) => [x, y]),
+      MOUTH.map((index) => model.glyph!.glyph.path.getPoint!(index)).map(
+        ({ x, y }) => [x, y]
+      ),
+    // As the canvas does after an edit.
+    rebuild: () => {
+      model.glyph = positionGlyph()
+    },
     start: (x: number, y: number) => {
       const done = tool.handleDrag(
         {
@@ -330,5 +337,82 @@ describe('dragging the selection box with the stroke weight kept', () => {
     expect(measureStemWidths(pathsNow().slice(0, 2))!.x).toBe(60)
     await vi.advanceTimersByTimeAsync(500)
     expect(resizePart).toHaveBeenCalledTimes(2)
+  })
+
+  it('fits a slow part while a held key repeats', async () => {
+    clock.cost = 80
+    const session = setUp(MOUTH)
+    void session.start(500, 350)
+    await session.move(490, 350)
+    await session.move(380, 350)
+    const press = () =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { shiftKey: true }))
+    press()
+    const shown = session.shown()
+    for (let time = 0; time < 1000; time += 30) {
+      press()
+      await vi.advanceTimersByTimeAsync(30)
+    }
+    expect(resizePart).toHaveBeenCalledTimes(2)
+    expect(session.shown()).not.toEqual(shown)
+    await session.end()
+    expect(measureStemWidths(pathsNow().slice(0, 2))).toEqual({ x: 60, y: 30 })
+  })
+
+  it('waits longer the slower a part is', async () => {
+    clock.cost = 200
+    const session = setUp(MOUTH)
+    void session.start(500, 350)
+    await session.move(490, 350)
+    await session.move(380, 350)
+    await vi.advanceTimersByTimeAsync(800)
+    expect(resizePart).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(800)
+    expect(resizePart).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not stop a drag to fit a whole character', async () => {
+    useStore.setState((state) => {
+      const [stroke] = activeLayer(state.fontData!.glyphs['口']!).paths
+      const { nodes } = stroke!
+      stroke!.nodes = nodes.flatMap((node, side) =>
+        Array.from({ length: 80 }, (_, index) => {
+          const next = nodes[(side + 1) % 4]!
+          const share = index / 80
+          return {
+            ...node,
+            id: `${side}-${index}`,
+            x: node.x + (next.x - node.x) * share,
+            y: node.y + (next.y - node.y) * share,
+          }
+        })
+      )
+    })
+    const session = setUp(Array.from({ length: 324 }, (_, index) => index))
+    void session.start(500, 350)
+    await session.move(490, 350)
+    await session.move(300, 350)
+    expect(resizePart).not.toHaveBeenCalled()
+    expect(session.shown()[0]![0]).toBe(100)
+    await session.end()
+    expect(resizePart).toHaveBeenCalledTimes(1)
+    expect(measureStemWidths(pathsNow().slice(0, 2))).toEqual({ x: 60, y: 30 })
+  })
+
+  it('keeps the resize when an edit comes in between', async () => {
+    const session = setUp(MOUTH)
+    void session.start(500, 350)
+    await session.move(490, 350)
+    useStore
+      .getState()
+      .updateNodePositions('口', [
+        { pathId: 'outer', nodeId: 'n0', newPos: { x: 101, y: 0 } },
+      ])
+    session.rebuild()
+    await session.move(380, 350)
+    expect(session.shown()[1]).toEqual([380, 0])
+    await session.end()
+    expect(getPathsBounds([pathsNow()[0]!])!.xMax).toBe(380)
+    expect(measureStemWidths(pathsNow().slice(0, 2))).toEqual({ x: 60, y: 30 })
   })
 })

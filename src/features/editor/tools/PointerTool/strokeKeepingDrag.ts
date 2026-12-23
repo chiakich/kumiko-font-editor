@@ -1,9 +1,6 @@
 import { activeLayer, type PathData } from '@/domain'
 import { showResizeNote } from '@/features/editor/resize/showResizeNote'
-import {
-  updatePointPosition,
-  type MutablePointPath,
-} from '@/features/editor/tools/PointerTool/pathEditing'
+import { updatePointPosition } from '@/features/editor/tools/PointerTool/pathEditing'
 import type { AlignTransform } from '@/lib/components/componentAssembly'
 import {
   findSelectedPart,
@@ -20,6 +17,14 @@ import { useStore } from '@/store'
 const REST_RATIO = 2
 const MAX_LIVE_MS = 25
 const PAUSE_MS = 120
+// The longer a fit blocks the drag, the surer the pointer has to rest.
+const PAUSE_RATIO = 6
+const MAX_LIVE_NODES = 300
+const BIG_FIT_MS = 150
+
+type ShownPath = PositionedGlyph['glyph']['path']
+// An edit during the drag replaces the path.
+type GetPath = () => ShownPath | undefined
 
 interface Fit {
   scaling: AlignTransform
@@ -30,33 +35,44 @@ interface Fit {
 export class StrokeKeepingDrag {
   private readonly part: PathData[]
   private readonly pointIndices: number[]
-  private readonly path: MutablePointPath
+  private readonly getPath: GetPath
   private readonly snapshot: Map<number, Point>
-  private readonly onRefit: () => void
+  private readonly onRefit: (path: ShownPath) => void
   private scaling: AlignTransform | null = null
-  private fit: Fit | null = null
+  private fit: Fit
+  private cost = 0
   private nextFitAt = 0
   private timer: ReturnType<typeof setTimeout> | undefined
 
   private constructor(
     part: PathData[],
     pointIndices: number[],
-    path: MutablePointPath,
     snapshot: Map<number, Point>,
-    onRefit: () => void
+    getPath: GetPath,
+    onRefit: (path: ShownPath) => void
   ) {
     this.part = part
     this.pointIndices = pointIndices
-    this.path = path
+    this.getPath = getPath
     this.snapshot = snapshot
     this.onRefit = onRefit
+    this.fit = {
+      scaling: { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0 },
+      paths: part,
+      note: null,
+    }
+    if (pointIndices.length > MAX_LIVE_NODES) {
+      this.cost = BIG_FIT_MS
+      this.nextFitAt = Number.POSITIVE_INFINITY
+    }
   }
 
   // Null when the selection is to be scaled plainly.
   static start(
     positioned: PositionedGlyph | undefined,
     snapshot: Map<number, Point>,
-    onRefit: () => void
+    getPath: GetPath,
+    onRefit: (path: ShownPath) => void
   ) {
     const glyph =
       useStore.getState().fontData?.glyphs[positioned?.glyphId ?? '']
@@ -77,13 +93,7 @@ export class StrokeKeepingDrag {
       path.nodes.map((node) => indexOf.get(`${path.id}:${node.id}`) ?? -1)
     )
     return !blocker && pointIndices.length > 0
-      ? new StrokeKeepingDrag(
-          paths,
-          pointIndices,
-          positioned.glyph.path,
-          snapshot,
-          onRefit
-        )
+      ? new StrokeKeepingDrag(paths, pointIndices, snapshot, getPath, onRefit)
       : null
   }
 
@@ -96,11 +106,17 @@ export class StrokeKeepingDrag {
     if (performance.now() >= this.nextFitAt) {
       this.refit()
     } else {
-      this.timer = setTimeout(() => {
-        this.refit()
-        this.write()
-        this.onRefit()
-      }, PAUSE_MS)
+      this.timer = setTimeout(
+        () => {
+          this.refit()
+          this.write()
+          const path = this.getPath()
+          if (path) {
+            this.onRefit(path)
+          }
+        },
+        Math.max(PAUSE_MS, this.cost * PAUSE_RATIO)
+      )
     }
     this.write()
   }
@@ -110,11 +126,11 @@ export class StrokeKeepingDrag {
     if (!this.scaling) {
       return
     }
-    if (this.fit?.scaling !== this.scaling) {
+    if (this.fit.scaling !== this.scaling) {
       this.refit()
     }
     this.write()
-    showResizeNote(this.fit!.note)
+    showResizeNote(this.fit.note)
   }
 
   private refit() {
@@ -123,15 +139,19 @@ export class StrokeKeepingDrag {
       scaling: this.scaling!,
       ...resizePart(this.part, this.scaling!),
     }
-    const cost = performance.now() - startedAt
+    this.cost = performance.now() - startedAt
     this.nextFitAt =
-      cost <= MAX_LIVE_MS
-        ? startedAt + cost * (1 + REST_RATIO)
+      this.cost <= MAX_LIVE_MS
+        ? startedAt + this.cost * (1 + REST_RATIO)
         : Number.POSITIVE_INFINITY
   }
 
   private write() {
-    const { scaling: from, paths } = this.fit!
+    const path = this.getPath()
+    if (!path) {
+      return
+    }
+    const { scaling: from, paths } = this.fit
     const to = this.scaling!
     const scaleX = to.scaleX / (from.scaleX || 1)
     const scaleY = to.scaleY / (from.scaleY || 1)
@@ -148,7 +168,7 @@ export class StrokeKeepingDrag {
     shown
       .flatMap((path) => path.nodes)
       .forEach(({ x, y }, index) =>
-        updatePointPosition(this.path, {
+        updatePointPosition(path, {
           index: this.pointIndices[index]!,
           x,
           y,
