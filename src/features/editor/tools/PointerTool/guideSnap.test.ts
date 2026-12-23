@@ -82,6 +82,25 @@ describe('snapToGuides', () => {
     expect(move.lines).toContain(line)
   })
 
+  it('lets a node keep or change a small offset from a guide', () => {
+    const at = (y: number, dy: number) =>
+      snap({ x: 0, y }, [horizontal], { delta: { x: 0, y: dy } })
+    // An overshoot of 6 units that becomes one of 4.
+    expect(at(384, -2)).toBeNull()
+    expect(at(382, -4)!.y).toBe(-2)
+    // On the guide it holds until it is dragged out of reach.
+    expect(at(385, 5)!.y).toBe(-5)
+    expect(at(389, 9)).toBeNull()
+  })
+
+  it('counts a rounded node as on its angled guide', () => {
+    const start = { x: 172, y: 405 }
+    expect(Math.abs(getDistanceToGuideline(start, slanted))).toBeGreaterThan(0)
+    const delta = { x: 1, y: 0 }
+    const move = snap({ x: 173, y: 405 }, [slanted], { delta })!
+    expect(Math.abs(move.x)).toBeGreaterThan(0.5)
+  })
+
   it('gives way to a nearer node', () => {
     const line = { x1: 0, y1: 375, x2: 200, y2: 375 }
     expect(

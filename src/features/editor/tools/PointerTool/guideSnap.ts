@@ -27,6 +27,8 @@ interface Constraint {
 
 const LINE_REACH = 20000
 const PARALLEL = 1e-6
+// A node in whole units is at most this far from an angled guide it is on.
+const ON_GUIDE = Math.SQRT1_2
 
 const toConstraint = (
   point: { x: number; y: number },
@@ -44,6 +46,15 @@ const toConstraint = (
       y2: guide.y + along.y * LINE_REACH,
     },
   }
+}
+
+// A small offset from a guide, like an overshoot, is drawn on purpose.
+const isApproached = (
+  { across, distance }: Constraint,
+  delta: { x: number; y: number }
+) => {
+  const atStart = Math.abs(distance + delta.x * across.x + delta.y * across.y)
+  return atStart <= ON_GUIDE || Math.abs(distance) < atStart / 2
 }
 
 // The move that meets both, or null when their lines never cross.
@@ -64,20 +75,23 @@ export const snapToGuides = ({
   points,
   guides,
   tolerance,
+  delta,
   lockedAxis,
   aligned = {},
 }: {
   points: Array<{ x: number; y: number }>
   guides: GuidelinePlace[]
   tolerance: number
+  // How far the points have been dragged.
+  delta?: { x: number; y: number }
   lockedAxis?: 'x' | 'y'
   aligned?: { x?: AxisSnap | null; y?: AxisSnap | null }
 }): { x: number; y: number; lines: SnapLine[] } | null => {
   const axes = { x: { x: 1, y: 0 }, y: { x: 0, y: 1 } }
   const candidates: Constraint[] = [
-    ...guides.flatMap((guide) =>
-      points.map((point) => toConstraint(point, guide))
-    ),
+    ...guides
+      .flatMap((guide) => points.map((point) => toConstraint(point, guide)))
+      .filter((guide) => !delta || isApproached(guide, delta)),
     ...(['x', 'y'] as const).flatMap((axis) => {
       const snap = aligned[axis]
       return snap && axis !== lockedAxis
