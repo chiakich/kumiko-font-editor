@@ -285,6 +285,15 @@ describe('dragging a handle', () => {
     expect(committed[2]).toEqual({ x: 200, y: 303 })
   })
 
+  it('can get short in a straight line while Shift is held', async () => {
+    await drag([400, 303], [308, 304], { shiftKey: true })
+    expect(committed[4]).toEqual({ x: 308, y: 303 })
+    open(CURVE)
+    select(3)
+    await drag([400, 303], [304, 308], { shiftKey: true })
+    expect(committed[4]).toEqual({ x: 303, y: 308 })
+  })
+
   it('leaves the opposite handle alone when put onto the node', async () => {
     await drag([400, 303], [303, 303], { ctrlKey: true })
     expect(committed[4]).toEqual({ x: 303, y: 303 })

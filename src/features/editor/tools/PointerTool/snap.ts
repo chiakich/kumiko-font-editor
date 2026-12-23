@@ -171,18 +171,21 @@ export const getSnappedDelta = (
   let snapX = snapOn('x')
   let snapY = snapOn('y')
   // A handle on top of its node has no direction.
-  if (
+  const isOnNode =
     isHandle &&
-    snapX &&
-    snapY &&
     points.some(
-      (node) => node.x === snapX?.target.value && node.y === snapY?.target.value
+      (node) =>
+        node.x === (snapX?.target.value ?? moved[0].x) &&
+        node.y === (snapY?.target.value ?? moved[0].y)
     )
-  ) {
-    if (Math.abs(snapX.diff) <= Math.abs(snapY.diff)) {
-      snapY = null
-    } else {
+  if (isOnNode) {
+    const isNearerOnX =
+      snapX && snapY && Math.abs(snapX.diff) <= Math.abs(snapY.diff)
+    if (!isNearerOnX) {
       snapX = null
+    }
+    if (isNearerOnX || input.lockedAxis) {
+      snapY = null
     }
   }
   if (snapX) {
