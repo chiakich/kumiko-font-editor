@@ -139,4 +139,37 @@ describe('balanceContour', () => {
     expect(nodes[1]).not.toMatchObject({ y: 150 })
     expect(nodes[3]).toMatchObject({ segmentType: 'line' })
   })
+
+  it('has nothing left to do after one run, for any curve', () => {
+    let seed = 5
+    const random = (size: number) => {
+      seed = (seed * 16807) % 2147483647
+      return Math.round((seed / 2147483647) * size)
+    }
+    for (let round = 0; round < 400; round += 1) {
+      const path = makePath(
+        [
+          on(0, 0),
+          off(random(60), 40 + random(120)),
+          off(40 + random(140), 230 + random(60)),
+          curve(300, 300),
+        ],
+        false
+      )
+      const once = balanceContour(readContour(path)!, () => true)
+      expect(balanceContour(once.contour, () => true).count).toBe(0)
+    }
+  })
+
+  it('leaves handles that would move by less than whole units can tell', () => {
+    const path = makePath([
+      on(0, 0),
+      off(0, 112),
+      off(91, 200),
+      curve(200, 200),
+    ])
+    const { count, contour } = balanceContour(readContour(path)!, () => true)
+    expect(count).toBe(0)
+    expect(listPoints(writeContour(contour))).toEqual(listPoints(path))
+  })
 })
