@@ -232,13 +232,11 @@ const deriveLayerCurveKind = (
       }
     }
   }
-  if (segmentTypes.has('quadratic') && segmentTypes.has('cubic')) {
-    throw new Error('Kumiko glyph layer mixes cubic and quadratic segments')
-  }
-  return segmentTypes.has('quadratic')
-    ? 'quadratic'
-    : segmentTypes.has('cubic')
-      ? 'cubic'
+  // Tools draw cubic curves in quadratic glyphs too, and all of it must be saved.
+  return segmentTypes.has('cubic')
+    ? 'cubic'
+    : segmentTypes.has('quadratic')
+      ? 'quadratic'
       : null
 }
 
@@ -247,25 +245,6 @@ const deriveLayerOutlineKind = (
   projectOutlineType?: 'cubic' | 'quadratic'
 ): 'cubic' | 'quadratic' =>
   deriveLayerCurveKind(layer) ?? projectOutlineType ?? 'cubic'
-
-// Only masters of the same glyph have to agree: interpolating a cubic layer
-// against a quadratic one is undefined. A single glyph deviating from the
-// project's outlineType is legal source data (real UFOs mix kinds), so it is
-// recorded per layer instead of rejected.
-const validateInterpolableLayerOutlineKind = (
-  glyph: GlyphData,
-  layers: Record<string, Pick<GlyphLayerData, 'id' | 'type' | 'paths'>>
-) => {
-  const masterCurveKinds = Object.values(layers)
-    .filter((layer) => (layer.type ?? 'master') === 'master')
-    .map((layer) => deriveLayerCurveKind(layer))
-    .filter((curveKind) => curveKind !== null)
-  if (masterCurveKinds.some((kind) => kind !== masterCurveKinds[0])) {
-    throw new Error(
-      `Glyph ${glyph.id} has interpolable master layers with mixed outline kinds`
-    )
-  }
-}
 
 const deriveComponentGlyphIds = (
   layers: Record<string, KumikoGlyphLayerRecord>
@@ -497,7 +476,6 @@ export const glyphDataToKumikoGlyphRecord = (input: {
   const unicodes = getGlyphUnicodes(input.glyph)
   const componentGlyphIds = deriveComponentGlyphIds(layers)
   const hasDrawableContent = hasDrawableLayer(layers)
-  validateInterpolableLayerOutlineKind(input.glyph, input.glyph.layers)
   assertSourceDataHasNoGeometry(
     input.glyph.sourceData,
     `glyph(${input.glyph.id}).sourceData`
