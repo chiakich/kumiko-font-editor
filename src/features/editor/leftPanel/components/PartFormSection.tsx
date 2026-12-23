@@ -1,5 +1,6 @@
 import { Button, chakra, HStack, Spinner, Text, VStack } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
+import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, PathData } from '@/domain'
 import { PartBatchDialog } from '@/features/editor/leftPanel/components/PartBatchDialog'
@@ -95,7 +96,7 @@ export function PartFormSection({
                 <Button
                   key={form}
                   size="sm"
-                  fontFamily="glyph"
+                  fontFamily={getCharacterFont(form, 'glyph')}
                   variant={form === part.form ? 'solid' : 'outline'}
                   aria-pressed={form === part.form}
                   disabled={!isAvailable}

@@ -1,3 +1,4 @@
+import { getCharacterFont } from '@/design/typography'
 import {
   Badge,
   Box,
@@ -240,7 +241,7 @@ function GlyphThumb({
         <GlyphPreview glyph={glyph} glyphMap={glyphMap} inheritFallbackColor />
       ) : (
         <Text
-          fontFamily="glyph"
+          fontFamily={getCharacterFont(character, 'glyph')}
           textAlign="center"
           lineHeight={1.6}
           userSelect="none"
@@ -316,7 +317,11 @@ function SuspectReasonDetail({
                 character={peer.character}
                 size="36px"
               />
-              <Text fontSize="2xs" color="mutedForeground">
+              <Text
+                fontFamily={getCharacterFont(peer.character)}
+                fontSize="2xs"
+                color="mutedForeground"
+              >
                 {peer.character}
               </Text>
             </Stack>
@@ -401,7 +406,11 @@ export function SuspectRow({
           />
           <Stack gap={1} minW={0}>
             <HStack gap={2}>
-              <Text fontFamily="glyph" fontSize="md" lineHeight={1}>
+              <Text
+                fontFamily={getCharacterFont(evaluation.character, 'glyph')}
+                fontSize="md"
+                lineHeight={1}
+              >
                 {evaluation.character}
               </Text>
               <Text fontFamily="mono" fontSize="xs" fontWeight="900" truncate>

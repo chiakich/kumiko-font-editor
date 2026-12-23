@@ -4,7 +4,11 @@ import { screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import type { GlyphData } from '@/domain'
 import { GlyphPreviewArtwork } from '@/features/common/glyphPreview/GlyphPreview'
-import { isExtensionHan } from '@/design/typography'
+import {
+  extensionHanStack,
+  glyphStack,
+  isExtensionHan,
+} from '@/design/typography'
 import { renderWithProviders } from './renderWithProviders'
 
 const renderEmptyGlyph = (character: string) => {
@@ -36,7 +40,7 @@ it('shows an extension character as large as any other, in the glyph fonts', () 
   expect(basic.size).toContain('6xl')
   expect(extension.size).toBe(basic.size)
   expect(basic.family).toBeUndefined()
-  expect(extension.family).toContain('glyph')
+  expect(extension.family).toContain('extension')
 })
 
 it('tells extension Han from other characters', () => {
@@ -46,4 +50,19 @@ it('tells extension Han from other characters', () => {
   expect(
     ['一', '㐀', 'A', '\u{1F600}', '\u{F0000}', ''].some(isExtensionHan)
   ).toBe(false)
+})
+
+it('tries the installed fonts after Noto, and only for extension Han', () => {
+  const families = extensionHanStack.split(', ')
+  const installed = [
+    '"Plangothic P1"',
+    '"Plangothic P2"',
+    '"Jigmo"',
+    '"Jigmo2"',
+    '"Jigmo3"',
+  ]
+  expect(families.slice(-6)).toEqual([...installed, 'sans-serif'])
+  // Its blank missing-character glyph would hide that no font has the character.
+  expect(extensionHanStack).not.toContain('PingFang')
+  expect(installed.some((family) => glyphStack.includes(family))).toBe(false)
 })

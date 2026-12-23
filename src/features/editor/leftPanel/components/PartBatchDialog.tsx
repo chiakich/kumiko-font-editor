@@ -9,6 +9,7 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { memo, useMemo, useState } from 'react'
+import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import { VirtuosoGrid } from 'react-virtuoso'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
@@ -218,7 +219,11 @@ export function PartBatchDialog({ source, onClose }: PartBatchDialogProps) {
                           onClick={() => batch.setSelected([item], !isSelected)}
                         >
                           <BatchPreview item={item} />
-                          <Text fontSize="xs" fontFamily="glyph" truncate>
+                          <Text
+                            fontSize="xs"
+                            fontFamily={getCharacterFont(item.label, 'glyph')}
+                            truncate
+                          >
                             {item.label}
                           </Text>
                         </Button>

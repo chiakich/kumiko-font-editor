@@ -1,3 +1,4 @@
+import { getCharacterFont } from '@/design/typography'
 import {
   Box,
   Button,
@@ -279,7 +280,11 @@ export function StructurePanel({
               >
                 <HStack justify="space-between" mb={2}>
                   <HStack gap={3}>
-                    <Text fontFamily="glyph" fontSize="2xl" lineHeight={1}>
+                    <Text
+                      fontFamily={getCharacterFont(sample.character, 'glyph')}
+                      fontSize="2xl"
+                      lineHeight={1}
+                    >
                       {sample.character}
                     </Text>
                     <Text fontFamily="mono" fontSize="xs" fontWeight="900">

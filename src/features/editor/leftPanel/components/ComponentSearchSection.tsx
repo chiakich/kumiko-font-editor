@@ -1,5 +1,6 @@
 import { Button, chakra, HStack, Spinner, Text, VStack } from '@chakra-ui/react'
 import { useMemo } from 'react'
+import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { GlyphwikiPartBox } from '@/lib/glyph/glyphwikiComposition'
 
@@ -96,7 +97,7 @@ export function ComponentSearchSection({
                 key={component}
                 size="sm"
                 variant={isSelected ? 'solid' : 'outline'}
-                fontFamily="glyph"
+                fontFamily={getCharacterFont(component, 'glyph')}
                 opacity={boxes?.length || isSelected ? 1 : 0.55}
                 onClick={() => onSelectComponent(component)}
               >

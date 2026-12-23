@@ -43,10 +43,11 @@
 
 ## 擴充區漢字的參考字（2026-12，issue #7）
 
-Noto 只涵蓋擴充區的一部分，其餘的空白字會看不到要畫什麼。`src/design/typography.ts` 的 `glyphStack` 因此在 Noto 之後列出[遍黑體](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project)（黑體，P1、P2）和 [Jigmo](https://kamichikoichi.github.io/jigmo/)（明體，Jigmo、Jigmo2、Jigmo3）。
+Noto 只涵蓋擴充區的一部分，其餘的空白字會看不到要畫什麼。`src/design/typography.ts` 的 `extensionHanStack` 因此在 Noto 之後列出[遍黑體](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project)（黑體，P1、P2）和 [Jigmo](https://kamichikoichi.github.io/jigmo/)（明體，Jigmo、Jigmo2、Jigmo3）。
 
 - **只用電腦上已安裝的**：Jigmo 三個檔案壓縮後仍有約 34 MB，不適合放進網站。要裝齊同一套的所有檔案，因為每個檔案只含一部分字。
-- **顯示單字的地方只在第 2、3 平面的字才換用這組字型**：Jigmo 也有一般漢字，不分開的話，裝了它的人連「一」都會變成明體。
+- **顯示單字的地方用 `getCharacterFont` 選字型**：只有第 2、3 平面的字才用這份清單。Jigmo 也有一般漢字，不分開的話，裝了它的人在 Noto 載入前或離線時，連「一」都會變成明體。
+- **系統字型要排在前面**：都沒有這個字時，瀏覽器會畫第一個字型的缺字符號。蘋方的是空白，看起來像什麼都沒有；系統字型的是方框。
 - **限制**：Safari 不讓網頁使用自行安裝的字型，所以沒有效果。
 
 ## 拼整個字（2026-12）

@@ -22,6 +22,7 @@ import {
   grayArticlePresets,
 } from '@/lib/qualityCheck/qualityProof'
 import type { QualityScope } from '@/lib/qualityCheck/qualityLint'
+import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 
 interface GrayProofPanelProps {
@@ -235,7 +236,14 @@ export function GrayProofPanel({
               {selectedComparisons.map((comparison) => (
                 <HStack key={comparison.glyphId} justify="space-between">
                   <HStack gap={2} minW={0}>
-                    <Text fontFamily="glyph" fontSize="lg" lineHeight={1}>
+                    <Text
+                      fontFamily={getCharacterFont(
+                        comparison.character,
+                        'glyph'
+                      )}
+                      fontSize="lg"
+                      lineHeight={1}
+                    >
                       {comparison.character}
                     </Text>
                     <Text fontFamily="mono" fontSize="xs" fontWeight="900">
@@ -294,7 +302,11 @@ export function GrayProofPanel({
               {grayStats.outliers.map((outlier) => (
                 <HStack key={outlier.glyphId} justify="space-between">
                   <HStack gap={2} minW={0}>
-                    <Text fontFamily="glyph" fontSize="lg" lineHeight={1}>
+                    <Text
+                      fontFamily={getCharacterFont(outlier.character, 'glyph')}
+                      fontSize="lg"
+                      lineHeight={1}
+                    >
                       {outlier.character}
                     </Text>
                     <Text fontFamily="mono" fontSize="xs" fontWeight="900">
