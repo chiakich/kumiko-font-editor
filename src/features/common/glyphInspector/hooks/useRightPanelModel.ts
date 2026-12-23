@@ -36,7 +36,6 @@ export interface InterpolationDiagnostics {
 
 export function useRightPanelModel() {
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
-  const selectedLayerId = useStore((state) => state.selectedLayerId)
   const workspaceView = useStore((state) => state.workspaceView)
   const selectedNodeIds = useStore((state) => state.selectedNodeIds)
   const selectedSegment = useStore((state) => state.selectedSegment)
@@ -162,7 +161,7 @@ export function useRightPanelModel() {
       glyph,
       isInterpolatedLocation,
     ])
-  const activeLayer = getGlyphLayer(glyph ?? undefined, selectedLayerId)
+  const activeLayer = getGlyphLayer(glyph ?? undefined, null)
   const displayedMetrics = useMemo(
     () =>
       glyph && previewGlyphMetrics?.glyphId === glyph.id
@@ -354,7 +353,6 @@ export function useRightPanelModel() {
     nodeRef,
     projectId,
     projectTitle,
-    selectedLayerId,
     selectedNodeIds,
     selectedNode,
     selectedSegment,
@@ -369,7 +367,6 @@ export function useRightPanelModel() {
     handleNodeTypeChange,
     handleOutlineOffset,
     handlePathOperation,
-    setSelectedLayerId,
     setWorkspaceView,
   }
 }

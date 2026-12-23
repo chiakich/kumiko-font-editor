@@ -24,6 +24,7 @@ import {
   recomputeGlyphSidebearings,
 } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer } from '@/domain/glyphLayer'
+import { getShownLayer } from '@/font/designspaceLocation'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
@@ -553,7 +554,7 @@ export const buildPathActions = (set: ImmerSet) => ({
       let didOffset = false
       for (const glyphId of glyphIds) {
         const glyph = state.fontData?.glyphs[glyphId]
-        const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
+        const layer = getShownLayer(glyph, null, state.activeMasterId)
         if (!glyph || !layer) {
           continue
         }

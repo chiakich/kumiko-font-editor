@@ -18,7 +18,10 @@ import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { readRawFeatureVerbatimText } from '@/lib/openTypeFeatures/featureSourceSections'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
-import { findSourceIdAtLocation } from '@/font/designspaceLocation'
+import {
+  findSourceIdAtLocation,
+  getShownLayer,
+} from '@/font/designspaceLocation'
 import {
   createBackupLayer,
   deleteBackupLayer,
@@ -42,12 +45,12 @@ import {
   clampEditorCursorIndex,
   syncEditorTextFromGlyphIds,
 } from '@/store/editorLine'
+import { activateShownLayer } from '@/store/shownLayer'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import {
   activeLayer,
   ensureLoadedActiveLayer,
   getGlyphLayer,
-  setGlyphActiveLayer,
 } from '@/domain/glyphLayer'
 import {
   markGlyphAdded,
@@ -151,6 +154,29 @@ const createRenamedGlyph = (
   name: glyph.name === oldGlyphId ? newGlyphId : glyph.name,
 })
 
+const followReplacedLayer = (
+  state: GlobalState,
+  layerId: string,
+  { id, activeLayerId }: GlyphData
+) => {
+  const wasSelected = state.selectedLayerId === layerId
+  if (wasSelected) {
+    state.selectedLayerId = activeLayerId ?? null
+  }
+  activateShownLayer(state, state.fontData)
+  if (wasSelected) {
+    state.selectedLayerId = state.fontData?.glyphs[id]?.activeLayerId ?? null
+  }
+}
+
+const newGlyphLayerId = (state: GlobalState) => {
+  const { activeMasterId, fontData, selectedGlyphId, selectedLayerId } = state
+  const shown = getGlyphLayer(fontData?.glyphs[selectedGlyphId ?? ''], null)
+  const shownMasterId =
+    shown && shown.type !== 'master' ? shown.associatedMasterId : shown?.id
+  return activeMasterId ?? shownMasterId ?? selectedLayerId ?? 'public.default'
+}
+
 export const buildGlyphActions = (set: ImmerSet) => ({
   deleteGlyphs: (glyphIds: string[]) =>
     set((state) => {
@@ -182,6 +208,9 @@ export const buildGlyphActions = (set: ImmerSet) => ({
           (id) => !deletedIds.has(id)
         )
       }
+      const removedBeforeActive = state.editorGlyphIds
+        .slice(0, state.editorActiveGlyphIndex)
+        .filter((id) => deletedIds.has(id)).length
       state.editorGlyphIds = state.editorGlyphIds.filter(
         (id) => !deletedIds.has(id)
       )
@@ -197,10 +226,13 @@ export const buildGlyphActions = (set: ImmerSet) => ({
           Object.keys(fontData.glyphs)[0] ??
           null
         state.selectedGlyphId = fallbackGlyphId
+        activateShownLayer(state, fontData)
         state.editorActiveGlyphIndex = Math.max(
           0,
           state.editorGlyphIds.indexOf(fallbackGlyphId ?? '')
         )
+      } else {
+        state.editorActiveGlyphIndex -= removedBeforeActive
       }
       state.selectedNodeIds = []
       state.selectedSegment = null
@@ -319,6 +351,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
 
       syncFilteredGlyphList(state)
       state.selectedGlyphId = pastedGlyphIds[0] ?? state.selectedGlyphId
+      activateShownLayer(state, state.fontData)
     })
     return pastedGlyphIds
   },
@@ -350,7 +383,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         }
 
         const width = glyphInput.width ?? defaultWidth
-        const layerId = state.selectedLayerId ?? 'public.default'
+        const layerId = newGlyphLayerId(state)
         state.fontData.glyphOrder =
           state.fontData.glyphOrder ?? Object.keys(state.fontData.glyphs)
         state.fontData.glyphs[glyphInput.id] = {
@@ -433,12 +466,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       state.selectedLayerId = id
       state.selectedNodeIds = []
       state.selectedSegment = null
-      if (state.selectedGlyphId) {
-        setGlyphActiveLayer(
-          state.fontData?.glyphs[state.selectedGlyphId],
-          state.selectedLayerId
-        )
-      }
+      activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
       clearTemporal()
     }),
@@ -455,9 +483,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         state.selectedLayerId = id
         state.selectedNodeIds = []
         state.selectedSegment = null
-        if (state.selectedGlyphId) {
-          setGlyphActiveLayer(state.fontData?.glyphs[state.selectedGlyphId], id)
-        }
+        activateShownLayer(state, state.fontData)
       }
       markUiStateDirty(state)
       clearTemporal()
@@ -469,19 +495,18 @@ export const buildGlyphActions = (set: ImmerSet) => ({
   ) =>
     set((state) => {
       const nextLocation = { ...location }
-      const sourceId = findSourceIdAtLocation(state.fontData, nextLocation)
+      const sourceId = findSourceIdAtLocation(
+        state.fontData,
+        nextLocation,
+        state.activeMasterId
+      )
       state.editLocation = nextLocation
       state.activeMasterId = sourceId
       state.selectedNodeIds = []
       state.selectedSegment = null
       if (sourceId) {
         state.selectedLayerId = sourceId
-        if (state.selectedGlyphId) {
-          setGlyphActiveLayer(
-            state.fontData?.glyphs[state.selectedGlyphId],
-            sourceId
-          )
-        }
+        activateShownLayer(state, state.fontData)
       }
       markUiStateDirty(state)
       clearTemporal()
@@ -558,10 +583,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
     set((state) => {
       for (const { glyphId, updates } of batch) {
         const glyph = state.fontData?.glyphs[glyphId]
-        if (!glyph) {
-          continue
-        }
-        const layer = ensureLoadedActiveLayer(glyph)
+        const layer = getShownLayer(glyph, null, state.activeMasterId)
         if (!layer) {
           continue
         }
@@ -694,6 +716,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         metrics: structuredClone(base.metrics),
       }
       glyph.layerOrder = [...(glyph.layerOrder ?? []), masterId]
+      activateShownLayer(state, state.fontData)
       markGlyphDirty(state, glyphId)
     }),
 
@@ -720,9 +743,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       }
       const nextGlyph = deleteBackupLayer(current(glyph), layerId)
       state.fontData!.glyphs[glyphId] = nextGlyph
-      if (state.selectedLayerId === layerId) {
-        state.selectedLayerId = nextGlyph.activeLayerId ?? null
-      }
+      followReplacedLayer(state, layerId, nextGlyph)
       markGlyphDirty(state, glyphId)
     }),
 
@@ -734,9 +755,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       }
       const nextGlyph = renameBackupLayer(current(glyph), layerId, name)
       state.fontData!.glyphs[glyphId] = nextGlyph
-      if (state.selectedLayerId === layerId) {
-        state.selectedLayerId = nextGlyph.activeLayerId ?? null
-      }
+      followReplacedLayer(state, layerId, nextGlyph)
       markGlyphDirty(state, glyphId)
     }),
 
@@ -752,9 +771,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         backupLayerName()
       )
       state.fontData!.glyphs[glyphId] = nextGlyph
-      if (state.selectedLayerId === layerId) {
-        state.selectedLayerId = nextGlyph.activeLayerId ?? null
-      }
+      followReplacedLayer(state, layerId, nextGlyph)
       state.selectedNodeIds = []
       state.selectedSegment = null
       markGlyphDirty(state, glyphId)
