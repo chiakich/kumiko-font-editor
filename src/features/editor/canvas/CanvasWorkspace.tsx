@@ -17,6 +17,7 @@ import {
 import { getGlyphLayer, isOnCurveNode } from '@/domain'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
+import { stepHistory } from '@/features/common/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
@@ -76,6 +77,7 @@ export function CanvasWorkspace() {
   const partReplacementPreview = useStore(
     (state) => state.partReplacementPreview
   )
+  const outlinePreview = useStore((state) => state.outlinePreview)
   const componentTargetRect = useStore((state) => state.componentTargetRect)
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
   const filteredGlyphList = useStore((state) => state.filteredGlyphList)
@@ -176,13 +178,7 @@ export function CanvasWorkspace() {
     if (sceneControllerRef.current?.isDragging) {
       return
     }
-    const glyphIdsOf = () =>
-      Object.keys(useStore.getState().fontData?.glyphs ?? {}).join('\0')
-    const before = glyphIdsOf()
-    useStore.temporal.getState()[step]()
-    if (glyphIdsOf() !== before) {
-      useStore.getState().refreshFilteredGlyphList()
-    }
+    stepHistory(step)
   }, [])
   const handleUndo = useCallback(() => applyHistory('undo'), [applyHistory])
   const handleRedo = useCallback(() => applyHistory('redo'), [applyHistory])
@@ -279,6 +275,7 @@ export function CanvasWorkspace() {
         editorGlyphIds,
         editLocation,
         fontData,
+        outlinePreview,
         selectedLayerId,
         layerGeometryCache,
         showGuidelines,
@@ -291,6 +288,7 @@ export function CanvasWorkspace() {
       editorGlyphIds,
       fontData,
       layerGeometryCache,
+      outlinePreview,
       selectedLayerId,
       showGuidelines,
     ]
