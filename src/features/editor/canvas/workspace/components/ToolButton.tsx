@@ -1,9 +1,10 @@
-import { Button } from '@chakra-ui/react'
+import { Box, Button } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { TOOL_ICONS } from '@/features/editor/canvas/workspace/components/toolIcons'
 
 interface ToolButtonProps {
+  hint?: string
   isActive: boolean
   label: string
   shortcut: string
@@ -13,6 +14,7 @@ interface ToolButtonProps {
 }
 
 export function ToolButton({
+  hint,
   isActive,
   label,
   shortcut,
@@ -23,7 +25,14 @@ export function ToolButton({
   const ToolIcon = TOOL_ICONS[toolId]
 
   return (
-    <Tooltip content={`${label} (${shortcut})`}>
+    <Tooltip
+      content={
+        <>
+          {`${label} (${shortcut})`}
+          {hint && <Box fontWeight="normal">{hint}</Box>}
+        </>
+      }
+    >
       <Button
         size="xs"
         minW={8}

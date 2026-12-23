@@ -4,6 +4,7 @@
     "done": "完成"
   },
   "editor": {
+    "pointerHint": "拖曳時按住 Shift 鎖定方向或等比縮放，按住 Ctrl 暫停吸附",
     "addAnchor": "新增錨點",
     "addThisPairToEditor": "Add this pair to editor",
     "addToEditor": "加入編輯器",

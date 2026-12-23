@@ -48,7 +48,11 @@ import {
   clampEditorCursorIndex,
   syncEditorTextFromGlyphIds,
 } from '@/store/editorLine'
-import { activateShownLayer } from '@/store/shownLayer'
+import {
+  activateShownLayer,
+  showGlyphLayer,
+  showMaster,
+} from '@/store/shownLayer'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import {
   activeLayer,
@@ -458,38 +462,22 @@ export const buildGlyphActions = (set: ImmerSet) => ({
     return added
   },
 
-  setSelectedLayerId: (id: string | null, clearTemporal: () => void) =>
+  setSelectedLayerId: (id: string | null) =>
     set((state) => {
-      state.selectedLayerId = id
-      state.selectedNodeIds = []
-      state.selectedSegment = null
-      activateShownLayer(state, state.fontData)
+      showGlyphLayer(state, id)
       markUiStateDirty(state)
-      clearTemporal()
     }),
 
   // Switching master is font-wide; it converges selectedLayerId onto the master
   // (layers are keyed by source id) so overview and editor both follow, and
   // snaps editLocation to the source location (VF generalises this to any point).
-  setActiveMasterId: (id: string | null, clearTemporal: () => void) =>
+  setActiveMasterId: (id: string | null) =>
     set((state) => {
-      state.activeMasterId = id
-      const source = id ? state.fontData?.sources?.[id] : null
-      state.editLocation = source ? { ...source.location } : {}
-      if (id) {
-        state.selectedLayerId = id
-        state.selectedNodeIds = []
-        state.selectedSegment = null
-        activateShownLayer(state, state.fontData)
-      }
+      showMaster(state, id)
       markUiStateDirty(state)
-      clearTemporal()
     }),
 
-  setEditLocation: (
-    location: Record<string, number>,
-    clearTemporal: () => void
-  ) =>
+  setEditLocation: (location: Record<string, number>) =>
     set((state) => {
       const nextLocation = { ...location }
       const sourceId = findSourceIdAtLocation(
@@ -506,7 +494,6 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         activateShownLayer(state, state.fontData)
       }
       markUiStateDirty(state)
-      clearTemporal()
     }),
 
   updateNodePosition: (

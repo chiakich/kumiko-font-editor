@@ -6,6 +6,23 @@ import {
 } from '@/features/editor/tools/PointerTool/selection'
 import type { LinkedHandleDrag } from '@/features/editor/tools/PointerTool/state'
 
+type HandlePath = Parameters<typeof getLinkedHandleDrag>[0]
+
+export const findHandleNodeIndices = (
+  path: HandlePath,
+  handleIndex: number
+): number[] => {
+  const bounds = findContourBounds(path.contourInfo ?? [], handleIndex)
+  return bounds
+    ? ([-1, 1] as const)
+        .map((step) => stepContourIndex(handleIndex, step, bounds))
+        .filter(
+          (index): index is number =>
+            index !== null && path.getPoint?.(index).type === 'onCurve'
+        )
+    : []
+}
+
 export const getLinkedHandleDrag = (
   path: {
     getPoint?(index: number): Point
@@ -88,7 +105,7 @@ export const getLinkedSmoothHandlePosition = (
   }
   const draggedLength = Math.hypot(draggedVector.x, draggedVector.y)
   if (draggedLength === 0) {
-    return { x: anchorSnapshot.x, y: anchorSnapshot.y }
+    return { x: oppositeSnapshot.x, y: oppositeSnapshot.y }
   }
 
   const oppositeLength = Math.hypot(

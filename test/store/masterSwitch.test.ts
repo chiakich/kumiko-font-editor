@@ -392,4 +392,175 @@ describe('updateFontSettings source CRUD consistency', () => {
       expect(glyphOf('A').activeLayerId).toBe(id)
     }
   })
+
+  const undo = () => useStore.temporal.getState().undo()
+  const redo = () => useStore.temporal.getState().redo()
+
+  it('undoes and redoes edits in the master that they were made in', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    moveNode('A')
+    store().setActiveMasterId('Bold')
+    moveNode('A')
+    store().setActiveMasterId('Light')
+
+    undo()
+    expect(xOf('A')).toEqual({ Light: 333, Bold: 80 })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(store().activeMasterId).toBe('Bold')
+    undo()
+    expect(xOf('A')).toEqual({ Light: 10, Bold: 80 })
+    expect(shownOnCanvas().layerId).toBe('Light')
+    redo()
+    redo()
+    expect(xOf('A')).toEqual({ Light: 333, Bold: 333 })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(moveNode('A')).toEqual([333, 333])
+  })
+
+  it('undoes an edit of a backup after going back to the master', () => {
+    const backupId = selectBackupOfB()
+    moveNode('B')
+    store().setActiveMasterId('Bold')
+
+    undo()
+    expect(xOf('B')).toEqual({ Light: 10, Bold: 80, [backupId]: 80 })
+    expect(shownOnCanvas().layerId).toBe(backupId)
+  })
+
+  it('stays in the shown master when an undone step changed it too', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    useStore.setState((state) => {
+      for (const layer of Object.values(state.fontData!.glyphs.A!.layers!)) {
+        layer.paths = []
+      }
+    })
+    store().setActiveMasterId('Bold')
+
+    undo()
+    expect(xOf('A')).toEqual({ Light: 10, Bold: 80 })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+  })
+
+  const LIGHT_ONLY = { Light: masterAt('Light', 0) }
+
+  it('keeps an existing master shown when a new one is undone', () => {
+    const { Light, Bold } = fontData().sources!
+    const single = fontData()
+    delete single.glyphs.A!.layers!.Bold
+    single.sources = { Light: Light! }
+    store().loadProjectState('p', 'P', single)
+    store().updateFontSettings({ sources: { Light: Light!, Bold: Bold! } })
+    useStore.setState({ activeMasterId: 'Bold', selectedLayerId: 'Bold' })
+
+    undo()
+    expect(store().activeMasterId).toBe('Light')
+    expect(store().selectedLayerId).toBe('Light')
+    store().addGlyphs([{ id: 'C', name: 'C' }])
+    expect(glyphOf('C').layerOrder).toEqual(['Light'])
+  })
+
+  it('cannot undo or redo a change of the masters after switching', () => {
+    loadTwoGlyphs()
+    moveNode('A')
+    store().updateFontSettings({ sources: LIGHT_ONLY })
+    undo()
+    store().setActiveMasterId('Bold')
+    redo()
+    expect(Object.keys(store().fontData!.sources!)).toEqual(['Light', 'Bold'])
+    undo()
+    expect(xOf('A')).toEqual({ Light: 10, Bold: 80 })
+  })
+
+  it('shows the master of an undone change to other glyphs', () => {
+    loadTwoGlyphs()
+    store().setSelectedGlyphId('A')
+    store().setActiveMasterId('Bold')
+    store().applyBatchNodePositions([
+      {
+        glyphId: 'B',
+        updates: [{ pathId: 'p', nodeId: 'n', newPos: { x: 5, y: 0 } }],
+      },
+    ])
+    store().setActiveMasterId('Light')
+
+    undo()
+    expect(xOf('B')).toEqual({ Light: 10, Bold: 80 })
+    expect(store().activeMasterId).toBe('Bold')
+  })
+
+  it('shows the master of undone kerning', () => {
+    loadTwoGlyphs()
+    useStore.setState((state) => {
+      state.fontData!.kerningPairsByMaster = { Light: [], Bold: [] }
+    })
+    const pair = [
+      { type: 'glyph', value: 'A' },
+      { type: 'glyph', value: 'B' },
+    ] as never[]
+    store().setActiveMasterId('Bold')
+    store().upsertKerningPair(pair[0]!, pair[1]!, -20)
+    store().setActiveMasterId('Light')
+
+    undo()
+    expect(store().fontData!.kerningPairsByMaster!.Bold).toEqual([])
+    expect(store().activeMasterId).toBe('Bold')
+  })
+
+  const glyphSide = (glyph: string) => ({ glyph })
+  const loadKerning = () => {
+    loadTwoGlyphs()
+    const pair = { left: glyphSide('A'), right: glyphSide('B'), value: -10 }
+    useStore.setState((state) => {
+      state.fontData!.kerningPairs = [pair]
+      state.fontData!.kerningPairsByMaster = { Bold: [pair] }
+    })
+    useStore.temporal.getState().clear()
+  }
+  const kernAB = (value: number) =>
+    store().upsertKerningPair(glyphSide('A'), glyphSide('B'), value)
+
+  it('shows the default master of undone kerning', () => {
+    loadKerning()
+    kernAB(-30)
+    store().setActiveMasterId('Bold')
+
+    undo()
+    expect(store().fontData!.kerningPairs![0]!.value).toBe(-10)
+    expect(store().activeMasterId).toBe('Light')
+  })
+
+  it('stays in the default master when undone kerning changed in all', () => {
+    loadKerning()
+    useStore.setState((state) => {
+      state.fontData!.kerningPairs = []
+      state.fontData!.kerningPairsByMaster = { Bold: [] }
+    })
+
+    undo()
+    expect(store().fontData!.kerningPairsByMaster!.Bold).toHaveLength(1)
+    expect(store().activeMasterId).toBe('Light')
+  })
+
+  it('stays in the shown master when a rename of another is undone', () => {
+    loadTwoGlyphs()
+    store().updateFontSettings({
+      sources: { ...LIGHT_ONLY, Bold: { ...masterAt('Bold', 100), name: 'B' } },
+    })
+
+    undo()
+    expect(store().activeMasterId).toBe('Light')
+  })
+
+  it('leaves an interpolated instance to show the undone change', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    moveNode('A')
+    store().setEditLocation({ Weight: 50 })
+
+    undo()
+    expect(store().activeMasterId).toBe('Light')
+    expect(store().editLocation).toEqual({ Weight: 0 })
+  })
 })

@@ -1,14 +1,105 @@
-import type { Point } from '@/sceneView/SceneView'
+import type { Point, SceneModel } from '@/sceneView/SceneView'
 import type { DragMode } from '@/features/editor/tools/PointerTool/state'
 
-export const getGridSnapStep = (magnification: number) => {
-  if (magnification >= 32) {
-    return 1
+export type Axis = 'x' | 'y'
+
+export interface AlignmentGuide {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+// A place to snap to on one axis, and the stretch across it to draw.
+interface SnapTarget {
+  value: number
+  from: number
+  to: number
+}
+
+export type SnapTargets = Record<Axis, SnapTarget[]>
+
+const SNAP_DISTANCE = 8
+
+const toDominantAxis = (dx: number, dy: number): Axis =>
+  Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
+
+export const constrainDelta = (
+  dx: number,
+  dy: number
+): { dx: number; dy: number; lockedAxis: Axis } =>
+  toDominantAxis(dx, dy) === 'x'
+    ? { dx, dy: 0, lockedAxis: 'y' }
+    : { dx: 0, dy, lockedAxis: 'x' }
+
+// Puts a handle straight beside, above or below its node.
+export const constrainHandleDelta = (
+  handle: Point,
+  node: Point,
+  dx: number,
+  dy: number
+): { dx: number; dy: number; lockedAxis: Axis } =>
+  toDominantAxis(handle.x + dx - node.x, handle.y + dy - node.y) === 'x'
+    ? { dx, dy: node.y - handle.y, lockedAxis: 'y' }
+    : { dx: node.x - handle.x, dy, lockedAxis: 'x' }
+
+export const getMetricSnapTargets = (
+  model: Pick<SceneModel, 'glyph' | 'lineMetricsHorizontalLayout'>
+): SnapTargets => {
+  const width = model.glyph?.glyph.xAdvance ?? 0
+  const heights = [
+    0,
+    ...Object.values(model.lineMetricsHorizontalLayout ?? {}).map(
+      ({ value }) => value
+    ),
+  ]
+  const across = { from: 0, to: width }
+  const along = { from: Math.min(...heights), to: Math.max(...heights) }
+  return {
+    x: [0, width].map((value) => ({ value, ...along })),
+    y: heights.map((value) => ({ value, ...across })),
   }
-  if (magnification >= 10) {
-    return 10
+}
+
+const findSnap = (
+  axis: Axis,
+  delta: number,
+  moved: Array<Record<Axis, number>>,
+  points: Point[],
+  targets: SnapTarget[],
+  tolerance: number
+) => {
+  const cross = axis === 'x' ? 'y' : 'x'
+  let best: { diff: number; target: SnapTarget } | null = null
+  const consider = (diff: number, getTarget: () => SnapTarget) => {
+    // Overshoots and other small offsets are drawn on purpose.
+    const startDiff = diff + delta
+    if (
+      Math.abs(diff) <= tolerance &&
+      (startDiff === 0 || Math.abs(diff) < Math.abs(startDiff) / 2) &&
+      (!best || Math.abs(diff) < Math.abs(best.diff))
+    ) {
+      best = { diff, target: getTarget() }
+    }
   }
-  return 0
+  for (const point of moved) {
+    const across = point[cross]
+    for (const candidate of points) {
+      consider(candidate[axis] - point[axis], () => ({
+        value: candidate[axis],
+        from: Math.min(candidate[cross], across),
+        to: Math.max(candidate[cross], across),
+      }))
+    }
+    for (const target of targets) {
+      consider(target.value - point[axis], () => ({
+        value: target.value,
+        from: Math.min(target.from, across),
+        to: Math.max(target.to, across),
+      }))
+    }
+  }
+  return best as { diff: number; target: SnapTarget } | null
 }
 
 export const getSnappedDelta = (
@@ -23,19 +114,20 @@ export const getSnappedDelta = (
     magnification: number
     dx: number
     dy: number
+    // The only points that a single dragged handle lines up with.
+    handleNodeIndices?: number[]
+    isSnappingPaused?: boolean
+    lockedAxis?: Axis
+    targets?: SnapTargets
   }
 ) => {
-  const gridStep = getGridSnapStep(input.magnification)
-  let snappedDx = gridStep
-    ? Math.round(input.dx / gridStep) * gridStep
-    : input.dx
-  let snappedDy = gridStep
-    ? Math.round(input.dy / gridStep) * gridStep
-    : input.dy
-  const guides: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
+  // Nodes are kept in whole units.
+  let x = Math.round(input.dx)
+  let y = Math.round(input.dy)
+  const guides: AlignmentGuide[] = []
 
   if (
-    !path.getPoint ||
+    input.isSnappingPaused ||
     !path.iterPoints ||
     !(
       input.mode === 'point-drag' ||
@@ -43,79 +135,68 @@ export const getSnappedDelta = (
       input.mode === 'curve-segment-drag'
     )
   ) {
-    return { x: snappedDx, y: snappedDy, guides }
+    return { x, y, guides }
   }
 
+  const { handleNodeIndices } = input
+  const isHandle = handleNodeIndices !== undefined
   const movingIndices = new Set(input.activePointIndices)
-  const movingPoints = Array.from(movingIndices)
-    .map((index) => ({
-      index,
-      point: input.pathSnapshot.get(index) ?? path.getPoint?.(index),
-    }))
-    .filter((entry) => entry.point?.type === 'onCurve')
-
-  if (!movingPoints.length) {
-    return { x: snappedDx, y: snappedDy, guides }
+  const moved = [...movingIndices]
+    .map((index) => input.pathSnapshot.get(index) ?? path.getPoint?.(index))
+    .filter((point) => point && (isHandle || point.type === 'onCurve'))
+    .map((point) => ({ x: point!.x + x, y: point!.y + y }))
+  if (moved.length === 0) {
+    return { x, y, guides }
   }
 
-  const candidates = Array.from(path.iterPoints()).filter(
-    (point) => point.type === 'onCurve' && !movingIndices.has(point.index)
+  const points = [...path.iterPoints()].filter((point) =>
+    isHandle
+      ? handleNodeIndices.includes(point.index)
+      : point.type === 'onCurve' && !movingIndices.has(point.index)
   )
-  const tolerance = 8 / input.magnification
+  const targets = (!isHandle && input.targets) || { x: [], y: [] }
+  const tolerance = SNAP_DISTANCE / input.magnification
+  const snapOn = (axis: Axis) =>
+    input.lockedAxis === axis
+      ? null
+      : findSnap(
+          axis,
+          axis === 'x' ? x : y,
+          moved,
+          points,
+          targets[axis],
+          tolerance
+        )
 
-  let bestX: { diff: number; guideX: number; y1: number; y2: number } | null =
-    null
-  let bestY: { diff: number; guideY: number; x1: number; x2: number } | null =
-    null
-
-  for (const moving of movingPoints) {
-    for (const candidate of candidates) {
-      const diffX = candidate.x - (moving.point!.x + snappedDx)
-      if (
-        Math.abs(diffX) <= tolerance &&
-        (!bestX || Math.abs(diffX) < Math.abs(bestX.diff))
-      ) {
-        bestX = {
-          diff: diffX,
-          guideX: candidate.x,
-          y1: Math.min(candidate.y, moving.point!.y + snappedDy),
-          y2: Math.max(candidate.y, moving.point!.y + snappedDy),
-        }
-      }
-
-      const diffY = candidate.y - (moving.point!.y + snappedDy)
-      if (
-        Math.abs(diffY) <= tolerance &&
-        (!bestY || Math.abs(diffY) < Math.abs(bestY.diff))
-      ) {
-        bestY = {
-          diff: diffY,
-          guideY: candidate.y,
-          x1: Math.min(candidate.x, moving.point!.x + snappedDx),
-          x2: Math.max(candidate.x, moving.point!.x + snappedDx),
-        }
-      }
+  let snapX = snapOn('x')
+  let snapY = snapOn('y')
+  // A handle on top of its node has no direction.
+  const isOnNode =
+    isHandle &&
+    points.some(
+      (node) =>
+        node.x === (snapX?.target.value ?? moved[0].x) &&
+        node.y === (snapY?.target.value ?? moved[0].y)
+    )
+  if (isOnNode) {
+    const isNearerOnX =
+      snapX && snapY && Math.abs(snapX.diff) <= Math.abs(snapY.diff)
+    if (!isNearerOnX) {
+      snapX = null
+    }
+    if (isNearerOnX || input.lockedAxis) {
+      snapY = null
     }
   }
-
-  if (bestX) {
-    snappedDx += bestX.diff
-    guides.push({
-      x1: bestX.guideX,
-      y1: bestX.y1,
-      x2: bestX.guideX,
-      y2: bestX.y2,
-    })
+  if (snapX) {
+    const { value, from, to } = snapX.target
+    x += snapX.diff
+    guides.push({ x1: value, y1: from, x2: value, y2: to })
   }
-  if (bestY) {
-    snappedDy += bestY.diff
-    guides.push({
-      x1: bestY.x1,
-      y1: bestY.guideY,
-      x2: bestY.x2,
-      y2: bestY.guideY,
-    })
+  if (snapY) {
+    const { value, from, to } = snapY.target
+    y += snapY.diff
+    guides.push({ x1: from, y1: value, x2: to, y2: value })
   }
-
-  return { x: snappedDx, y: snappedDy, guides }
+  return { x, y, guides }
 }

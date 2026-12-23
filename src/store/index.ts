@@ -18,6 +18,7 @@ import { buildKerningActions } from '@/store/actions/kerningActions'
 import {
   areTemporalTrackedStatesEqual,
   createHistoryActions,
+  forgetMasterListHistory,
   createHistoryEntry,
   partializeTemporalState,
   type TemporalTrackedState,
@@ -128,25 +129,17 @@ export const useStore = create<GlobalState>()(
       ...buildBehaviorActions(set),
       ...buildKerningActions(set),
 
-      // setSelectedLayerId needs access to temporal store, so wire it here
-      setSelectedLayerId: (id: string | null) => {
-        buildGlyphActions(set).setSelectedLayerId(id, () =>
-          useStore.temporal.getState().clear()
-        )
-      },
-
-      // Master switch mutates glyph.activeLayerId; clear temporal so it is not an
-      // undo step (mirrors setSelectedLayerId).
       setActiveMasterId: (id: string | null) => {
-        buildGlyphActions(set).setActiveMasterId(id, () =>
-          useStore.temporal.getState().clear()
-        )
+        const isSwitch = id !== useStore.getState().activeMasterId
+        buildGlyphActions(set).setActiveMasterId(id)
+        if (isSwitch) {
+          forgetMasterListHistory(useStore.temporal)
+        }
       },
 
       setEditLocation: (location: Record<string, number>) => {
-        buildGlyphActions(set).setEditLocation(location, () =>
-          useStore.temporal.getState().clear()
-        )
+        buildGlyphActions(set).setEditLocation(location)
+        forgetMasterListHistory(useStore.temporal)
       },
 
       // ── Path / node actions ──────────────────────────────────────────────

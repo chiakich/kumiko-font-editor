@@ -129,6 +129,7 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
           {AVAILABLE_TOOLS.map((tool) => (
             <ToolButton
               key={tool.id}
+              hint={tool.id === 'pointer' ? t('editor.pointerHint') : undefined}
               isActive={activeToolId === tool.id}
               label={tool.label}
               shortcut={tool.shortcut}

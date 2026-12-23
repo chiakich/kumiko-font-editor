@@ -98,6 +98,7 @@ export const getTransformCursor = (handle: TransformHandleId) => {
 export const getTransformScaleUpdate = (input: {
   activePointIndices: number[]
   altKey: boolean
+  isProportional?: boolean
   bounds: { xMin: number; yMin: number; xMax: number; yMax: number }
   currentPoint: { x: number; y: number }
   handle: TransformHandleId
@@ -112,21 +113,25 @@ export const getTransformScaleUpdate = (input: {
       }
     : fixed
 
-  let scaleX =
-    input.handle === 'n' || input.handle === 's'
-      ? 1
-      : (input.currentPoint.x - origin.x) / (moving.x - origin.x || 1)
-  let scaleY =
-    input.handle === 'e' || input.handle === 'w'
-      ? 1
-      : (input.currentPoint.y - origin.y) / (moving.y - origin.y || 1)
+  // A box without width or height has no scale of its own on that axis.
+  const usesX = /[ew]/.test(input.handle) && moving.x !== origin.x
+  const usesY = /[ns]/.test(input.handle) && moving.y !== origin.y
+  const scaleOf = (ratio: number) =>
+    Math.abs(ratio) < 0.02 ? Math.sign(ratio || 1) * 0.02 : ratio
+  let scaleX = usesX
+    ? scaleOf((input.currentPoint.x - origin.x) / (moving.x - origin.x))
+    : 1
+  let scaleY = usesY
+    ? scaleOf((input.currentPoint.y - origin.y) / (moving.y - origin.y))
+    : 1
 
-  if (Math.abs(scaleX) < 0.02) scaleX = Math.sign(scaleX || 1) * 0.02
-  if (Math.abs(scaleY) < 0.02) scaleY = Math.sign(scaleY || 1) * 0.02
-
-  if (input.altKey) {
-    scaleX = input.handle === 'n' || input.handle === 's' ? 1 : scaleX
-    scaleY = input.handle === 'e' || input.handle === 'w' ? 1 : scaleY
+  if (input.isProportional && (usesX || usesY)) {
+    const scale = Math.max(
+      usesX ? Math.abs(scaleX) : 0,
+      usesY ? Math.abs(scaleY) : 0
+    )
+    scaleX = scaleX < 0 ? -scale : scale
+    scaleY = scaleY < 0 ? -scale : scale
   }
 
   return input.activePointIndices.flatMap((index) => {

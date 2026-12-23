@@ -164,6 +164,10 @@ export function CanvasWorkspace() {
   // Previous and next glyph read the overview list, so it must not keep a glyph
   // that undo removed.
   const applyHistory = useCallback((step: 'undo' | 'redo') => {
+    // The end of a drag writes positions of the outline that it began on.
+    if (sceneControllerRef.current?.isDragging) {
+      return
+    }
     const glyphIdsOf = () =>
       Object.keys(useStore.getState().fontData?.glyphs ?? {}).join('\0')
     const before = glyphIdsOf()

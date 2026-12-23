@@ -139,3 +139,25 @@ it('places the text cursor when the hand moves a little', () => {
   expect(useStore.getState().editorTextCursorIndex).toBe(1)
   expect(document.activeElement?.tagName).toBe('TEXTAREA')
 })
+
+it('undoes nothing while the pointer is down', () => {
+  const layerWidth = () =>
+    useStore.getState().fontData!.glyphs.A!.layers!.L!.metrics.width
+  const pressUndo = () =>
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+  const press = (type: string) =>
+    act(() => {
+      document
+        .querySelector('canvas')!
+        .dispatchEvent(
+          new PointerEvent(type, { bubbles: true, isPrimary: true })
+        )
+    })
+  act(() => useStore.getState().updateGlyphMetrics('A', { width: 700 }))
+  press('pointerdown')
+  pressUndo()
+  expect(layerWidth()).toBe(700)
+  press('pointerup')
+  pressUndo()
+  expect(layerWidth()).toBe(500)
+})

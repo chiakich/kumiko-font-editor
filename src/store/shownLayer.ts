@@ -1,4 +1,4 @@
-import type { FontData } from '@/domain'
+import type { FontData, GlyphLayerData } from '@/domain'
 import {
   findSourceIdAtLocation,
   getShownLayer,
@@ -24,5 +24,36 @@ export const activateShownLayer = (
   )
   if (layer && layer.id !== glyph.activeLayerId && glyph.layers?.[layer.id]) {
     fontData.glyphs[glyph.id] = { ...glyph, activeLayerId: layer.id }
+  }
+}
+
+// Switching master is font-wide, any other layer belongs to the glyph alone.
+export const showMaster = (state: GlobalState, id: string | null) => {
+  state.activeMasterId = id
+  const source = id ? state.fontData?.sources?.[id] : null
+  state.editLocation = source ? { ...source.location } : {}
+  if (id) {
+    showGlyphLayer(state, id)
+  }
+}
+
+export const showGlyphLayer = (state: GlobalState, id: string | null) => {
+  state.selectedLayerId = id
+  state.selectedNodeIds = []
+  state.selectedSegment = null
+  activateShownLayer(state, state.fontData)
+}
+
+export const masterIdOf = (layer: GlyphLayerData) =>
+  (layer.type ?? 'master') === 'master'
+    ? (layer.associatedMasterId ?? layer.id)
+    : null
+
+export const showLayer = (state: GlobalState, layer: GlyphLayerData) => {
+  const masterId = masterIdOf(layer)
+  if (masterId && state.fontData?.sources?.[masterId]) {
+    showMaster(state, masterId)
+  } else {
+    showGlyphLayer(state, layer.id)
   }
 }
