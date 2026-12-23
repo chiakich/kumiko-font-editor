@@ -6,6 +6,7 @@ import type { Rect } from '@/lib/components/componentAssembly'
 import { buildAxisWarp } from '@/lib/components/partScaling/axisWarp'
 import {
   findCrossings,
+  hasNewCrossing,
   areasOf,
   measureSpans,
 } from '@/lib/components/partScaling/checks'
@@ -26,9 +27,11 @@ import {
   SIDES,
   excessOf,
   type BoxPin,
+  findHeldColumns,
   findPins,
   solvePositions,
 } from '@/lib/components/partScaling/solvePositions'
+import { findSharedColumns } from '@/lib/components/partScaling/straightLines'
 import {
   type StemWidths,
   countNodes,
@@ -56,6 +59,8 @@ export interface PartScalingOptions {
   // Weight to end up with. Defaults to the weight the part is drawn with.
   targetStems?: Partial<StemWidths>
   round?: boolean
+  // Keeps bars at their height when only the width changes, and the reverse.
+  holdsUnscaledAxis?: boolean
 }
 
 export interface PartScalingResult {
@@ -81,6 +86,9 @@ const MAX_DISTORTED_SHARE = 0.2
 const MIN_STEM_SHARE = 0.85
 
 const MAX_PIN_ROUNDS = 5
+
+// How far strokes may start to overlap, for each stem width.
+const MAX_OVERLAP = 0.15
 
 // Solving grows with the cube of this; most outlines of this size take 0.1 s.
 const MAX_SOLVED_NODES = 500
@@ -198,6 +206,16 @@ export const fitPart = (
       stemSize
     ),
   }
+  const isHeld = (ratio: number, factor: number) =>
+    Boolean(options.holdsUnscaledAxis) &&
+    Math.abs(ratio - 1) < 0.001 &&
+    factor === 1
+  const held = findHeldColumns(
+    outline,
+    { x: isHeld(scale.x, stemFactor.x), y: isHeld(scale.y, stemFactor.y) },
+    stemSize / 2
+  )
+  const sharedColumns = findSharedColumns(outline, stemSize)
   const isSolved = countNodes(paths) <= MAX_SOLVED_NODES
   if (!isSolved) {
     issues.add('manyNodes')
@@ -230,9 +248,7 @@ export const fitPart = (
     return {
       positions,
       placed,
-      isCrossing: [...findCrossings(placed)].some(
-        (key) => !wasCrossing.has(key)
-      ),
+      isCrossing: hasNewCrossing(placed, wasCrossing, stemSize * MAX_OVERLAP),
       // A stray line has no area to begin with.
       isFlipped: [...areasOf(placed)].some(
         ([path, area]) =>
@@ -261,7 +277,9 @@ export const fitPart = (
         reachedFactor,
         detailShapes,
         anchorWeight,
-        pins
+        pins,
+        held,
+        sharedColumns
       )
       const placeSolved = (anchor: Anchor) => placeAnchor(anchor, solved)
       const outside = findPins(edges, placeSolved, targetBox, 1)

@@ -1,6 +1,9 @@
 import { useStore } from '@/store'
 import { useEffect, type RefObject } from 'react'
-import { shouldIgnoreGlobalShortcut } from '@/features/common/keyboardShortcutTargets'
+import {
+  isControlInput,
+  shouldIgnoreGlobalShortcut,
+} from '@/features/common/keyboardShortcutTargets'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import type { GlyphLayerData, PathData } from '@/domain'
@@ -12,6 +15,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   canEdit: boolean
   canvasRef: RefObject<HTMLCanvasElement | null>
   deleteSelectedNodes: (glyphId: string, nodeIds: string[]) => void
+  deleteSelectedNodesPlainly: (glyphId: string, nodeIds: string[]) => void
   fontData: FontData | null
   getPreviousPenSelection: () => string | null
   onCopySelection: () => Promise<void>
@@ -138,12 +142,19 @@ const EDITING_KEYS = new Set([
 const isInSlider = (target: EventTarget | null) =>
   target instanceof Element && Boolean(target.closest('[role="slider"]'))
 
+const isKeyOfControl = ({ key, target }: KeyboardEvent) =>
+  isControlInput(target)
+    ? key === ' ' ||
+      (['radio', 'range'].includes(target.type) && SLIDER_KEYS.has(key))
+    : SLIDER_KEYS.has(key) && isInSlider(target)
+
 export function useCanvasKeyboardShortcuts({
   activeEditorGlyphId,
   activeToolId,
   canEdit,
   canvasRef,
   deleteSelectedNodes,
+  deleteSelectedNodesPlainly,
   fontData,
   getPreviousPenSelection,
   onCopySelection,
@@ -249,7 +260,7 @@ export function useCanvasKeyboardShortcuts({
         shouldIgnoreGlobalShortcut(event.target, {
           ignoreKumikoHiddenTextInput: activeToolId !== 'text',
         }) ||
-        (SLIDER_KEYS.has(event.key) && isInSlider(event.target)) ||
+        isKeyOfControl(event) ||
         // Focus can fall back to the page while a dialog is open.
         canvasRef.current?.closest('[aria-hidden="true"]')
       ) {
@@ -312,7 +323,10 @@ export function useCanvasKeyboardShortcuts({
       ) {
         event.preventDefault()
         const nextPenSelection = getPreviousPenSelection()
-        deleteSelectedNodes(activeEditorGlyphId, selectedNodeIds)
+        const remove = event.altKey
+          ? deleteSelectedNodesPlainly
+          : deleteSelectedNodes
+        remove(activeEditorGlyphId, selectedNodeIds)
         if (nextPenSelection) {
           setSelectedNodeIds([nextPenSelection])
         }
@@ -399,6 +413,7 @@ export function useCanvasKeyboardShortcuts({
     canEdit,
     canvasRef,
     deleteSelectedNodes,
+    deleteSelectedNodesPlainly,
     fontData,
     getPreviousPenSelection,
     onCopySelection,

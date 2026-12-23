@@ -1,4 +1,4 @@
-import type { PathHitInfo, Point } from '@/sceneView/SceneView'
+import type { PathHitInfo, Point, PositionedGlyph } from '@/sceneView/SceneView'
 import type { HitTestResult } from '@/features/editor/tools/hitTestResult'
 import type { PointerSelectionMode } from '@/features/editor/tools/PointerTool/selection'
 import type { TransformHandleId } from '@/features/editor/tools/PointerTool/transform'
@@ -65,13 +65,33 @@ export const createInitialPointerDragState = (): PointerDragState => ({
   transformBounds: undefined,
 })
 
+export const hasSamePoints = (
+  left: PositionedGlyph,
+  right: PositionedGlyph | undefined
+) => {
+  if (left === right) {
+    return true
+  }
+  const refs = left.pointRefs ?? []
+  const others = right?.pointRefs ?? []
+  return (
+    left.glyphId === right?.glyphId &&
+    left.layerId === right?.layerId &&
+    refs.length === others.length &&
+    refs.every(
+      ({ pathId, nodeId }, index) =>
+        pathId === others[index]!.pathId && nodeId === others[index]!.nodeId
+    )
+  )
+}
+
 export const capturePointSnapshot = (
-  path: { getPoint?(index: number): Point },
+  path: { getPoint?(index: number): Point } | undefined,
   pointIndices: number[]
 ) => {
   const snapshot = new Map<number, Point>()
   for (const index of pointIndices) {
-    const point = path.getPoint?.(index)
+    const point = path?.getPoint?.(index)
     if (point) {
       snapshot.set(index, { ...point })
     }

@@ -2,7 +2,7 @@
  * Path-level store actions: create, modify, delete paths and nodes,
  * connect/reconnect open paths, convert segments.
  */
-import { current } from 'immer'
+import { current, original } from 'immer'
 import type { StateCreator } from 'zustand'
 import {
   buildBooleanOperationPaths,
@@ -12,19 +12,31 @@ import {
   offsetGlyphPaths,
   type OutlineOffsetOptions,
 } from '@/lib/outlineOffset'
+import { readContour } from '@/lib/curves/contour'
+import { deleteNodesKeepingShape } from '@/lib/curves/deleteNodes'
+import {
+  editGlyphCurves,
+  type CurveCommand,
+  type CurveSelection,
+} from '@/lib/curves/editGlyphCurves'
 import type { PathData, PathNode } from '@/domain'
-import type { GlobalState, GlyphPathReplacement } from '@/store/types'
+import type {
+  CurveEditResult,
+  GlobalState,
+  GlyphPathReplacement,
+} from '@/store/types'
 import {
   findPath,
   generateId,
   isOffCurveNode,
+  isOnCurveNode,
   isPathEndpointNode,
   lerp,
   orientOpenPathNodesForConnection,
   recomputeGlyphSidebearings,
 } from '@/domain/glyphGeometry'
-import { ensureLoadedActiveLayer } from '@/domain/glyphLayer'
-import { getShownLayer } from '@/font/designspaceLocation'
+import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
+import { getBatchLayer } from '@/font/designspaceLocation'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
@@ -82,6 +94,28 @@ const expandSelectionWithAttachedHandles = (
   })
 
   return expandedSelection
+}
+
+const withoutNodes = (path: PathData, nodeIds: Set<string>) => {
+  const expandedNodeIds = expandSelectionWithAttachedHandles(path, nodeIds)
+  return {
+    ...path,
+    nodes: path.nodes.filter((node) => !expandedNodeIds.has(node.id)),
+  }
+}
+
+const groupByPath = (selectedNodeIds: string[]) => {
+  const selectedByPath = new Map<string, Set<string>>()
+  for (const selectedNodeId of selectedNodeIds) {
+    const [pathId, nodeId] = selectedNodeId.split(':')
+    if (!pathId || !nodeId) {
+      continue
+    }
+    const ids = selectedByPath.get(pathId) ?? new Set<string>()
+    ids.add(nodeId)
+    selectedByPath.set(pathId, ids)
+  }
+  return selectedByPath
 }
 
 // Imported outlines have ids like p0 and p1, so ids alone show no change.
@@ -554,7 +588,7 @@ export const buildPathActions = (set: ImmerSet) => ({
       let didOffset = false
       for (const glyphId of glyphIds) {
         const glyph = state.fontData?.glyphs[glyphId]
-        const layer = getShownLayer(glyph, null, state.activeMasterId)
+        const layer = getBatchLayer(glyph, state.activeMasterId)
         if (!glyph || !layer) {
           continue
         }
@@ -693,31 +727,11 @@ export const buildPathActions = (set: ImmerSet) => ({
         return
       }
 
-      const selectedByPath = new Map<string, Set<string>>()
-      for (const selectedNodeId of selectedNodeIds) {
-        const [pathId, nodeId] = selectedNodeId.split(':')
-        if (!pathId || !nodeId) {
-          continue
-        }
-        const ids = selectedByPath.get(pathId) ?? new Set<string>()
-        ids.add(nodeId)
-        selectedByPath.set(pathId, ids)
-      }
-
+      const selectedByPath = groupByPath(selectedNodeIds)
       layer.paths = layer.paths
         .map((path) => {
           const nodeIds = selectedByPath.get(path.id)
-          if (!nodeIds) {
-            return path
-          }
-          const expandedNodeIds = expandSelectionWithAttachedHandles(
-            path,
-            nodeIds
-          )
-          return {
-            ...path,
-            nodes: path.nodes.filter((node) => !expandedNodeIds.has(node.id)),
-          }
+          return nodeIds ? withoutNodes(path, nodeIds) : path
         })
         .filter((path) => path.nodes.length > 0)
 
@@ -725,4 +739,103 @@ export const buildPathActions = (set: ImmerSet) => ({
       state.selectedSegment = null
       markGlyphDirty(state, glyphId)
     }),
+
+  deleteSelectedNodesKeepingShape: (
+    glyphId: string,
+    selectedNodeIds: string[]
+  ) =>
+    set((state) => {
+      const glyph = state.fontData?.glyphs[glyphId]
+      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
+      if (!glyph || !layer || selectedNodeIds.length === 0) {
+        return
+      }
+
+      const selectedByPath = groupByPath(selectedNodeIds)
+      layer.paths = current(layer.paths)
+        .flatMap((path) => {
+          const nodeIds = selectedByPath.get(path.id)
+          if (!nodeIds) {
+            return path
+          }
+          const contour = path.nodes.some(isOnCurveNode)
+            ? readContour(path)
+            : null
+          return contour
+            ? (deleteNodesKeepingShape(contour, nodeIds) ?? [])
+            : withoutNodes(path, nodeIds)
+        })
+        .filter((path) => path.nodes.length > 0)
+      recomputeGlyphSidebearings(layer)
+      state.selectedNodeIds = []
+      state.selectedSegment = null
+      markGlyphDirty(state, glyphId)
+    }),
+
+  // With a selection, though it may be empty, the open layer; else the master
+  // of each glyph.
+  editCurves: (
+    glyphIds: string[],
+    command: CurveCommand,
+    selection?: CurveSelection
+  ): CurveEditResult => {
+    const result: CurveEditResult = {
+      glyphs: 0,
+      changed: 0,
+      removed: 0,
+      smoothed: 0,
+      otherLayers: 0,
+    }
+    set((state) => {
+      const { fontData, activeMasterId } = original(state)!
+      const changedGlyphIds: string[] = []
+      for (const glyphId of new Set(glyphIds)) {
+        const glyph = fontData?.glyphs[glyphId]
+        const layer = selection
+          ? getGlyphLayer(glyph, null)
+          : getBatchLayer(glyph, activeMasterId)
+        const edit =
+          glyph && layer
+            ? editGlyphCurves(glyph, layer, command, selection)
+            : null
+        if (!edit) {
+          continue
+        }
+        for (const [layerId, paths] of Object.entries(edit.paths)) {
+          const changed = state.fontData!.glyphs[glyphId]!.layers![layerId]!
+          changed.paths = paths
+          recomputeGlyphSidebearings(changed)
+        }
+        result.glyphs += 1
+        result.changed += edit.changed
+        result.removed += edit.removed
+        result.smoothed += edit.smoothed
+        result.otherLayers += edit.otherLayers
+        changedGlyphIds.push(glyphId)
+      }
+      if (changedGlyphIds.length === 0) {
+        return
+      }
+
+      markGlyphsDirty(state, changedGlyphIds)
+      const openGlyph = state.fontData?.glyphs[changedGlyphIds[0]!]
+      const left = new Set(
+        selection
+          ? getGlyphLayer(openGlyph, null)?.paths.flatMap(({ id, nodes }) =>
+              nodes.map((node) => `${id}:${node.id}`)
+            )
+          : []
+      )
+      state.selectedNodeIds = state.selectedNodeIds.filter((key) =>
+        left.has(key)
+      )
+      if (command !== 'balance') {
+        state.selectedSegment = null
+      }
+      if (!selection) {
+        syncFilteredGlyphList(state)
+      }
+    })
+    return result
+  },
 })

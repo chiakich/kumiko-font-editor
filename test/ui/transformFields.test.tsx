@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { GlyphData } from '@/domain'
 import { AnchorBehaviorTableRow } from '@/features/editor/rightPanel/behaviors/AnchorBehaviorTableRow'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
+import i18n from '@/i18n'
 import { renderWithProviders } from './renderWithProviders'
 
 afterEach(cleanup)
@@ -38,7 +39,7 @@ const GLYPH = {
   },
 } as GlyphData
 
-it('moves nodes with decimals only when a value was typed', () => {
+const renderCard = () => {
   const onMoveSelection = vi.fn()
   renderWithProviders(
     <TransformCard
@@ -49,6 +50,11 @@ it('moves nodes with decimals only when a value was typed', () => {
       onOutlineOffset={vi.fn()}
     />
   )
+  return onMoveSelection
+}
+
+it('moves nodes with decimals only when a value was typed', () => {
+  const onMoveSelection = renderCard()
   const x = screen.getByDisplayValue(/^100/)
   fireEvent.focus(x)
   fireEvent.blur(x)
@@ -58,6 +64,19 @@ it('moves nodes with decimals only when a value was typed', () => {
   fireEvent.change(x, { target: { value: '200' } })
   fireEvent.blur(x)
   expect(onMoveSelection).toHaveBeenCalledOnce()
+})
+
+it('keeps a typed value while another field is stepped', () => {
+  const onMoveSelection = renderCard()
+  const x = screen.getByDisplayValue(/^100/)
+  fireEvent.focus(x)
+  fireEvent.change(x, { target: { value: '150' } })
+  const [, stepY] = screen.getAllByLabelText(i18n.t('editor.incrementValue'))
+  fireEvent.click(stepY)
+  expect(onMoveSelection).toHaveBeenCalledOnce()
+  expect(x).toHaveProperty('value', '150')
+  fireEvent.blur(x)
+  expect(onMoveSelection).toHaveBeenCalledTimes(2)
 })
 
 it('leaves an anchor alone when its fields are only visited', () => {

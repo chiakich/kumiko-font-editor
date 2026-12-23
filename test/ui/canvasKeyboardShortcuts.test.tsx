@@ -9,6 +9,7 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 
 const actions = {
   deleteSelectedNodes: vi.fn(),
+  deleteSelectedNodesPlainly: vi.fn(),
   getPreviousPenSelection: () => null,
   onCopySelection: vi.fn(),
   onCutSelection: vi.fn(),
@@ -59,6 +60,9 @@ function Canvas({
       </div>
       <div role="menu" tabIndex={0} />
       <div role="slider" aria-valuenow={1} tabIndex={0} />
+      <input type="checkbox" />
+      <input type="radio" />
+      <input type="text" />
       <input aria-label="value" />
     </>
   )
@@ -82,6 +86,13 @@ it('deletes the selected nodes and pans while space is held', () => {
   fireEvent.keyUp(document.body, { key: ' ' })
   expect(actions.onSwitchTool).toHaveBeenLastCalledWith('pointer')
   expect(actions.onSelectTool).not.toHaveBeenCalled()
+})
+
+it('deletes without keeping the shape while Alt is held', () => {
+  render(<Canvas />)
+  press('Delete', document.body, { altKey: true })
+  expect(actions.deleteSelectedNodesPlainly).toHaveBeenCalledWith('A', ['p:n'])
+  expect(actions.deleteSelectedNodes).not.toHaveBeenCalled()
 })
 
 it('stops to pan when another window gets the focus', () => {
@@ -134,6 +145,28 @@ it('leaves only the arrow keys to a slider', () => {
   expect(document.activeElement).toBe(document.body)
 })
 
+it('keeps working while a switch has the focus, except for its own key', () => {
+  render(<Canvas />)
+  const box = query('[type=checkbox]') as HTMLElement
+  press('z', box, { metaKey: true })
+  press('Backspace', box)
+  expect(press('ArrowLeft', box)).toBe(false)
+  expect(actions.onUndo).toHaveBeenCalledTimes(1)
+  expect(actions.deleteSelectedNodes).toHaveBeenCalledTimes(1)
+  expect(press(' ', box)).toBe(true)
+  expect(press('ArrowLeft', query('[type=radio]'))).toBe(true)
+  expect(actions.onSwitchTool).not.toHaveBeenCalled()
+
+  box.focus()
+  fireEvent.pointerDown(query('canvas'))
+  expect(document.activeElement).toBe(document.body)
+  expect(press(' ')).toBe(false)
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('hand')
+
+  press('Backspace', query('[type=text]'))
+  expect(actions.deleteSelectedNodes).toHaveBeenCalledTimes(1)
+})
+
 it('does nothing behind a dialog that lost the focus', () => {
   render(<Canvas isBehindDialog />)
   press('Backspace')
@@ -164,7 +197,7 @@ it('moves selected nodes by one unit, or ten with Shift', () => {
 
 it('takes the focus out of a field when the canvas is pressed', () => {
   render(<Canvas />)
-  const field = query('input') as HTMLInputElement
+  const field = query('[aria-label="value"]') as HTMLInputElement
   field.focus()
   fireEvent.pointerDown(field)
   expect(document.activeElement).toBe(field)
