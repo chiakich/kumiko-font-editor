@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getGlyphLayer, type FontData } from '@/domain'
+import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 import {
   resolveFontGlyphs,
@@ -88,26 +89,6 @@ const analysisCache = new WeakMap<
 const GLYPHS_PER_LOAD = 500
 
 const MAX_BUSY_MS = 8
-const MAX_FRAME_WAIT_MS = 100
-
-// Lets a frame be drawn first. A hidden page draws none and slows its timers.
-const yieldToPage = () =>
-  new Promise<void>((resolve) => {
-    if (document.hidden) {
-      const { port1, port2 } = new MessageChannel()
-      port1.onmessage = () => {
-        port1.close()
-        resolve()
-      }
-      port2.postMessage(null)
-      return
-    }
-    const timer = setTimeout(resolve, MAX_FRAME_WAIT_MS)
-    requestAnimationFrame(() => {
-      clearTimeout(timer)
-      setTimeout(resolve, 0)
-    })
-  })
 
 let resolvedCacheProjectId: string | null = null
 const resolvedGlyphCache = new Map<
