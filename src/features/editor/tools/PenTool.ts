@@ -5,6 +5,7 @@ import {
   type ToolEvent,
 } from '@/features/editor/tools/BaseTool'
 import { asyncEventIterator } from '@/features/editor/tools/toolPrimitives'
+import { findCurvePlace, findPlaceOnLine } from '@/lib/curves/insertPoint'
 import type { PathHitInfo } from '@/sceneView/SceneView'
 import {
   activeLayer,
@@ -159,15 +160,19 @@ export class PenTool extends BaseTool {
 
     if (hit.type === 'line-segment' || hit.type === 'curve-segment') {
       if (initialEvent.altKey && hit.type === 'line-segment') {
-        const insertedNodeIds = this.insertHandlesOnLineSegment(
-          glyphId,
-          hit.pathHit
-        )
-        if (insertedNodeIds) {
+        const [start, end] = this.getSegmentRefs(hit.pathHit)
+        const handleIds =
+          start && end
+            ? store.convertLineSegmentToCurve(
+                glyphId,
+                start.pathId,
+                start.nodeId,
+                end.nodeId
+              )
+            : []
+        if (handleIds.length > 0) {
           store.setSelectedNodeIds(
-            insertedNodeIds.nodeIds.map(
-              (nodeId) => `${insertedNodeIds.pathId}:${nodeId}`
-            )
+            handleIds.map((nodeId) => `${start!.pathId}:${nodeId}`)
           )
         }
         this.clearPreviewState()
@@ -175,24 +180,13 @@ export class PenTool extends BaseTool {
         return
       }
 
-      if (didDrag) {
-        const draggedPoint = this.insertAndDragPointOnSegment(
-          glyphId,
-          hit.pathHit,
-          endPoint.x - downPoint.x,
-          endPoint.y - downPoint.y
-        )
-        if (draggedPoint) {
-          store.setSelectedNodeIds([
-            `${draggedPoint.pathId}:${draggedPoint.nodeId}`,
-          ])
-        }
-        this.clearPreviewState()
-        this.canvasController.requestUpdate()
-        return
-      }
-
-      const insertedPoint = this.insertPointOnSegment(glyphId, hit.pathHit)
+      const insertedPoint = this.insertPointOnSegment(
+        glyphId,
+        hit.pathHit,
+        didDrag
+          ? { x: endPoint.x - downPoint.x, y: endPoint.y - downPoint.y }
+          : undefined
+      )
       if (insertedPoint) {
         store.setSelectedNodeIds([
           `${insertedPoint.pathId}:${insertedPoint.nodeId}`,
@@ -380,292 +374,40 @@ export class PenTool extends BaseTool {
     return pointRef
   }
 
-  private insertPointOnSegment(glyphId: string, pathHit: PathHitInfo) {
-    const segmentNodes = this.getSegmentNodeRefs(pathHit.segment.pointIndices)
-    if (!segmentNodes || segmentNodes.length < 2) {
-      return null
-    }
-
-    const pathId = segmentNodes[0].pathId
-    const store = useStore.getState()
-
-    if (pathHit.segment.type === 'line') {
-      const inserted = this.createNode(pathHit.x, pathHit.y, 'corner')
-      store.replacePathNodes(
-        glyphId,
-        pathId,
-        segmentNodes[0].nodeId,
-        segmentNodes[segmentNodes.length - 1].nodeId,
-        [
-          segmentNodes[0].node,
-          inserted,
-          segmentNodes[segmentNodes.length - 1].node,
-        ]
-      )
-      return { pathId, nodeId: inserted.id }
-    }
-
-    const splitNodes = this.splitCurveSegment(pathHit)
-    if (!splitNodes) {
-      return null
-    }
-
-    store.replacePathNodes(
-      glyphId,
-      pathId,
-      segmentNodes[0].nodeId,
-      segmentNodes[segmentNodes.length - 1].nodeId,
-      splitNodes.nodes
-    )
-    return { pathId, nodeId: splitNodes.insertedNodeId }
-  }
-
-  private insertAndDragPointOnSegment(
+  private insertPointOnSegment(
     glyphId: string,
-    pathHit: PathHitInfo,
-    dx: number,
-    dy: number
+    { segment, x, y }: PathHitInfo,
+    pull?: { x: number; y: number }
   ) {
-    const segmentNodes = this.getSegmentNodeRefs(pathHit.segment.pointIndices)
-    if (!segmentNodes || segmentNodes.length < 2) {
-      return null
-    }
-
-    const pathId = segmentNodes[0].pathId
-    const store = useStore.getState()
-
-    if (pathHit.segment.type === 'line' && segmentNodes.length === 2) {
-      const startNode = segmentNodes[0].node
-      const endNode = segmentNodes[1].node
-      const inserted = this.createNode(pathHit.x + dx, pathHit.y + dy, 'smooth')
-      const handleIn = this.createNode(
-        inserted.x - dx,
-        inserted.y - dy,
-        'offcurve'
-      )
-      const handleOut = this.createNode(
-        inserted.x + dx,
-        inserted.y + dy,
-        'offcurve'
-      )
-      const startHandle = this.createNode(
-        startNode.x + (inserted.x - startNode.x) / 3,
-        startNode.y + (inserted.y - startNode.y) / 3,
-        'offcurve'
-      )
-      const endHandle = this.createNode(
-        inserted.x + (endNode.x - inserted.x) / 3,
-        inserted.y + (endNode.y - inserted.y) / 3,
-        'offcurve'
-      )
-
-      store.replacePathNodes(glyphId, pathId, startNode.id, endNode.id, [
-        { ...startNode, kind: 'oncurve', smooth: false },
-        startHandle,
-        handleIn,
-        { ...inserted, segmentType: 'cubic' },
-        handleOut,
-        endHandle,
-        {
-          ...endNode,
-          kind: 'oncurve',
-          segmentType: 'cubic',
-          smooth: false,
-        },
-      ])
-      return { pathId, nodeId: inserted.id }
-    }
-
-    const splitNodes = this.splitCurveSegment(pathHit)
-    if (!splitNodes) {
-      return null
-    }
-
-    const insertedIndex = splitNodes.nodes.findIndex(
-      (node) => node.id === splitNodes.insertedNodeId
+    const refs = this.getSegmentRefs({ segment })
+    const glyph = useStore.getState().fontData?.glyphs[glyphId]
+    const path = getGlyphLayer(glyph, null)?.paths.find(
+      ({ id }) => id === refs[0]?.pathId
     )
-    for (const index of [insertedIndex - 1, insertedIndex, insertedIndex + 1]) {
-      if (index < 0 || index >= splitNodes.nodes.length) {
-        continue
-      }
-      splitNodes.nodes[index] = {
-        ...splitNodes.nodes[index],
-        x: Math.round(splitNodes.nodes[index].x + dx),
-        y: Math.round(splitNodes.nodes[index].y + dy),
-      }
-    }
-
-    store.replacePathNodes(
-      glyphId,
-      pathId,
-      segmentNodes[0].nodeId,
-      segmentNodes[segmentNodes.length - 1].nodeId,
-      splitNodes.nodes
-    )
-    return { pathId, nodeId: splitNodes.insertedNodeId }
+    const place =
+      path &&
+      findCurvePlace(
+        path,
+        refs.map(({ nodeId }) => nodeId),
+        this.estimateSegmentT(segment.points, { x, y })
+      )
+    const nodeId =
+      place && useStore.getState().insertPoint(glyphId, path.id, place, pull)
+    return nodeId ? { pathId: path.id, nodeId } : null
   }
 
-  private insertHandlesOnLineSegment(glyphId: string, pathHit: PathHitInfo) {
-    const segmentNodes = this.getSegmentNodeRefs(pathHit.segment.pointIndices)
-    if (
-      !segmentNodes ||
-      segmentNodes.length !== 2 ||
-      pathHit.segment.type !== 'line'
-    ) {
-      return null
-    }
-
-    const startNode = segmentNodes[0].node
-    const endNode = segmentNodes[1].node
-    const pathId = segmentNodes[0].pathId
-    const store = useStore.getState()
-    const handle1 = this.createNode(
-      startNode.x + (endNode.x - startNode.x) / 3,
-      startNode.y + (endNode.y - startNode.y) / 3,
-      'offcurve'
-    )
-    const handle2 = this.createNode(
-      startNode.x + ((endNode.x - startNode.x) * 2) / 3,
-      startNode.y + ((endNode.y - startNode.y) * 2) / 3,
-      'offcurve'
-    )
-    const replacement: PathNode[] = [
-      { ...startNode, kind: 'oncurve', smooth: true },
-      handle1,
-      handle2,
-      {
-        ...endNode,
-        kind: 'oncurve',
-        segmentType: 'cubic',
-        smooth: true,
-      },
-    ]
-    store.replacePathNodes(
-      glyphId,
-      pathId,
-      startNode.id,
-      endNode.id,
-      replacement
-    )
-    return { pathId, nodeIds: [handle1.id, handle2.id] }
-  }
-
-  private getSegmentNodeRefs(pointIndices: number[]) {
+  private getSegmentRefs({ segment }: Pick<PathHitInfo, 'segment'>) {
     const pointRefs = this.sceneModel.glyph?.pointRefs ?? []
-    const glyphId = this.sceneModel.glyph?.glyphId
-    const glyph = glyphId
-      ? useStore.getState().fontData?.glyphs[glyphId]
-      : undefined
-    if (!glyph) {
-      return null
-    }
-
-    return pointIndices
-      .map((pointIndex) => {
-        const pointRef = pointRefs[pointIndex]
-        const path = activeLayer(glyph).paths.find(
-          (candidate) => candidate.id === pointRef?.pathId
-        )
-        const node = path?.nodes.find(
-          (candidate) => candidate.id === pointRef?.nodeId
-        )
-        if (!pointRef || !node) {
-          return null
-        }
-        return { ...pointRef, node }
-      })
-      .filter(
-        (entry): entry is { pathId: string; nodeId: string; node: PathNode } =>
-          !!entry
-      )
-  }
-
-  private splitCurveSegment(pathHit: PathHitInfo) {
-    const segmentNodes = this.getSegmentNodeRefs(pathHit.segment.pointIndices)
-    if (!segmentNodes || segmentNodes.length < 3) {
-      return null
-    }
-
-    const t = this.estimateSegmentT(pathHit.segment.points, {
-      x: pathHit.x,
-      y: pathHit.y,
-    })
-    const startNode = segmentNodes[0].node
-    const endNode = segmentNodes[segmentNodes.length - 1].node
-
-    if (pathHit.segment.type === 'quad' && segmentNodes.length === 3) {
-      const handleNode = segmentNodes[1].node
-      const [start, , end] = pathHit.segment.points
-      const q0 = lerpPoint(start, handleNode, t)
-      const q1 = lerpPoint(handleNode, end, t)
-      const anchor = lerpPoint(q0, q1, t)
-      const inserted = this.createNode(anchor.x, anchor.y, 'smooth')
-      // Halfway between two handles is a point only until one of them moves.
-      const makeImplied = ({ x, y }: { x: number; y: number }): PathNode => ({
-        ...this.createNode(x, y, 'smooth'),
-        kind: 'oncurve',
-        segmentType: 'quadratic',
-      })
-      const nodes: PathNode[] = [
-        ...(isOffCurveNode(startNode)
-          ? [startNode, makeImplied(start)]
-          : [{ ...startNode, smooth: true }]),
-        this.createNode(q0.x, q0.y, 'offcurve'),
-        { ...inserted, segmentType: 'quadratic' },
-        this.createNode(q1.x, q1.y, 'offcurve'),
-        ...(isOffCurveNode(endNode)
-          ? [makeImplied(end), endNode]
-          : [
-              {
-                ...endNode,
-                segmentType: 'quadratic' as const,
-                smooth: true,
-              },
-            ]),
-      ]
-      return {
-        insertedNodeId: inserted.id,
-        nodes,
-      }
-    }
-
-    if (pathHit.segment.type === 'cubic' && segmentNodes.length === 4) {
-      const handle1 = segmentNodes[1].node
-      const handle2 = segmentNodes[2].node
-      const q0 = lerpPoint(startNode, handle1, t)
-      const q1 = lerpPoint(handle1, handle2, t)
-      const q2 = lerpPoint(handle2, endNode, t)
-      const r0 = lerpPoint(q0, q1, t)
-      const r1 = lerpPoint(q1, q2, t)
-      const anchor = lerpPoint(r0, r1, t)
-      const inserted = this.createNode(anchor.x, anchor.y, 'smooth')
-      const nodes: PathNode[] = [
-        { ...startNode, kind: 'oncurve', smooth: true },
-        this.createNode(q0.x, q0.y, 'offcurve'),
-        this.createNode(r0.x, r0.y, 'offcurve'),
-        { ...inserted, segmentType: 'cubic' },
-        this.createNode(r1.x, r1.y, 'offcurve'),
-        this.createNode(q2.x, q2.y, 'offcurve'),
-        {
-          ...endNode,
-          kind: 'oncurve',
-          segmentType: 'cubic',
-          smooth: true,
-        },
-      ]
-      return {
-        insertedNodeId: inserted.id,
-        nodes,
-      }
-    }
-
-    return null
+    return segment.pointIndices.flatMap((index) => pointRefs[index] ?? [])
   }
 
   private estimateSegmentT(
     points: Array<{ x: number; y: number }>,
     target: { x: number; y: number }
   ) {
+    if (points.length === 2) {
+      return findPlaceOnLine(points[0]!, points[1]!, target)
+    }
     // Exact nearest-point parameter via bezier-js, instead of fixed sampling.
     return new Bezier(...points).project(target).t ?? 0.5
   }

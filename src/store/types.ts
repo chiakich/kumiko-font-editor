@@ -13,6 +13,8 @@ import type {
   CurveCounts,
   CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
+import type { CurvePlace } from '@/lib/curves/insertPoint'
+import type { MasterRepair } from '@/lib/masters/repairMasters'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import type {
@@ -111,6 +113,16 @@ export interface GlyphPathReplacement {
   expectedPaths: PathData[]
   removedPathIds: string[]
   paths: PathData[]
+}
+
+// The last edit that other masters followed.
+export interface MasterEdit {
+  glyphId: string
+  openLayerId: string
+  // All that followed while the note about it is up.
+  layers: Array<{ id: string; before: PathData[]; after: PathData[] }>
+  // Those the latest edit did not reach.
+  missedIds: string[]
 }
 
 export interface CurveEditResult extends CurveCounts {
@@ -215,6 +227,7 @@ export interface GlobalState {
   guidelineRequest: GuidelineRequest | null
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
+  masterEdit: MasterEdit | null
   workspaceView: WorkspaceView
   // One-shot request from other screens (e.g. the feature workspace) to open
   // a specific editor right-panel tab; the panel consumes and clears it.
@@ -407,18 +420,20 @@ export interface GlobalState {
     nodes: PathNode[],
     prepend?: boolean
   ) => void
-  replacePathNodes: (
+  // The id of the new point.
+  insertPoint: (
     glyphId: string,
     pathId: string,
-    startNodeId: string,
-    endNodeId: string,
-    nodes: PathNode[]
-  ) => void
-  replacePathWithOpenPieces: (
+    place: CurvePlace,
+    pull?: { x: number; y: number }
+  ) => string | null
+  // Returns the keys of the points at the cuts.
+  cutPaths: (
     glyphId: string,
-    pathId: string,
-    pieces: PathData[]
-  ) => void
+    cut: (
+      path: PathData
+    ) => { pieces: PathData[]; selectedNodeIds: string[] } | null
+  ) => string[]
   closePath: (glyphId: string, pathId: string) => void
   connectOpenPaths: (
     glyphId: string,
@@ -451,14 +466,21 @@ export interface GlobalState {
     pathId: string,
     startNodeId: string,
     endNodeId: string
-  ) => void
+  ) => string[]
   reversePaths: (glyphId: string, pathIds: string[]) => void
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
-  deleteSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
+  deleteSelectedNodes: (
+    glyphId: string,
+    selectedNodeIds: string[],
+    isOnlyHere?: boolean
+  ) => void
   deleteSelectedNodesKeepingShape: (
     glyphId: string,
     selectedNodeIds: string[]
   ) => void
+  revertOtherMasters: () => void
+  forgetMasterEdit: () => void
+  repairMasters: (glyphId: string) => MasterRepair | null
   editCurves: (
     glyphIds: string[],
     command: CurveCommand,

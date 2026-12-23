@@ -16,11 +16,17 @@ import {
 import { readContour } from '@/lib/curves/contour'
 import { deleteNodesKeepingShape } from '@/lib/curves/deleteNodes'
 import {
+  insertPoint,
+  lineToCurve,
+  type CurvePlace,
+} from '@/lib/curves/insertPoint'
+import type { MasterRepair } from '@/lib/masters/repairMasters'
+import {
   editGlyphCurves,
   type CurveCommand,
   type CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
-import type { GlyphLayerData, PathData, PathNode } from '@/domain'
+import type { PathData, PathNode } from '@/domain'
 import type {
   CurveEditResult,
   GlobalState,
@@ -32,16 +38,21 @@ import {
   isOffCurveNode,
   isOnCurveNode,
   isPathEndpointNode,
-  lerp,
   orientOpenPathNodesForConnection,
   recomputeGlyphSidebearings,
   reverseNodes,
 } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
 import { getBatchLayer } from '@/font/designspaceLocation'
+import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
+import {
+  editPaths,
+  repairMasters,
+  revertOtherMasters,
+} from '@/store/masterEdits'
 
 type ImmerSet = Parameters<
   StateCreator<GlobalState, [['zustand/immer', never]], []>
@@ -100,17 +111,20 @@ const expandSelectionWithAttachedHandles = (
 
 const withoutNodes = (path: PathData, nodeIds: Set<string>) => {
   const expandedNodeIds = expandSelectionWithAttachedHandles(path, nodeIds)
-  return {
-    ...path,
-    nodes: path.nodes.filter((node) => !expandedNodeIds.has(node.id)),
-  }
+  const nodes = path.nodes.filter((node) => !expandedNodeIds.has(node.id))
+  return nodes.length < path.nodes.length ? { ...path, nodes } : path
 }
 
 // Only points that the layer still has.
-const groupByPath = (layer: GlyphLayerData, selectedNodeIds: string[]) => {
+const groupByPath = (
+  state: GlobalState,
+  glyphId: string,
+  selectedNodeIds: string[]
+) => {
+  const layer = getGlyphLayer(state.fontData?.glyphs[glyphId], null)
   const selected = new Set(selectedNodeIds)
   const selectedByPath = new Map<string, Set<string>>()
-  for (const { id: pathId, nodes } of layer.paths) {
+  for (const { id: pathId, nodes } of layer?.paths ?? []) {
     const nodeIds = nodes.flatMap(({ id }) =>
       selected.has(`${pathId}:${id}`) ? [id] : []
     )
@@ -141,6 +155,81 @@ export const withNewIds = (paths: PathData[]) =>
     id: generateId('path'),
     nodes: path.nodes.map((node) => ({ ...node, id: generateId('node') })),
   }))
+
+const editPath = (
+  paths: PathData[],
+  pathId: string,
+  edit: (path: PathData) => PathData | null
+) => {
+  const index = paths.findIndex(({ id }) => id === pathId)
+  const path = paths[index] && edit(paths[index])
+  return path ? paths.with(index, path) : null
+}
+
+interface PathEnd {
+  pathId: string
+  nodeId: string
+}
+
+const connectEnds = (
+  paths: PathData[],
+  source: PathEnd,
+  target: PathEnd
+): PathData[] | null => {
+  const sourcePath = paths.find(({ id }) => id === source.pathId)
+  const targetPath = paths.find(({ id }) => id === target.pathId)
+  if (
+    !sourcePath ||
+    !targetPath ||
+    sourcePath.closed ||
+    targetPath.closed ||
+    !isPathEndpointNode(sourcePath, source.nodeId) ||
+    !isPathEndpointNode(targetPath, target.nodeId)
+  ) {
+    return null
+  }
+  if (sourcePath === targetPath) {
+    return source.nodeId === target.nodeId
+      ? null
+      : editPath(paths, source.pathId, (path) => ({ ...path, closed: true }))
+  }
+  const nodes = [
+    ...orientOpenPathNodesForConnection(sourcePath, source.nodeId, 'end'),
+    ...orientOpenPathNodesForConnection(targetPath, target.nodeId, 'start'),
+  ]
+  return paths
+    .filter((path) => path !== targetPath)
+    .map((path) => (path === sourcePath ? { ...path, nodes } : path))
+}
+
+const reconnectOpenPaths = (paths: PathData[], selectedNodeIds: string[]) => {
+  const endpoints = selectedNodeIds.flatMap((selectionKey) => {
+    const [pathId, nodeId] = selectionKey.split(':')
+    const path = paths.find(({ id }) => id === pathId)
+    if (!path || path.closed || !pathId || !nodeId) {
+      return []
+    }
+    const index = path.nodes.findIndex((node) => node.id === nodeId)
+    if (index !== 0 && index !== path.nodes.length - 1) {
+      return []
+    }
+    const endpoint = index === 0 ? ('start' as const) : ('end' as const)
+    return [{ pathId, nodeId, node: path.nodes[index]!, endpoint }]
+  })
+  let result = paths
+  const selection = new Set<string>()
+  for (const [source, target] of pairNearestEndpoints(endpoints)) {
+    const connected = connectEnds(result, source, target)
+    if (connected) {
+      result = connected
+      selection.add(`${source.pathId}:${source.nodeId}`)
+      selection.add(`${source.pathId}:${target.nodeId}`)
+    }
+  }
+  return selection.size > 0
+    ? { paths: result, selection: [...selection] }
+    : null
+}
 
 export const buildPathActions = (set: ImmerSet) => ({
   createPath: (glyphId: string, path: Omit<PathData, 'id'> & { id?: string }) =>
@@ -237,89 +326,65 @@ export const buildPathActions = (set: ImmerSet) => ({
       markGlyphDirty(state, glyphId)
     }),
 
-  replacePathNodes: (
+  insertPoint: (
     glyphId: string,
     pathId: string,
-    startNodeId: string,
-    endNodeId: string,
-    nodes: PathNode[]
-  ) =>
+    place: CurvePlace,
+    pull?: { x: number; y: number }
+  ) => {
+    let nodeId: string | null = null
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const path = layer ? findPath(layer, pathId) : undefined
-      if (!path) {
-        return
-      }
+      editPaths(state, glyphId, (paths, isOpenLayer) =>
+        editPath(paths, pathId, (path) => {
+          const inserted = insertPoint(
+            path,
+            place,
+            // Moving a point is up to each master.
+            pull && !isOpenLayer ? { x: 0, y: 0 } : pull
+          )
+          if (isOpenLayer) nodeId = inserted?.nodeId ?? null
+          return inserted?.path ?? null
+        })
+      )
+    })
+    return nodeId
+  },
 
-      const startIndex = path.nodes.findIndex((node) => node.id === startNodeId)
-      const endIndex = path.nodes.findIndex((node) => node.id === endNodeId)
-      if (startIndex < 0 || endIndex < 0 || startIndex > endIndex) {
-        return
-      }
-
-      const normalizedNodes = nodes.map((node) => ({
-        ...node,
-        id: node.id || generateId('node'),
-      }))
-
-      path.nodes = [
-        ...path.nodes.slice(0, startIndex),
-        ...normalizedNodes,
-        ...path.nodes.slice(endIndex + 1),
-      ]
-      markGlyphDirty(state, glyphId)
-    }),
-
-  replacePathWithOpenPieces: (
+  // For each path, the open pieces that take its place.
+  cutPaths: (
     glyphId: string,
-    pathId: string,
-    pieces: Array<Omit<PathData, 'id'> & { id?: string }>
-  ) =>
+    cut: (
+      path: PathData
+    ) => { pieces: PathData[]; selectedNodeIds: string[] } | null
+  ) => {
+    const selection: string[] = []
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      if (!glyph || !layer || pieces.length === 0) {
-        return
-      }
-
-      const pathIndex = layer.paths.findIndex((path) => path.id === pathId)
-      if (pathIndex < 0) {
-        return
-      }
-
-      const normalizedPieces = pieces
-        .map((piece) => ({
-          ...piece,
-          id: piece.id || generateId('path'),
-          closed: piece.closed,
-          nodes: piece.nodes.map((node) => ({
-            ...node,
-            id: node.id || generateId('node'),
-          })),
-        }))
-        .filter((piece) => piece.nodes.length > 1)
-
-      if (normalizedPieces.length === 0) {
-        return
-      }
-
-      layer.paths.splice(pathIndex, 1, ...normalizedPieces)
-      state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
-    }),
+      editPaths(state, glyphId, (paths, isOpenLayer) => {
+        let isCut = false
+        const result = paths.flatMap((path) => {
+          const { pieces = [], selectedNodeIds = [] } = cut(path) ?? {}
+          const whole = pieces.filter((piece) => piece.nodes.length > 1)
+          if (whole.length === 0) return path
+          isCut = true
+          if (isOpenLayer) selection.push(...selectedNodeIds)
+          return whole
+        })
+        return isCut ? result : null
+      })
+      if (selection.length > 0) state.selectedSegment = null
+    })
+    return selection
+  },
 
   closePath: (glyphId: string, pathId: string) =>
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const path = layer ? findPath(layer, pathId) : undefined
-      if (!path || path.closed || path.nodes.length < 2) {
-        return
-      }
-
-      path.closed = true
-      markGlyphDirty(state, glyphId)
+      editPaths(state, glyphId, (paths) =>
+        editPath(paths, pathId, (path) =>
+          path.closed || path.nodes.length < 2
+            ? null
+            : { ...path, closed: true }
+        )
+      )
     }),
 
   connectOpenPaths: (
@@ -329,170 +394,46 @@ export const buildPathActions = (set: ImmerSet) => ({
     targetPathId: string,
     targetNodeId: string
   ) => {
-    let result: { pathId: string; nodeIds: string[] } | null = null
-
+    let nodeIds: string[] | null = null
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const sourcePath = layer ? findPath(layer, sourcePathId) : undefined
-      const targetPath = layer ? findPath(layer, targetPathId) : undefined
-      if (
-        !glyph ||
-        !layer ||
-        !sourcePath ||
-        !targetPath ||
-        sourcePath.closed ||
-        targetPath.closed ||
-        !isPathEndpointNode(sourcePath, sourceNodeId) ||
-        !isPathEndpointNode(targetPath, targetNodeId)
-      ) {
-        return
-      }
-
-      if (sourcePathId === targetPathId) {
-        if (sourceNodeId === targetNodeId) {
-          return
+      editPaths(state, glyphId, (paths, isOpenLayer) => {
+        const connected = connectEnds(
+          paths,
+          { pathId: sourcePathId, nodeId: sourceNodeId },
+          { pathId: targetPathId, nodeId: targetNodeId }
+        )
+        if (connected && isOpenLayer) {
+          nodeIds = connected
+            .find(({ id }) => id === sourcePathId)!
+            .nodes.map(({ id }) => id)
         }
-        sourcePath.closed = true
-        result = {
-          pathId: sourcePathId,
-          nodeIds: sourcePath.nodes.map((node) => node.id),
-        }
-        markGlyphDirty(state, glyphId)
-        return
-      }
-
-      const sourceNodes = orientOpenPathNodesForConnection(
-        sourcePath,
-        sourceNodeId,
-        'end'
-      )
-      const targetNodes = orientOpenPathNodesForConnection(
-        targetPath,
-        targetNodeId,
-        'start'
-      )
-
-      sourcePath.nodes = [...sourceNodes, ...targetNodes]
-      sourcePath.closed = false
-      layer.paths = layer.paths.filter((path) => path.id !== targetPathId)
-
-      result = {
-        pathId: sourcePathId,
-        nodeIds: sourcePath.nodes.map((node) => node.id),
-      }
-      markGlyphDirty(state, glyphId)
+        return connected
+      })
     })
-
-    return result
+    return nodeIds ? { pathId: sourcePathId, nodeIds } : null
   },
 
   reconnectSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => {
     let nextSelection: string[] = []
-
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      if (!glyph || !layer || selectedNodeIds.length < 2) {
+      if (selectedNodeIds.length < 2) {
         return
       }
-
-      // ── Try closed-path reconnection first ──────────────────────────────
-      const closedReconnectSelection = performReconnect(layer, selectedNodeIds)
-      if (closedReconnectSelection.length > 0) {
-        nextSelection = closedReconnectSelection
+      const reconnect = (paths: PathData[], isOpenLayer: boolean) => {
+        const layer = { paths }
+        const closedSelection = performReconnect(layer, selectedNodeIds)
+        const result =
+          closedSelection.length > 0
+            ? { paths: layer.paths, selection: closedSelection }
+            : reconnectOpenPaths(paths, selectedNodeIds)
+        if (isOpenLayer) nextSelection = result?.selection ?? []
+        return result?.paths ?? null
+      }
+      if (editPaths(state, glyphId, reconnect, { mustMatchShape: true })) {
         state.selectedNodeIds = nextSelection
         state.selectedSegment = null
-        markGlyphDirty(state, glyphId)
-        return
       }
-
-      // ── Fall back to open-path endpoint pairing ─────────────────────────
-      const endpoints = selectedNodeIds.flatMap((selectionKey) => {
-        const [pathId, nodeId] = selectionKey.split(':')
-        const path = pathId ? findPath(layer, pathId) : undefined
-        if (!path || path.closed || !nodeId) {
-          return []
-        }
-
-        const nodeIndex = path.nodes.findIndex((node) => node.id === nodeId)
-        if (nodeIndex !== 0 && nodeIndex !== path.nodes.length - 1) {
-          return []
-        }
-
-        const node = path.nodes[nodeIndex]
-        return [
-          {
-            pathId,
-            nodeId,
-            node,
-            endpoint: nodeIndex === 0 ? ('start' as const) : ('end' as const),
-          },
-        ]
-      })
-
-      const pairs = pairNearestEndpoints(endpoints)
-      if (pairs.length === 0) {
-        return
-      }
-
-      const selectedAfterReconnect: string[] = []
-      for (const [source, target] of pairs) {
-        const sourcePath = findPath(layer, source.pathId)
-        const targetPath = findPath(layer, target.pathId)
-        if (
-          !sourcePath ||
-          !targetPath ||
-          sourcePath.closed ||
-          targetPath.closed ||
-          !isPathEndpointNode(sourcePath, source.nodeId) ||
-          !isPathEndpointNode(targetPath, target.nodeId)
-        ) {
-          continue
-        }
-
-        if (source.pathId === target.pathId) {
-          if (source.nodeId === target.nodeId) {
-            continue
-          }
-          sourcePath.closed = true
-          selectedAfterReconnect.push(
-            `${source.pathId}:${source.nodeId}`,
-            `${source.pathId}:${target.nodeId}`
-          )
-          continue
-        }
-
-        const sourceNodes = orientOpenPathNodesForConnection(
-          sourcePath,
-          source.nodeId,
-          'end'
-        )
-        const targetNodes = orientOpenPathNodesForConnection(
-          targetPath,
-          target.nodeId,
-          'start'
-        )
-
-        sourcePath.nodes = [...sourceNodes, ...targetNodes]
-        sourcePath.closed = false
-        layer.paths = layer.paths.filter((path) => path.id !== target.pathId)
-        selectedAfterReconnect.push(
-          `${source.pathId}:${source.nodeId}`,
-          `${source.pathId}:${target.nodeId}`
-        )
-      }
-
-      if (selectedAfterReconnect.length === 0) {
-        return
-      }
-
-      nextSelection = Array.from(new Set(selectedAfterReconnect))
-      state.selectedNodeIds = nextSelection
-      state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
     })
-
     return nextSelection
   },
 
@@ -502,47 +443,40 @@ export const buildPathActions = (set: ImmerSet) => ({
     operation: PathBooleanOperation
   ) => {
     let nextSelection: string[] = []
-
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const selectedPathIds = Array.from(new Set(pathIds))
-      if (!glyph || !layer || selectedPathIds.length < 2) {
-        return
+      const picked = new Set(pathIds)
+      const combine = (paths: PathData[], isOpenLayer: boolean) => {
+        const closedPicked = paths.filter(
+          (path) => path.closed && picked.has(path.id)
+        )
+        if (closedPicked.length < 2) {
+          return null
+        }
+        const isSelected = withWholeShapes(paths, [...picked])
+        const combined = buildBooleanOperationPaths(
+          paths.filter((path) => path.closed && isSelected.has(path.id)),
+          operation
+        )
+        if (combined.length === 0) {
+          return null
+        }
+        if (isOpenLayer) {
+          nextSelection = combined.flatMap((path) =>
+            path.nodes.map((node) => `${path.id}:${node.id}`)
+          )
+        }
+        const first = paths.findIndex((path) => isSelected.has(path.id))
+        return [
+          ...paths.slice(0, first),
+          ...combined,
+          ...paths.slice(first).filter((path) => !isSelected.has(path.id)),
+        ]
       }
-
-      const closedPathIds = selectedPathIds.filter(
-        (pathId) => findPath(layer, pathId)?.closed
-      )
-      if (closedPathIds.length < 2) {
-        return
+      if (editPaths(state, glyphId, combine, { mustMatchShape: true })) {
+        state.selectedNodeIds = nextSelection
+        state.selectedSegment = null
       }
-
-      const selectedPathIdSet = withWholeShapes(layer.paths, selectedPathIds)
-      const selectedPaths = layer.paths.filter(
-        (path) => path.closed && selectedPathIdSet.has(path.id)
-      )
-      const resultPaths = buildBooleanOperationPaths(selectedPaths, operation)
-      if (resultPaths.length === 0) {
-        return
-      }
-
-      const firstSelectedPathIndex = layer.paths.findIndex((path) =>
-        selectedPathIdSet.has(path.id)
-      )
-      layer.paths = layer.paths.filter(
-        (path) => !selectedPathIdSet.has(path.id)
-      )
-      layer.paths.splice(Math.max(0, firstSelectedPathIndex), 0, ...resultPaths)
-
-      nextSelection = resultPaths.flatMap((path) =>
-        path.nodes.map((node) => `${path.id}:${node.id}`)
-      )
-      state.selectedNodeIds = nextSelection
-      state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
     })
-
     return nextSelection
   },
 
@@ -622,82 +556,36 @@ export const buildPathActions = (set: ImmerSet) => ({
     pathId: string,
     startNodeId: string,
     endNodeId: string
-  ) =>
+  ) => {
+    let handleIds: string[] = []
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const path = layer ? findPath(layer, pathId) : undefined
-      if (!glyph || !path) {
-        return
-      }
-
-      const startIndex = path.nodes.findIndex((node) => node.id === startNodeId)
-      const endIndex = path.nodes.findIndex((node) => node.id === endNodeId)
-      if (startIndex < 0 || endIndex !== startIndex + 1) {
-        return
-      }
-
-      const startNode = path.nodes[startIndex]
-      const endNode = path.nodes[endIndex]
-      if (isOffCurveNode(startNode) || isOffCurveNode(endNode)) {
-        return
-      }
-
-      const handle1: PathNode = {
-        id: generateId('node'),
-        x: Math.round(lerp(startNode.x, endNode.x, 1 / 3)),
-        y: Math.round(lerp(startNode.y, endNode.y, 1 / 3)),
-        kind: 'offcurve',
-      }
-      const handle2: PathNode = {
-        id: generateId('node'),
-        x: Math.round(lerp(startNode.x, endNode.x, 2 / 3)),
-        y: Math.round(lerp(startNode.y, endNode.y, 2 / 3)),
-        kind: 'offcurve',
-      }
-
-      path.nodes = [
-        ...path.nodes.slice(0, startIndex),
-        { ...startNode, kind: 'oncurve', smooth: true },
-        handle1,
-        handle2,
-        {
-          ...endNode,
-          kind: 'oncurve',
-          segmentType: 'cubic',
-          smooth: true,
-        },
-        ...path.nodes.slice(endIndex + 1),
-      ]
-      state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
-    }),
+      const isConverted = editPaths(state, glyphId, (paths, isOpenLayer) =>
+        editPath(paths, pathId, (path) => {
+          const curve = lineToCurve(path, startNodeId, endNodeId)
+          if (isOpenLayer) handleIds = curve?.handleIds ?? []
+          return curve?.path ?? null
+        })
+      )
+      if (isConverted) state.selectedSegment = null
+    })
+    return handleIds
+  },
 
   reversePaths: (glyphId: string, pathIds: string[]) =>
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const pathIdSet = new Set(pathIds)
-      if (!glyph || !layer || pathIdSet.size === 0) {
-        return
-      }
-
-      let didReverse = false
-      for (const path of layer.paths) {
-        if (!pathIdSet.has(path.id) || path.nodes.length < 2) {
-          continue
-        }
-
-        path.nodes = reverseNodes(path.nodes, path.closed)
-        didReverse = true
-      }
-
-      if (!didReverse) {
-        return
-      }
-
-      state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
+      const isSelected = new Set(pathIds)
+      const isReversible = ({ id, nodes }: PathData) =>
+        isSelected.has(id) && nodes.length > 1
+      const isReversed = editPaths(state, glyphId, (paths) =>
+        paths.some(isReversible)
+          ? paths.map((path) =>
+              isReversible(path)
+                ? { ...path, nodes: reverseNodes(path.nodes, path.closed) }
+                : path
+            )
+          : null
+      )
+      if (isReversed) state.selectedSegment = null
     }),
 
   // Rotate a closed contour so the given on-curve node becomes its start
@@ -705,45 +593,47 @@ export const buildPathActions = (set: ImmerSet) => ({
   // keep contours interpolation-compatible across masters.
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) =>
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      const path = layer?.paths.find((candidate) => candidate.id === pathId)
-      if (!path || !path.closed) {
-        return
-      }
-
-      const index = path.nodes.findIndex((node) => node.id === nodeId)
-      if (index <= 0 || isHandleNode(path.nodes[index])) {
-        return
-      }
-
-      path.nodes = [...path.nodes.slice(index), ...path.nodes.slice(0, index)]
-      state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
+      const isMoved = editPaths(state, glyphId, (paths) =>
+        editPath(paths, pathId, (path) => {
+          const index = path.nodes.findIndex((node) => node.id === nodeId)
+          return path.closed && index > 0 && !isHandleNode(path.nodes[index]!)
+            ? {
+                ...path,
+                nodes: [
+                  ...path.nodes.slice(index),
+                  ...path.nodes.slice(0, index),
+                ],
+              }
+            : null
+        })
+      )
+      if (isMoved) state.selectedSegment = null
     }),
 
-  deleteSelectedNodes: (glyphId: string, selectedNodeIds: string[]) =>
+  deleteSelectedNodes: (
+    glyphId: string,
+    selectedNodeIds: string[],
+    isOnlyHere = false
+  ) =>
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      if (!glyph || !layer) {
-        return
-      }
-
-      const selectedByPath = groupByPath(layer, selectedNodeIds)
+      const selectedByPath = groupByPath(state, glyphId, selectedNodeIds)
       if (selectedByPath.size === 0) {
         return
       }
-      layer.paths = layer.paths
-        .map((path) => {
-          const nodeIds = selectedByPath.get(path.id)
-          return nodeIds ? withoutNodes(path, nodeIds) : path
-        })
-        .filter((path) => path.nodes.length > 0)
-
+      editPaths(
+        state,
+        glyphId,
+        (paths) =>
+          paths
+            .map((path) => {
+              const nodeIds = selectedByPath.get(path.id)
+              return nodeIds ? withoutNodes(path, nodeIds) : path
+            })
+            .filter((path) => path.nodes.length > 0),
+        { isOnlyHere }
+      )
       state.selectedNodeIds = []
       state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
     }),
 
   deleteSelectedNodesKeepingShape: (
@@ -751,35 +641,45 @@ export const buildPathActions = (set: ImmerSet) => ({
     selectedNodeIds: string[]
   ) =>
     set((state) => {
-      const glyph = state.fontData?.glyphs[glyphId]
-      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      if (!glyph || !layer) {
-        return
-      }
-
-      const selectedByPath = groupByPath(layer, selectedNodeIds)
+      const selectedByPath = groupByPath(state, glyphId, selectedNodeIds)
       if (selectedByPath.size === 0) {
         return
       }
-      layer.paths = current(layer.paths)
-        .flatMap((path) => {
-          const nodeIds = selectedByPath.get(path.id)
-          if (!nodeIds) {
-            return path
-          }
-          const contour = path.nodes.some(isOnCurveNode)
-            ? readContour(path)
-            : null
-          return contour
-            ? (deleteNodesKeepingShape(contour, nodeIds) ?? [])
-            : withoutNodes(path, nodeIds)
-        })
-        .filter((path) => path.nodes.length > 0)
-      recomputeGlyphSidebearings(layer)
+      const layer = editPaths(state, glyphId, (paths) =>
+        paths
+          .flatMap((path) => {
+            const nodeIds = selectedByPath.get(path.id)
+            if (!nodeIds) {
+              return path
+            }
+            const contour = path.nodes.some(isOnCurveNode)
+              ? readContour(path)
+              : null
+            return contour
+              ? (deleteNodesKeepingShape(contour, nodeIds) ?? [])
+              : withoutNodes(path, nodeIds)
+          })
+          .filter((path) => path.nodes.length > 0)
+      )
+      if (layer) recomputeGlyphSidebearings(layer)
       state.selectedNodeIds = []
       state.selectedSegment = null
-      markGlyphDirty(state, glyphId)
     }),
+
+  revertOtherMasters: () => set(revertOtherMasters),
+
+  forgetMasterEdit: () =>
+    set((state) => {
+      state.masterEdit = null
+    }),
+
+  repairMasters: (glyphId: string) => {
+    let repair: MasterRepair | null = null
+    set((state) => {
+      repair = repairMasters(state, glyphId)
+    })
+    return repair as MasterRepair | null
+  },
 
   // With a selection, though it may be empty, the open layer; else the master
   // of each glyph.
@@ -805,7 +705,14 @@ export const buildPathActions = (set: ImmerSet) => ({
           : getBatchLayer(glyph, activeMasterId)
         const edit =
           glyph && layer
-            ? editGlyphCurves(glyph, layer, command, selection)
+            ? editGlyphCurves(
+                glyph,
+                layer,
+                command,
+                selection,
+                // The overview does not show the switch.
+                !selection || getKeepsMastersAlike()
+              )
             : null
         if (!edit) {
           continue
