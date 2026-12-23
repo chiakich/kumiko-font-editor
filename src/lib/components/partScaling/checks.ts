@@ -67,8 +67,8 @@ const isBriefVisit = (
 
 const NEARBY = 0.01
 
-// Whether the ink turns inside out where a contour crosses itself, as a twisted
-// tail does. Where two of its strokes meet, the ink just overlaps.
+// Whether the ink turns inside out at a crossing, as in a twisted tail or where
+// a counter cuts through its outline. Where two strokes meet, it just overlaps.
 const isTwisted = (edges: PlacedEdge[], a: PlacedEdge, b: PlacedEdge) => {
   const fromTurn = turnOf(b.from, b.to, a.from)
   const share = fromTurn / (fromTurn - turnOf(b.from, b.to, a.to))
@@ -90,7 +90,7 @@ const isTwisted = (edges: PlacedEdge[], a: PlacedEdge, b: PlacedEdge) => {
   return windings.some((winding) => winding * area < 0)
 }
 
-// Rounding alone can twist a contour this far.
+// Rounding alone can do this much.
 const MAX_TWIST = 1.5
 
 // Strokes that touch may overlap a little, which does not show.
@@ -104,8 +104,7 @@ export const hasNewCrossing = (
     if (known.has(crossingKeyOf(a, b))) {
       return false
     }
-    const maxDepth =
-      a.path === b.path && isTwisted(edges, a, b) ? MAX_TWIST : maxOverlap
+    const maxDepth = isTwisted(edges, a, b) ? MAX_TWIST : maxOverlap
     return (
       !isBriefVisit(edges, first, b, maxDepth) &&
       !isBriefVisit(edges, second, a, maxDepth)

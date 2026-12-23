@@ -178,6 +178,26 @@ describe('hasNewCrossing', () => {
     expect(crosses([block, strokeDownTo(y)])).toBe(true)
   })
 
+  it.each([
+    [392, false],
+    [401, false],
+    [408, true],
+  ])('reports a counter that cuts through its outline (%s)', (top, isCut) => {
+    const outline = contour('outline', [
+      [0, 0],
+      [400, 0],
+      [400, 400],
+      [0, 400],
+    ])
+    const counter = contour('counter', [
+      [107, 100],
+      [107, top],
+      [293, top],
+      [293, 100],
+    ])
+    expect(crosses([outline, counter])).toBe(isCut)
+  })
+
   it('reports a stroke that goes through a thin one', () => {
     const thin = contour('thin', [
       [0, 100],
