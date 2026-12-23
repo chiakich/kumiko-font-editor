@@ -14,6 +14,7 @@ export interface PixelBox {
 
 interface Shape extends PixelBox {
   label: number
+  thickness: number
 }
 
 const INK_THRESHOLD = 32
@@ -55,6 +56,8 @@ const findShapes = ({ width, height, alpha }: InkMap) => {
     let xMax = 0
     let yMin = height
     let yMax = 0
+    let area = 0
+    let outline = 0
     labels[first] = label
     waiting.push(first)
     while (waiting.length > 0) {
@@ -65,15 +68,19 @@ const findShapes = ({ width, height, alpha }: InkMap) => {
       xMax = Math.max(xMax, x)
       yMin = Math.min(yMin, y)
       yMax = Math.max(yMax, y)
+      let filled = 0
       for (let ny = Math.max(0, y - 1); ny <= y + 1 && ny < height; ny += 1) {
         for (let nx = Math.max(0, x - 1); nx <= x + 1 && nx < width; nx += 1) {
           const near = ny * width + nx
+          if (alpha[near] >= INK_THRESHOLD) filled += 1
           if (!labels[near] && alpha[near] >= INK_THRESHOLD) {
             labels[near] = label
             waiting.push(near)
           }
         }
       }
+      area += 1
+      if (filled < 9) outline += 1
     }
     shapes.push({
       label,
@@ -81,6 +88,7 @@ const findShapes = ({ width, height, alpha }: InkMap) => {
       y: yMin,
       width: xMax - xMin + 1,
       height: yMax - yMin + 1,
+      thickness: (2 * area) / outline,
     })
   }
   return { labels, shapes }
@@ -165,11 +173,18 @@ const scoreGroups = (groups: Array<{ box: PixelBox; gap: number }>) => {
     size,
     gap,
     count: characters.length,
+    largest: Math.max(0, ...characters.map(({ box }) => longSide(box))),
     evenShare: even.length / characters.length,
     score:
       (even.length / characters.length) * (gap / (gap + inside + size * 0.02)),
   }
 }
+
+const isInside = (box: PixelBox, outer: PixelBox) =>
+  box.x >= outer.x &&
+  box.y >= outer.y &&
+  right(box) <= right(outer) &&
+  bottom(box) <= bottom(outer)
 
 const overlapShare = (a: PixelBox, b: PixelBox) => {
   const width = Math.min(right(a), right(b)) - Math.max(a.x, b.x)
@@ -185,8 +200,11 @@ const joinOverlapping = (boxes: PixelBox[], size: number) => {
   for (let box of boxes) {
     for (let index = joined.length - 1; index >= 0; index -= 1) {
       const both = uniteBoxes([box, joined[index]])!
-      if (overlapShare(box, joined[index]) < 0.2 || longSide(both) > size * 1.7)
-        continue
+      const isNested =
+        isInside(box, joined[index]) || isInside(joined[index], box)
+      const isTorn =
+        overlapShare(box, joined[index]) >= 0.2 && longSide(both) <= size * 1.7
+      if (!isNested && !isTorn) continue
       box = both
       joined.splice(index, 1)
     }
@@ -219,13 +237,15 @@ const findSheet = (shapes: PixelBox[]) => {
   const smallest = Math.max(8, median(shapes.map(longSide)) / 2)
   for (let size = largest; size > smallest; size /= 1.12) {
     const score = scoreGroups(groupBySize(shapes, pairs, size))
-    if (!best || score.score > best.score) best = score
+    if (score.count > 1 && (!best || score.score > best.score)) best = score
   }
   const isSheet =
     best !== null &&
     best.evenShare >= 0.5 &&
     (best.count >= 8 ||
-      (best.count >= 4 && best.gap > best.size * 0.12) ||
+      (best.count >= 4 &&
+        best.gap > best.size * 0.12 &&
+        best.largest < best.size * 1.7) ||
       (best.count >= 2 &&
         best.gap > 0 &&
         longSide(all) > Math.min(all.width, all.height) * 1.6))
@@ -237,12 +257,6 @@ const findSheet = (shapes: PixelBox[]) => {
   )
   return { size, characters: inReadingOrder(characters, size) }
 }
-
-const isInside = (box: PixelBox, outer: PixelBox) =>
-  box.x >= outer.x &&
-  box.y >= outer.y &&
-  right(box) <= right(outer) &&
-  bottom(box) <= bottom(outer)
 
 const countSides = (box: PixelBox, ink: InkMap, near: number) =>
   Number(box.x <= near) +
@@ -284,13 +298,13 @@ const dropSurroundings = (
   ])
   const inner = shapes.filter((shape) => countSides(shape, ink, near) === 0)
   const innerBox = uniteBoxes(inner)
-  let isUnclear = false
-  const own = shapes.filter((shape) => {
+  const isRuled = (shape: Shape) =>
+    countSides(shape, ink, near) >= 3 &&
+    (runs.get(shape.label) ?? 0) >= 8 &&
+    shape.thickness < longSide(ink) * 0.04
+  const isSurrounding = (shape: Shape) => {
     const sides = countSides(shape, ink, near)
-    if (sides >= 3 && (runs.get(shape.label) ?? 0) >= 8) return false
-    if (!corners.has(shape.label) || !innerBox) return true
-    if (sides < 3) return longSide(shape) > longSide(innerBox)
-    if (findSheet(inner)) return false
+    if (!corners.has(shape.label) || !innerBox) return false
     // The box of 國 is close to what it holds, a desk is not.
     const room = Math.min(
       innerBox.x,
@@ -298,10 +312,20 @@ const dropSurroundings = (
       width - right(innerBox),
       height - bottom(innerBox)
     )
-    isUnclear ||= room > longSide(ink) * 0.12
-    return true
-  })
-  return isUnclear ? null : own
+    return sides < 3
+      ? longSide(shape) <= longSide(innerBox)
+      : room > longSide(ink) * 0.12 || findSheet(inner) !== null
+  }
+  const written = shapes.filter((shape) => !isRuled(shape))
+  const dropped = written.filter(isSurrounding)
+  const kept = written.filter((shape) => !dropped.includes(shape))
+  // What is left could be the inside of 國 or a part of 三.
+  const isUnclear = dropped.some(
+    (outer) =>
+      countSides(outer, ink, near) >= 3 ||
+      kept.every((shape) => isInside(shape, outer))
+  )
+  return isUnclear && !findSheet(kept) ? null : kept
 }
 
 // What a shadow leaves beside the edge, well away from the character.
@@ -319,6 +343,25 @@ const dropEdgeSpots = (shapes: PixelBox[], { width, height }: InkMap) => {
       isMiddle(shape) ||
       longSide(shape) > size / 2 ||
       gapBetween(shape, middle) < size * 0.15
+  )
+}
+
+// Printed lines around one character are thinner than its strokes.
+const isCell = (shape: Shape, shapes: Shape[]) => {
+  const held = shapes.filter(
+    (other) => other !== shape && isInside(other, shape)
+  )
+  const box = uniteBoxes(held)
+  if (!box || held.length < shapes.length - 1) return false
+  const room = Math.min(
+    box.x - shape.x,
+    box.y - shape.y,
+    right(shape) - right(box),
+    bottom(shape) - bottom(box)
+  )
+  return (
+    room > longSide(shape) * 0.06 &&
+    shape.thickness < Math.max(...held.map((other) => other.thickness)) / 2
   )
 }
 
@@ -355,7 +398,9 @@ export const findCharacters = (picture: PixelMap): PixelBox[] => {
       longSide(shape) > sheet.size * 2.2
     )
   })
-  const written = shapes.filter((shape) => !tables.includes(shape))
+  const written = shapes.filter(
+    (shape) => !tables.includes(shape) && !isCell(shape, shapes)
+  )
   const sheet = findSheet(written)
   if (sheet) return sheet.characters.map(toPicture)
   const all = uniteBoxes(dropEdgeSpots(written, ink))

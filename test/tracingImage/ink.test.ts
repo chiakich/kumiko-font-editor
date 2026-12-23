@@ -5,7 +5,15 @@ import {
   findCharacters,
   sharpenCut,
 } from '@/lib/tracingImage/inkShapes'
-import { drawChuan, drawPicture, drawSan, drawWang, type Rect } from './drawing'
+import {
+  drawChuan,
+  drawFrame,
+  drawPicture,
+  drawSan,
+  drawWang,
+  soften,
+  type Rect,
+} from './drawing'
 
 const alphaAt = (
   { alpha, width }: ReturnType<typeof extractInk>,
@@ -73,6 +81,32 @@ describe('extractInk', () => {
     ])
   })
 
+  it('knows the paper when soft strokes cover almost half of it', () => {
+    // 目 with six pixels of paper around it.
+    const picture = soften(
+      drawPicture(212, 212, [
+        ...drawFrame(6, 6, 200, 18),
+        [6, 64, 200, 26],
+        [6, 122, 200, 26],
+      ])
+    )
+    const ink = extractInk(picture)
+    expect(alphaAt(ink, 100, 20)).toBe(255)
+    expect(alphaAt(ink, 100, 77)).toBe(255)
+    expect(alphaAt(ink, 100, 50)).toBe(0)
+    expect(findCharacters(picture)).toHaveLength(1)
+    const box = { x: 0, y: 0, width: 212, height: 212 }
+    expect(cutCharacter(picture, box)?.box.width).toBeGreaterThan(195)
+  })
+
+  it('takes no rough paper for ink around a small stroke', () => {
+    const ink = extractInk(
+      drawPicture(400, 400, [[170, 195, 60, 8]], { grain: 20 })
+    )
+    expect(alphaAt(ink, 200, 199)).toBe(255)
+    expect(ink.alpha.filter((alpha) => alpha > 127).length).toBeLessThan(600)
+  })
+
   it('finds nothing on empty paper', () => {
     const paper = drawPicture(300, 300, [], { shadow: 0.4 })
     expect(extractInk(paper).alpha.some(Boolean)).toBe(false)
@@ -114,6 +148,29 @@ describe('findCharacters', () => {
   })
 })
 
+describe('findCharacters in a strip', () => {
+  const CELLS = [0, 1, 2, 3].map((index) => 40 + index * 160)
+  const drawGuo = (x: number, y: number): Rect[] => [
+    ...drawFrame(x, y, 100, 10),
+    [x + 25, y + 45, 50, 10],
+  ]
+
+  it.each([
+    ['row', 660, 180],
+    ['column', 180, 660],
+  ])('separates a %s of four characters', (name, width, height) => {
+    const places = CELLS.map((at) => (name === 'row' ? [at, 40] : [40, at]))
+    const boxes = findCharacters(
+      drawPicture(
+        width,
+        height,
+        places.flatMap(([x, y]) => drawGuo(x, y))
+      )
+    )
+    expect(boxes.map((box) => [box.x, box.y])).toEqual(places)
+  })
+})
+
 describe('findCharacters with more than characters in the picture', () => {
   const places = [0, 1, 2, 3, 4, 5].map((index) => ({
     x: 50 + (index % 3) * 160,
@@ -151,6 +208,32 @@ describe('findCharacters with more than characters in the picture', () => {
     expect(
       findCharacters(drawPicture(520, 360, [...written, ...desk]))
     ).toEqual(places)
+  })
+
+  it('does not offer the inside of 國 when the picture ends at its strokes', () => {
+    // Written strokes touch the edge at some places only.
+    const touching = [0, 1, 2, 3, 4].flatMap((index): Rect[] => [
+      [10 + index * 44, 0, 20, 4],
+      [0, 10 + index * 44, 4, 20],
+    ])
+    const box = [...drawFrame(3, 3, 217, 20), ...touching]
+    expect(
+      findCharacters(drawPicture(220, 220, [...box, ...drawWang(60, 60)]))
+    ).toEqual([])
+  })
+
+  it('leaves out the printed cell around the only character', () => {
+    const cell = drawFrame(30, 30, 240, 3)
+    expect(findCharacters(drawPicture(300, 300, [...cell, ...WANG]))).toEqual([
+      { x: 100, y: 100, width: 100, height: 100 },
+    ])
+  })
+
+  it('keeps the box of 國', () => {
+    const strokes = [...drawFrame(40, 40, 220, 12), ...WANG]
+    expect(findCharacters(drawPicture(300, 300, strokes))).toEqual([
+      { x: 40, y: 40, width: 220, height: 220 },
+    ])
   })
 
   it('offers nothing when lines run through the only character', () => {

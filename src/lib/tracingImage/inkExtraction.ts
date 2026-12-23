@@ -381,12 +381,20 @@ export const extractInk = (picture: PixelMap): InkMap => {
     }
   }
 
-  // More than half of a heavy character is ink.
+  // In a tight crop, half of the pixels can be ink or its soft edge. Grain has
+  // as many dark levels, but nothing sets them apart from the others.
   const darkest = percentile(histogram, 0, 0.98)
-  const paperHistogram =
-    percentile(histogram, 0, 0.5) > darkest / 2
-      ? histogram.map((count, level) => (level < darkest / 2 ? count : 0))
-      : histogram
+  const countFrom = (first: number) =>
+    histogram.reduce(
+      (sum, count, level) => (level < first ? sum : sum + count),
+      0
+    )
+  const dark = countFrom(darkest / 2)
+  const isHeavy =
+    dark > darkness.length / 4 && countFrom(darkest / 4) < dark * 1.4
+  const paperHistogram = isHeavy
+    ? histogram.map((count, level) => (level < darkest / 4 ? count : 0))
+    : histogram
   const paperLevel = percentile(paperHistogram, 0, 0.5)
   const spread = new Uint32Array(256)
   for (let level = 0; level < 256; level += 1) {
