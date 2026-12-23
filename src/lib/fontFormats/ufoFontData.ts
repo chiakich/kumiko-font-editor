@@ -17,6 +17,7 @@ import {
 } from '@/lib/fontFormats/ufoKerning'
 import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
 import { setRawFeatureTextSource } from '@/lib/openTypeFeatures/featureSourceSections'
+import { findMasterOfUfo, linkOpenedUfo } from '@/font/fontGuidelines'
 import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import {
   buildBoundsResolver,
@@ -143,21 +144,29 @@ export const buildFontDataFromUfoGlyphs = (
       ? metadata.fontinfo.styleName
       : 'Regular'
   const masterId = metadata.ufoId
-  const sources = nameOnlySource(
+  const listed = nameOnlySource(
     fontSourcesFromLib(metadata.lib),
     metadata.ufoId
-  ) ?? {
-    [metadata.ufoId]: defaultFontSource(
-      metadata.ufoId,
-      typeof metadata.fontinfo?.styleName === 'string'
-        ? metadata.fontinfo.styleName
-        : 'Regular',
-      { lineMetricsHorizontalLayout: buildLineMetrics(metadata.fontinfo) }
-    ),
-  }
-  if (sources[masterId]) {
-    Object.assign(sources[masterId], readUfoFontGuidelines(metadata.fontinfo))
-  }
+  )
+  const sources = listed
+    ? linkOpenedUfo(listed, {
+        ufoId: metadata.ufoId,
+        relativePath: metadata.relativePath,
+        styleName: metadata.fontinfo?.styleName,
+      })
+    : {
+        [metadata.ufoId]: defaultFontSource(
+          metadata.ufoId,
+          typeof metadata.fontinfo?.styleName === 'string'
+            ? metadata.fontinfo.styleName
+            : 'Regular',
+          { lineMetricsHorizontalLayout: buildLineMetrics(metadata.fontinfo) }
+        ),
+      }
+  Object.assign(
+    findMasterOfUfo(sources, metadata.ufoId) ?? {},
+    readUfoFontGuidelines(metadata.fontinfo)
+  )
   const ufoKerning = parseUfoKerning(metadata.groups, metadata.kerning)
   const verticalKerningPairs = parseVerticalKerningLib(
     metadata.lib?.[KUMIKO_VERTICAL_KERNING_LIB_KEY]

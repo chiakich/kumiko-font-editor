@@ -296,6 +296,9 @@ export interface FontSource {
   // The UFO package this source came from (multi-UFO designspace projects);
   // sync uses it to write each UFO's own kerning.plist.
   ufoId?: string
+  // The UFO that was opened without the others of its font, if it is this one.
+  // Never written to files.
+  openedUfoId?: string
   italicAngle?: number
   lineMetricsHorizontalLayout?: Record<string, { value: number; zone?: number }>
   lineMetricsVerticalLayout?: Record<string, { value: number; zone?: number }>

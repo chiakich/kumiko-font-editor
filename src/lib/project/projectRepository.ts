@@ -18,7 +18,6 @@ import {
   kumikoGlyphRecordToGlyphMetadata,
   kumikoRecordsToFontData,
 } from '@/lib/project/kumikoFontDataAdapter'
-import { readStoredGuidelines } from '@/lib/project/storedGuidelines'
 import { repairStoredFirstMaster } from '@/lib/project/repairStoredFirstMaster'
 import {
   PROJECT_UI_STATE_KEY,
@@ -97,10 +96,6 @@ const projectRecordToDraft = async (
     }
   }
 
-  const projectMetadata = await loadKumikoUiValue<Record<string, unknown>>(
-    record.projectId,
-    PROJECT_METADATA_UI_KEY
-  )
   return {
     id: record.projectId,
     title: record.title,
@@ -110,12 +105,11 @@ const projectRecordToDraft = async (
     sourceName: record.sourceName ?? null,
     sourceType: record.sourceType ?? 'local',
     githubSource: record.githubSource ?? null,
-    fontData: readStoredGuidelines(
-      fontData,
-      record.sourceData,
-      projectMetadata
+    fontData,
+    projectMetadata: await loadKumikoUiValue<Record<string, unknown>>(
+      record.projectId,
+      PROJECT_METADATA_UI_KEY
     ),
-    projectMetadata,
     projectSourceData: record.sourceData ?? null,
     projectSourceFormat: record.sourceFormat ?? null,
     projectRoundTripFormat: getRoundTripFormat(record.sourceFormat),

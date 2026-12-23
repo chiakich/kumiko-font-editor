@@ -76,3 +76,65 @@ it('says nothing for a font without guides', () => {
     })
   ).toEqual(fontinfo)
 })
+
+it('skips what is not a guide and leaves it where it is in the file', () => {
+  const [a, b] = [{ y: 100 }, { y: 200 }]
+  const odd = [
+    { y: 1, name: 5 },
+    { x: '12', angle: 90 },
+    { x: 1, y: 1, angle: 'steep' },
+    { y: NaN },
+    { name: 'nowhere' },
+    'text',
+    null,
+    [1, 2],
+  ]
+  const guidelines = [a, ...odd, b]
+  const { guidelines: read } = readUfoFontGuidelines({ guidelines })
+  expect(read!.map(({ y }) => y)).toEqual([100, 200])
+  const write = (next: typeof read) =>
+    writeUfoFontGuidelines({}, next, { guidelines }).guidelines
+  expect(write(read)).toEqual(guidelines)
+  expect(write([{ ...read![0], y: 110 }, read![1]])).toEqual([
+    { angle: undefined, y: 110 },
+    ...odd,
+    b,
+  ])
+  expect(write([])).toEqual(odd)
+  expect(readUfoFontGuidelines({ guidelines: odd })).toEqual({})
+})
+
+it.each([[[]], ['none'], [{ y: 1 }]])(
+  'leaves %j in an untouched file',
+  (guidelines) => {
+    const raws = { guidelines }
+    expect(readUfoFontGuidelines(raws)).toEqual({})
+    expect(writeUfoFontGuidelines({}, undefined, raws)).toEqual(raws)
+    // Added and deleted again.
+    expect(writeUfoFontGuidelines({}, [], raws)).toEqual(raws)
+  }
+)
+
+it('removes the guides that the user deleted', () => {
+  const raws = { guidelines: [{ y: 1 }] }
+  expect(writeUfoFontGuidelines(raws, [], raws)).toEqual({})
+  expect(writeUfoFontGuidelines({}, undefined, raws)).toEqual(raws)
+})
+
+it('tells guides apart that look the same', () => {
+  const guidelines = [
+    { y: 1, note: 'first' },
+    { y: 1, note: 'second' },
+    { y: 1, note: 'third' },
+  ]
+  const raws = { guidelines }
+  const read = readUfoFontGuidelines(raws).guidelines!
+  const write = (next: typeof read) =>
+    writeUfoFontGuidelines({}, next, raws).guidelines
+  expect(write(read)).toEqual(guidelines)
+  expect(write([read[0], read[2]])).toEqual([guidelines[0], guidelines[2]])
+  expect(write([...read, { ...read[0], id: 'copy' }])).toEqual([
+    ...guidelines,
+    { y: 1 },
+  ])
+})

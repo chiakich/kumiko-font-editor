@@ -1,6 +1,9 @@
 import type { FontSource, GlyphGuideline } from '@/domain'
 import { parseUfoColor, serializeUfoColor } from '@/lib/color/kumikoColor'
-import { reuseUnchangedGuides } from '@/lib/fontFormats/guidelineRecords'
+import {
+  parseGuides,
+  reuseUnchangedGuides,
+} from '@/lib/fontFormats/guidelineRecords'
 import type { UfoGlyphGuideline } from '@/lib/fontFormats/ufoTypes'
 
 type Plist = Record<string, unknown>
@@ -56,29 +59,46 @@ export const toUfoGuideline = (guide: GlyphGuideline): UfoGlyphGuideline => {
   }
 }
 
-const listRawGuides = (fontinfo: Plist | null | undefined) =>
-  Array.isArray(fontinfo?.guidelines)
-    ? (fontinfo.guidelines as UfoGlyphGuideline[])
-    : []
+// Anything may be in a fontinfo.plist. Null for what is not a guide.
+const readRawGuide = (raw: unknown, index: number): GlyphGuideline | null => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const guide = raw as Record<keyof UfoGlyphGuideline, unknown>
+  const isNumber = (value: unknown) =>
+    value == null || Number.isFinite(value as number)
+  const isText = (value: unknown) => value == null || typeof value === 'string'
+  const isReadable =
+    [guide.x, guide.y, guide.angle].every(isNumber) &&
+    [guide.name, guide.color, guide.identifier].every(isText) &&
+    (guide.x != null || guide.y != null)
+  return isReadable ? parseUfoGuideline(raw as UfoGlyphGuideline, index) : null
+}
+
+const listRawGuides = (fontinfo: Plist | null | undefined): unknown[] =>
+  Array.isArray(fontinfo?.guidelines) ? fontinfo.guidelines : []
 
 // Nothing for a font without guides, so that its other files stay as they are.
 export const readUfoFontGuidelines = (
   fontinfo: Plist | null | undefined
 ): Pick<FontSource, 'guidelines'> => {
-  const raws = listRawGuides(fontinfo)
-  return raws.length > 0 ? { guidelines: raws.map(parseUfoGuideline) } : {}
+  const guidelines = parseGuides(listRawGuides(fontinfo), readRawGuide)
+  return guidelines.length > 0 ? { guidelines } : {}
 }
 
+// Undefined guidelines are untouched, an empty list was emptied by the user.
 export const writeUfoFontGuidelines = (
   fontinfo: Plist,
   guidelines: GlyphGuideline[] | undefined,
   raws: Plist | null | undefined
 ): Plist => {
-  const list = guidelines
-    ? reuseUnchangedGuides(
+  const readable = readUfoFontGuidelines(raws).guidelines ?? []
+  const isUntouched =
+    !guidelines || (guidelines.length === 0 && readable.length === 0)
+  const value = isUntouched
+    ? raws?.guidelines
+    : reuseUnchangedGuides(
         guidelines,
         listRawGuides(raws),
-        parseUfoGuideline,
+        readRawGuide,
         (guide) =>
           Object.fromEntries(
             Object.entries(toUfoGuideline(guide))
@@ -87,8 +107,10 @@ export const writeUfoFontGuidelines = (
               .sort(([left], [right]) => (left < right ? -1 : 1))
           )
       )
-    : listRawGuides(raws)
-  if (list.length > 0) return { ...fontinfo, guidelines: list }
+  const isRemoved = !isUntouched && (value as unknown[]).length === 0
+  if (value !== undefined && !isRemoved) {
+    return { ...fontinfo, guidelines: value }
+  }
   const rest = { ...fontinfo }
   delete rest.guidelines
   return rest

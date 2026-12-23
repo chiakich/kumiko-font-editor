@@ -12,6 +12,7 @@ import {
 } from '@/lib/fontFormats/designspace'
 import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { isAddedSourceId } from '@/font/firstMaster'
+import { findMasterOfUfo } from '@/font/fontGuidelines'
 import { listSourcesWithKerning } from '@/font/layerSources'
 import { writeUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
@@ -117,12 +118,6 @@ export const getDefaultUfoSource = (
 const isSameValue = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right)
 
-// Guides and kerning of a UFO belong to this one, not to sources in its layers.
-const findUfoMaster = (project: KumikoProjectRecord, ufoId: string) =>
-  listSourcesWithKerning(project.sources ?? undefined).find(
-    (source) => getSourceUfoId(source) === ufoId
-  )
-
 // The project has the font info of one master. The others follow it where they
 // said the same, and keep what is their own.
 const mergeUfoFontInfo = (
@@ -161,7 +156,7 @@ export const buildMergedUfoFontInfo = (
 ) =>
   writeUfoFontGuidelines(
     mergeUfoFontInfo(project, source, fontInfoName),
-    findUfoMaster(project, source.ufoId)?.guidelines,
+    findMasterOfUfo(project.sources, source.ufoId)?.guidelines,
     source.fontinfoExtra
   )
 
@@ -541,6 +536,18 @@ export const resolvePulledLayerId = (
   return (existingLayers ?? project.sources)?.[source.ufoId]
     ? source.ufoId
     : canonicalLayerId
+}
+
+// Masters listed in the lib of a UFO that has none of their files.
+export const listMastersWithoutUfo = (project: KumikoProjectRecord) => {
+  const written = new Set(
+    listProjectUfoSources(project).map(
+      ({ ufoId }) => findMasterOfUfo(project.sources, ufoId)?.id
+    )
+  )
+  return listSourcesWithKerning(project.sources ?? undefined).filter(
+    ({ id }) => !written.has(id)
+  )
 }
 
 // Kerning plists stay out of repos that never had them and still have no

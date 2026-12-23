@@ -5,6 +5,7 @@ import {
   toG2InstanceField,
   type G2AxisField,
 } from '@/lib/fontFormats/glyphsAxes'
+import { parseGuides } from '@/lib/fontFormats/guidelineRecords'
 import { mapGlyphsAxes } from '@/lib/fontFormats/glyphsAxisMapping'
 import { readGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import { readGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
@@ -741,26 +742,51 @@ const parseAnchors = (layer: Raw): GlyphLayerData['anchors'] =>
     }
   })
 
-export const parseGlyphsGuides = (layer: Raw): GlyphGuideline[] =>
-  asArray(layer.guides ?? layer.guideLines).map((entry, index) => {
-    const guide = asRecord(entry)
-    const point = parsePoint(guide.pos ?? guide.position)
-    const x = point?.x ?? 0
-    const y = point?.y ?? 0
-    return {
-      id: parseIdentifier(guide) ?? `g${index}`,
-      identifier: parseIdentifier(guide),
-      x,
-      y,
-      angle: asNumber(guide.angle),
-      locked: guide.locked === 1 || guide.locked === true,
-      ...(asString(guide.name) ? { name: asString(guide.name)! } : {}),
-      customData: parseCustomData(guide.userData),
-      sourceData: glyphsSourceData(
-        extractGlyphsSourceFields(guide, GLYPHS_GUIDE_CANONICAL_KEYS)
-      ),
-    }
-  })
+const parseGlyphsGuide = (entry: unknown, index: number): GlyphGuideline => {
+  const guide = asRecord(entry)
+  const point = parsePoint(guide.pos ?? guide.position)
+  const x = point?.x ?? 0
+  const y = point?.y ?? 0
+  return {
+    id: parseIdentifier(guide) ?? `g${index}`,
+    identifier: parseIdentifier(guide),
+    x,
+    y,
+    angle: asNumber(guide.angle),
+    locked: guide.locked === 1 || guide.locked === true,
+    ...(asString(guide.name) ? { name: asString(guide.name)! } : {}),
+    customData: parseCustomData(guide.userData),
+    sourceData: glyphsSourceData(
+      extractGlyphsSourceFields(guide, GLYPHS_GUIDE_CANONICAL_KEYS)
+    ),
+  }
+}
+
+const parseGlyphsGuides = (layer: Raw): GlyphGuideline[] =>
+  asArray(layer.guides ?? layer.guideLines).map(parseGlyphsGuide)
+
+// Glyphs leaves out the position at 0,0. Null for what is not a guide.
+export const readGlyphsMasterGuide = (
+  entry: unknown,
+  index: number
+): GlyphGuideline | null => {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null
+  const { pos, position } = asRecord(entry)
+  const place = pos ?? position
+  return place === undefined || parsePoint(place)
+    ? parseGlyphsGuide(entry, index)
+    : null
+}
+
+export const readGlyphsMasterGuidelines = (
+  master: Raw
+): Pick<FontSource, 'guidelines'> => {
+  const guidelines = parseGuides(
+    asArray(master.guides ?? master.guideLines),
+    readGlyphsMasterGuide
+  )
+  return guidelines.length > 0 ? { guidelines } : {}
+}
 
 const parseLayerContent = (layer: Raw): ParsedLayerContent => {
   const paths: PathData[] = []
@@ -1159,12 +1185,11 @@ export const buildFontDataFromGlyphsDocument = (
 
   const sources: Record<string, FontSource> = {}
   for (const entry of masterEntries) {
-    const guidelines = parseGlyphsGuides(entry.master)
     sources[entry.id] = {
       id: entry.id,
       name: entry.name,
       location: entry.location,
-      ...(guidelines.length > 0 ? { guidelines } : {}),
+      ...readGlyphsMasterGuidelines(entry.master),
     }
   }
 

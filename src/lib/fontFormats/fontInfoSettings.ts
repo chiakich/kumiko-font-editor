@@ -7,6 +7,7 @@ import type {
   FontInfoCustomDataValue,
   FontProjectSettings,
   FontSource,
+  GlyphGuideline,
   KerningPair,
 } from '@/domain'
 
@@ -477,6 +478,17 @@ export const fontAxesFromLib = (
   return { axes, mappings }
 }
 
+const readLibGuidelines = (value: unknown): Pick<FontSource, 'guidelines'> => {
+  const guidelines = (Array.isArray(value) ? value : []).filter(
+    (guide): guide is GlyphGuideline =>
+      isRecord(guide) &&
+      typeof guide.id === 'string' &&
+      [guide.x, guide.y, guide.angle].every(isFiniteNumber) &&
+      (guide.name === undefined || typeof guide.name === 'string')
+  )
+  return guidelines.length > 0 ? { guidelines } : {}
+}
+
 export const fontSourcesFromLib = (
   lib: Record<string, unknown> | null | undefined
 ): Record<string, FontSource> | undefined => {
@@ -506,6 +518,7 @@ export const fontSourcesFromLib = (
         lineMetricsVerticalLayout: isRecord(source.lineMetricsVerticalLayout)
           ? (source.lineMetricsVerticalLayout as FontSource['lineMetricsVerticalLayout'])
           : undefined,
+        ...readLibGuidelines(source.guidelines),
         customData: isRecord(source.customData) ? source.customData : {},
       },
     ])
@@ -602,15 +615,20 @@ export const settingsFromLib = (
   }
 }
 
-// UFO has them in fontinfo.plist.
-const omitSourceGuidelines = (sources: Record<string, FontSource>) =>
+// Guides are in fontinfo.plist, but a master without a UFO has only this.
+const toLibSources = (
+  sources: Record<string, FontSource>,
+  withoutUfo: string[]
+) =>
   Object.fromEntries(
-    Object.entries(sources).map(([id, source]) => [
-      id,
-      Object.fromEntries(
-        Object.entries(source).filter(([key]) => key !== 'guidelines')
-      ),
-    ])
+    Object.entries(sources).map(([id, source]) => {
+      const libSource = { ...source }
+      delete libSource.openedUfoId
+      if (!withoutUfo.includes(id) || !source.guidelines?.length) {
+        delete libSource.guidelines
+      }
+      return [id, libSource]
+    })
   )
 
 export const buildUfoLibFromFontData = (
@@ -622,6 +640,7 @@ export const buildUfoLibFromFontData = (
     // stale values from baseLib never survive, and an emptied set keeps the
     // key (as []) when baseLib had one, so deletions round-trip.
     verticalKerning?: KerningPair[]
+    mastersWithoutUfo?: string[]
   }
 ) => {
   // public.postscriptNames maps the working glyph name (the UFO glyph name,
@@ -645,7 +664,10 @@ export const buildUfoLibFromFontData = (
     ...(fontData.axes ? { [KUMIKO_AXES_LIB_KEY]: fontData.axes } : {}),
     ...(fontData.sources
       ? {
-          [KUMIKO_SOURCES_LIB_KEY]: omitSourceGuidelines(fontData.sources),
+          [KUMIKO_SOURCES_LIB_KEY]: toLibSources(
+            fontData.sources,
+            options?.mastersWithoutUfo ?? []
+          ),
         }
       : {}),
     ...(fontData.exportInstances

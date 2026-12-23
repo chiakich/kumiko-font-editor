@@ -12,6 +12,11 @@ import type { GlyphsDocument } from '@/lib/fontFormats/glyphsDocument'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import { generateFea } from '@/lib/openTypeFeatures'
 import { setFeatureTagEnabled } from '@/features/common/openTypeFeatures/utils/featureEnablement'
+import { buildKumikoUfoExportManifest } from '@/lib/github/sync/ufoExportManifest'
+import {
+  loadKumikoProjectRecord,
+  saveKumikoProjectRecord,
+} from '@/lib/project/kumikoProjectPersistence'
 import { saveProjectDraft } from '@/lib/project/projectRepository'
 
 const glyph = (name: string, fields: string, layers = ['m-1', 'm-2']) =>
@@ -1702,5 +1707,46 @@ it('writes the guides of a master for the other version', async () => {
   expect(master.guides).toEqual([
     { locked: 1, pos: [0, 380] },
     { angle: 82.5, name: 'stem', pos: [10.5, 0] },
+  ])
+})
+
+it('converts the guides of a project from before they were read', async () => {
+  const id = 'guides-old'
+  await save(withMasterGuides(3), id)
+  const record = (await loadKumikoProjectRecord(id))!
+  for (const source of Object.values(record.sources!)) delete source.guidelines
+  await saveKumikoProjectRecord(record)
+  const [master] = await masterOf(id, 2)
+  expect(master.guideLines).toMatchObject([
+    { locked: 1, position: '{0, 380}' },
+    { angle: 82.5, name: 'stem', position: '{10.5, 0}' },
+  ])
+  const { ufos } = await buildKumikoUfoExportManifest(id)
+  const guides = ufos.map(({ metadata }) => metadata.fontinfo?.guidelines)
+  expect(guides[0]).toMatchObject([
+    { y: 380, name: ' [locked]' },
+    { x: 10.5, angle: 82.5 },
+  ])
+  expect(guides[1]).toBeUndefined()
+})
+
+it('keeps entries of a master that are no guides', async () => {
+  const text = withMasterGuides(3).replace(
+    'guides = (',
+    'guides = ( broken, { pos = nowhere; }, '
+  )
+  const { fontData } = await read(text)
+  expect(fontData.sources!['m-1'].guidelines).toHaveLength(2)
+  await save(text, 'guides-odd', (before) => {
+    const next = structuredClone(before)
+    next.sources!['m-1'].guidelines![1].x = 12
+    return next
+  })
+  const [master] = await masterOf('guides-odd', 3)
+  expect(master.guides).toMatchObject([
+    'broken',
+    { pos: 'nowhere' },
+    { locked: 1, lockAngle: 1, pos: [0, 380] },
+    { angle: 82.5, pos: [12, 0] },
   ])
 })

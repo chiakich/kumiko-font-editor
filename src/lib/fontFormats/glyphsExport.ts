@@ -6,7 +6,10 @@ import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
 import { renameAxisKeys } from '@/font/renameAxes'
 import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import { writeGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
-import { parseGlyphsGuides } from '@/lib/fontFormats/glyphsImport'
+import {
+  readGlyphsMasterGuide,
+  readGlyphsMasterGuidelines,
+} from '@/lib/fontFormats/glyphsImport'
 import { reuseUnchangedGuides } from '@/lib/fontFormats/guidelineRecords'
 import { withoutReviewMark } from '@/lib/glyph/glyphReview'
 import {
@@ -625,11 +628,14 @@ const writeMasterGuides = (
   const list = reuseUnchangedGuides(
     guidelines,
     Array.isArray(rawGuides) ? rawGuides : [],
-    (guide) => parseGlyphsGuides({ [key]: [guide] })[0],
+    readGlyphsMasterGuide,
     (guide) => serialize([guide])[0]
   )
   const next = { ...master, [key]: list }
-  if (list.length === 0) delete next[key]
+  // Emptied by the user. Otherwise it was empty in the file.
+  if (list.length === 0 && readGlyphsMasterGuidelines(master).guidelines) {
+    delete next[key]
+  }
   return next
 }
 
