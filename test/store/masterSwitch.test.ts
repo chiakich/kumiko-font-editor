@@ -392,4 +392,54 @@ describe('updateFontSettings source CRUD consistency', () => {
       expect(glyphOf('A').activeLayerId).toBe(id)
     }
   })
+
+  const undo = () => useStore.temporal.getState().undo()
+  const redo = () => useStore.temporal.getState().redo()
+
+  it('undoes and redoes edits in the master that they were made in', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    moveNode('A')
+    store().setActiveMasterId('Bold')
+    moveNode('A')
+    store().setActiveMasterId('Light')
+
+    undo()
+    expect(xOf('A')).toEqual({ Light: 333, Bold: 80 })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(store().activeMasterId).toBe('Bold')
+    undo()
+    expect(xOf('A')).toEqual({ Light: 10, Bold: 80 })
+    expect(shownOnCanvas().layerId).toBe('Light')
+    redo()
+    redo()
+    expect(xOf('A')).toEqual({ Light: 333, Bold: 333 })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(moveNode('A')).toEqual([333, 333])
+  })
+
+  it('undoes an edit of a backup after going back to the master', () => {
+    const backupId = selectBackupOfB()
+    moveNode('B')
+    store().setActiveMasterId('Bold')
+
+    undo()
+    expect(xOf('B')).toEqual({ Light: 10, Bold: 80, [backupId]: 80 })
+    expect(shownOnCanvas().layerId).toBe(backupId)
+  })
+
+  it('stays in the shown master when an undone step changed it too', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    useStore.setState((state) => {
+      for (const layer of Object.values(state.fontData!.glyphs.A!.layers!)) {
+        layer.paths = []
+      }
+    })
+    store().setActiveMasterId('Bold')
+
+    undo()
+    expect(xOf('A')).toEqual({ Light: 10, Bold: 80 })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+  })
 })

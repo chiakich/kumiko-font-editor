@@ -128,27 +128,6 @@ export const useStore = create<GlobalState>()(
       ...buildBehaviorActions(set),
       ...buildKerningActions(set),
 
-      // setSelectedLayerId needs access to temporal store, so wire it here
-      setSelectedLayerId: (id: string | null) => {
-        buildGlyphActions(set).setSelectedLayerId(id, () =>
-          useStore.temporal.getState().clear()
-        )
-      },
-
-      // Master switch mutates glyph.activeLayerId; clear temporal so it is not an
-      // undo step (mirrors setSelectedLayerId).
-      setActiveMasterId: (id: string | null) => {
-        buildGlyphActions(set).setActiveMasterId(id, () =>
-          useStore.temporal.getState().clear()
-        )
-      },
-
-      setEditLocation: (location: Record<string, number>) => {
-        buildGlyphActions(set).setEditLocation(location, () =>
-          useStore.temporal.getState().clear()
-        )
-      },
-
       // ── Path / node actions ──────────────────────────────────────────────
       ...buildPathActions(set),
 

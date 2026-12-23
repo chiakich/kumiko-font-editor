@@ -8,12 +8,17 @@ import {
   renameAxisKeys,
 } from '@/font/renameAxes'
 import {
+  findSourceIdAtLocation,
+  getShownLayer,
+} from '@/font/designspaceLocation'
+import {
   markGlyphsAdded,
   markGlyphsDeleted,
   markGlyphsDirty,
   markProjectDirty,
+  markUiStateDirty,
 } from '@/store/dirtyState'
-import { activateShownLayer } from '@/store/shownLayer'
+import { activateShownLayer, showLayer } from '@/store/shownLayer'
 import type { GlobalState } from '@/store/types'
 
 interface Change<T> {
@@ -121,6 +126,32 @@ const restoreGlyph = (
     : restored
 }
 
+// The view may have moved to another master or backup since the step.
+const revealChangedLayer = (state: GlobalState, { glyphs }: HistoryStep) => {
+  const { fontData, selectedGlyphId } = state
+  const change = glyphs.get(selectedGlyphId ?? '')
+  const glyph = fontData?.glyphs[selectedGlyphId ?? '']
+  if (!glyph || !change?.before || !change.after) {
+    return
+  }
+  const { before, after } = change
+  const changedIds = Object.keys(glyph.layers ?? {}).filter(
+    (id) =>
+      before.layers?.[id] &&
+      after.layers?.[id] &&
+      before.layers[id] !== after.layers[id]
+  )
+  const shown = getShownLayer(
+    glyph,
+    state.selectedLayerId,
+    findSourceIdAtLocation(fontData, state.editLocation, state.activeMasterId)
+  )
+  if (changedIds.length > 0 && !changedIds.includes(shown?.id ?? '')) {
+    showLayer(state, glyph.layers![changedIds[0]!]!)
+    markUiStateDirty(state)
+  }
+}
+
 const applyStep = (
   state: GlobalState,
   current: FontData,
@@ -168,6 +199,7 @@ const applyStep = (
           )
         )
   }
+  revealChangedLayer(state, { glyphs: glyphChanges, project })
   activateShownLayer(state, state.fontData)
 }
 
