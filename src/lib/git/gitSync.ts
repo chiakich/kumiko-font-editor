@@ -41,6 +41,8 @@ import {
   compareWithRemote,
   createIncorporatedCommit,
   holdsComments,
+  isGoneHere,
+  listGlyphsTakenBack,
   mergeGlyphBlobs,
   findMergeBaseSha,
   mergeLibBlobs,
@@ -538,13 +540,30 @@ export const applyGitRemoteChanges = async (input: {
   store?: FileStore
 }) => {
   const { projectId, remoteHeadSha } = input
-  const resolutions = input.resolutions ?? {}
+  const resolutions = { ...input.resolutions }
   const worktree = await openGitWorktree({ projectId, store: input.store })
   const comparison = await compareWithRemote({
     worktree,
     projectId,
     remoteHeadSha,
   })
+  // With all its files, not only those that upstream changed.
+  const glyphsBack = listGlyphsTakenBack(comparison.entries, resolutions)
+  for (const entry of comparison.entries) {
+    if (isGoneHere(entry) && glyphsBack.has(entry.entity.name)) {
+      entry.status = 'conflict'
+      resolutions[entry.path] = 'takeRemote'
+    } else if (
+      glyphsBack.size > 0 &&
+      entry.path.endsWith('/lib.plist') &&
+      entry.status !== 'conflict' &&
+      entry.remoteOid !== null &&
+      entry.remoteOid !== entry.localOid
+    ) {
+      // It is read merged below, and only a pulled one gives their places.
+      entry.status = 'remoteModified'
+    }
+  }
   const entries = toSyncReportEntries(comparison)
   const removedDesignspace = entries.find(
     (entry) =>
@@ -596,7 +615,11 @@ export const applyGitRemoteChanges = async (input: {
     const entry = comparison.entries.find((item) => item.path === path)
     if (
       !entry ||
-      !['remoteModified', 'localModified', 'conflict'].includes(entry.status)
+      entry.localOid === entry.remoteOid ||
+      // What was sent and is not merged yet counts as unchanged.
+      (entry.status === 'unchanged' && entry.remoteOid === null) ||
+      entry.status === 'localDeleted' ||
+      entry.status === 'remoteDeleted'
     ) {
       continue
     }
@@ -607,7 +630,8 @@ export const applyGitRemoteChanges = async (input: {
         ours: entry.localOid,
         theirs: entry.remoteOid,
       },
-      resolutions[path]
+      resolutions[path],
+      glyphsBack
     )
     ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
   }

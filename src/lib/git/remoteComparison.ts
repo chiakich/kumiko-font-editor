@@ -11,6 +11,7 @@ import {
   isSamePlistValue,
   mergePlistDict,
   mergeUfoLib,
+  withoutNames,
 } from '@/lib/git/derivedPlistMerge'
 import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
@@ -107,16 +108,50 @@ export const mergeLibBlobs = async (
     ours: string | null | undefined
     theirs: string | null | undefined
   },
-  resolution: SyncConflictResolution = 'takeRemote'
+  resolution: SyncConflictResolution = 'takeRemote',
+  // Their names come back too, whoever deleted them.
+  glyphsBack: ReadonlySet<string> = new Set()
 ) => {
-  const [base, ours, theirs] = await Promise.all([
+  const [formerBase, ours, theirs] = await Promise.all([
     readPlistDict(worktree, orUndefined(oids.base)),
     readPlistDict(worktree, orUndefined(oids.ours)),
     readPlistDict(worktree, orUndefined(oids.theirs)),
   ])
+  const base = withoutNames(formerBase, glyphsBack)
   return resolution === 'keepLocal'
     ? mergeUfoLib(base, theirs, ours)
     : mergeUfoLib(base, ours, theirs)
+}
+
+// A file that was deleted here and is still upstream.
+export const isGoneHere = (
+  entry: EntitySyncEntry
+): entry is EntitySyncEntry & { entity: { kind: 'glyph'; name: string } } =>
+  entry.entity.kind === 'glyph' &&
+  entry.localOid === null &&
+  entry.remoteOid !== null
+
+// Glyphs that were deleted here, of which some file is taken from the remote.
+export const listGlyphsTakenBack = (
+  entries: readonly EntitySyncEntry[],
+  resolutions: Record<string, SyncConflictResolution>
+) => {
+  const liveNames = new Set(
+    entries.flatMap(({ entity, localOid }) =>
+      entity.kind === 'glyph' && localOid !== null ? [entity.name] : []
+    )
+  )
+  return new Set(
+    entries
+      .filter(isGoneHere)
+      .filter(
+        ({ status, path, entity }) =>
+          status === 'conflict' &&
+          resolutions[path] === 'takeRemote' &&
+          !liveNames.has(entity.name)
+      )
+      .map(({ entity }) => entity.name)
+  )
 }
 
 // Only these files hold the comments of a glyph.
@@ -491,6 +526,7 @@ export const createIncorporatedCommit = async (input: {
   )
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
+  const glyphsBack = listGlyphsTakenBack(comparison.entries, resolutions)
   const blobCache = {}
   const textStyleOf = (path: string) =>
     project
@@ -528,15 +564,17 @@ export const createIncorporatedCommit = async (input: {
     if (headOid === remoteOid || headOid === baseOid) {
       continue
     }
-    if (remoteOid === baseOid) {
-      changes.set(path, headOid)
+    const regainsNames = libPaths.has(path) && glyphsBack.size > 0
+    if (remoteOid === baseOid && !regainsNames) {
+      if (resolutions[path] !== 'takeRemote') changes.set(path, headOid)
       continue
     }
     if (libPaths.has(path) && headOid !== null && remoteOid !== null) {
       const { value } = await mergeLibBlobs(
         worktree,
         { base: baseOid, ours: headOid, theirs: remoteOid },
-        resolutions[path]
+        resolutions[path],
+        glyphsBack
       )
       changes.set(
         path,

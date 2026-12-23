@@ -333,6 +333,16 @@ it('still sends a production name after a pull of the outline', async () => {
     const sent = await project.filesAt(await project.send())
     expect(sent['Light.ufo/lib.plist']).toContain('A.prod')
     expect(sent['Bold.ufo/lib.plist']).toContain('A.prod')
+    // Upstream has not taken it in when it changes the outline once more.
+    await pullChanged(
+      project,
+      { [LIGHT]: file(333) },
+      { [LIGHT]: 'takeRemote' }
+    )
+    expect((await project.glyphs()).get('A')).toMatchObject({
+      production: 'A.prod',
+      syncDirty: 0,
+    })
   }
 })
 

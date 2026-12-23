@@ -155,6 +155,25 @@ export const withoutGlyphNames = (lib: PlistDict): PlistDict =>
     )
   )
 
+// Whoever dropped these since then did not drop them.
+export const withoutNames = (
+  lib: PlistDict,
+  names: ReadonlySet<string>
+): PlistDict =>
+  names.size === 0
+    ? lib
+    : {
+        ...lib,
+        [GLYPH_ORDER_KEY]: asNames(lib[GLYPH_ORDER_KEY]).filter(
+          (name) => !names.has(name)
+        ),
+        [POSTSCRIPT_NAMES_KEY]: Object.fromEntries(
+          Object.entries(asPlistDict(lib[POSTSCRIPT_NAMES_KEY])).filter(
+            ([name]) => !names.has(name)
+          )
+        ),
+      }
+
 // lib.plist mixes glyph bookkeeping, which merges as a set, with settings that
 // need a decision when both sides changed them.
 export const mergeUfoLib = (
