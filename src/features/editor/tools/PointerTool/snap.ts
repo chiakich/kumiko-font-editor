@@ -220,8 +220,8 @@ export const getSnappedDelta = (
       })
   return onGuides
     ? {
-        x: Math.round(x + onGuides.x),
-        y: Math.round(y + onGuides.y),
+        x: onGuides.isExact.x ? x + onGuides.x : Math.round(x + onGuides.x),
+        y: onGuides.isExact.y ? y + onGuides.y : Math.round(y + onGuides.y),
         guides: onGuides.lines,
       }
     : {

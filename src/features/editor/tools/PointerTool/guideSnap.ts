@@ -86,7 +86,12 @@ export const snapToGuides = ({
   delta?: { x: number; y: number }
   lockedAxis?: 'x' | 'y'
   aligned?: { x?: AxisSnap | null; y?: AxisSnap | null }
-}): { x: number; y: number; lines: SnapLine[] } | null => {
+}): {
+  x: number
+  y: number
+  isExact: { x: boolean; y: boolean }
+  lines: SnapLine[]
+} | null => {
   const axes = { x: { x: 1, y: 0 }, y: { x: 0, y: 1 } }
   const candidates: Constraint[] = [
     ...guides
@@ -132,9 +137,18 @@ export const snapToGuides = ({
     if (locked && met.length < 2) continue
     // Without a guide the plain alignment says the same.
     if (!met.some(({ isGuide }) => isGuide)) return null
+    // Only an angled guide ends between whole units.
+    const settle = (axis: 'x' | 'y') => {
+      const straight = met.find(({ across }) => Math.abs(across[axis]) === 1)
+      return straight
+        ? { move: straight.across[axis] * straight.distance, isExact: true }
+        : { move: move[axis], isExact: false }
+    }
+    const [x, y] = [settle('x'), settle('y')]
     return {
-      x: move.x,
-      y: move.y,
+      x: x.move,
+      y: y.move,
+      isExact: { x: x.isExact, y: y.isExact },
       lines: met.flatMap(({ line }) => (line ? [line] : [])),
     }
   }

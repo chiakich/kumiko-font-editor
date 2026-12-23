@@ -45,7 +45,7 @@ export function GuidelinesCard({
   const isShown = useStore((state) => state.showGuidelines)
   const setShowGuidelines = useStore((state) => state.setShowGuidelines)
   const selected = useStore((state) => state.selectedGuideline)
-  const addGuideline = useStore((state) => state.addGuideline)
+  const requestGuideline = useStore((state) => state.requestGuideline)
   const source = useStore((state) =>
     state.fontData
       ? findGuidelineSource(
@@ -79,17 +79,24 @@ export function GuidelinesCard({
     const top = lineMetrics?.ascender?.value ?? 800
     const bottom = lineMetrics?.descender?.value ?? -200
     if (!isShown) setShowGuidelines(true)
-    addGuideline(glyphId, scope, {
-      x: Math.round((layer?.metrics.width ?? 1000) / 2),
-      y: Math.round((top + bottom) / 2),
+    requestGuideline({
+      glyphId,
+      scope,
       angle,
+      body: {
+        xMin: 0,
+        yMin: bottom,
+        xMax: layer?.metrics.width ?? 1000,
+        yMax: top,
+      },
+      guides: [...(source?.guidelines ?? []), ...(layer?.guidelines ?? [])],
     })
   }
 
   const renderSection = (
     scope: GuidelineScope,
     label: string,
-    guidelines: GlyphGuideline[] | undefined
+    owner: { id: string; guidelines?: GlyphGuideline[] } | null
   ) => (
     <Box>
       <HStack justify="space-between" mb={1}>
@@ -124,16 +131,21 @@ export function GuidelinesCard({
           </Portal>
         </Menu.Root>
       </HStack>
-      {guidelines?.map((guide) => (
+      {owner?.guidelines?.map((guide) => (
         <GuidelineRow
-          key={guide.id}
+          key={`${owner.id} ${guide.id}`}
           glyphId={glyphId}
           scope={scope}
+          ownerId={owner.id}
           guide={guide}
           isReadOnly={isReadOnly}
           isSelected={
             !isReadOnly &&
-            isSameGuideline(selected, { scope, id: guide.id }) &&
+            isSameGuideline(selected, {
+              scope,
+              id: guide.id,
+              ownerId: owner.id,
+            }) &&
             (scope === 'font' || selected?.glyphId === glyphId)
           }
         />
@@ -172,13 +184,9 @@ export function GuidelinesCard({
           hasManyMasters && source
             ? `${t('editor.guidelinesOfFont')} · ${source.name}`
             : t('editor.guidelinesOfFont'),
-          source?.guidelines
+          source
         )}
-        {renderSection(
-          'glyph',
-          t('editor.guidelinesOfGlyph'),
-          layer?.guidelines
-        )}
+        {renderSection('glyph', t('editor.guidelinesOfGlyph'), layer)}
       </Stack>
     </Box>
   )

@@ -42,11 +42,14 @@ function GuidelineField({
   onCommit: (value: string) => void
 }) {
   // What was typed and not saved yet.
-  const draft = useRef<string | null>(null)
+  const draft = useRef<{ typed: string; value: string } | null>(null)
   const commit = useStableCallback(() => {
-    const typed = draft.current
+    const saved = draft.current
     draft.current = null
-    if (typed !== null && typed !== value) onCommit(typed)
+    // A drag or undo since then is newer than what was typed.
+    if (saved && saved.value === value && saved.typed !== value) {
+      onCommit(saved.typed)
+    }
   })
   // A click on the canvas closes the fields without a blur.
   useEffect(() => commit, [commit])
@@ -64,7 +67,7 @@ function GuidelineField({
         step={isNumber ? 'any' : undefined}
         defaultValue={value}
         onChange={(event) => {
-          draft.current = event.target.value
+          draft.current = { typed: event.target.value, value }
         }}
         onBlur={(event) => {
           commit()
@@ -89,6 +92,7 @@ function GuidelineField({
 interface GuidelineRowProps {
   glyphId: string
   scope: GuidelineScope
+  ownerId: string
   guide: GlyphGuideline
   isReadOnly: boolean
   isSelected: boolean
@@ -97,6 +101,7 @@ interface GuidelineRowProps {
 export function GuidelineRow({
   glyphId,
   scope,
+  ownerId,
   guide,
   isReadOnly,
   isSelected,
@@ -106,7 +111,7 @@ export function GuidelineRow({
   const updateGuideline = useStore((state) => state.updateGuideline)
   const deleteGuideline = useStore((state) => state.deleteGuideline)
   const toggleGuidelineScope = useStore((state) => state.toggleGuidelineScope)
-  const ref = { scope, id: guide.id }
+  const ref = { scope, id: guide.id, ownerId }
   const place = describePlace(guide)
   const direction = getGuidelineDirection(guide.angle)
   const isLocked = Boolean(guide.locked)

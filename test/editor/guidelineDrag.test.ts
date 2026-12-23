@@ -6,6 +6,15 @@ import type { Point, SceneModel } from '@/sceneView/SceneView'
 import type { GuidelineData } from '@/sceneView/types'
 import { SceneController } from '@/features/editor/tools/SceneController'
 
+vi.stubGlobal(
+  'Path2D',
+  class {
+    moveTo() {}
+    lineTo() {}
+    closePath() {}
+  }
+)
+
 const on = (x: number, y: number): Point => ({ x, y, type: 'onCurve' })
 const BOX = [on(200, 200), on(400, 200), on(400, 300), on(200, 300)]
 
@@ -49,6 +58,10 @@ const open = (guidelines: GuidelineData[], canEdit = true, x = 0) => {
   controller = new SceneController({
     canvasController: {
       canvas,
+      context: {
+        isPointInPath: (_: Path2D, x: number, y: number) =>
+          x > 200 && x < 400 && y > 200 && y < 300,
+      },
       magnification: 1,
       localPoint: ({ x, y }: Point) => ({ x, y }),
       requestUpdate: () => undefined,
@@ -182,4 +195,53 @@ it('lets the drag of a node snap to guides', async () => {
   open([])
   await drag([200, 200], [250, 496])
   expect(onCommitNodePositions.mock.lastCall![1][0].newPos.y).toBe(496)
+})
+
+it('starts a marquee inside a contour unless the guide is selected', async () => {
+  const ref = { scope: 'font' as const, id: 'v', ownerId: 'light' }
+  const line = guide('v', { x: 300, angle: 90, ownerId: 'light' })
+  open([line])
+  await drag([301, 250], [340, 280])
+  expect(onMoveGuideline).not.toHaveBeenCalled()
+
+  open([line])
+  send('pointerdown', 301, 250)
+  send('pointerup', 301, 250)
+  await settle()
+  expect(onSelectGuideline).toHaveBeenLastCalledWith(ref)
+
+  open([line])
+  model.selectedGuideline = ref
+  await drag([301, 250], [341, 280])
+  expect(onMoveGuideline.mock.calls).toEqual([['A', ref, { x: 340, y: 0 }]])
+
+  // The same id in another master is another guide.
+  open([line])
+  model.selectedGuideline = { ...ref, ownerId: 'bold' }
+  await drag([301, 250], [341, 280])
+  expect(onMoveGuideline).toHaveBeenCalledOnce()
+})
+
+it('forgets the guide below the pointer when that leaves the canvas', async () => {
+  open([guide('h', { y: 500 })])
+  send('pointermove', 50, 500)
+  await settle()
+  expect(model.hoveredGuideline).toMatchObject({ id: 'h' })
+  send('pointerleave', 50, 500)
+  expect(model.hoveredGuideline).toBeNull()
+})
+
+it('puts nodes with decimals exactly on straight guides', async () => {
+  open([
+    guide('h', { y: 500.5 }),
+    guide('v', { x: 600.25, angle: 90 }),
+    guide('a', { x: 0, y: 0, angle: 40 }),
+  ])
+  await drag([200, 200], [598, 497])
+  const place = () => onCommitNodePositions.mock.lastCall![1][0].newPos
+  expect(place()).toEqual({ x: 600.25, y: 500.5 })
+  // Along the slanted guide to the straight one, in whole units on it.
+  open([guide('h', { y: 500.5 }), guide('a', { x: 0, y: 0, angle: 40 })])
+  await drag([200, 200], [595, 498])
+  expect(place()).toEqual({ x: 596, y: 500.5 })
 })

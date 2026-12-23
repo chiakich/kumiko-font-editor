@@ -6,6 +6,8 @@ export type GuidelineScope = 'glyph' | 'font'
 export interface GuidelineRef {
   scope: GuidelineScope
   id: string
+  // The layer or master that has it. Ids like g0 are in many of them.
+  ownerId?: string
 }
 
 export type GuidelinePlace = Pick<GlyphGuideline, 'x' | 'y' | 'angle'>
@@ -14,7 +16,14 @@ export type GuidelineDirection = 'horizontal' | 'vertical' | 'angled'
 export const isSameGuideline = (
   left: GuidelineRef | null | undefined,
   right: GuidelineRef | null | undefined
-) => Boolean(left && left.id === right?.id && left.scope === right.scope)
+) =>
+  Boolean(
+    left &&
+    right &&
+    left.id === right.id &&
+    left.scope === right.scope &&
+    (!left.ownerId || !right.ownerId || left.ownerId === right.ownerId)
+  )
 
 export const getGuidelineDirection = (angle: number): GuidelineDirection =>
   angle % 180 === 0 ? 'horizontal' : angle % 90 === 0 ? 'vertical' : 'angled'

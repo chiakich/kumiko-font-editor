@@ -107,6 +107,7 @@ const initialState = {
   hideActiveLayer: false,
   showGuidelines: loadShowGuidelines(),
   selectedGuideline: null,
+  guidelineRequest: null,
   workspaceView: 'overview' as const,
   editorRightPanelTabRequest: null,
   featureWorkspaceRequest: null,

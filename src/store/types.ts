@@ -120,6 +120,14 @@ export type FeatureWorkspaceView =
 // Guides of different glyphs may have the same id.
 export type SelectedGuideline = GuidelineRef & { glyphId: string }
 
+export interface GuidelineRequest {
+  glyphId: string
+  scope: GuidelineScope
+  angle: number
+  body: { xMin: number; yMin: number; xMax: number; yMax: number }
+  guides: GuidelinePlace[]
+}
+
 export type GuidelineChanges = Partial<
   Pick<GlyphGuideline, 'x' | 'y' | 'angle' | 'name' | 'locked'>
 >
@@ -194,6 +202,8 @@ export interface GlobalState {
   hideActiveLayer: boolean
   showGuidelines: boolean
   selectedGuideline: SelectedGuideline | null
+  // Only the canvas knows what is visible, so it places new guides.
+  guidelineRequest: GuidelineRequest | null
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
   workspaceView: WorkspaceView
@@ -325,6 +335,7 @@ export interface GlobalState {
   toggleActiveLayerHidden: () => void
   setShowGuidelines: (isShown: boolean) => void
   selectGuideline: (guide: SelectedGuideline | null) => void
+  requestGuideline: (request: GuidelineRequest | null) => void
   addGuideline: (
     glyphId: string,
     scope: GuidelineScope,
@@ -338,6 +349,7 @@ export interface GlobalState {
   deleteGuideline: (glyphId: string, guide: GuidelineRef) => void
   // False when there is none here, or when it is locked.
   deleteSelectedGuideline: (glyphId: string) => boolean
+  nudgeSelectedGuideline: (glyphId: string, dx: number, dy: number) => boolean
   // Moves a guide from the glyph to its master or back.
   toggleGuidelineScope: (glyphId: string, guide: GuidelineRef) => void
   updateViewport: (zoom: number, panX: number, panY: number) => void

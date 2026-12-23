@@ -261,6 +261,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       }
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       syncFilteredGlyphList(state)
     }),
 
@@ -489,6 +490,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       state.activeMasterId = sourceId
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       if (sourceId) {
         state.selectedLayerId = sourceId
         activateShownLayer(state, state.fontData)
@@ -759,6 +761,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       followReplacedLayer(state, layerId, nextGlyph)
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       markGlyphDirty(state, glyphId)
     }),
 })

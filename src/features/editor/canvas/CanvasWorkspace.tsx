@@ -30,7 +30,7 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { useCanvasClipboard } from '@/features/editor/canvas/hooks/useCanvasClipboard'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
 import { useReferenceFontRestoration } from '@/features/editor/canvas/workspace/hooks/useReferenceFontRestoration'
-import { useSelectedGuidelineSync } from '@/features/editor/canvas/hooks/useSelectedGuidelineSync'
+import { useCanvasGuidelines } from '@/features/editor/canvas/hooks/useCanvasGuidelines'
 import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
@@ -539,7 +539,12 @@ export function CanvasWorkspace() {
     })
   }, [editorGlyphIds, hydrateGlyphGeometry, projectId])
 
-  useSelectedGuidelineSync(activeEditorGlyphId, sceneControllerRef)
+  useCanvasGuidelines({
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    onSelectTool: handleToolSelect,
+    sceneControllerRef,
+  })
   useCanvasSceneModelSync({
     activeEditorGlyphId,
     activeToolId,

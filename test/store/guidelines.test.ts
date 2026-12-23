@@ -132,6 +132,7 @@ it('moves a guide between the glyph and the font in one step', () => {
     glyphId: 'A',
     scope: 'font',
     id: fontGuides('light')![0].id,
+    ownerId: 'light',
   })
   history().undo()
   expect(glyphGuides()).toHaveLength(1)
@@ -176,4 +177,96 @@ it('shows the master whose shared guide is undone', () => {
   history().undo()
   expect(fontGuides('light') ?? []).toHaveLength(0)
   expect(store().activeMasterId).toBe('light')
+})
+
+const sameIdEverywhere = () => {
+  const font = FONT()
+  const guide = { ...PLACE, id: 'g0' }
+  for (const id of ['light', 'bold']) {
+    font.sources![id].guidelines = [guide]
+    font.glyphs.A.layers![id].guidelines = [guide]
+  }
+  font.glyphs.A.layers!.backup.guidelines = [guide]
+  return font
+}
+
+it.each(['font', 'glyph'] as const)(
+  'does not delete a %s guide of the same id in another master',
+  (scope) => {
+    load(sameIdEverywhere())
+    const before = store().fontData
+    store().selectGuideline({ glyphId: 'A', scope, id: 'g0' })
+    const selected = store().selectedGuideline!
+    expect(selected.ownerId).toBe('light')
+    store().setActiveMasterId('bold')
+    expect(store().selectedGuideline).toBeNull()
+    expect(store().deleteSelectedGuideline('A')).toBe(false)
+    // Even if something keeps it selected.
+    store().selectGuideline(selected)
+    expect(store().deleteSelectedGuideline('A')).toBe(false)
+    store().deleteGuideline('A', selected)
+    store().updateGuideline('A', selected, { y: 1 })
+    expect(store().fontData!.sources).toEqual(before!.sources)
+    expect(store().fontData!.glyphs.A.layers).toEqual(before!.glyphs.A.layers)
+    expect(steps()).toBe(0)
+  }
+)
+
+it('drops the selected guide with the layer that has it', () => {
+  load(sameIdEverywhere())
+  store().setActiveMasterId('bold')
+  store().selectGuideline({ glyphId: 'A', scope: 'glyph', id: 'g0' })
+  store().setSelectedLayerId('backup')
+  expect(store().selectedGuideline).toBeNull()
+})
+
+it('has either a guide or nodes selected', () => {
+  store().addGuideline('A', 'font', PLACE)
+  const guide = store().selectedGuideline!
+  store().setSelectedNodeIds([])
+  expect(store().selectedGuideline).toEqual(guide)
+  store().setSelectedNodeIds(['p:n'])
+  expect(store().selectedGuideline).toBeNull()
+  expect(store().deleteSelectedGuideline('A')).toBe(false)
+  store().selectGuideline(guide)
+  store().setSelectedSegment({
+    pathId: 'p',
+    startNodeId: 'a',
+    endNodeId: 'b',
+    type: 'line',
+  } as never)
+  expect(store().selectedGuideline).toBeNull()
+})
+
+it('moves the selected guide with one undo step for each key press', () => {
+  store().addGuideline('A', 'glyph', PLACE)
+  const before = steps()
+  expect(store().nudgeSelectedGuideline('A', 0, 10)).toBe(true)
+  expect(store().nudgeSelectedGuideline('A', 1, 0)).toBe(false)
+  expect(steps()).toBe(before + 1)
+  expect(glyphGuides()).toMatchObject([{ x: 500, y: 390 }])
+  const { id } = glyphGuides()[0]
+  store().updateGuideline('A', { scope: 'glyph', id }, { angle: 45 })
+  store().nudgeSelectedGuideline('A', 1, 0)
+  expect(glyphGuides()).toMatchObject([{ x: 501, y: 390 }])
+  store().updateGuideline('A', { scope: 'glyph', id }, { locked: true })
+  expect(store().nudgeSelectedGuideline('A', 1, 0)).toBe(false)
+})
+
+it('stays on a master of the same UFO when its shared guide is undone', () => {
+  const font = FONT()
+  font.sources!.light.ufoId = 'Font.ufo'
+  const id = 'Font · bold'
+  font.sources![id] = { ...font.sources!.bold, id, ufoId: 'Font.ufo' }
+  delete font.sources!.bold
+  font.glyphs.A.layers![id] = layer(id)
+  load(font)
+  store().setActiveMasterId(id)
+  store().addGuideline('A', 'font', PLACE)
+  expect(fontGuides('light')).toHaveLength(1)
+  history().undo()
+  expect(fontGuides('light') ?? []).toEqual([])
+  expect(store().activeMasterId).toBe(id)
+  history().redo()
+  expect(store().activeMasterId).toBe(id)
 })

@@ -7,6 +7,7 @@ import {
   findRenamedAxes,
   renameAxisKeys,
 } from '@/font/renameAxes'
+import { findMasterOfSameUfo } from '@/font/layerSources'
 import {
   findSourceIdAtLocation,
   getShownLayer,
@@ -142,7 +143,9 @@ const listChangedLayers = (glyph: GlyphData, change: Change<unknown>) => {
   )
 }
 
-const listMastersWithNewGuides = (project: HistoryStep['project']) => {
+const listMastersWithNewGuides = (
+  project: HistoryStep['project']
+): string[] => {
   const { before, after } = (project.get('sources') ?? {}) as Partial<
     Change<FontData['sources']>
   >
@@ -193,7 +196,15 @@ const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
         .forEach((id) => masterIds.add(id))
     }
   }
-  listMastersWithNewGuides(project).forEach((id) => masterIds.add(id))
+  const guideMasterIds = listMastersWithNewGuides(project)
+  guideMasterIds.forEach((id) => masterIds.add(id))
+  // A master that is only a layer of a UFO shows the guides of the UFO.
+  const activeSource = fontData.sources?.[activeMasterId ?? '']
+  const shownOwner =
+    activeSource && findMasterOfSameUfo(fontData.sources, activeSource)
+  if (shownOwner && guideMasterIds.includes(shownOwner.id)) {
+    masterIds.add(activeMasterId!)
+  }
   const masterId = [...masterIds].find((id) => fontData.sources?.[id ?? ''])
   if (masterId && (isInstance || !masterIds.has(activeMasterId ?? ''))) {
     showMaster(state, masterId)

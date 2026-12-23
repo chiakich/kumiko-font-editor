@@ -44,6 +44,15 @@ export const clipGuideline = (
   return isForward ? ends : ends.reverse()
 }
 
+const MAX_NAME_LENGTH = 24
+
+export const shortenName = (name: string) => {
+  const characters = Array.from(name)
+  return characters.length > MAX_NAME_LENGTH
+    ? `${characters.slice(0, MAX_NAME_LENGTH - 1).join('')}…`
+    : name
+}
+
 const drawName = (
   { context, onePixelUnit }: CanvasController,
   guide: GuidelineData,
@@ -140,7 +149,7 @@ registerVisualizationLayerDefinition({
         drawName(
           controller,
           guide,
-          guide.name,
+          shortenName(guide.name),
           {
             x: ends[0].x + along.x * sign * inset,
             y: ends[0].y + along.y * sign * inset,

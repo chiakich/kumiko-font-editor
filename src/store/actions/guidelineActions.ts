@@ -2,6 +2,7 @@ import { original } from 'immer'
 import type { StateCreator } from 'zustand'
 import {
   generateId,
+  getGuidelineDirection,
   type FontSource,
   type GlyphGuideline,
   type GlyphLayerData,
@@ -18,6 +19,7 @@ import { markGlyphDirty, markProjectDirty } from '@/store/dirtyState'
 import type {
   GlobalState,
   GuidelineChanges,
+  GuidelineRequest,
   SelectedGuideline,
 } from '@/store/types'
 
@@ -25,7 +27,7 @@ type ImmerSet = Parameters<
   StateCreator<GlobalState, [['zustand/immer', never]], []>
 >[0]
 
-type GuidelineOwner = Pick<GlyphLayerData, 'guidelines'> | FontSource
+type GuidelineOwner = Pick<GlyphLayerData, 'id' | 'guidelines'> | FontSource
 
 const findOwner = (
   state: GlobalState,
@@ -51,12 +53,28 @@ const findOwner = (
 const findGuideline = (
   state: GlobalState,
   glyphId: string,
-  { scope, id }: GuidelineRef
-) =>
-  findOwner(state, glyphId, scope)?.guidelines?.find((item) => item.id === id)
+  { scope, id, ownerId }: GuidelineRef
+) => {
+  const owner = findOwner(state, glyphId, scope)
+  return owner && (!ownerId || ownerId === owner.id)
+    ? owner.guidelines?.find((item) => item.id === id)
+    : undefined
+}
+
+// Null for none, one of another glyph or master, and a locked one.
+const findSelectedMovable = (state: GlobalState, glyphId: string) => {
+  const selected = state.selectedGuideline
+  if (!selected || (selected.scope === 'glyph' && selected.glyphId !== glyphId))
+    return null
+  const guide = findGuideline(state, glyphId, selected)
+  return guide && !guide.locked ? { ref: selected, guide } : null
+}
 
 const selectGuide = (state: GlobalState, guide: SelectedGuideline | null) => {
-  state.selectedGuideline = guide
+  state.selectedGuideline = guide && {
+    ...guide,
+    ownerId: guide.ownerId ?? findOwner(state, guide.glyphId, guide.scope)?.id,
+  }
   if (!guide) return
   // Delete has to mean the guide, not nodes selected before it.
   state.selectedNodeIds = []
@@ -86,10 +104,11 @@ const appendGuideline = (
 const removeGuideline = (
   state: GlobalState,
   glyphId: string,
-  { scope, id }: GuidelineRef
+  ref: GuidelineRef
 ) => {
+  const { scope, id } = ref
   const owner = findOwner(state, glyphId, scope)
-  const guide = findGuideline(state, glyphId, { scope, id })
+  const guide = findGuideline(state, glyphId, ref)
   if (!owner || !guide) return null
   owner.guidelines = owner.guidelines!.filter((item) => item.id !== id)
   state.selectedGuideline = null
@@ -118,6 +137,11 @@ export const buildGuidelineActions = (set: ImmerSet) => ({
       selectGuide(state, guide)
     }),
 
+  requestGuideline: (request: GuidelineRequest | null) =>
+    set((state) => {
+      state.guidelineRequest = request
+    }),
+
   addGuideline: (
     glyphId: string,
     scope: GuidelineScope,
@@ -131,15 +155,15 @@ export const buildGuidelineActions = (set: ImmerSet) => ({
 
   updateGuideline: (
     glyphId: string,
-    { scope, id }: GuidelineRef,
+    ref: GuidelineRef,
     changes: GuidelineChanges
   ) =>
     set((state) => {
-      const guide = findGuideline(state, glyphId, { scope, id })
+      const guide = findGuideline(state, glyphId, ref)
       const keys = Object.keys(changes) as Array<keyof GuidelineChanges>
       if (!guide || keys.every((key) => guide[key] === changes[key])) return
       Object.assign(guide, changes)
-      markDirty(state, glyphId, scope)
+      markDirty(state, glyphId, ref.scope)
     }),
 
   deleteGuideline: (glyphId: string, guide: GuidelineRef) =>
@@ -150,16 +174,30 @@ export const buildGuidelineActions = (set: ImmerSet) => ({
   deleteSelectedGuideline: (glyphId: string) => {
     let isDeleted = false
     set((state) => {
-      const selected = state.selectedGuideline
-      if (
-        !selected ||
-        (selected.scope === 'glyph' && selected.glyphId !== glyphId)
+      const selected = findSelectedMovable(state, glyphId)
+      isDeleted = Boolean(
+        selected && removeGuideline(state, glyphId, selected.ref)
       )
-        return
-      if (findGuideline(state, glyphId, selected)?.locked) return
-      isDeleted = Boolean(removeGuideline(state, glyphId, selected))
     })
     return isDeleted
+  },
+
+  nudgeSelectedGuideline: (glyphId: string, dx: number, dy: number) => {
+    let isMoved = false
+    set((state) => {
+      const selected = findSelectedMovable(state, glyphId)
+      if (!selected) return
+      const { guide, ref } = selected
+      const direction = getGuidelineDirection(guide.angle)
+      const x = direction === 'horizontal' ? 0 : dx
+      const y = direction === 'vertical' ? 0 : dy
+      isMoved = x !== 0 || y !== 0
+      if (!isMoved) return
+      guide.x += x
+      guide.y += y
+      markDirty(state, glyphId, ref.scope)
+    })
+    return isMoved
   },
 
   toggleGuidelineScope: (glyphId: string, ref: GuidelineRef) =>

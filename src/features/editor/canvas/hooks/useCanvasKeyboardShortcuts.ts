@@ -117,6 +117,14 @@ const NUDGES: Record<string, [dx: number, dy: number]> = {
   ArrowDown: [0, -1],
 }
 
+const nudgeGuideline = (glyphId: string, event: KeyboardEvent) => {
+  const step = event.shiftKey ? 10 : 1
+  const [dx, dy] = NUDGES[event.key]!
+  return useStore
+    .getState()
+    .nudgeSelectedGuideline(glyphId, dx * step, dy * step)
+}
+
 const EDITING_KEYS = new Set([
   'ArrowLeft',
   'ArrowRight',
@@ -154,8 +162,13 @@ export function useCanvasKeyboardShortcuts({
     // A press on the canvas does not move the focus by itself.
     const handlePointerDown = (event: PointerEvent) => {
       const focused = document.activeElement
-      if (event.target === canvasRef.current && isInSlider(focused)) {
-        ;(focused as HTMLElement).blur()
+      if (
+        event.target === canvasRef.current &&
+        focused instanceof HTMLElement &&
+        // The text tool types into it.
+        !focused.dataset.kumikoHiddenTextInput
+      ) {
+        focused.blur()
       }
     }
     window.addEventListener('pointerdown', handlePointerDown, true)
@@ -330,6 +343,15 @@ export function useCanvasKeyboardShortcuts({
         const step = event.shiftKey ? 10 : 1
         const [dx, dy] = NUDGES[event.key]!
         nudgeSelectedNodes(dx * step, dy * step)
+      } else if (
+        canEdit &&
+        event.key in NUDGES &&
+        activeEditorGlyphId &&
+        activeToolId === 'pointer' &&
+        nudgeGuideline(activeEditorGlyphId, event)
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
       } else if (event.key === ' ' && !event.repeat) {
         event.preventDefault()
         if (!temporaryToolRef.current) {

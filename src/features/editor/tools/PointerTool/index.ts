@@ -1,5 +1,6 @@
 // 指標工具 - 節點、線段與框選互動
 
+import { isSameGuideline } from '@/domain'
 import {
   BaseTool,
   type EventStream,
@@ -136,7 +137,11 @@ export class PointerTool extends BaseTool {
   // Null when there is none, or when it is locked.
   private findMovableGuide(point: Point, hit: HitTestResult) {
     const guide = this.findGuide(point, hit)
-    return guide?.locked ? null : guide
+    // A marquee can start inside a contour.
+    const isInTheWay =
+      hit.type === 'contour-interior' &&
+      !isSameGuideline(this.sceneModel.selectedGuideline, guide)
+    return guide?.locked || isInTheWay ? null : guide
   }
 
   async handleDrag(
@@ -199,13 +204,13 @@ export class PointerTool extends BaseTool {
       }
     }
 
-    if (this.sceneModel.selectedGuideline) {
-      this.sceneController.onSelectGuideline?.(null)
-    }
     const guide =
       transformHandle || selectionMode !== 'replace'
         ? null
         : this.findMovableGuide(point, hit)
+    if (this.sceneModel.selectedGuideline && !guide) {
+      this.sceneController.onSelectGuideline?.(null)
+    }
     if (guide) {
       this.sceneController.setSelection(new Set())
       this.sceneController.setSelectedPathHit(undefined)
@@ -213,6 +218,7 @@ export class PointerTool extends BaseTool {
       this.sceneController.onSelectGuideline?.({
         scope: guide.scope,
         id: guide.id,
+        ownerId: guide.ownerId,
       })
       await dragGuide({
         guide,
@@ -493,6 +499,7 @@ export class PointerTool extends BaseTool {
       this.sceneController.onSelectGuideline?.({
         scope: guide.scope,
         id: guide.id,
+        ownerId: guide.ownerId,
       })
     }
   }

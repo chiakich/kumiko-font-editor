@@ -94,6 +94,7 @@ export class SceneController {
   private readonly boundHandlePointerDown = this.handlePointerDown.bind(this)
   private readonly boundHandlePointerMove = this.handlePointerMove.bind(this)
   private readonly boundHandlePointerUp = this.handlePointerUp.bind(this)
+  private readonly boundHandlePointerLeave = this.handlePointerLeave.bind(this)
   private readonly boundHandleDoubleClick = this.handleDoubleClick.bind(this)
   private readonly boundPreventContextMenu = (event: MouseEvent) => {
     event.preventDefault()
@@ -246,6 +247,7 @@ export class SceneController {
     canvas.addEventListener('pointermove', this.boundHandlePointerMove)
     canvas.addEventListener('pointerup', this.boundHandlePointerUp)
     canvas.addEventListener('pointercancel', this.boundHandlePointerUp)
+    canvas.addEventListener('pointerleave', this.boundHandlePointerLeave)
     canvas.addEventListener('dblclick', this.boundHandleDoubleClick)
     canvas.addEventListener('contextmenu', this.boundPreventContextMenu)
   }
@@ -256,11 +258,18 @@ export class SceneController {
     canvas.removeEventListener('pointermove', this.boundHandlePointerMove)
     canvas.removeEventListener('pointerup', this.boundHandlePointerUp)
     canvas.removeEventListener('pointercancel', this.boundHandlePointerUp)
+    canvas.removeEventListener('pointerleave', this.boundHandlePointerLeave)
     canvas.removeEventListener('dblclick', this.boundHandleDoubleClick)
     canvas.removeEventListener('contextmenu', this.boundPreventContextMenu)
     this.touchGesture.reset()
     this._eventStream?.end()
     this._eventStream = null
+  }
+
+  private handlePointerLeave() {
+    if (!this.sceneModel.hoveredGuideline) return
+    this.sceneModel.hoveredGuideline = null
+    this.canvasController.requestUpdate()
   }
 
   private handlePointerDown(event: PointerEvent) {

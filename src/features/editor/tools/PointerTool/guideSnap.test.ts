@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { getDistanceToGuideline } from '@/domain'
+import { getDistanceToGuideline, type GuidelinePlace } from '@/domain'
 import { snapToGuides } from '@/features/editor/tools/PointerTool/guideSnap'
+import { getSnappedDelta } from '@/features/editor/tools/PointerTool/snap'
 
 const horizontal = { x: 0, y: 380, angle: 0 }
 const vertical = { x: 500, y: 0, angle: 90 }
@@ -109,4 +110,30 @@ describe('snapToGuides', () => {
       })
     ).toBeNull()
   })
+})
+
+it('puts a node that has decimals exactly on guides and other nodes', () => {
+  const node = { x: 100.5, y: 100.5, type: 'onCurve' as const }
+  const other = { x: 300, y: 900, type: 'onCurve' as const, index: 1 }
+  const snapTo = (guidelines: GuidelinePlace[]) => {
+    const { x, y } = getSnappedDelta(
+      { iterPoints: () => [{ ...node, index: 0 }, other].values() as never },
+      {
+        activePointIndices: [0],
+        mode: 'point-drag',
+        pathSnapshot: new Map([[0, node]]),
+        magnification: 1,
+        dx: 197,
+        dy: 277,
+        guidelines,
+      }
+    )
+    return { x: node.x + x, y: node.y + y }
+  }
+  expect(snapTo([horizontal])).toEqual({ x: 300, y: 380 })
+  // The slanted one leaves the other axis in whole steps.
+  const slope = { x: 297, y: 380, angle: 80 }
+  const end = snapTo([horizontal, slope])
+  expect(end.y).toBe(380)
+  expect(Number.isInteger(end.x - node.x)).toBe(true)
 })

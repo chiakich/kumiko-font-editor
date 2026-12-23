@@ -72,7 +72,11 @@ export const dragGuide = async ({
   controller: SceneControllerInterface
   canvas: CanvasController
 }) => {
-  const ref: GuidelineRef = { scope: guide.scope, id: guide.id }
+  const ref: GuidelineRef = {
+    scope: guide.scope,
+    id: guide.id,
+    ownerId: guide.ownerId,
+  }
   // Counted on the screen, so that a close look allows small moves.
   const threshold = 3 / canvas.magnification
   const glyphId = model.glyph?.glyphId

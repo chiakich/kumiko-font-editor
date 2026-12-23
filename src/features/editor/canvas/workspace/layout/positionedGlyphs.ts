@@ -68,12 +68,13 @@ const pruneStaleLayerGeometryCache = (
 }
 
 const toGuidelineData = (
-  guidelines: GlyphGuideline[] | undefined,
+  owner: { id: string; guidelines?: GlyphGuideline[] } | null,
   scope: GuidelineScope
 ): GuidelineData[] =>
-  (guidelines ?? []).map(({ id, x, y, angle, locked, name }) => ({
+  (owner?.guidelines ?? []).map(({ id, x, y, angle, locked, name }) => ({
     scope,
     id,
+    ownerId: owner!.id,
     x,
     y,
     angle,
@@ -349,7 +350,7 @@ export const buildPositionedGlyphs = ({
             path2d,
           })
         }
-        guidelines = toGuidelineData(activeLayer.guidelines, 'glyph')
+        guidelines = toGuidelineData(activeLayer, 'glyph')
 
         if (!resolvedLayer.isInterpolated) {
           layerGeometryCache.set(cacheKey, {
@@ -369,10 +370,9 @@ export const buildPositionedGlyphs = ({
         editorActiveGlyphIndex < run.sourceStartIndex + run.sourceLength
       const isEditing =
         !resolvedLayer.isInterpolated && activeToolId !== 'text' && isAtCursor
-      const fontGuidelines = isEditing
+      const guidelineSource = isEditing
         ? findGuidelineSource(fontData, activeLayer, kerningMasterId)
-            ?.guidelines
-        : undefined
+        : null
       const positionedGlyph: PositionedGlyph = {
         glyph: {
           path: varPath,
@@ -383,7 +383,7 @@ export const buildPositionedGlyphs = ({
           previousAdvanceEndX,
           components,
           guidelines: showGuidelines
-            ? [...toGuidelineData(fontGuidelines, 'font'), ...guidelines]
+            ? [...toGuidelineData(guidelineSource, 'font'), ...guidelines]
             : [],
           flattenedPath2d: undefined,
           closedContoursPath2d: undefined,
