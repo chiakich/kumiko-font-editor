@@ -271,6 +271,27 @@ it.each(['new', 'stored'])(
   }
 )
 
+it.each(['pull', 'quick switch', 'full switch'])(
+  'takes the guides of a UFO opened alone after a %s',
+  async (way) => {
+    const id = `alone-${way}`
+    const changed = {
+      [LIGHT]: info('Light', CENTRE.replace('380', '999')),
+    }
+    const project = await setup(id, changed, ALONE)
+    if (way === 'pull') {
+      heads.set('owner/repo:main', await project.commit(changed, project.base))
+      await project.pull()
+    } else {
+      await project.switchTo('other', way === 'full switch')
+    }
+    expect(await guidesOf(id, 'Light')).toMatchObject([{ y: 999 }])
+    await touch(id, 'Light')
+    const sent = await project.filesAt(await project.send())
+    expect(sent[LIGHT]).toBe(changed[LIGHT])
+  }
+)
+
 it.each([true, false])(
   'does not give a master the guides of the first one (changed itself: %s)',
   (isTaken) => {

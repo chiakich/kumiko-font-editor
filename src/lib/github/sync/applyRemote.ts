@@ -61,6 +61,7 @@ import {
 } from '@/lib/fontFormats/designspaceSubstitutes'
 import type { UfoGlyphRecord } from '@/lib/fontFormats/ufoTypes'
 import { buildKerningGroupMaps } from '@/lib/kerning/resolveKerning'
+import { findMasterOfUfo } from '@/font/fontGuidelines'
 import { listSourcesWithKerning } from '@/font/layerSources'
 import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
@@ -168,7 +169,12 @@ const takePulledGuidelines = (
 ) => {
   const next = { ...sources }
   for (const source of listSourcesWithKerning(sources)) {
-    const fontinfo = getTakenFontInfo(getSourceUfoId(source))
+    const { openedUfoId } = source
+    const isOpenedAlone =
+      openedUfoId && findMasterOfUfo(sources, openedUfoId) === source
+    const fontinfo = getTakenFontInfo(
+      isOpenedAlone ? openedUfoId : getSourceUfoId(source)
+    )
     if (!fontinfo) continue
     next[source.id] = {
       ...source,
