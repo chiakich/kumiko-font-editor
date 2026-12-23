@@ -25,6 +25,18 @@ const masterLayerId = (glyph: GlyphData): string =>
   Object.keys(glyph.layers ?? {})[0] ??
   'public.default'
 
+const masterLayerIdOf = (glyph: GlyphData, layer?: GlyphLayerData): string => {
+  const masterId =
+    layer?.type === 'master' ? layer.id : layer?.associatedMasterId
+  return (
+    Object.values(glyph.layers ?? {}).find(
+      ({ id, type, associatedMasterId }) =>
+        type === 'master' &&
+        (id === masterId || associatedMasterId === masterId)
+    )?.id ?? masterLayerId(glyph)
+  )
+}
+
 // Content is deep-copied so a new layer never shares mutable arrays.
 const clone = <T>(value: T): T => structuredClone(value)
 
@@ -44,8 +56,8 @@ const emptyContent = (): LayerContent => ({
   metrics: { lsb: 0, rsb: 0, width: 0 },
 })
 
-const masterContent = (glyph: GlyphData): LayerContent => {
-  const master = glyph.layers?.[masterLayerId(glyph)]
+const masterContent = (glyph: GlyphData, masterId: string): LayerContent => {
+  const master = glyph.layers?.[masterId]
   return master ? contentOf(master) : emptyContent()
 }
 
@@ -105,13 +117,17 @@ export const createBackupLayer = (
   name: string
 ): GlyphData => {
   const id = uniqueLayerId(name, glyph)
+  const masterId = masterLayerIdOf(
+    glyph,
+    glyph.layers?.[glyph.activeLayerId ?? '']
+  )
   const layers = { ...(glyph.layers ?? {}) }
   layers[id] = {
     id,
     name: id,
     type: 'backup',
-    associatedMasterId: masterLayerId(glyph),
-    ...masterContent(glyph),
+    associatedMasterId: masterId,
+    ...masterContent(glyph, masterId),
   }
   return { ...glyph, layers, layerOrder: [...(glyph.layerOrder ?? []), id] }
 }
@@ -131,7 +147,7 @@ export const duplicateLayer = (
     id,
     name: id,
     type: 'backup',
-    associatedMasterId: masterLayerId(glyph),
+    associatedMasterId: masterLayerIdOf(glyph, source),
     ...contentOf(source),
   }
   return { ...glyph, layers, layerOrder: [...(glyph.layerOrder ?? []), id] }
@@ -153,7 +169,7 @@ export const deleteBackupLayer = (
     ...glyph,
     activeLayerId:
       glyph.activeLayerId === layerId
-        ? masterLayerId(glyph)
+        ? masterLayerIdOf(glyph, layer)
         : glyph.activeLayerId,
     layers,
     layerOrder,
@@ -201,7 +217,7 @@ export const promoteBackupToMaster = (
   if (!backup || backup.type === 'master') {
     return glyph
   }
-  const masterId = masterLayerId(glyph)
+  const masterId = masterLayerIdOf(glyph, backup)
   const master = glyph.layers?.[masterId]
   const newId = uniqueLayerId(newBackupName, glyph, backupId)
   const layers = { ...glyph.layers }
@@ -219,7 +235,7 @@ export const promoteBackupToMaster = (
     id: masterId,
     name: master?.name ?? masterId,
     type: 'master',
-    associatedMasterId: masterId,
+    associatedMasterId: master?.associatedMasterId ?? masterId,
     ...contentOf(backup),
   }
   const layerOrder = (glyph.layerOrder ?? []).map((id) =>

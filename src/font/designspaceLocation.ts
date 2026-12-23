@@ -1,4 +1,5 @@
 import type { FontAxis, FontData, GlyphData, GlyphLayerData } from '@/domain'
+import { getGlyphLayer } from '@/domain/glyphLayer'
 import {
   mapAxesFromUserSpaceToSourceSpace,
   mapBackward,
@@ -235,6 +236,19 @@ export const isInterpolatedGlyphLocation = (
   }
 
   return glyph ? !getGlyphMasterLayerForSource(glyph, sourceId) : false
+}
+
+// A backup is shown in place of the master at the edit location.
+export const getShownLayer = (
+  glyph: GlyphData | null | undefined,
+  selectedLayerId: string | null,
+  sourceId: string | null
+): GlyphLayerData | null => {
+  const selected = glyph?.layers?.[selectedLayerId ?? '']
+  if (!sourceId || (selected && (selected.type ?? 'master') !== 'master')) {
+    return selected ?? getGlyphLayer(glyph ?? undefined, null)
+  }
+  return getGlyphMasterLayerForSource(glyph, sourceId)
 }
 
 export const isInterpolatedEditLocation = (

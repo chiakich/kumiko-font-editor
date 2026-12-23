@@ -35,7 +35,7 @@ import {
   type SelectionNode,
   type TransformOrigin,
 } from '@/features/common/transform/utils/transformGeometry'
-import { activeLayer } from '@/domain'
+import { getShownLayer } from '@/font/designspaceLocation'
 import { useStore } from '@/store'
 
 interface BatchTransformCardProps {
@@ -55,6 +55,7 @@ export function BatchTransformCard({
 }: BatchTransformCardProps) {
   const { t } = useTranslation()
   const glyphs = useStore((state) => state.fontData?.glyphs)
+  const activeMasterId = useStore((state) => state.activeMasterId)
   const applyBatchNodePositions = useStore(
     (state) => state.applyBatchNodePositions
   )
@@ -89,12 +90,12 @@ export function BatchTransformCard({
     }
 
     const batch = selectedGlyphIds.flatMap((glyphId) => {
-      const glyph = glyphs[glyphId]
-      if (!glyph) {
+      const layer = getShownLayer(glyphs[glyphId], null, activeMasterId)
+      if (!layer) {
         return []
       }
 
-      const nodes = getAllNodes(activeLayer(glyph).paths)
+      const nodes = getAllNodes(layer.paths)
       const bounds = getSelectionBounds(nodes)
       if (!bounds) {
         return []

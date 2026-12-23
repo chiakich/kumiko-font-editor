@@ -369,7 +369,6 @@ export function useRightPanelModel() {
     handleNodeTypeChange,
     handleOutlineOffset,
     handlePathOperation,
-    setSelectedLayerId,
     setWorkspaceView,
   }
 }

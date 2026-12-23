@@ -1,13 +1,12 @@
 import { VarPackedPath } from '@/font/VarPackedPath'
 import {
   findSourceIdAtLocation,
-  getGlyphMasterLayerForSource,
+  getShownLayer,
   isInterpolatedGlyphLocation,
 } from '@/font/designspaceLocation'
 import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
 import {
   getEffectiveNodeType,
-  getGlyphLayer,
   getNodeSegmentType,
   isOffCurveNode,
   type FontData,
@@ -90,7 +89,8 @@ const resolveGlyphLayerForLocation = (
   fontData: FontData,
   glyphId: string,
   selectedLayerId: string | null,
-  editLocation: Record<string, number>
+  editLocation: Record<string, number>,
+  isActive: boolean
 ): ResolvedLayer | null => {
   const glyph = fontData.glyphs[glyphId]
   if (!glyph) {
@@ -121,14 +121,11 @@ const resolveGlyphLayerForLocation = (
   }
 
   const sourceId = findSourceIdAtLocation(fontData, editLocation)
-  if (sourceId) {
-    const layer = getGlyphMasterLayerForSource(glyph, sourceId)
-    return layer
-      ? { layer, cacheKey: `${glyphId}:${layer.id}`, isInterpolated: false }
-      : null
-  }
-
-  const layer = getGlyphLayer(glyph, selectedLayerId)
+  const layer = getShownLayer(
+    glyph,
+    sourceId && !isActive ? null : selectedLayerId,
+    sourceId
+  )
   return layer
     ? { layer, cacheKey: `${glyphId}:${layer.id}`, isInterpolated: false }
     : null
@@ -152,7 +149,8 @@ const buildComponentPath2D = (
     fontData,
     componentGlyphId,
     selectedLayerId,
-    editLocation
+    editLocation,
+    false
   )
   const sourceLayer = resolvedLayer?.layer
   if (!sourceGlyph || !sourceLayer) {
@@ -238,7 +236,8 @@ export const buildPositionedGlyphs = ({
         fontData,
         run.glyphId,
         selectedLayerId,
-        editLocation
+        editLocation,
+        run.glyphId === editorGlyphIds[editorActiveGlyphIndex]
       )
       const activeLayer = resolvedLayer?.layer
       if (!glyph || !activeLayer) {

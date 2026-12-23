@@ -13,6 +13,7 @@ import {
   markGlyphsDirty,
   markProjectDirty,
 } from '@/store/dirtyState'
+import { activateShownLayer } from '@/store/shownLayer'
 import type { GlobalState } from '@/store/types'
 
 interface Change<T> {
@@ -147,6 +148,8 @@ const applyStep = (
     ),
     glyphs,
   }
+
+  activateShownLayer(state, state.fontData)
 
   markGlyphsDeleted(state, deleted)
   markGlyphsAdded(state, added)

@@ -123,7 +123,7 @@ export function EditorRightPanel() {
                     onDeleteGlyph={panel.handleDeleteGlyph}
                     onEnterEditor={() => panel.setWorkspaceView('editor')}
                     onGlyphColorChange={panel.handleGlyphColorChange}
-                    onLayerChange={panel.setSelectedLayerId}
+                    onLayerChange={panel.selectLayer}
                   />
 
                   <LayerListCard
