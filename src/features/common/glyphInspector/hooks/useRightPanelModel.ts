@@ -12,6 +12,7 @@ import {
   type NodeType,
 } from '@/domain'
 import { deleteGlyphsWithUndo } from '@/features/common/glyphInspector/utils/deleteGlyphs'
+import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore } from '@/store'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
 import { useGitHubCommitFlow } from '@/features/common/glyphInspector/hooks/useGitHubCommitFlow'
@@ -230,13 +231,15 @@ export function useRightPanelModel() {
     })
   }
 
-  const handleGlyphColorChange = (color: KumikoColor | null) => {
-    if (!glyph) {
-      return
-    }
+  const handleGlyphColorChange = useStableCallback(
+    (color: KumikoColor | null) => {
+      if (!glyph) {
+        return
+      }
 
-    setGlyphColor(glyph.id, color)
-  }
+      setGlyphColor(glyph.id, color)
+    }
+  )
 
   const handleConvertSelectedSegment = () => {
     if (

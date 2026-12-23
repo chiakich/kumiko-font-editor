@@ -1,3 +1,4 @@
+import { isClosedDialog } from '@/features/common/isClosedDialog'
 import {
   Avatar,
   Box,
@@ -10,7 +11,7 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitHubForkStatus, GitHubViewer } from '@/lib/github/githubAuth'
 import type { GitHubSyncTarget } from '@/lib/github/sync/types'
@@ -89,7 +90,15 @@ export interface GitHubCommitModalProps {
 
 const shortSha = (sha: string | null) => (sha ? sha.slice(0, 7) : null)
 
-export function GitHubCommitModal({
+// While the version is switched, a dialog of its own blocks the page.
+const isUnchangedWhileClosed = (
+  before: GitHubCommitModalProps,
+  after: GitHubCommitModalProps
+) =>
+  isClosedDialog(before, after) &&
+  before.isSwitchingGitBranch === after.isSwitchingGitBranch
+
+export const GitHubCommitModal = memo(function GitHubCommitModal({
   isOpen,
   onClose,
   projectId,
@@ -587,4 +596,4 @@ export function GitHubCommitModal({
       </Portal>
     </Dialog.Root>
   )
-}
+}, isUnchangedWhileClosed)

@@ -1,3 +1,5 @@
+import { memo } from 'react'
+import { isClosedDialog } from '@/features/common/isClosedDialog'
 import { Stack, Field, Dialog, Portal } from '@chakra-ui/react'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -23,7 +25,10 @@ interface AppSettingsModalProps {
   onClose: () => void
 }
 
-export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
+export const AppSettingsModal = memo(function AppSettingsModal({
+  isOpen,
+  onClose,
+}: AppSettingsModalProps) {
   const { i18n, t } = useTranslation()
   const activeLanguage = i18n.resolvedLanguage ?? i18n.language
   const glyphColorLabelDisplayMode = useGlyphColorLabelDisplayMode()
@@ -129,4 +134,4 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
       </Portal>
     </Dialog.Root>
   )
-}
+}, isClosedDialog)

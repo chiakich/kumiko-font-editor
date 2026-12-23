@@ -27,7 +27,7 @@ import {
 import { retrySave } from '@/features/common/projectUpdates/projectBroadcastUpdates'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { useStore } from '@/store'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export interface GitStatusIndicator {
@@ -50,7 +50,7 @@ interface ProjectControlActionsProps {
   onOpenQualityCheckModal: () => void
 }
 
-export function ProjectControlActions({
+export const ProjectControlActions = memo(function ProjectControlActions({
   hasGitHubSource,
   gitStatus,
   versionMenu,
@@ -433,4 +433,4 @@ export function ProjectControlActions({
       />
     </>
   )
-}
+})

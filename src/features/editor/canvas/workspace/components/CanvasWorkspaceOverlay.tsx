@@ -1,5 +1,6 @@
 import { Box, Button, Flex, HStack } from '@chakra-ui/react'
 import { NavArrowLeft, NavArrowRight } from 'iconoir-react'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { AVAILABLE_TOOLS } from '@/features/editor/canvas/workspace/types'
@@ -25,7 +26,7 @@ interface CanvasWorkspaceOverlayProps {
   onUndo: () => void
 }
 
-export function CanvasWorkspaceOverlay({
+export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
   activeToolId,
   brushSettings,
   canRedo,
@@ -137,4 +138,4 @@ export function CanvasWorkspaceOverlay({
       </Flex>
     </>
   )
-}
+})

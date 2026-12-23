@@ -1,3 +1,4 @@
+import { createAnalysisSender } from '@/lib/qualityCheck/analysisTransfer'
 import { runPopulationAnalysis } from '@/lib/qualityCheck/populationAnalysis'
 import { getDefaultRadarReferenceData } from '@/lib/qualityCheck/radarReferenceData'
 import { getSemanticStructureData } from '@/lib/qualityCheck/semanticStructure'
@@ -29,6 +30,7 @@ interface SyncGlyphsMessage {
 }
 
 const heldGlyphs: ResolvedFont['glyphs'] = {}
+const splitAnalysis = createAnalysisSender()
 
 self.onmessage = async (
   event: MessageEvent<AnalyzeMessage | SyncGlyphsMessage>
@@ -54,7 +56,12 @@ self.onmessage = async (
       resolvedReferenceData,
       semanticStructure.partLayoutsByCharacter
     )
-    post({ type: 'analysis-success', payload: { requestId, analysis } })
+    const { frame, parts } = splitAnalysis(analysis)
+    post({ type: 'analysis-frame', payload: { requestId, analysis: frame } })
+    for (const part of parts) {
+      post({ type: 'analysis-part', payload: { requestId, part } })
+    }
+    post({ type: 'analysis-success', payload: { requestId } })
   } catch (error) {
     post({
       type: 'analysis-error',
