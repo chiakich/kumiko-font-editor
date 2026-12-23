@@ -5,7 +5,7 @@ import {
   parsePointSelection,
   pointSelectionKey,
 } from '@/lib/glyph/glyphSelection'
-import { along, leftOf } from '@/lib/strokes/strokeSides'
+import { along, leftOf } from '@/lib/strokes/sides'
 import { getStroke, type Stroke } from '@/lib/strokes/stroke'
 import {
   findMiddle,

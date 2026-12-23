@@ -555,7 +555,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         node.x = Math.round(update.newPos.x)
         node.y = Math.round(update.newPos.y)
       }
-      placeStrokes(state, layer, strokes)
+      placeStrokes(state, glyph, layer, strokes)
       recomputeGlyphSidebearings(layer)
       markGlyphDirty(state, glyphId)
     }),
@@ -574,7 +574,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       for (const { glyphId, updates } of batch) {
         const glyph = state.fontData?.glyphs[glyphId]
         const layer = getBatchLayer(glyph, state.activeMasterId)
-        if (!layer) {
+        if (!glyph || !layer) {
           continue
         }
 
@@ -588,7 +588,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
           node.x = Math.round(update.newPos.x)
           node.y = Math.round(update.newPos.y)
         }
-        placeStrokes(state, layer, strokes)
+        placeStrokes(state, glyph, layer, strokes)
         recomputeGlyphSidebearings(layer)
         markGlyphDirty(state, glyphId)
       }

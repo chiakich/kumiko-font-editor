@@ -1,3 +1,5 @@
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
+import { readStroke } from '@/lib/strokes/stroke'
 import '@/lib/registerPaper'
 import { describe, it, expect } from 'vitest'
 import {
@@ -74,4 +76,37 @@ describe('buildCopiedMasterLayer', () => {
     expect(Math.min(...xs)).toBeLessThan(0)
     expect(Math.max(...xs)).toBeGreaterThan(100)
   })
+
+  it.each(['square', 'round'] as const)(
+    'gives a stroke with a %s end more weight and the same points',
+    (cut) => {
+      const path = drawStroke(
+        { id: 'stroke', closed: true, nodes: [] },
+        {
+          line: [
+            { x: 300, y: 700, kind: 'oncurve' },
+            { x: 300, y: 300, kind: 'offcurve' },
+            { x: 200, y: 100, kind: 'offcurve' },
+            { x: 20, y: 0, kind: 'oncurve' },
+          ],
+          weight: { x: 60, y: 40 },
+          cut,
+          startWeight: 100,
+          endWeight: 100,
+        },
+        'cubic'
+      )!
+      const layer = buildCopiedMasterLayer(
+        source,
+        { ...base, paths: [path, ...base.paths] },
+        20
+      )
+      expect(layer.paths[0]!.nodes.map(({ id, kind }) => [id, kind])).toEqual(
+        path.nodes.map(({ id, kind }) => [id, kind])
+      )
+      expect(readStroke(layer.paths[0]!)?.weight).toEqual({ x: 100, y: 80 })
+      const xs = layer.paths[1]!.nodes.map((node) => node.x)
+      expect(Math.max(...xs)).toBeGreaterThan(100)
+    }
+  )
 })

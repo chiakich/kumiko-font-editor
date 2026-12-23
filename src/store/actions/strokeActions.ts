@@ -1,8 +1,12 @@
 import { current, original } from 'immer'
 import type { StateCreator } from 'zustand'
-import type { GlyphLayerData, PathData } from '@/domain'
+import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { generateId, recomputeGlyphSidebearings } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer } from '@/domain/glyphLayer'
+import { isMasterLayer } from '@/lib/glyph/masterLayers'
+import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
+import { emboldenPaths } from '@/lib/strokes/emboldenPaths'
+import { drawAlike, findTwin } from '@/lib/strokes/alikeStrokes'
 import {
   drawStroke,
   followMove,
@@ -76,16 +80,93 @@ export const listMovedStrokes = (
   })
 }
 
+const replacePath = (layer: GlyphLayerData, path: PathData) => {
+  layer.paths[layer.paths.findIndex(({ id }) => id === path.id)] = path
+}
+
+// A bold master can need points that a light one does not, so both get them.
+const matchMasters = (
+  state: GlobalState,
+  glyph: GlyphData,
+  layer: GlyphLayerData,
+  pathIds: string[]
+) => {
+  if (pathIds.length === 0 || !isMasterLayer(layer)) return
+  const kind = getOutlineKind(state, layer)
+  const others = Object.values(glyph.layers ?? {}).filter(
+    (other) =>
+      other.id !== layer.id &&
+      isMasterLayer(other) &&
+      other.paths.some(({ stroke }) => stroke) &&
+      getOutlineKind(state, other) === kind
+  )
+  if (others.length === 0) return
+  const { paths } = current(layer)
+  for (const path of paths.filter(({ id }) => pathIds.includes(id))) {
+    const twins = others.flatMap((other) => {
+      const twin = findTwin(paths, path, current(other).paths)
+      return twin ? [{ layer: other, path: twin }] : []
+    })
+    const changes = drawAlike(
+      path,
+      twins.map((twin) => twin.path),
+      kind
+    )
+    const own = changes.get(path)
+    if (own) {
+      replacePath(layer, own)
+      reselectPath(state, own)
+    }
+    for (const twin of twins) {
+      const next = changes.get(twin.path)
+      if (!next) continue
+      replacePath(twin.layer, next)
+      recomputeGlyphSidebearings(twin.layer)
+    }
+  }
+}
+
 export const placeStrokes = (
   state: GlobalState,
+  glyph: GlyphData,
   layer: GlyphLayerData,
   strokes: PathData[]
 ) => {
   for (const stroke of strokes) {
-    const index = layer.paths.findIndex(({ id }) => id === stroke.id)
-    layer.paths[index] = stroke
+    replacePath(layer, stroke)
     reselectPath(state, stroke)
   }
+  matchMasters(
+    state,
+    glyph,
+    layer,
+    strokes.map(({ id }) => id)
+  )
+}
+
+// Tells whether anything changed, and whether points have other ids now.
+export const emboldenLayer = (
+  state: GlobalState,
+  glyph: GlyphData,
+  layer: GlyphLayerData,
+  distance: number,
+  options: OutlineOffsetOptions
+) => {
+  const before = current(layer.paths)
+  const kind = before.some(({ stroke }) => stroke)
+    ? getOutlineKind(state, layer)
+    : 'cubic'
+  const { paths, rebuilt, strokes } = emboldenPaths(
+    before,
+    distance,
+    options,
+    kind
+  )
+  if (paths === before && strokes.length === 0) return null
+  if (paths !== before) layer.paths = paths
+  placeStrokes(state, glyph, layer, strokes)
+  recomputeGlyphSidebearings(layer)
+  return { rebuilt }
 }
 
 export const buildStrokeActions = (set: ImmerSet) => ({
@@ -118,14 +199,14 @@ export const buildStrokeActions = (set: ImmerSet) => ({
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
       const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
-      if (!layer) return
+      if (!glyph || !layer) return
       const kind = getOutlineKind(state, layer)
       const strokes = updates.flatMap(({ pathId, stroke }) => {
         const path = layer.paths.find(({ id }) => id === pathId)
         return (path && drawStroke(current(path), stroke, kind)) ?? []
       })
       if (strokes.length === 0) return
-      placeStrokes(state, layer, strokes)
+      placeStrokes(state, glyph, layer, strokes)
       recomputeGlyphSidebearings(layer)
       markGlyphDirty(state, glyphId)
     }),
@@ -141,7 +222,8 @@ export const buildStrokeActions = (set: ImmerSet) => ({
       const glyph = state.fontData?.glyphs[glyphId]
       const source = glyph?.layers?.[layerId]
       if (!glyph || !source) return
-      const strokes = current(source).paths.filter(
+      const { paths } = current(source)
+      const strokes = paths.filter(
         (path) => pathIds.includes(path.id) && hasOwnOutline(path)
       )
       let didChange = false
@@ -150,25 +232,26 @@ export const buildStrokeActions = (set: ImmerSet) => ({
         if (!layer || otherId === layerId) continue
         const kind = getOutlineKind(state, layer)
         for (const path of strokes) {
-          const index = layer.paths.findIndex(({ id }) => id === path.id)
-          const old =
-            index < 0 ? null : readStroke(current(layer).paths[index]!)
+          const old = findTwin(paths, path, current(layer).paths)
+          const own = old && readStroke(old)
           // An outline that was made from it by hand is not thrown away.
-          if (index >= 0 && !old) continue
+          if (old && !own) continue
           const stroke = readStroke(path)!
-          const weight = old?.weight ?? {
+          const weight = own?.weight ?? {
             x: Math.max(1, Math.round(stroke.weight.x * ratio.x)),
             y: Math.max(1, Math.round(stroke.weight.y * ratio.y)),
           }
-          const drawn = drawStroke(path, { ...stroke, weight }, kind)
+          const drawn = drawStroke(old ?? path, { ...stroke, weight }, kind)
           if (!drawn) continue
-          if (index < 0) layer.paths.push(drawn)
-          else layer.paths[index] = drawn
+          if (old) replacePath(layer, drawn)
+          else layer.paths.push(drawn)
           recomputeGlyphSidebearings(layer)
           didChange = true
         }
       }
-      if (didChange) markGlyphDirty(state, glyphId)
+      if (!didChange) return
+      matchMasters(state, glyph, source, pathIds)
+      markGlyphDirty(state, glyphId)
     }),
 
   // The outline stays as it is.

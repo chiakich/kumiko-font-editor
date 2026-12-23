@@ -10,6 +10,8 @@ interface StrokeNumberProps {
   min: number
   max: number
   onChange: (value: number) => void
+  onUndo: () => void
+  onRedo: () => void
 }
 
 export function StrokeNumber({
@@ -20,6 +22,8 @@ export function StrokeNumber({
   min,
   max,
   onChange,
+  onUndo,
+  onRedo,
 }: StrokeNumberProps) {
   const [draft, setDraft] = useState<string | null>(null)
 
@@ -40,8 +44,8 @@ export function StrokeNumber({
       </Text>
       <Input
         size="xs"
-        h={8}
-        w={12}
+        h={7}
+        w={{ base: 10, md: 12 }}
         px={1}
         textAlign="center"
         fontFamily="mono"
@@ -58,7 +62,17 @@ export function StrokeNumber({
         onChange={(event) => setDraft(event.target.value)}
         onBlur={saveDraft}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') {
+          const key = event.key.toLowerCase()
+          if (
+            (event.metaKey || event.ctrlKey) &&
+            (key === 'z' || key === 'y')
+          ) {
+            // Typed text is taken back by the field itself.
+            if (draft !== null) return
+            event.preventDefault()
+            if (key === 'y' || event.shiftKey) onRedo()
+            else onUndo()
+          } else if (event.key === 'Enter') {
             event.currentTarget.blur()
           } else if (event.key === 'Escape') {
             setDraft(null)

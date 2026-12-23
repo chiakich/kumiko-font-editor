@@ -59,7 +59,7 @@ describe('clipboard path SVG export', () => {
       ],
       weight: { x: 60, y: 30 },
       cut: 'round',
-      startWeight: 100,
+      startWeight: 180,
       endWeight: 20,
     }
     const path = drawStroke(

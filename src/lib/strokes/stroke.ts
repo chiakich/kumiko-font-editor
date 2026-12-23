@@ -6,10 +6,13 @@ export interface Stroke extends Omit<PathStroke, 'outline'> {
   isClockwise?: boolean
 }
 
+// Percent of the weight, for either end.
+export const MAX_END_WEIGHT = 200
+
 const toUnit = (value: number) => Math.round(value * 10) / 10 + 0
 
 // The same wherever the contour is, so that moving it changes nothing.
-export const describeOutline = (nodes: PathNode[]) => {
+const describeNodes = (nodes: PathNode[]) => {
   const { x, y } = nodes[0] ?? { x: 0, y: 0 }
   const outline = nodes.map(
     (node) =>
@@ -17,6 +20,19 @@ export const describeOutline = (nodes: PathNode[]) => {
   )
   // The letter keeps a hash of digits only from being read as a number.
   return `h${hashString(outline.join(' '))}`
+}
+
+// Tells an outline together with the stroke that it was made from.
+export const describeOutline = (
+  nodes: PathNode[],
+  { line, weight, cut, startWeight, endWeight }: Omit<PathStroke, 'outline'>
+) => {
+  const points = line.map(
+    ({ x, y, kind, smooth }) =>
+      `${kind === 'offcurve' ? 'o' : smooth ? 's' : 'p'}${toUnit(x)},${toUnit(y)}`
+  )
+  const numbers = [weight.x, weight.y, startWeight, endWeight].map(toUnit)
+  return `${describeNodes(nodes)}-${hashString([...points, ...numbers, cut].join(' '))}`
 }
 
 const moveLine = (line: StrokeNode[], x: number, y: number) =>
@@ -32,7 +48,7 @@ export const hasOwnOutline = ({ stroke, closed, nodes }: PathData) =>
   Boolean(stroke) &&
   closed &&
   nodes.length > 0 &&
-  stroke!.outline === describeOutline(nodes)
+  stroke!.outline === describeOutline(nodes, stroke!)
 
 export const readStroke = (path: PathData): Stroke | null => {
   const { stroke, nodes } = path
@@ -67,19 +83,17 @@ export const withStroke = (
   path: PathData,
   nodes: PathNode[],
   { line, weight, cut, startWeight, endWeight }: Stroke
-): PathData => ({
-  ...path,
-  closed: true,
-  nodes,
-  stroke: {
+): PathData => {
+  const stroke = {
     line: moveLine(line, -nodes[0]!.x, -nodes[0]!.y),
     weight: { x: weight.x, y: weight.y },
     cut,
     startWeight,
     endWeight,
-    outline: describeOutline(nodes),
-  },
-})
+  }
+  const outline = describeOutline(nodes, stroke)
+  return { ...path, closed: true, nodes, stroke: { ...stroke, outline } }
+}
 
 export const withoutStroke = (path: PathData): PathData => {
   const plain = { ...path }

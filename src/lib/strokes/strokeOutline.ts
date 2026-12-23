@@ -7,8 +7,10 @@ import {
   dot,
   endDirection,
   findTurns,
+  mix,
   pointAt,
   roundPoint,
+  splitAt,
   startDirection,
   subtract,
   turnBetween,
@@ -19,28 +21,37 @@ import { fitCubicToSpan } from '@/lib/curves/fitSpan'
 import { searchSpan } from '@/lib/curves/searchSpan'
 import {
   getQuadraticControls,
+  splitIntoControls,
   type Cubic,
 } from '@/lib/fontFormats/cubicToQuadratic'
+import {
+  alignPieces,
+  cutAtKnots,
+  splitInMiddle,
+} from '@/lib/strokes/alignSides'
 import type { Stroke } from '@/lib/strokes/stroke'
 import { directionAt } from '@/lib/strokes/strokeLine'
 import {
   along,
   leftOf,
-  markExtremes,
   reverse,
-  snapToAxis,
-  traceSections,
   type Section,
   type Side,
   type SidePoint,
+} from '@/lib/strokes/sides'
+import {
+  markExtremes,
+  snapToAxis,
+  traceSections,
 } from '@/lib/strokes/strokeSides'
 
 const TOLERANCE = 1
 const MAX_SPLITS = 3
-const MIN_KNOT_LENGTH = 8
 const SMOOTH_TURN = 6
 const STRAIGHT_TURN = 0.75
 const KAPPA = 0.5522847498307936
+
+const isLine = (curve: Curve) => curve.length === 2
 
 const isStraight = (points: SidePoint[]) => {
   const start = points[0]!
@@ -79,60 +90,85 @@ const roundEnds = (points: SidePoint[]) =>
       : point
   )
 
-const fitSpan = (trace: SidePoint[], splits = 0): Curve[] => {
-  const points = roundEnds(trace)
-  const start = points[0]!
-  const end = points.at(-1)!
-  if (points.length < 3 || isStraight(points)) {
-    return [[start, end]]
-  }
-  const span = traceSpan(points)
-  const fit = fitCubicToSpan(span)
-  if (fit && fit.error <= TOLERANCE) {
-    return [fit.curve]
-  }
-  if (splits < MAX_SPLITS && points.length > 5) {
-    const middle = Math.floor(points.length / 2)
-    return [
-      ...fitSpan(points.slice(0, middle + 1), splits + 1),
-      ...fitSpan(points.slice(middle), splits + 1),
-    ]
-  }
-  if (fit) return [fit.curve]
-  const handles = searchSpan(span, {
-    kind: 'cubic',
-    count: 2,
-    turnOf: () => 0,
+// The same piece of the outline in each master, all lines or all curves.
+type Piece = Curve[]
+
+const asPiece = (curves: Curve[]): Piece =>
+  curves.every(isLine) || !curves.some(isLine)
+    ? curves
+    : curves.map((curve) => {
+        if (!isLine(curve)) return curve
+        const [start, end] = curve as [Point, Point]
+        return [
+          start,
+          roundPoint(mix(start, end, 1 / 3)),
+          roundPoint(mix(start, end, 2 / 3)),
+          end,
+        ]
+      })
+
+const fitRoughly = (span: Curve[], start: SidePoint, end: SidePoint): Curve => {
+  const handles = searchSpan(span, { kind: 'cubic', count: 2, turnOf: () => 0 })
+  const chord = distance(start, end)
+  const isClose =
+    handles &&
+    distance(start, handles[0]!) <= chord &&
+    distance(end, handles[1]!) <= chord
+  // Handles that long make a thorn.
+  return isClose ? [start, ...handles, end] : [start, end]
+}
+
+const fitSpan = (traces: SidePoint[][], splits = 0): Piece[] => {
+  const masters = traces.map((trace) => {
+    const points = roundEnds(trace)
+    const isFlat = points.length < 3 || isStraight(points)
+    const span = isFlat ? [] : traceSpan(points)
+    return { points, isFlat, span, fit: isFlat ? null : fitCubicToSpan(span) }
   })
-  return [[start, ...(handles ?? []), end]]
+  const isGood = masters.every(
+    ({ isFlat, fit }) => isFlat || (fit && fit.error <= TOLERANCE)
+  )
+  const canSplit = masters.every(
+    ({ points, isFlat }) => isFlat || points.length > 5
+  )
+  if (!isGood && splits < MAX_SPLITS && canSplit) {
+    const halves = masters.map(({ points }) => splitInMiddle(points))
+    return [0, 1].flatMap((half) =>
+      fitSpan(
+        halves.map((parts) => parts[half]!),
+        splits + 1
+      )
+    )
+  }
+  return [
+    asPiece(
+      masters.map(({ points, isFlat, span, fit }) => {
+        const [start, end] = [points[0]!, points.at(-1)!]
+        if (isFlat) return [start, end]
+        return fit?.curve ?? fitRoughly(span, start, end)
+      })
+    ),
+  ]
 }
 
-const fitSide = (side: Side): Curve[] => {
-  const { points } = side
-  if (side.isStraight) {
-    return [[roundPoint(points[0]!), roundPoint(points.at(-1)!)]]
-  }
-  const curves: Curve[] = []
-  let from = 0
-  for (let index = 1; index < points.length; index += 1) {
-    const isEnd = index === points.length - 1
-    const isApart =
-      distance(points[from]!, points[index]!) >= MIN_KNOT_LENGTH &&
-      distance(points[index]!, points.at(-1)!) >= MIN_KNOT_LENGTH
-    if (isEnd || (points[index]!.isKnot && isApart)) {
-      curves.push(...fitSpan(points.slice(from, index + 1)))
-      from = index
-    }
-  }
-  return curves
-}
+const fitSides = (sides: Side[]): Piece[] =>
+  sides.every((side) => side.isStraight)
+    ? [
+        sides.map(({ points }) => [
+          roundPoint(points[0]!),
+          roundPoint(points.at(-1)!),
+        ]),
+      ]
+    : cutAtKnots(sides.map(({ points }) => points)).flatMap((span) =>
+        fitSpan(span)
+      )
 
-const reverseCurves = (curves: Curve[]) =>
-  curves.map((curve) => curve.toReversed()).toReversed()
+const reversePieces = (pieces: Piece[]) =>
+  pieces.map((piece) => piece.map((curve) => curve.toReversed())).toReversed()
 
 const CAP_STEPS = 10
 
-const traceCurve = (curve: Curve): SidePoint[] => {
+const traceCurve = (curve: Curve, start: number): SidePoint[] => {
   const places = Array.from(
     { length: CAP_STEPS + 1 },
     (_, step) => step / CAP_STEPS
@@ -141,17 +177,22 @@ const traceCurve = (curve: Curve): SidePoint[] => {
     .sort((left, right) => left - right)
     .map((t) => {
       const direction = snapToAxis(directionAt(curve, t))
-      return { ...pointAt(curve, t), direction, heading: direction }
+      return {
+        ...pointAt(curve, t),
+        u: start + t,
+        direction,
+        heading: direction,
+      }
     })
 }
 
 // From one side around the end of the line to the other.
-const makeRoundEnd = (
+const traceRoundEnd = (
   into: Curve,
   out: Curve,
   end: SidePoint,
   isStart: boolean
-): Curve[] => {
+): Side => {
   const forward = isStart ? reverse(end.direction) : end.direction
   const across = leftOf(forward)
   const from = into.at(-1)!
@@ -161,51 +202,117 @@ const makeRoundEnd = (
   const halfOf = (side: Point) =>
     KAPPA * Math.abs(dot(subtract(end, side), across))
   const points = [
-    ...traceCurve([
-      from,
-      along(
+    ...traceCurve(
+      [
         from,
-        reverse(endDirection(into) ?? reverse(forward)),
-        reachOf(from)
-      ),
-      along(end, across, -halfOf(from)),
-      end,
-    ]),
-    ...traceCurve([
-      end,
-      along(end, across, halfOf(to)),
-      along(to, reverse(startDirection(out) ?? reverse(forward)), reachOf(to)),
-      to,
-    ]).slice(1),
+        along(
+          from,
+          reverse(endDirection(into) ?? reverse(forward)),
+          reachOf(from)
+        ),
+        along(end, across, -halfOf(from)),
+        end,
+      ],
+      0
+    ),
+    ...traceCurve(
+      [
+        end,
+        along(end, across, halfOf(to)),
+        along(
+          to,
+          reverse(startDirection(out) ?? reverse(forward)),
+          reachOf(to)
+        ),
+        to,
+      ],
+      1
+    ).slice(1),
   ]
-  return fitSide({ points: markExtremes(points), isStraight: false })
+  return { points: markExtremes(points), isStraight: false }
 }
 
-const makeOutline = (sections: Section[], isRound: boolean): Curve[] => {
-  const right = sections.flatMap((section) => section.right.flatMap(fitSide))
-  const left = reverseCurves(
-    sections.flatMap((section) => section.left.flatMap(fitSide))
-  )
-  const isWide = (half: number) => isRound && half >= 1
-  const endOf = (
-    into: Curve,
-    out: Curve,
-    section: Section,
-    isStart: boolean
-  ) =>
-    isWide(isStart ? section.startHalf : section.endHalf)
-      ? makeRoundEnd(into, out, isStart ? section.start : section.end, isStart)
-      : [[into.at(-1)!, out[0]!]]
-  const curves = [
-    ...right,
-    ...endOf(right.at(-1)!, left[0]!, sections.at(-1)!, false),
-    ...left,
-    ...endOf(left.at(-1)!, right[0]!, sections[0]!, true),
-  ]
-  return joinCurves(curves)
+const closeGaps = (pieces: Piece[]) =>
+  pieces.flatMap((piece, index) => {
+    const before = pieces[index - 1]
+    const gap = before?.map((curve, master) => [
+      curve.at(-1)!,
+      piece[master]![0]!,
+    ])
+    return gap ? [gap, piece] : [piece]
+  })
+
+const MIN_PIECE = 3
+
+const sizeOf = (curve: Curve) => distance(curve[0]!, curve.at(-1)!)
+
+// Moving an end by a unit or two is not seen, unless a level line gets slanted.
+const canMoveEnd = (curve: Curve, from: Point, to: Point) =>
+  sizeOf(curve) > 4 * MIN_PIECE &&
+  (!isLine(curve) ||
+    turnBetween(directionOf(from, to), directionOf(curve[0]!, curve[1]!)) < 1)
+
+// At a tight bend two points can end up right next to each other.
+const joinTinyPieces = (row: Piece[]): Piece[] => {
+  const pieces = [...row]
+  for (let index = pieces.length - 1; index >= 0; index -= 1) {
+    const piece = pieces[index]!
+    if (!piece.every((curve) => sizeOf(curve) < MIN_PIECE)) continue
+    const canMove = (other: Piece | undefined) =>
+      other?.every((curve, master) =>
+        canMoveEnd(curve, piece[master]![0]!, piece[master]!.at(-1)!)
+      )
+    const before = pieces[index - 1]
+    const after = pieces[index + 1]
+    if (canMove(after)) {
+      pieces[index + 1] = after!.map((curve, master) =>
+        curve.with(0, piece[master]![0]!)
+      )
+    } else if (canMove(before)) {
+      pieces[index - 1] = before!.map((curve, master) =>
+        curve.with(-1, piece[master]!.at(-1)!)
+      )
+    } else continue
+    pieces.splice(index, 1)
+  }
+  return pieces
 }
 
-const isLine = (curve: Curve) => curve.length === 2
+const fitRow = (masters: Section[][], side: 'left' | 'right') => {
+  const pieces: Piece[] = []
+  for (const index of masters[0]!.keys()) {
+    const sides = alignPieces(masters.map((sections) => sections[index]![side]))
+    if (!sides) return null
+    pieces.push(...sides.flatMap(fitSides))
+  }
+  return joinTinyPieces(closeGaps(pieces))
+}
+
+const makeOutline = (masters: Section[][], isRound: boolean) => {
+  const right = fitRow(masters, 'right')
+  const back = fitRow(masters, 'left')
+  if (!right || !back) return null
+  const left = reversePieces(back)
+  const endOf = (into: Piece, out: Piece, isStart: boolean): Piece[] | null => {
+    const ends = masters.map((sections) =>
+      isStart
+        ? { at: sections[0]!.start, half: sections[0]!.startHalf }
+        : { at: sections.at(-1)!.end, half: sections.at(-1)!.endHalf }
+    )
+    const isWide = ends.map(({ half }) => isRound && half >= 1)
+    if (isWide.some((value) => value !== isWide[0])) return null
+    return isWide[0]
+      ? fitSides(
+          ends.map(({ at }, master) =>
+            traceRoundEnd(into[master]!, out[master]!, at, isStart)
+          )
+        )
+      : [into.map((curve, master) => [curve.at(-1)!, out[master]![0]!])]
+  }
+  const end = endOf(right.at(-1)!, left[0]!, false)
+  const start = endOf(left.at(-1)!, right[0]!, true)
+  return end && start && joinPieces([...right, ...end, ...left, ...start])
+}
 
 const isOnLine = (from: Point, point: Point, to: Point) => {
   const chord = directionOf(from, to)
@@ -218,42 +325,71 @@ const isOnLine = (from: Point, point: Point, to: Point) => {
   )
 }
 
+const isShort = (from: Point, to: Point) => distance(from, to) < 0.5
+
+const isMissing = (curve: Curve) => isShort(curve[0]!, curve.at(-1)!)
+
+const MIN_LENT = 4
+const MAX_LENT = 10
+
+// Where one master has nothing for a piece, it takes a bit of the next one.
+const lendPieces = (all: Piece[]): Piece[] | null => {
+  const pieces = all.map((piece) => [...piece])
+  for (const [index, piece] of pieces.entries()) {
+    for (const master of piece.keys()) {
+      if (!isMissing(piece[master]!)) continue
+      const places = [index + 1, index + pieces.length - 1].map(
+        (place) => place % pieces.length
+      )
+      const lengths = places.map((place) => {
+        const curve = pieces[place]![master]!
+        return distance(curve[0]!, curve.at(-1)!)
+      })
+      const isNext = lengths[0]! >= Math.min(lengths[1]!, 4 * MAX_LENT)
+      const length = lengths[isNext ? 0 : 1]!
+      if (length < 2 * MIN_LENT) return null
+      const place = places[isNext ? 0 : 1]!
+      const t = Math.min(MAX_LENT / length, 0.5)
+      const [first, second] = splitAt(
+        pieces[place]![master]!,
+        isNext ? t : 1 - t
+      ).map((curve) => curve.map(roundPoint)) as [Curve, Curve]
+      const [lent, rest] = isNext ? [first, second] : [second, first]
+      const isOther = piece.some((curve) => !isLine(curve))
+      piece[master] = isOther ? lent : [lent[0]!, lent.at(-1)!]
+      pieces[place]![master] = rest
+    }
+  }
+  return pieces.map(asPiece)
+}
+
 // Closes the gaps between the pieces and leaves out points that say nothing.
-const joinCurves = (pieces: Curve[]): Curve[] => {
-  const curves: Curve[] = []
-  const add = (curve: Curve) => {
-    if (distance(curve[0]!, curve.at(-1)!) < 0.5) return
-    const before = curves.at(-1)
-    if (
-      before &&
-      isLine(before) &&
-      isLine(curve) &&
-      isOnLine(before[0]!, curve[0]!, curve[1]!)
-    ) {
-      curves[curves.length - 1] = [before[0]!, curve[1]!]
-      return
+// Null when the masters have too little in common.
+const joinPieces = (all: Piece[]): Piece[] | null => {
+  const isOneLine = (into: Piece, out: Piece) =>
+    into.every(
+      (curve, master) =>
+        isLine(curve) &&
+        isLine(out[master]!) &&
+        isOnLine(curve[0]!, out[master]![0]!, out[master]![1]!)
+    )
+  const merge = (into: Piece, out: Piece): Piece =>
+    into.map((curve, master) => [curve[0]!, out[master]![1]!])
+  const pieces: Piece[] = []
+  for (const piece of lendPieces(
+    closeGaps(all).filter((one) => !one.every(isMissing))
+  ) ?? []) {
+    const before = pieces.at(-1)
+    if (before && isOneLine(before, piece)) {
+      pieces[pieces.length - 1] = merge(before, piece)
+    } else {
+      pieces.push(piece)
     }
-    curves.push(curve)
   }
-  for (const piece of pieces) {
-    const before = curves.at(-1)?.at(-1)
-    if (before && distance(before, piece[0]!) >= 0.5) {
-      add([before, piece[0]!])
-    }
-    add(piece)
+  if (pieces.length > 3 && isOneLine(pieces.at(-1)!, pieces[0]!)) {
+    pieces[0] = merge(pieces.pop()!, pieces[0]!)
   }
-  const first = curves[0]
-  const last = curves.at(-1)
-  if (
-    curves.length > 3 &&
-    isLine(first!) &&
-    isLine(last!) &&
-    isOnLine(last![0]!, first![0]!, first![1]!)
-  ) {
-    curves[0] = [last![0]!, first![1]!]
-    curves.pop()
-  }
-  return curves
+  return pieces
 }
 
 const isSmoothAt = (into: Curve, out: Curve) => {
@@ -265,41 +401,61 @@ const isSmoothAt = (into: Curve, out: Curve) => {
   )
 }
 
-const makeNodes = (curves: Curve[], kind: 'cubic' | 'quadratic'): PathNode[] =>
-  curves.flatMap((curve, index) => {
-    const into = curves.at(index - 1)!
-    const { x, y } = curve[0]!
-    const segmentType: PathSegmentType = isLine(into) ? 'line' : kind
+// As many as the master that needs the most.
+const getControls = (piece: Piece): Point[][] => {
+  const cubics = piece as Cubic[]
+  const own = cubics.map((cubic) => getQuadraticControls(cubic, TOLERANCE))
+  const count = Math.max(...own.map(({ length }) => length))
+  return own.map((controls, master) =>
+    (controls.length === count
+      ? controls
+      : splitIntoControls(cubics[master]!, count)
+    ).map(roundPoint)
+  )
+}
+
+const makeNodes = (pieces: Piece[], kind: 'cubic' | 'quadratic') => {
+  const masters: PathNode[][] = pieces[0]!.map(() => [])
+  pieces.forEach((piece, index) => {
+    const into = pieces.at(index - 1)!
+    const segmentType: PathSegmentType = isLine(into[0]!) ? 'line' : kind
     const handles =
-      kind === 'quadratic' && !isLine(curve)
-        ? getQuadraticControls(curve as Cubic, TOLERANCE).map(roundPoint)
-        : curve.slice(1, -1)
-    return [
-      createOnCurveNode(
-        generateId('node'),
-        x,
-        y,
-        segmentType,
-        isSmoothAt(into, curve)
-      ),
-      ...handles.map((handle) =>
-        createOffCurveNode(generateId('node'), handle.x, handle.y)
-      ),
-    ]
+      kind === 'quadratic' && !isLine(piece[0]!)
+        ? getControls(piece)
+        : piece.map((curve) => curve.slice(1, -1))
+    piece.forEach((curve, master) => {
+      const { x, y } = curve[0]!
+      const isSmooth = isSmoothAt(into[master]!, curve)
+      masters[master]!.push(
+        createOnCurveNode(generateId('node'), x, y, segmentType, isSmooth),
+        ...handles[master]!.map((handle) =>
+          createOffCurveNode(generateId('node'), handle.x, handle.y)
+        )
+      )
+    })
   })
+  return masters
+}
 
 export interface OutlineOptions {
   kind: 'cubic' | 'quadratic'
 }
 
-// Null when there is no line to speak of.
+// One stroke as it is in several masters, with the same points in all of them.
+// Null when there is no line to speak of, or when they are too different.
+export const outlineStrokes = (
+  strokes: Stroke[],
+  { kind }: OutlineOptions
+): PathNode[][] | null => {
+  const masters = traceSections(strokes)
+  if (!masters?.[0]?.length) return null
+  const { cut, isClockwise } = strokes[0]!
+  const outline = makeOutline(masters, cut === 'round')
+  if (!outline || outline.length < 3) return null
+  return makeNodes(isClockwise ? reversePieces(outline) : outline, kind)
+}
+
 export const outlineStroke = (
   stroke: Stroke,
-  { kind }: OutlineOptions
-): PathNode[] | null => {
-  const sections = traceSections(stroke)
-  if (sections.length === 0) return null
-  const outline = makeOutline(sections, stroke.cut === 'round')
-  if (outline.length < 3) return null
-  return makeNodes(stroke.isClockwise ? reverseCurves(outline) : outline, kind)
-}
+  options: OutlineOptions
+): PathNode[] | null => outlineStrokes([stroke], options)?.[0] ?? null

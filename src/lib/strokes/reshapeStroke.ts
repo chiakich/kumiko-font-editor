@@ -56,7 +56,7 @@ export const runsClockwise = (paths: PathData[], kind: OutlineKind) => {
   return biggest === 0 ? kind === 'quadratic' : biggest < 0
 }
 
-const reuseIds = (nodes: PathNode[], before: PathNode[]) =>
+export const reuseIds = (nodes: PathNode[], before: PathNode[]) =>
   nodes.map((node, index) => ({ ...node, id: before[index]?.id ?? node.id }))
 
 // Null when the stroke has become too small to have an outline.

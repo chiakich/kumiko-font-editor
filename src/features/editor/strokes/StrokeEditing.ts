@@ -40,7 +40,7 @@ import {
   moveLinePoint,
   toggleLineCorner,
 } from '@/lib/strokes/strokeLine'
-import { leftOf } from '@/lib/strokes/strokeSides'
+import { leftOf } from '@/lib/strokes/sides'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { SceneModel } from '@/sceneView/SceneView'
 import { useStore } from '@/store'

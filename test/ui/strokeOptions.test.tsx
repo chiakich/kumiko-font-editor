@@ -10,9 +10,13 @@ import { toaster } from '@/components/ui/toaster'
 import { activeLayer, type FontData, type GlyphLayerData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
-import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import {
+  finishDrawing,
+  useStrokeState,
+} from '@/features/editor/strokes/strokeState'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
 import { useSelectionResize } from '@/features/editor/resize/useSelectionResize'
+import { setHasDrawnStroke } from '@/lib/preferences/strokeHint'
 import { setKeepsStrokeWeight } from '@/lib/preferences/strokeWeightPreference'
 import { readStroke, type Stroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
@@ -72,6 +76,8 @@ function Workspace({ canEdit = true }: { canEdit?: boolean }) {
         canEdit={canEdit}
         toolId={toolId}
         onSelectTool={setToolId}
+        onUndo={() => useStore.temporal.getState().undo()}
+        onRedo={() => useStore.temporal.getState().redo()}
       />
       <button onClick={() => setToolId('stroke')}>stroke tool</button>
       <button
@@ -99,6 +105,8 @@ const setNumber = async (name: string, value: string) => {
 
 beforeEach(() => {
   setKeepsStrokeWeight(false)
+  setHasDrawnStroke(false)
+  useStrokeState.setState({ drawing: null })
   store().loadProjectState('p', 'P', {
     unitsPerEm: 1000,
     glyphs: {
@@ -180,10 +188,54 @@ it('makes an ordinary outline of a stroke without changing it', () => {
   store().addStroke('A', CURVE)
   const { nodes } = paths()[0]!
   renderWithProviders(<Workspace />)
+  expect(screen.queryByText('轉成一般輪廓')).toBeNull()
+  fireEvent.click(screen.getByText('更多'))
   fireEvent.click(screen.getByText('轉成一般輪廓'))
   expect(paths()[0]!.stroke).toBeUndefined()
   expect(paths()[0]!.nodes).toEqual(nodes)
   expect(screen.queryByRole('group')).toBeNull()
+})
+
+it('undoes in a number field unless something was typed there', async () => {
+  store().addStroke('A', CURVE)
+  renderWithProviders(<Workspace />)
+  const user = userEvent.setup()
+  const field = screen.getByLabelText('直畫粗細')
+  await user.click(field)
+  await user.keyboard('{ArrowUp}{ArrowUp}')
+  expect(strokes()[0]!.weight.x).toBe(82)
+  await user.keyboard('{Meta>}z{/Meta}')
+  expect(strokes()[0]!.weight.x).toBe(81)
+  expect(field).toHaveProperty('value', '81')
+  await user.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
+  expect(strokes()[0]!.weight.x).toBe(82)
+  await user.keyboard('5{Meta>}z{/Meta}')
+  expect(strokes()[0]!.weight.x).toBe(82)
+})
+
+it('says how to draw until the first stroke is done', () => {
+  renderWithProviders(<Workspace />)
+  fireEvent.click(screen.getByText('stroke tool'))
+  const hint = () => screen.queryByText(/拖曳寫一筆，或逐點點出中心線，按/)
+  expect(hint()).not.toBeNull()
+  const draw = (pathId: string | null) =>
+    act(() =>
+      useStrokeState.setState({
+        drawing: {
+          glyphId: 'A',
+          layerId: 'light',
+          pathId,
+          start: { x: 0, y: 0 },
+        },
+      })
+    )
+  draw(null)
+  act(finishDrawing)
+  expect(hint()).not.toBeNull()
+  draw('path')
+  expect(hint()).not.toBeNull()
+  fireEvent.click(screen.getByText('完成這一筆'))
+  expect(hint()).toBeNull()
 })
 
 it('keeps the weight chosen before the first point', async () => {

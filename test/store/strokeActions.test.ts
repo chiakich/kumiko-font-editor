@@ -1,3 +1,5 @@
+import '@/lib/registerPaper'
+
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { readStroke, type Stroke } from '@/lib/strokes/stroke'
@@ -253,3 +255,117 @@ it('follows the font in a glyph without curves', () => {
   expect(segments()).toContain('quadratic')
   expect(segments()).not.toContain('cubic')
 })
+
+const kindsOf = (nodes: PathData['nodes']) =>
+  nodes.map((node) => (node.kind === 'oncurve' ? node.segmentType : 'handle'))
+const bothMasters = (index = 0) =>
+  (['light', 'bold'] as const).map((id) => pathsOf('A', id)[index]!)
+const expectAlike = (index = 0) => {
+  const [light, bold] = bothMasters(index)
+  expect(kindsOf(light!.nodes)).toEqual(kindsOf(bold!.nodes))
+}
+const S_LINE: Stroke['line'] = [
+  { x: 250, y: 750, kind: 'oncurve' },
+  { x: 420, y: 900, kind: 'offcurve' },
+  { x: 500, y: 600, kind: 'offcurve' },
+  { x: 550, y: 420, kind: 'oncurve', smooth: true },
+  { x: 600, y: 200, kind: 'offcurve' },
+  { x: 680, y: 60, kind: 'offcurve' },
+  { x: 820, y: 160, kind: 'oncurve' },
+]
+const THIN: Stroke = { ...STROKE, line: S_LINE, weight: { x: 40, y: 40 } }
+
+it('keeps masters alike when a stroke is copied and when either changes', () => {
+  const id = add(THIN)
+  store().copyStrokes('A', 'light', [id], { bold: { x: 3, y: 3 } })
+  expectAlike()
+  expect(bothMasters().map((path) => readStroke(path)!.weight)).toEqual([
+    { x: 40, y: 40 },
+    { x: 120, y: 120 },
+  ])
+
+  for (const [layer, weight] of [
+    ['light', 160],
+    ['bold', 10],
+  ] as const) {
+    store().setSelectedLayerId(layer)
+    const paths = bothMasters()
+    const stroke = readStroke(pathsOf('A', layer)[0]!)!
+    const before = steps()
+    store().updateStrokes('A', [
+      { pathId: id, stroke: { ...stroke, weight: { x: weight, y: weight } } },
+    ])
+    expectAlike()
+    expect(bothMasters().every((path) => readStroke(path))).toBe(true)
+    expect(steps()).toBe(before + 1)
+    undo()
+    expect(bothMasters()).toEqual(paths)
+  }
+})
+
+it('matches the strokes of masters by their order when ids differ', () => {
+  const id = add(THIN)
+  store().copyStrokes('A', 'light', [id], { bold: { x: 3, y: 3 } })
+  const { fontData } = store()
+  const glyph = structuredClone(fontData!.glyphs['A']!)
+  glyph.layers!['bold']!.paths[0]!.id = 'from a file'
+  store().loadProjectState('project-b', 'B', { glyphs: { A: glyph } })
+  store().setSelectedGlyphId('A')
+  store().updateStrokes('A', [
+    { pathId: id, stroke: { ...THIN, weight: { x: 160, y: 160 } } },
+  ])
+  expectAlike()
+  expect(pathsOf('A', 'bold')[0]!.id).toBe('from a file')
+})
+
+it('leaves the other master alone when it has the points already', () => {
+  const id = add()
+  store().copyStrokes('A', 'light', [id], { bold: { x: 2, y: 2 } })
+  const bold = pathsOf('A', 'bold')
+  store().updateStrokes('A', [
+    { pathId: id, stroke: { ...STROKE, weight: { x: 82, y: 42 } } },
+  ])
+  expect(pathsOf('A', 'bold')).toBe(bold)
+})
+
+it.each([true, false])(
+  'makes strokes thicker and other outlines too, with cleanup %s',
+  (cleanup) => {
+    store().createPath('A', {
+      id: 'box',
+      closed: true,
+      nodes: [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100],
+      ].map(([x, y], index) => ({
+        id: `n${index}`,
+        x: x!,
+        y: y!,
+        kind: 'oncurve' as const,
+        segmentType: 'line' as const,
+      })),
+    })
+    const id = add()
+    const other = add({ ...STROKE, cut: 'round' })
+    const before = steps()
+    store().applyOutlineOffset('A', 10, { cleanup })
+    expect(steps()).toBe(before + 1)
+    const [box, stroke] = pathsOf()
+    expect(Math.max(...box!.nodes.map(({ x }) => x))).toBe(110)
+    expect(readStroke(stroke!)).toMatchObject({
+      line: LINE,
+      weight: { x: 100, y: 60 },
+    })
+    store().applyOutlineOffset('A', -500, { cleanup, pathIds: [id] })
+    expect(readStroke(pathsOf()[1]!)!.weight).toEqual({ x: 1, y: 1 })
+    expect(pathsOf()[0]).toEqual(box)
+    expect(pathsOf()[2]!.id).toBe(other)
+    expect(strokeOf()!.weight).toEqual({ x: 100, y: 60 })
+    undo()
+    undo()
+    store().applyBatchOutlineOffset(['A', 'B'], 5, { cleanup })
+    expect(strokeOf()!.weight).toEqual({ x: 90, y: 50 })
+  }
+)

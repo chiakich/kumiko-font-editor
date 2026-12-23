@@ -8,10 +8,7 @@ import {
   buildBooleanOperationPaths,
   type PathBooleanOperation,
 } from '@/lib/pathBooleanOperations'
-import {
-  offsetGlyphPaths,
-  type OutlineOffsetOptions,
-} from '@/lib/outlineOffset'
+import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import { readContour } from '@/lib/curves/contour'
 import { deleteNodesKeepingShape } from '@/lib/curves/deleteNodes'
 import {
@@ -40,6 +37,7 @@ import {
 import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
 import { getBatchLayer } from '@/font/designspaceLocation'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
+import { emboldenLayer } from '@/store/actions/strokeActions'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
 
@@ -560,19 +558,16 @@ export const buildPathActions = (set: ImmerSet) => ({
         return
       }
 
-      const before = current(layer.paths)
-      const { paths, rebuilt } = offsetGlyphPaths(before, distance, options)
-      if (paths === before) {
+      const result = emboldenLayer(state, glyph, layer, distance, options)
+      if (!result) {
         return
       }
 
-      layer.paths = paths
       // Only a rebuild changes node ids, which would invalidate the selection.
-      if (rebuilt) {
+      if (result.rebuilt) {
         state.selectedNodeIds = []
         state.selectedSegment = null
       }
-      recomputeGlyphSidebearings(layer)
       markGlyphDirty(state, glyphId)
     }),
 
@@ -594,14 +589,10 @@ export const buildPathActions = (set: ImmerSet) => ({
           continue
         }
 
-        const before = current(layer.paths)
-        const { paths } = offsetGlyphPaths(before, distance, options)
-        if (paths === before) {
+        if (!emboldenLayer(state, glyph, layer, distance, options)) {
           continue
         }
 
-        layer.paths = paths
-        recomputeGlyphSidebearings(layer)
         markGlyphDirty(state, glyphId)
         didOffset = true
       }

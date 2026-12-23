@@ -19,6 +19,7 @@ import {
 } from '@/features/editor/tools/BaseTool'
 import { asyncEventIterator } from '@/features/editor/tools/toolPrimitives'
 import { distance, type Point } from '@/lib/curves/bezier'
+import { setHasDrawnStroke } from '@/lib/preferences/strokeHint'
 import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import { getEditableStrokes } from '@/lib/strokes/shownStrokes'
 import type { Stroke } from '@/lib/strokes/stroke'
@@ -102,6 +103,7 @@ export class StrokeTool extends BaseTool {
       const line = this.traceLine(drawn, lastEvent)
       if (line) {
         useStore.getState().addStroke(glyphId, buildNewStroke(glyphId, line))
+        setHasDrawnStroke(true)
       }
       return
     }

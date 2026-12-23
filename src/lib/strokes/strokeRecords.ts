@@ -4,8 +4,8 @@
 import type { PathData, PathStroke, StrokeCut, StrokeNode } from '@/domain'
 import { deterministicStringify } from '@/domain'
 import {
-  describeOutline,
   hasOwnOutline,
+  MAX_END_WEIGHT,
   withoutStroke,
 } from '@/lib/strokes/stroke'
 import { isLineValid } from '@/lib/strokes/strokeLine'
@@ -60,8 +60,8 @@ export const readStrokeRecord = (value: unknown): StrokeRecord | null => {
   const contour = readNumber(record.contour, 0, Infinity)
   const x = readNumber(record.weightX, 1, MAX_WEIGHT)
   const y = readNumber(record.weightY, 1, MAX_WEIGHT)
-  const startWeight = readNumber(record.startWeight, 0, 100)
-  const endWeight = readNumber(record.endWeight, 0, 100)
+  const startWeight = readNumber(record.startWeight, 0, MAX_END_WEIGHT)
+  const endWeight = readNumber(record.endWeight, 0, MAX_END_WEIGHT)
   const cut = CUTS.find((name) => name === record.cut)
   if (
     !line ||
@@ -97,16 +97,15 @@ export const attachStrokes = (
     (item) => readStrokeRecord(item) ?? []
   )
   if (records.length === 0) return paths
-  const outlines = paths.map(({ closed, nodes }) =>
-    closed && nodes.length > 0 ? describeOutline(nodes) : null
-  )
   const strokes = new Map<number, PathStroke>()
   for (const { contour, stroke } of records) {
     const fits = (index: number) =>
-      outlines[index] === stroke.outline && !strokes.has(index)
+      index < paths.length &&
+      !strokes.has(index) &&
+      hasOwnOutline({ ...paths[index]!, stroke })
     const index = fits(contour)
       ? contour
-      : outlines.findIndex((_, place) => fits(place))
+      : paths.findIndex((_, place) => fits(place))
     if (index >= 0) strokes.set(index, stroke)
   }
   return strokes.size === 0

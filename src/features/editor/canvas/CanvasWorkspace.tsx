@@ -804,6 +804,8 @@ export function CanvasWorkspace() {
         canEdit={!isReadOnlyPreview}
         toolId={activeToolId}
         onSelectTool={handleToolSelect}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
       />
 
       <CanvasWorkspaceOverlay

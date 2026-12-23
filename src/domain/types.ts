@@ -47,7 +47,7 @@ export interface StrokeNode {
 export type StrokeCut = 'square' | 'level' | 'round'
 
 // The centre line that a contour was made from. The contour is what counts:
-// once it is no longer the one described by `outline`, this is ignored.
+// once it and this are no longer what `outline` describes, this is ignored.
 export interface PathStroke {
   // Seen from the first point of the contour, so that it moves along.
   line: StrokeNode[]

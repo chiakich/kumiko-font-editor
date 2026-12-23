@@ -91,6 +91,11 @@ describe('strokes in font files', () => {
     ['cut', 'wavy'],
     ['endWeight', 300],
     ['outline', 12],
+    // Sound values that are not those the outline was made with.
+    ['line', '0,0 900,900'],
+    ['weightX', 71],
+    ['cut', 'round'],
+    ['startWeight', 90],
   ])('ignores a record with a damaged %s (%s)', (key, value) => {
     const path = makePath('a', 300)
     const [record] = withStrokes(null, [path])![STROKES_KEY] as object[]

@@ -23,7 +23,7 @@ const makeStroke = (width: number, cut: Stroke['cut']): Stroke => ({
   ],
   weight: { x: width, y: width / 2 },
   cut,
-  startWeight: 100,
+  startWeight: 180,
   endWeight: 20,
 })
 

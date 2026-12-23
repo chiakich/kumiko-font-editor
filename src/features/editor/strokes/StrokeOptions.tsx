@@ -1,5 +1,6 @@
-import { Box, Button, Flex, HStack } from '@chakra-ui/react'
-import { useMemo } from 'react'
+import { Box, Button, Flex, HStack, Text } from '@chakra-ui/react'
+import { NavArrowDown, NavArrowUp } from 'iconoir-react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, StrokeCut } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
@@ -18,7 +19,8 @@ import {
   useStrokeState,
   type PenMode,
 } from '@/features/editor/strokes/strokeState'
-import type { Stroke } from '@/lib/strokes/stroke'
+import { useHasDrawnStroke } from '@/lib/preferences/strokeHint'
+import { MAX_END_WEIGHT, type Stroke } from '@/lib/strokes/stroke'
 import { measureDirections } from '@/lib/strokes/strokeLine'
 import { useStore } from '@/store'
 
@@ -34,6 +36,8 @@ const MODES: Array<{ id: PenMode; label: string }> = [
 ]
 
 const ONE_WAY = 0.97
+const BELOW_WIDE = { base: 'block', lg: 'none' }
+const HIDDEN = { display: 'none' }
 
 const sharedValue = <T,>(values: T[]): T | null =>
   values.length > 0 && values.every((value) => value === values[0])
@@ -45,6 +49,8 @@ interface StrokeOptionsProps {
   canEdit: boolean
   toolId: ToolId
   onSelectTool: (toolId: ToolId) => void
+  onUndo: () => void
+  onRedo: () => void
 }
 
 export function StrokeOptions({
@@ -52,9 +58,13 @@ export function StrokeOptions({
   canEdit,
   toolId,
   onSelectTool,
+  onUndo,
+  onRedo,
 }: StrokeOptionsProps) {
   const { t } = useTranslation()
   const selectedNodeIds = useStore((state) => state.selectedNodeIds)
+  const [isOpen, setIsOpen] = useState(false)
+  const hasDrawn = useHasDrawnStroke()
   const next = useStrokeState((state) => state.next)
   const drawing = useStrokeState((state) => state.drawing)
   // The weight for the next stroke is read from it.
@@ -104,22 +114,157 @@ export function StrokeOptions({
   const cut =
     strokes.length > 0 ? sharedValue(strokes.map((s) => s.cut)) : next.cut
   const hasStrokeControls = isDrawingTool || strokes.length > 0
+  const isInProgress = isDrawingTool && drawing !== null
+  const hasEnds = strokes.length > 0 && !isInProgress
+  const history = { onUndo, onRedo }
+
+  const modes = isPenMode(toolId) ? (
+    <HStack
+      gap={1}
+      display={{ base: isInProgress ? 'none' : 'flex', md: 'flex' }}
+    >
+      {MODES.map(({ id, label }) => (
+        <Button
+          key={id}
+          size="xs"
+          h={7}
+          px={{ base: 1.5, md: 2.5 }}
+          variant={toolId === id ? 'solid' : 'ghost'}
+          color={toolId === id ? undefined : 'whiteAlpha.900'}
+          aria-pressed={toolId === id}
+          title={t(`${label}Hint`)}
+          onClick={() => {
+            if (toolId !== id) onSelectTool(id)
+          }}
+        >
+          {t(label)}
+        </Button>
+      ))}
+    </HStack>
+  ) : null
+  const weightFields = (
+    <HStack gap={2}>
+      {isAll('upright') ? null : (
+        <StrokeNumber
+          label={t('editor.strokeWeightLevel')}
+          name={t('editor.strokeWeightLevelName')}
+          value={sharedValue(weights.map(({ y }) => y))}
+          min={MIN_WEIGHT}
+          max={MAX_WEIGHT}
+          onChange={(value) => setWeight('y', value)}
+          {...history}
+        />
+      )}
+      {isAll('level') ? null : (
+        <StrokeNumber
+          label={t('editor.strokeWeightUpright')}
+          name={t('editor.strokeWeightUprightName')}
+          value={sharedValue(weights.map(({ x }) => x))}
+          min={MIN_WEIGHT}
+          max={MAX_WEIGHT}
+          onChange={(value) => setWeight('x', value)}
+          {...history}
+        />
+      )}
+    </HStack>
+  )
+  const cuts = (
+    <HStack gap={1}>
+      {CUTS.map(({ id, label }) => (
+        <Button
+          key={id}
+          size="xs"
+          minW={7}
+          h={7}
+          px={0}
+          variant={cut === id ? 'solid' : 'ghost'}
+          color={cut === id ? undefined : 'whiteAlpha.900'}
+          aria-label={t(label)}
+          aria-pressed={cut === id}
+          title={t(label)}
+          onClick={() => setCut(id)}
+        >
+          <StrokeCutIcon cut={id} />
+        </Button>
+      ))}
+    </HStack>
+  )
+  const ends = (
+    <HStack gap={2}>
+      <StrokeNumber
+        label={t('editor.strokeStart')}
+        name={t('editor.strokeStartName')}
+        unit="%"
+        value={sharedValue(strokes.map((s) => s.startWeight))}
+        min={0}
+        max={MAX_END_WEIGHT}
+        onChange={(startWeight) =>
+          change((stroke) => ({ ...stroke, startWeight }))
+        }
+        {...history}
+      />
+      <StrokeNumber
+        label={t('editor.strokeEnd')}
+        name={t('editor.strokeEndName')}
+        unit="%"
+        value={sharedValue(strokes.map((s) => s.endWeight))}
+        min={0}
+        max={MAX_END_WEIGHT}
+        onChange={(endWeight) => change((stroke) => ({ ...stroke, endWeight }))}
+        {...history}
+      />
+    </HStack>
+  )
+  const pathIds = selected.map(({ pathId }) => pathId)
+  // Where the modes are shown there is no room for the cuts on a phone.
+  const areCutsBehind = isPenMode(toolId)
+  const hasMore = hasEnds || (hasStrokeControls && areCutsBehind)
+  const more = (
+    <Flex wrap="wrap" align="center" justify="center" columnGap={3} rowGap={2}>
+      {areCutsBehind ? (
+        <Box display={{ base: 'block', md: 'none' }}>{cuts}</Box>
+      ) : null}
+      {hasEnds ? <Box display={BELOW_WIDE}>{ends}</Box> : null}
+      {toolId === 'pointer' && glyph && listOtherMasterLayers(glyph).length ? (
+        <Button
+          size="xs"
+          h={7}
+          variant="ghost"
+          color="whiteAlpha.900"
+          title={t('editor.strokeToMastersHint')}
+          onClick={() => copyToMasters(glyph, pathIds).catch(console.error)}
+        >
+          {t('editor.strokeToMasters')}
+        </Button>
+      ) : null}
+      {toolId === 'pointer' && glyph ? (
+        <Button
+          size="xs"
+          h={7}
+          variant="ghost"
+          color="whiteAlpha.900"
+          title={t('editor.strokeReleaseHint')}
+          onClick={() => useStore.getState().releaseStrokes(glyph.id, pathIds)}
+        >
+          {t('editor.strokeRelease')}
+        </Button>
+      ) : null}
+    </Flex>
+  )
 
   return (
     <Flex
       position="absolute"
       left="50%"
-      bottom="76px"
+      bottom="74px"
       transform="translateX(-50%)"
       w="max-content"
-      maxW="calc(100% - 16px)"
+      maxW="calc(100% - 8px)"
+      direction="column"
       align="center"
-      justify="center"
-      wrap="wrap"
-      columnGap={3}
-      rowGap={2}
-      px={3}
-      py={2}
+      gap={1.5}
+      px={2}
+      py={1}
       borderRadius="sm"
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
@@ -128,144 +273,66 @@ export function StrokeOptions({
       role="group"
       aria-label={t('editor.strokeOptions')}
     >
-      {isPenMode(toolId) ? (
-        <HStack gap={1}>
-          {MODES.map(({ id, label }) => (
-            <Button
-              key={id}
-              size="xs"
-              h={8}
-              variant={toolId === id ? 'solid' : 'ghost'}
-              color={toolId === id ? undefined : 'whiteAlpha.900'}
-              aria-pressed={toolId === id}
-              title={t(`${label}Hint`)}
-              onClick={() => {
-                if (toolId !== id) onSelectTool(id)
-              }}
-            >
-              {t(label)}
-            </Button>
-          ))}
-        </HStack>
+      {isDrawingTool && !hasDrawn ? (
+        <Text color="whiteAlpha.900" fontSize="xs" textAlign="center">
+          <Box as="span" css={{ '@media (pointer: coarse)': HIDDEN }}>
+            {t('editor.strokeFirst')}
+          </Box>
+          <Box as="span" css={{ '@media not (pointer: coarse)': HIDDEN }}>
+            {t('editor.strokeFirstTouch')}
+          </Box>
+        </Text>
       ) : null}
-      {hasStrokeControls ? (
-        <>
-          {isPenMode(toolId) ? (
-            <Box
-              display={{ base: 'none', md: 'block' }}
-              h={6}
-              w="1px"
-              bg="whiteAlpha.300"
-            />
-          ) : null}
-          <HStack gap={2}>
-            {isAll('upright') ? null : (
-              <StrokeNumber
-                label={t('editor.strokeWeightLevel')}
-                name={t('editor.strokeWeightLevelName')}
-                value={sharedValue(weights.map(({ y }) => y))}
-                min={MIN_WEIGHT}
-                max={MAX_WEIGHT}
-                onChange={(value) => setWeight('y', value)}
-              />
+      {hasMore && isOpen ? more : null}
+      <Flex
+        align="center"
+        justify="center"
+        wrap="wrap"
+        columnGap={{ base: 2, md: 3 }}
+        rowGap={1}
+      >
+        {modes}
+        {hasStrokeControls ? weightFields : null}
+        {hasStrokeControls ? (
+          <Box
+            display={{ base: areCutsBehind ? 'none' : 'block', md: 'block' }}
+          >
+            {cuts}
+          </Box>
+        ) : null}
+        {hasEnds ? (
+          <Box display={{ base: 'none', lg: 'block' }}>{ends}</Box>
+        ) : null}
+        {isInProgress ? (
+          <Button size="xs" h={7} onClick={finishDrawing}>
+            {t('editor.strokeFinish')}
+          </Button>
+        ) : null}
+        {hasMore ? (
+          <Button
+            size="xs"
+            h={7}
+            px={1.5}
+            gap={0.5}
+            variant="ghost"
+            color="whiteAlpha.900"
+            display={{
+              base: 'flex',
+              md: hasEnds ? 'flex' : 'none',
+              lg: toolId === 'pointer' ? 'flex' : 'none',
+            }}
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen((current) => !current)}
+          >
+            {t('editor.strokeMore')}
+            {isOpen ? (
+              <NavArrowDown width={14} height={14} aria-hidden="true" />
+            ) : (
+              <NavArrowUp width={14} height={14} aria-hidden="true" />
             )}
-            {isAll('level') ? null : (
-              <StrokeNumber
-                label={t('editor.strokeWeightUpright')}
-                name={t('editor.strokeWeightUprightName')}
-                value={sharedValue(weights.map(({ x }) => x))}
-                min={MIN_WEIGHT}
-                max={MAX_WEIGHT}
-                onChange={(value) => setWeight('x', value)}
-              />
-            )}
-          </HStack>
-          {strokes.length > 0 && !(isDrawingTool && drawing) ? (
-            <HStack gap={2}>
-              <StrokeNumber
-                label={t('editor.strokeStart')}
-                name={t('editor.strokeStartName')}
-                unit="%"
-                value={sharedValue(strokes.map((s) => s.startWeight))}
-                min={0}
-                max={200}
-                onChange={(startWeight) =>
-                  change((stroke) => ({ ...stroke, startWeight }))
-                }
-              />
-              <StrokeNumber
-                label={t('editor.strokeEnd')}
-                name={t('editor.strokeEndName')}
-                unit="%"
-                value={sharedValue(strokes.map((s) => s.endWeight))}
-                min={0}
-                max={200}
-                onChange={(endWeight) =>
-                  change((stroke) => ({ ...stroke, endWeight }))
-                }
-              />
-            </HStack>
-          ) : null}
-          <HStack gap={1}>
-            {CUTS.map(({ id, label }) => (
-              <Button
-                key={id}
-                size="xs"
-                minW={8}
-                h={8}
-                px={0}
-                variant={cut === id ? 'solid' : 'ghost'}
-                color={cut === id ? undefined : 'whiteAlpha.900'}
-                aria-label={t(label)}
-                aria-pressed={cut === id}
-                title={t(label)}
-                onClick={() => setCut(id)}
-              >
-                <StrokeCutIcon cut={id} />
-              </Button>
-            ))}
-          </HStack>
-        </>
-      ) : null}
-      {isDrawingTool && drawing ? (
-        <Button size="xs" h={8} onClick={finishDrawing}>
-          {t('editor.strokeFinish')}
-        </Button>
-      ) : null}
-      {toolId === 'pointer' && glyph && listOtherMasterLayers(glyph).length ? (
-        <Button
-          size="xs"
-          h={8}
-          variant="ghost"
-          color="whiteAlpha.900"
-          title={t('editor.strokeToMastersHint')}
-          onClick={() =>
-            copyToMasters(
-              glyph,
-              selected.map(({ pathId }) => pathId)
-            ).catch(console.error)
-          }
-        >
-          {t('editor.strokeToMasters')}
-        </Button>
-      ) : null}
-      {toolId === 'pointer' && glyph ? (
-        <Button
-          size="xs"
-          h={8}
-          variant="ghost"
-          color="whiteAlpha.900"
-          title={t('editor.strokeReleaseHint')}
-          onClick={() =>
-            useStore.getState().releaseStrokes(
-              glyph.id,
-              selected.map(({ pathId }) => pathId)
-            )
-          }
-        >
-          {t('editor.strokeRelease')}
-        </Button>
-      ) : null}
+          </Button>
+        ) : null}
+      </Flex>
     </Flex>
   )
 }

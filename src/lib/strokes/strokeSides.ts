@@ -8,8 +8,22 @@ import {
   dot,
   mix,
   pointAt,
+  turnBetween,
   type Point,
 } from '@/lib/curves/bezier'
+import { joinShortLeg } from '@/lib/strokes/joinShortLeg'
+import {
+  along,
+  crossPieces,
+  findCrossing,
+  intersectLines,
+  leftOf,
+  listArc,
+  reverse,
+  type Section,
+  type Side,
+  type SidePoint,
+} from '@/lib/strokes/sides'
 import type { Stroke } from '@/lib/strokes/stroke'
 import {
   directionAt,
@@ -19,69 +33,8 @@ import {
   type LineSegment,
 } from '@/lib/strokes/strokeLine'
 
-export interface SidePoint extends Point {
-  direction: Point
-  // The way the centre line runs beside it.
-  heading: Point
-  // The outline goes on here after it was straight, or the reverse.
-  isKnot?: boolean
-}
-
-export interface Side {
-  points: SidePoint[]
-  isStraight: boolean
-}
-
-// What lies between two corners of the centre line.
-export interface Section {
-  right: Side[]
-  left: Side[]
-  start: SidePoint
-  end: SidePoint
-  // Half the thickness there.
-  startHalf: number
-  endHalf: number
-}
-
 const STEPS = 20
 const NUDGE = 1e-3
-
-export const reverse = ({ x, y }: Point): Point => ({ x: -x, y: -y })
-export const leftOf = ({ x, y }: Point): Point => ({ x: -y, y: x })
-export const along = (point: Point, direction: Point, length: number) => ({
-  x: point.x + direction.x * length,
-  y: point.y + direction.y * length,
-})
-
-export const intersectLines = (
-  a: Point,
-  aDirection: Point,
-  b: Point,
-  bDirection: Point
-) => {
-  const turn = cross(aDirection, bDirection)
-  if (Math.abs(turn) < 1e-6) return null
-  const gap = { x: b.x - a.x, y: b.y - a.y }
-  const first = cross(gap, bDirection) / turn
-  return {
-    point: along(a, aDirection, first),
-    first,
-    second: cross(gap, aDirection) / turn,
-  }
-}
-
-const crossPieces = (a: Point, b: Point, c: Point, d: Point) => {
-  const one = { x: b.x - a.x, y: b.y - a.y }
-  const other = { x: d.x - c.x, y: d.y - c.y }
-  const turn = cross(one, other)
-  if (Math.abs(turn) < 1e-9) return null
-  const gap = { x: c.x - a.x, y: c.y - a.y }
-  const first = cross(gap, other) / turn
-  const second = cross(gap, one) / turn
-  return first >= 0 && first <= 1 && second >= 0 && second <= 1
-    ? { ...mix(a, b, first), first, second }
-    : null
-}
 
 const splitSections = (line: StrokeNode[]) => {
   const sections: LineSegment[][] = [[]]
@@ -158,6 +111,7 @@ const makeSection = (
     const direction = directionOf(sideAt(from, side), sideAt(to, side))
     return {
       ...sideAt(place, side),
+      u: place.segment + place.t,
       direction: snapToAxis(direction ?? directionOfPlace(place)),
       heading: directionOfPlace(place),
     }
@@ -186,6 +140,7 @@ const makeSection = (
     sidePointAt,
     lineAt: (place: Place): SidePoint => ({
       ...pointAt(segments[place.segment]!.curve, place.t),
+      u: place.segment + place.t,
       direction: directionOfPlace(place),
       heading: directionOfPlace(place),
     }),
@@ -245,7 +200,7 @@ export const markExtremes = (points: SidePoint[]): SidePoint[] => {
           Math.abs(turn[axis] - next[axis])
         ) >= MIN_BULGE
       ) {
-        turn.isKnot = true
+        turn.knot = axis
         last = turn
       }
     })
@@ -314,7 +269,7 @@ const traceSide = (
       )
       // Keeps what is straight apart from the curve that it runs into.
       if (isEven && kinds[0] !== kinds[1] && points.length > 0) {
-        points.at(-1)!.isKnot = true
+        points.at(-1)!.knot = 'joint'
       }
       return
     }
@@ -323,20 +278,31 @@ const traceSide = (
   return markExtremes(points)
 }
 
+// Of the way that the centre line goes. With two weights, a tight bend can
+// leave a dent that is no loop.
+const MIN_ADVANCE = 0.3
+
 // Where the curve is tighter than the stroke is thick, the inner side turns
 // back on itself. The loop is cut off, which leaves a corner. A line that
 // crosses itself farther along is meant to.
-const cutLoops = (points: SidePoint[], reach: number): Side[] => {
+const cutLoops = (points: SidePoint[], reach: number, from = 0): Side[] => {
+  const goesOn = (before: SidePoint, point: SidePoint) =>
+    dot(directionOf(before, point) ?? point.direction, point.heading) >=
+    MIN_ADVANCE
   const isBack = points.map(
-    (point, index) =>
-      dot(
-        directionOf(points[Math.max(0, index - 1)]!, points[index]!) ??
-          point.direction,
-        point.heading
-      ) < 0
+    (point, index) => !goesOn(points[Math.max(0, index - 1)]!, point)
   )
-  const back = isBack.indexOf(true)
+  const back = isBack.indexOf(true, from)
   if (back < 0) return [{ points, isStraight: false }]
+  const first = points[0]!
+  if (
+    isBack.filter(Boolean).length > points.length / 2 &&
+    distance(first, points.at(-1)!) < reach / 2
+  ) {
+    // Nothing but a loop.
+    const middle = { ...first, ...mix(first, points.at(-1)!, 0.5) }
+    return [{ points: [middle, middle], isStraight: true }]
+  }
   const isNear = (point: Point) => distance(point, points[back]!) < reach
   let start = back
   while (start > 0 && isNear(points[start - 1]!)) start -= 1
@@ -344,6 +310,7 @@ const cutLoops = (points: SidePoint[], reach: number): Side[] => {
   while (end < points.length - 1 && isNear(points[end + 1]!)) end += 1
   for (let first = start; first < back; first += 1) {
     for (let second = end - 1; second > first + 1; second -= 1) {
+      if (second < back - 1) break
       const place = crossPieces(
         points[first]!,
         points[first + 1]!,
@@ -364,19 +331,19 @@ const cutLoops = (points: SidePoint[], reach: number): Side[] => {
       ]
     }
   }
-  const first = points[0]!
-  const last = points.at(-1)!
-  if (distance(first, last) < reach / 2) {
-    // Nothing but a loop.
-    const middle = { ...first, ...mix(first, last, 0.5) }
-    return [{ points: [middle, middle], isStraight: true }]
-  }
-  // The loop runs off the end.
-  const kept = points.filter((_, index) => !isBack[index])
-  return [{ points: kept.length > 1 ? kept : points, isStraight: false }]
+  // A dent, or a loop that runs off the end.
+  const before = points[Math.max(0, back - 1)]!
+  const next = points.findIndex(
+    (point, index) => index > back && !isBack[index] && goesOn(before, point)
+  )
+  const rest = next < 0 ? [] : points.slice(next)
+  const kept = [...points.slice(0, back), ...rest]
+  return kept.length > 1
+    ? cutLoops(kept, reach, back + 1)
+    : [{ points, isStraight: false }]
 }
 
-const joinInside = (into: Side[], out: Side[]) => {
+const cutWhereCrossing = (into: Side[], out: Side[]) => {
   for (let one = into.length - 1; one >= 0; one -= 1) {
     const points = into[one]!.points
     for (let first = points.length - 2; first >= 0; first -= 1) {
@@ -406,41 +373,82 @@ const joinInside = (into: Side[], out: Side[]) => {
               ...others.slice(second + 1),
             ],
           }
-          return
+          return true
         }
       }
     }
   }
+  return false
+}
+
+// With two weights, one side can end just before it reaches the other.
+const cutLonger = (into: Side[], out: Side[]) => {
+  const last = into.at(-1)!
+  const first = out[0]!
+  const end = last.points.at(-1)!
+  const start = first.points[0]!
+  const reach = 2 * distance(end, start)
+  const longInto = into.with(-1, {
+    ...last,
+    points: [...last.points, { ...end, ...along(end, end.direction, reach) }],
+  })
+  const longOut = out.with(0, {
+    ...first,
+    points: [
+      { ...start, ...along(start, start.direction, -reach) },
+      ...first.points,
+    ],
+  })
+  if (!cutWhereCrossing(longInto, longOut)) return false
+  into.splice(0, into.length, ...longInto)
+  out.splice(0, out.length, ...longOut)
+  return true
+}
+
+const joinInside = (into: Side[], out: Side[]) =>
+  cutWhereCrossing(into, out) || cutLonger(into, out)
+
+// Less of a turn has no corner to speak of.
+const MAX_GENTLE_TURN = 45
+
+const joinHalfway = (into: Side[], out: Side[]) => {
+  const last = into.at(-1)!.points
+  const first = out[0]!.points
+  const place = mix(last.at(-1)!, first[0]!, 0.5)
+  last[last.length - 1] = { ...last.at(-1)!, ...place }
+  first[0] = { ...first[0]!, ...place }
 }
 
 const MAX_MITRE = 3
 
-const joinOutside = (into: Side[], out: Side[], corner: Point) => {
+const findMitre = (into: Side[], out: Side[], corner: Point) => {
   const from = into.at(-1)!.points.at(-1)!
   const to = out[0]!.points[0]!
   const place = intersectLines(from, from.direction, to, to.direction)
   const reach =
     MAX_MITRE * Math.max(distance(from, corner), distance(to, corner))
-  if (
-    !place ||
-    place.first < 0 ||
-    place.second > 0 ||
-    distance(place.point, corner) > reach
-  ) {
-    return
-  }
-  const extend = (side: Side, point: SidePoint, isAtEnd: boolean) => {
-    const tip = { ...point, ...place.point, isKnot: undefined }
+  return place &&
+    place.first >= 0 &&
+    place.second <= 0 &&
+    distance(place.point, corner) <= reach
+    ? place.point
+    : null
+}
+
+const joinOutside = (into: Side[], out: Side[], mitre: Point) => {
+  const extend = (side: Side, isAtEnd: boolean) => {
+    const point = isAtEnd ? side.points.at(-1)! : side.points[0]!
+    const tip = { ...point, ...mitre, knot: undefined }
     if (side.isStraight) {
       side.points[isAtEnd ? side.points.length - 1 : 0] = tip
       return
     }
-    point.isKnot = true
+    point.knot = 'joint'
     if (isAtEnd) side.points.push(tip)
     else side.points.unshift(tip)
   }
-  extend(into.at(-1)!, from, true)
-  extend(out[0]!, to, false)
+  extend(into.at(-1)!, true)
+  extend(out[0]!, false)
 }
 
 const cutLevel = (sides: Side[], end: SidePoint, isAtEnd: boolean) => {
@@ -481,12 +489,12 @@ const cutLevel = (sides: Side[], end: SidePoint, isAtEnd: boolean) => {
 // Cutting off more would leave too little of a short stroke.
 const MAX_ROUND_SHARE = 0.45
 
-export const traceSections = (stroke: Stroke): Section[] => {
+const traceStroke = (stroke: Stroke): Section[] => {
   const groups = splitSections(stroke.line)
   const startShare = stroke.startWeight / 100
   const endShare = stroke.endWeight / 100
   const isRound = stroke.cut === 'round'
-  const sections = groups.map((segments, index): Section => {
+  return groups.map((segments, index): Section => {
     const isFirst = index === 0
     const isLast = index === groups.length - 1
     const shape = makeSection(
@@ -521,22 +529,87 @@ export const traceSections = (stroke: Stroke): Section[] => {
       endHalf: shape.halfAt(shape.placeAtLength(to)),
     }
   })
-  sections.slice(1).forEach((section, index) => {
-    const before = sections[index]!
-    const isLeftTurn = cross(before.end.direction, section.start.direction) > 0
-    const [inside, outside] = isLeftTurn
-      ? (['left', 'right'] as const)
-      : (['right', 'left'] as const)
-    joinInside(before[inside], section[inside])
-    joinOutside(before[outside], section[outside], section.start)
+}
+
+const joinSections = (masters: Section[][], isRound: boolean) => {
+  masters[0]!.slice(1).forEach((_, index) => {
+    const joints = masters.map((sections) => {
+      const before = sections[index]!
+      const after = sections[index + 1]!
+      const [from, to] = [before.end.direction, after.start.direction]
+      const [inside, outside] =
+        cross(from, to) > 0
+          ? (['left', 'right'] as const)
+          : (['right', 'left'] as const)
+      const isGentle = turnBetween(from, to) < MAX_GENTLE_TURN
+      const isJoined = joinInside(before[inside], after[inside])
+      if (!isJoined && isGentle) {
+        joinHalfway(before[inside], after[inside])
+      } else if (!isJoined) {
+        joinShortLeg(sections, index, inside, isRound)
+      }
+      const into = before[outside]
+      const out = after[outside]
+      return { into, out, isGentle, mitre: findMitre(into, out, after.start) }
+    })
+    // A corner looks the same in all masters.
+    if (joints.every(({ mitre }) => mitre)) {
+      joints.forEach(({ into, out, mitre }) => joinOutside(into, out, mitre!))
+    } else if (joints.every(({ isGentle }) => isGentle)) {
+      joints.forEach(({ into, out }) => joinHalfway(into, out))
+    }
   })
+}
+
+// Where a bend is too tight right before a round end, its inner side runs
+// through the end.
+const cutRound = (sides: Side[], end: SidePoint, isAtEnd: boolean) => {
+  const inOrder = isAtEnd ? sides : sides.toReversed()
+  const side = inOrder.findLast(({ isStraight }) => !isStraight)
+  if (!side) return
+  const points = isAtEnd ? side.points : side.points.toReversed()
+  const last = inOrder.at(-1)!.points.at(isAtEnd ? -1 : 0)!
+  const forward = isAtEnd ? end.direction : reverse(end.direction)
+  const place = findCrossing(points, listArc(last, end, forward))
+  if (!place || distance(place, last) < 1) return
+  const { x, y } = place
+  const kept = [
+    ...points.slice(0, place.index + 1),
+    { ...points[place.index + 1]!, x, y },
+  ]
+  side.points = isAtEnd ? kept : kept.toReversed()
+  for (const loop of inOrder.slice(inOrder.indexOf(side) + 1)) {
+    loop.points = loop.points.map((point) => ({ ...point, x, y }))
+  }
+}
+
+const cutEnds = (stroke: Stroke, sections: Section[]) => {
   const first = sections[0]
   const last = sections.at(-1)
-  if (stroke.cut === 'level' && first && last) {
-    for (const side of ['left', 'right'] as const) {
-      if (startShare > 0) cutLevel(first[side], first.start, false)
-      if (endShare > 0) cutLevel(last[side], last.end, true)
-    }
+  if (stroke.cut === 'square' || !first || !last) return
+  const cut = stroke.cut === 'level' ? cutLevel : cutRound
+  for (const side of ['left', 'right'] as const) {
+    if (stroke.startWeight > 0) cut(first[side], first.start, false)
+    if (stroke.endWeight > 0) cut(last[side], last.end, true)
   }
-  return sections
+}
+
+// The same stroke in one or more masters. Null where the parts of their centre
+// lines do not match.
+export const traceSections = (strokes: Stroke[]): Section[][] | null => {
+  const masters = strokes.map(traceStroke)
+  if (masters.some(({ length }) => length !== masters[0]!.length)) return null
+  masters[0]!.forEach((_, index) => {
+    for (const side of ['left', 'right'] as const) {
+      const sides = masters.map((sections) => sections[index]![side])
+      if (sides.every(([first]) => first!.isStraight)) continue
+      sides.flat().forEach((item) => {
+        // A loop that was cut away is no more than a place.
+        item.isStraight &&= distance(item.points[0]!, item.points[1]!) === 0
+      })
+    }
+  })
+  masters.forEach((sections, index) => cutEnds(strokes[index]!, sections))
+  joinSections(masters, strokes[0]!.cut === 'round')
+  return masters
 }

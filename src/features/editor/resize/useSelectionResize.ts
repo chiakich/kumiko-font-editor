@@ -19,10 +19,16 @@ export const useSelectionResize = (
   selectedNodeIds: string[],
   onMove: (updates: NodePositionUpdate[]) => void
 ) => {
-  const { part, movingNodes } = useMemo(() => {
+  const { part, movingNodes, strokeIds } = useMemo(() => {
     const paths = glyph ? activeLayer(glyph).paths : []
     const selected = new Set(selectedNodeIds)
+    const strokes = paths.filter(getStroke)
     return {
+      strokeIds: new Set(
+        strokes
+          .filter((path) => isWholeContour(path, selected))
+          .map(({ id }) => id)
+      ),
       // The store draws strokes with a centre line anew by itself.
       part: findSelectedPart(
         paths.filter((path) => !getStroke(path)),
@@ -65,5 +71,5 @@ export const useSelectionResize = (
     showResizeNote(note)
   }
 
-  return { part, movingNodes, resizeSelection }
+  return { part, movingNodes, strokeIds, resizeSelection }
 }

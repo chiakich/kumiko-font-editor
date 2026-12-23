@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { StrokeCut } from '@/domain'
 import type { Point } from '@/lib/curves/bezier'
+import { setHasDrawnStroke } from '@/lib/preferences/strokeHint'
 import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
 
 export type PenMode = 'pen' | 'stroke'
@@ -43,7 +44,9 @@ export const setActiveStrokePoint = (
 }
 
 export const finishDrawing = () => {
-  if (useStrokeState.getState().drawing) {
+  const { drawing } = useStrokeState.getState()
+  if (drawing?.pathId) setHasDrawnStroke(true)
+  if (drawing) {
     useStrokeState.setState({ drawing: null })
   }
 }
