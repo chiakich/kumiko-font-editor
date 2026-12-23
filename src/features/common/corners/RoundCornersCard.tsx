@@ -42,14 +42,15 @@ export function RoundCornersCard({
   }, [isPending, settle])
 
   const { outer = 0, inner = 0 } = corners ?? {}
-  const hasBoth = outer > 0 && inner > 0
-  const count = hasBoth && !offer.roundsInner ? outer : outer + inner
+  // Picked inner corners need no switch.
+  const canLeaveInner = inner > 0 && (outer > 0 || !corners?.isSelection)
+  const count = canLeaveInner && !offer.roundsInner ? outer : outer + inner
 
   return (
     <div ref={cardRef}>
       <CornerControls
         scope={
-          count === 0
+          outer + inner === 0
             ? t('corners.countNone')
             : t(
                 corners?.isSelection
@@ -62,9 +63,11 @@ export function RoundCornersCard({
         offer={offer}
         unitsPerEm={unitsPerEm}
         isMeasuring={model.fonts === null}
-        innerRadius={hasBoth ? readInnerRadius(offer.measure, radius) : null}
+        innerRadius={
+          canLeaveInner ? readInnerRadius(offer.measure, radius) : null
+        }
         onStepHistory={stepHistory}
-        isDisabled={isReadOnly || count === 0}
+        isDisabled={isReadOnly || outer + inner === 0}
         status={
           outcome &&
           describeCorners(t, outcome.edit, {

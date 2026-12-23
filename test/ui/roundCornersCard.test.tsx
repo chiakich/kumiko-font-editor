@@ -8,7 +8,7 @@ import { stepHistory } from '@/features/common/stepHistory'
 import { roundGlyphs } from '@/features/common/corners/roundGlyphs'
 import { RoundCornersCard } from '@/features/common/corners/RoundCornersCard'
 import { readContour, writeContour } from '@/lib/curves/contour'
-import { listPoints, makePath, on } from '@/lib/curves/testOutlines'
+import { listPoints, makePath, off, on } from '@/lib/curves/testOutlines'
 import { roundCorners } from '@/lib/corners/roundCorners'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -363,4 +363,48 @@ it('goes back a step with undo in the field after Enter', async () => {
   fireEvent.keyDown(field(), { key: 'Z', metaKey: true, shiftKey: true })
   expect(undoSteps()).toBe(1)
   expect(pointsOf('A').length).toBeGreaterThan(4)
+})
+
+it('leaves a glyph with inner corners only as it is until the switch is on', async () => {
+  const dish = makePath([
+    on(150, 0, 'cubic', true),
+    off(230, 0),
+    off(300, 70),
+    on(300, 150, 'cubic', true),
+    off(300, 230),
+    off(230, 300),
+    on(150, 300, 'cubic', true),
+    off(70, 300),
+    off(0, 230),
+    on(0, 150, 'cubic', true),
+    off(0, 70),
+    off(70, 0),
+  ])
+  const hole = makePath(
+    [on(90, 90), on(90, 210), on(210, 210), on(210, 90)],
+    true,
+    'hole'
+  )
+  const glyph = makeGlyph('A', dish)
+  glyph.layers!.light!.paths.push(hole)
+  useStore.getState().loadProjectState(`project-${(projects += 1)}`, 'A', {
+    unitsPerEm: 1000,
+    glyphs: { A: glyph },
+  })
+  useStore.getState().setSelectedGlyphId('A')
+  useStore.temporal.getState().clear()
+  const holePoints = () =>
+    useStore.getState().fontData!.glyphs.A!.layers!.light!.paths[1]!.nodes
+      .length
+  renderWithProviders(<Editor />)
+  const [inner] = await screen.findAllByRole('checkbox')
+  expect(inner).not.toBeChecked()
+  expect(screen.getByText('整個字 0 個角')).toBeInTheDocument()
+  fireEvent.click(button('做成圓角'))
+  expect(undoSteps()).toBe(0)
+  fireEvent.click(inner!)
+  expect(await screen.findByText('整個字 4 個角')).toBeInTheDocument()
+  fireEvent.click(button('做成圓角'))
+  expect(holePoints()).toBeGreaterThan(4)
+  expect(undoSteps()).toBe(1)
 })

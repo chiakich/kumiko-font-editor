@@ -385,7 +385,8 @@ export const editGlyphCorners = (
   const { layers, paths } = corners
   const radii = radiiOf ? layers.map(radiiOf) : null
   // Picked inner corners are wanted, whatever the setting for the rest.
-  const takesInner = !radii || includesInner || corners.outer === 0
+  const takesInner =
+    !radii || includesInner || (corners.isSelection && corners.outer === 0)
   const isWanted = ({ kind }: { kind: CornerKind }) =>
     takesInner || kind !== 'inner'
   const kind =
