@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import type { FontData, GlyphData, PathData } from '@/domain'
+import { createBackupLayer } from '@/domain/glyphLayerOps'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import { needsReview } from '@/lib/glyph/glyphReview'
 import { useStore } from '@/store'
@@ -143,4 +144,54 @@ it('draws only the selected master', () => {
   expect(sizeOf('uni5C71')).toBe(700)
   expect(sizeOf('uni5C71', 'bold')).toBe(500)
   expect(glyphs().uni5C71!.layerOrder).toEqual(['regular', 'bold'])
+})
+
+it('lets later edits go to the master that is shown', () => {
+  useStore.setState((state) => ({
+    activeMasterId: 'bold',
+    selectedLayerId: 'bold',
+    editLocation: { Weight: 700 },
+    fontData: {
+      ...state.fontData!,
+      axes: {
+        axes: [
+          {
+            name: 'Weight',
+            tag: 'wght',
+            minValue: 400,
+            defaultValue: 400,
+            maxValue: 700,
+          },
+        ],
+      } as unknown as FontData['axes'],
+      sources: {
+        regular: { id: 'regular', name: 'Regular', location: { Weight: 400 } },
+        bold: { id: 'bold', name: 'Bold', location: { Weight: 700 } },
+      } as unknown as FontData['sources'],
+    },
+  }))
+
+  saveGlyphDrafts([draft('uni5C71')])
+
+  expect(glyphs().uni5C71!.activeLayerId).toBe('bold')
+})
+
+it('fills the master although a backup is shown', () => {
+  useStore.setState((state) => {
+    const backedUp = createBackupLayer(glyph('uni5DDD', []), 'backup')
+    return {
+      fontData: {
+        ...state.fontData!,
+        glyphs: {
+          ...state.fontData!.glyphs,
+          uni5DDD: { ...backedUp, activeLayerId: 'backup' },
+        },
+      },
+    }
+  })
+
+  expect(saveGlyphDrafts([draft('uni5DDD')])).toEqual(['uni5DDD'])
+
+  expect(sizeOf('uni5DDD')).toBe(500)
+  expect(getGlyphLayer(glyphs().uni5DDD, 'backup')!.paths).toEqual([])
 })

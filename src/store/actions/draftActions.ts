@@ -14,6 +14,7 @@ import { markGlyphsAdded, markGlyphsDirty } from '@/store/dirtyState'
 import { getDraftLayer } from '@/store/draftLayer'
 import { createEmptyGlyph, createEmptyMasterLayer } from '@/store/emptyGlyph'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
+import { activateShownLayer } from '@/store/shownLayer'
 import type { GlobalState, GlyphDraft } from '@/store/types'
 
 type ImmerSet = (fn: (state: GlobalState) => void) => void
@@ -81,6 +82,7 @@ export const buildDraftActions = (set: ImmerSet) => ({
           reviewFilter,
         ])
       }
+      activateShownLayer(state, state.fontData)
       syncFilteredGlyphList(state)
     })
     return savedGlyphIds
