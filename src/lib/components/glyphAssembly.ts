@@ -89,6 +89,7 @@ interface Cut {
   paths: PathData[]
   bounds: Rect
   slotRect: Rect
+  isWhole: boolean
 }
 
 const sizeOf = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) => ({
@@ -157,10 +158,10 @@ const cutSource = (
     return null
   }
   const frame = { advanceWidth: drawn.advanceWidth, verticalBox }
-  const paths =
-    slot.siblings.length === 0
-      ? drawn.paths
-      : cutPartFromDonor(drawn.paths, slot, frame)
+  const isWhole = slot.siblings.length === 0
+  const paths = isWhole
+    ? drawn.paths
+    : cutPartFromDonor(drawn.paths, slot, frame)
   const bounds = paths && getPathsBounds(paths)
   return bounds
     ? {
@@ -169,6 +170,7 @@ const cutSource = (
         host: drawn.paths,
         paths,
         bounds,
+        isWhole,
         slotRect: mapGlyphwikiBoxToFontUnits(
           slot.box,
           drawn.advanceWidth,
@@ -178,6 +180,7 @@ const cutSource = (
     : null
 }
 
+const WHOLE_WEIGHT = 0.1
 const lengthOf = (rect: Rect, side: (typeof SIDES)[number]) =>
   side.startsWith('x') ? rect.xMax - rect.xMin : rect.yMax - rect.yMin
 
@@ -187,9 +190,10 @@ const predictBox = (target: Rect, cuts: Cut[], emHeight: number): Rect => {
   for (const side of SIDES) {
     let total = 0
     let weights = 0
-    for (const { bounds, slotRect, cost } of cuts) {
-      const weight = Math.exp(-((cost / 0.15) ** 2)) + 1e-6
-      // The margins of a whole character are too wide for a narrow slot.
+    for (const { bounds, slotRect, cost, isWhole } of cuts) {
+      // A whole character has the margins of a character, not of a part.
+      const weight =
+        (Math.exp(-((cost / 0.15) ** 2)) + 1e-6) * (isWhole ? WHOLE_WEIGHT : 1)
       const ratio = Math.min(
         1,
         lengthOf(target, side) / lengthOf(slotRect, side)

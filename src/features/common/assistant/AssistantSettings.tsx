@@ -13,15 +13,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
 import {
-  allowAssistantWriting,
   connectAssistant,
   disconnectAssistant,
   findAssistantPrograms,
   isSupportedProgram,
-  useAssistantPermission,
   useAssistantStore,
   type AssistantProgram,
 } from '@/features/common/assistant/assistantConnection'
+import {
+  allowAssistantWriting,
+  useAssistantPermission,
+} from '@/features/common/assistant/assistantPermission'
 
 const PROGRAM_PATH = '/mcp/kumiko-mcp.mjs'
 const SITE = 'https://kumiko.chiaki.ch'

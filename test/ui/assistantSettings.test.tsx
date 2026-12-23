@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AssistantSettings } from '@/features/common/assistant/AssistantSettings'
 import {
-  canAssistantWrite,
   disconnectAssistant,
   rememberAssistant,
   resumeAssistant,
   useAssistantStore,
 } from '@/features/common/assistant/assistantConnection'
+import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
 import { renderWithProviders } from './renderWithProviders'
 
 const requests: string[] = []

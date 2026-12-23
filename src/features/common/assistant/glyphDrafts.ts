@@ -2,7 +2,7 @@ import { toaster } from '@/components/ui/toaster'
 import type { FontData, GlyphData, PathData } from '@/domain'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
-import { canAssistantWrite } from '@/features/common/assistant/assistantConnection'
+import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
 import {
   asText,
   findCharacter,

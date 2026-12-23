@@ -1,4 +1,8 @@
 import { create } from 'zustand'
+import {
+  allowAssistantWriting,
+  canAssistantWrite,
+} from '@/features/common/assistant/assistantPermission'
 
 // The program that the AI assistant runs: public/mcp/kumiko-mcp.mjs
 const VERSION = 2
@@ -30,15 +34,6 @@ interface ToolCall {
 export const useAssistantStore = create<AssistantState>(() => ({
   status: 'off',
 }))
-
-// Reading is what the user allows by connecting; adding glyphs is separate.
-export const useAssistantPermission = create(() => ({ canWrite: false }))
-
-export const allowAssistantWriting = (canWrite: boolean) =>
-  useAssistantPermission.setState({ canWrite })
-
-export const canAssistantWrite = () =>
-  useAssistantPermission.getState().canWrite
 
 const setState = (state: AssistantState) =>
   useAssistantStore.setState(state, true)

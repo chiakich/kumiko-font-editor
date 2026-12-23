@@ -32,7 +32,7 @@ vi.mock(import('@/lib/glyph/glyphwikiComposition'), async (load) => {
   }
 })
 
-import { allowAssistantWriting } from '@/features/common/assistant/assistantConnection'
+import { allowAssistantWriting } from '@/features/common/assistant/assistantPermission'
 import { runAssistantTool } from '@/features/common/assistant/assistantTools'
 import { useStore } from '@/store'
 

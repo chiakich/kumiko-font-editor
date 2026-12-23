@@ -9,7 +9,7 @@ import {
   type Arguments,
   type AssistantResult,
 } from '@/features/common/assistant/assistantProject'
-import { canAssistantWrite } from '@/features/common/assistant/assistantConnection'
+import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
 import {
   draftGlyphs,
   saveGlyphs,
