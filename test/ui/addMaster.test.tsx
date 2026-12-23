@@ -91,6 +91,16 @@ const openAddMaster = async () => {
   })
 }
 
+// The field puts its text back a frame late, over what was typed since.
+const typeKeys = async (input: HTMLElement, keys: string[]) => {
+  for (const key of keys) {
+    await userEvent.type(input, key)
+    for (let frame = 0; frame < 2; frame += 1) {
+      await new Promise(requestAnimationFrame)
+    }
+  }
+}
+
 afterEach(() => useStore.getState().closeProjectState())
 
 it('saves a new master together with the axis that was just added', async () => {
@@ -131,18 +141,16 @@ it('stays open while a master is made', async () => {
 })
 
 it('takes the default of the axis for an empty position', async () => {
-  // The field puts its text back a frame late.
-  const user = userEvent.setup({ delay: 40 })
   await open('empty')
   await userEvent.click(screen.getByRole('button', { name: '新增' }))
   await openAddMaster()
   const weight = topDialog().getByRole<HTMLInputElement>('spinbutton')
-  await user.type(weight, '{Backspace}{Backspace}')
+  await typeKeys(weight, ['{Backspace}', '{Backspace}'])
   expect(weight.value).toBe('4')
-  await user.type(weight, '{Backspace}')
+  await typeKeys(weight, ['{Backspace}'])
   expect(weight.value).toBe('')
   expect(topDialog().getByText(/已經有「Regular」/)).toBeTruthy()
-  await user.type(weight, '65{Home}')
+  await typeKeys(weight, ['6', '5', '{Home}'])
   expect(weight.value).toBe('65')
 })
 
