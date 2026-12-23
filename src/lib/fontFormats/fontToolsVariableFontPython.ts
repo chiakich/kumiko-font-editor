@@ -28,6 +28,8 @@ def kumiko_drop_discrete_axes(designspace_path):
         return designspace_path
     # Each has one value here, so nothing else is split off.
     [(_, part)] = splitInterpolable(doc)
+    if len(part.sources) != len(doc.sources):
+        raise ValueError("A master is outside the range of its axes.")
     return part
 
 

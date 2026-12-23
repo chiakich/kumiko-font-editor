@@ -19,6 +19,8 @@ import {
 } from '@/lib/fontFormats/fontBinaryFormat'
 import {
   copyStyleClasses,
+  getExportStyleName,
+  getPostScriptStyleName,
   getWeightClassByName,
   getWeightName,
   isRegularName,
@@ -40,6 +42,7 @@ import {
 } from '@/lib/fontFormats/bracketAlternates'
 import {
   getDefaultMasterId,
+  getGlyphMasterLayerForSource,
   getOrderedGlyphLayers,
   locationKey,
   locationsMatch,
@@ -743,22 +746,66 @@ export interface VariableFontExport {
   blob: Blob
 }
 
-const getPartName = (
+const isItalicValue = (axis: FontAxis, value: number) =>
+  axis.tag === 'ital' && value === 1
+
+const describePlace = (
   axes: FontAxis[],
-  labels: Record<string, DesignspaceAxisLabelOut[]>,
-  place: Record<string, number>
+  place: Record<string, number>,
+  describe: (axis: FontAxis, value: number) => string
 ) =>
   axes
     .filter(({ name }) => name in place)
     .flatMap((axis) => {
       const value = toUserValue(axis, place[axis.name])
-      if (value === axis.defaultValue) return []
-      const label = labels[axis.name]?.find((item) => item.value === value)
-      return label && !label.elidable
-        ? label.name
-        : `${axis.label || axis.name} ${value}`
+      return value === axis.defaultValue ? [] : describe(axis, value)
     })
     .join(' ')
+
+const getPartName = (
+  axes: FontAxis[],
+  labels: Record<string, DesignspaceAxisLabelOut[]>,
+  place: Record<string, number>
+) =>
+  describePlace(axes, place, (axis, value) => {
+    const label = labels[axis.name]?.find((item) => item.value === value)
+    if (label && !label.elidable) return label.name
+    return isItalicValue(axis, value)
+      ? 'Italic'
+      : `${axis.label || axis.name} ${value}`
+  })
+
+// In ASCII, and different for each part.
+const getPartTag = (axes: FontAxis[], place: Record<string, number>) =>
+  describePlace(axes, place, (axis, value) =>
+    isItalicValue(axis, value) ? 'Italic' : axis.tag + value
+  )
+
+const makeUniqueNames = () => {
+  const used = new Set<string>()
+  return (name: string, tag: string) => {
+    const unique = used.has(name.toLowerCase()) ? `${name} ${tag}` : name
+    used.add(unique.toLowerCase())
+    return unique
+  }
+}
+
+// Without the bracket layers of other parts, unless the glyph is theirs too.
+const withBracketsOfPart = (
+  glyph: GlyphData,
+  masterIds: string[],
+  allMasterIds: string[]
+): GlyphData => {
+  if (!masterIds.some((id) => getGlyphMasterLayerForSource(glyph, id))) {
+    return glyph
+  }
+  const otherIds = new Set(allMasterIds.filter((id) => !masterIds.includes(id)))
+  const layers = Object.entries(glyph.layers ?? {}).filter(
+    ([, { type, associatedMasterId }]) =>
+      type !== 'bracket' || !otherIds.has(associatedMasterId ?? '')
+  )
+  return { ...glyph, layers: Object.fromEntries(layers) }
+}
 
 export const exportCanonicalProjectAsVariableOtfs = async (
   input: {
@@ -797,14 +844,39 @@ export const exportCanonicalProjectAsVariableOtfs = async (
   )
   const fonts: VariableFontExport[] = []
   const skippedNames: string[] = []
+  const toPartName = makeUniqueNames()
+  const toStyleName = makeUniqueNames()
+  const toPostScriptStyleName = makeUniqueNames()
   for (const part of parts) {
-    const name = getPartName(axes, labels, part.place)
+    const tag = getPartTag(axes, part.place)
+    const name = toPartName(getPartName(axes, labels, part.place), tag)
     if (!part.isVariable) {
       skippedNames.push(name)
       continue
     }
+    const style = getDefaultStyle(part.fontData)
+    const styleName = getExportStyleName(fontData.fontInfo, style)
+    const uniqueStyleName = toStyleName(styleName, tag)
+    const partStyle: ExportStyle = {
+      ...style,
+      ...(uniqueStyleName !== styleName && { styleName: uniqueStyleName }),
+      isItalic:
+        style.isItalic ??
+        axes.some(
+          (axis) =>
+            axis.name in part.place &&
+            isItalicValue(axis, toUserValue(axis, part.place[axis.name]))
+        ),
+    }
     const blob = await buildVariableOtf({
       part,
+      style: {
+        ...partStyle,
+        postScriptStyleName: toPostScriptStyleName(
+          getPostScriptStyleName(fontData.fontInfo, partStyle),
+          tag
+        ),
+      },
       wholeFontData: fontData,
       glyphs,
       labels,
@@ -817,12 +889,14 @@ export const exportCanonicalProjectAsVariableOtfs = async (
 
 const buildVariableOtf = async ({
   part,
+  style,
   wholeFontData,
   glyphs,
   labels,
   title,
 }: {
   part: VariableFontPart<FontData>
+  style: ExportStyle & { postScriptStyleName: string }
   // Glyphs that are not drawn at this place come from another.
   wholeFontData: FontData
   glyphs: GlyphData[]
@@ -839,16 +913,21 @@ const buildVariableOtf = async ({
     part
   )
   const masterIds = regularSources.map(({ id }) => id)
+  const allMasterIds = Object.keys(wholeFontData.sources ?? {})
   const usedAlternates = new Map<string, BracketAlternate>()
   const exportedGlyphIds = new Set(glyphs.map(({ id }) => id))
   const brackets = glyphs.map((glyph) => ({
     glyph,
-    ...listBracketAlternates(glyph, masterIds, {
-      axes,
-      isGlyph: (name) => exportedGlyphIds.has(name),
-      usedAlternates,
-      isBuild: true,
-    }),
+    ...listBracketAlternates(
+      withBracketsOfPart(glyph, masterIds, allMasterIds),
+      masterIds,
+      {
+        axes,
+        isGlyph: (name) => exportedGlyphIds.has(name),
+        usedAlternates,
+        isBuild: true,
+      }
+    ),
   }))
   const bracketAlternates = brackets.flatMap(({ alternates }) => alternates)
   const glyphsWithAlternates = [
@@ -875,7 +954,6 @@ const buildVariableOtf = async ({
           )
         )))
   const familyName = fontData.fontInfo?.familyName || title || 'Kumiko'
-  const style = getDefaultStyle(fontData)
   const variableBuildMasterNames = makeVariableBuildMasterNames(
     familyName,
     variableSources

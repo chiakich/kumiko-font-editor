@@ -1,6 +1,7 @@
 import { DiscreteVariationModel } from '@/font/fontra-ported/discrete-variation-model'
 import {
   getActiveBracketLayerForSource,
+  getDefaultLocation,
   getOrderedGlyphLayers,
   locationsMatch,
   toDesignAxes,
@@ -102,6 +103,31 @@ const getSourceLayerEntries = (
   })),
   ...getBraceLayerEntries(glyph),
 ]
+
+// Roman and italic drawings need not match, so only those of one place on the
+// discrete axes are used.
+const pickNearestPlace = (
+  entries: SourceLayerEntry[],
+  axes: FontAxis[],
+  location: Record<string, number>
+) => {
+  const discreteAxes = axes.filter((axis) => axis.values?.length)
+  if (discreteAxes.length === 0) return entries
+  const defaults = getDefaultLocation(discreteAxes)
+  const distanceTo = ({ source }: SourceLayerEntry) =>
+    discreteAxes.reduce((sum, { name }) => {
+      const here = location[name] ?? defaults[name]!
+      return sum + Math.abs((source.location[name] ?? defaults[name]!) - here)
+    }, 0)
+  const drawn = entries.filter(({ layer }) => layer)
+  const nearestDistance = Math.min(...drawn.map(distanceTo))
+  const nearest = drawn.find((entry) => distanceTo(entry) === nearestDistance)
+  return nearest
+    ? entries.filter(({ source }) =>
+        locationsMatch(source.location, nearest.source.location, discreteAxes)
+      )
+    : entries
+}
 
 const chooseBaseLayer = (
   entries: SourceLayerEntry[],
@@ -245,14 +271,7 @@ export const interpolateGlyphLayer = ({
     location,
     includeBracketLayers
   )
-  const discreteAxes = axisList.filter((axis) => axis.values?.length)
-  // Roman and italic drawings need not match.
-  const entriesHere = allEntries.filter(({ source }) =>
-    locationsMatch(source.location, location, discreteAxes)
-  )
-  const entries = entriesHere.some(({ layer }) => layer)
-    ? entriesHere
-    : allEntries
+  const entries = pickNearestPlace(allEntries, axisList, location)
   const baseLayer = chooseBaseLayer(entries, axisList)
   const layers = entries.map((entry) => entry.layer)
   const compatibility = checkGlyphInterpolationCompatibility(layers)

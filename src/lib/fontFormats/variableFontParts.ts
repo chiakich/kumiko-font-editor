@@ -33,7 +33,10 @@ export const listVariableFontParts = <T extends Designspace>(
     )
   const sources = Object.values(fontData.sources ?? {})
   const places = [placeOf({})]
-  for (const { location } of sources) {
+  const instances = (fontData.exportInstances ?? []).filter(
+    (instance) => instance.export !== false
+  )
+  for (const { location } of [...sources, ...instances]) {
     const place = placeOf(location)
     if (!places.some((known) => locationsMatch(known, place, discreteAxes))) {
       places.push(place)
@@ -53,6 +56,10 @@ export const listVariableFontParts = <T extends Designspace>(
       return {
         ...axis,
         values: [value],
+        // fontTools looks the value up and does not interpolate.
+        ...(axis.mapping?.length && {
+          mapping: [[value, place[axis.name]!] as [number, number]],
+        }),
         minValue: value,
         defaultValue: value,
         maxValue: value,

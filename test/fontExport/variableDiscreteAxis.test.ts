@@ -215,8 +215,10 @@ json.dumps({
     "axes": [axis.axisTag for axis in font["fvar"].axes],
     "instances": [name(i.subfamilyNameID) for i in font["fvar"].instances],
     "stat": [[stat.DesignAxisRecord.Axis[v.AxisIndex].AxisTag, v.Value, name(v.ValueNameID), v.Flags]
-             for v in stat.AxisValueArray.AxisValue],
+             for v in (stat.AxisValueArray.AxisValue if stat.AxisValueArray else [])],
     "style": name(17) or name(2),
+    "fullName": name(4),
+    "postScriptName": name(6),
     "isItalic": bool(font["OS/2"].fsSelection & 1),
     "at": [middle(w) for w in (0, 50, 100)],
 })
@@ -249,6 +251,8 @@ it('makes a font for the roman and one for the italic', async () => {
       ['ital', 0, 'Regular', 2],
     ],
     style: 'Light',
+    fullName: 'Test Light',
+    postScriptName: 'Test-Light',
     isItalic: false,
     at: [
       [500, 100, 4],
@@ -265,6 +269,8 @@ it('makes a font for the roman and one for the italic', async () => {
       ['ital', 1, 'Italic', 0],
     ],
     style: 'Light Italic',
+    fullName: 'Test Light Italic',
+    postScriptName: 'Test-LightItalic',
     isItalic: true,
     at: [
       [510, 200, 5],
@@ -330,10 +336,108 @@ it('swaps a glyph only in the font that its rule is for', async () => {
   ])
 })
 
+it('keeps the bracket layers of the roman out of the italic', async () => {
+  const fontData = makeFontData()
+  const { a } = fontData.glyphs
+  for (const id of ['Light', 'Bold']) {
+    a.layers![`${id} bracket`] = makeLayer(`${id} bracket`, triangle(50), 700, {
+      type: 'bracket',
+      associatedMasterId: id,
+      bracketAxisRules: { Weight: { min: 60 } },
+    })
+  }
+  const { fonts } = await exportFonts('roman-bracket', fontData)
+  const widths = []
+  for (const { blob } of fonts) {
+    await describeFont(blob)
+    widths.push(await advanceAt(100))
+  }
+  expect(widths).toEqual([700, 610])
+})
+
+it('makes fonts from masters without names and an axis with a map', async () => {
+  const fontData = makeFontData()
+  const [weight, italic] = fontData.axes!.axes
+  const { fonts } = await exportFonts('unnamed', {
+    ...fontData,
+    axes: {
+      ...fontData.axes!,
+      // The value 0.5 is not in the map.
+      axes: [
+        weight,
+        {
+          ...italic,
+          values: [0, 0.5, 1],
+          mapping: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+      ],
+    },
+    sources: Object.fromEntries(
+      Object.values(fontData.sources!).map((source, index) => [
+        source.id,
+        {
+          ...source,
+          name: `Master ${index + 1}`,
+          location: {
+            ...source.location,
+            Italic: source.location.Italic ? 0.5 : 0,
+          },
+        },
+      ])
+    ),
+    exportInstances: [],
+  })
+  const described = []
+  for (const { name, blob } of fonts) {
+    const { axes, fullName, postScriptName, at } = await describeFont(blob)
+    described.push([name, axes, fullName, postScriptName, at[2]])
+  }
+  expect(described).toEqual([
+    ['', ['wght'], 'Test Regular', 'Test-Regular', [600, 200, 4]],
+    [
+      'Italic 0.5',
+      ['wght'],
+      'Test Regular ital0.5',
+      'Test-Regularital0.5',
+      [610, 300, 5],
+    ],
+  ])
+})
+
+it('takes a glyph that a style does not draw from the nearest one', async () => {
+  const fontData = makeFontData()
+  fontData.axes!.axes[1] = {
+    ...fontData.axes!.axes[1],
+    minValue: -1,
+    values: [-1, 0, 1],
+  }
+  fontData.sources = {
+    ...fontData.sources,
+    'Light Back': named('Light Back', at(0, -1)),
+    'Bold Back': named('Bold Back', at(100, -1)),
+  }
+  const { fonts } = await exportFonts('nearest', fontData)
+  const ats = []
+  for (const { blob } of fonts) {
+    ats.push((await describeFont(blob)).at[2])
+  }
+  expect(ats).toEqual([
+    [600, 200, 4],
+    [610, 300, 5],
+    [600, 200, 4],
+  ])
+})
+
 it('says which styles cannot vary', async () => {
   const fontData = makeFontData()
   delete fontData.sources!['Bold Italic']
   const { fonts, skippedNames } = await exportFonts('single', fontData)
   expect(fonts.map(({ name }) => name)).toEqual([''])
   expect(skippedNames).toEqual(['Italic'])
+
+  delete fontData.sources!['Light Italic']
+  expect((await exportFonts('none', fontData)).skippedNames).toEqual(['Italic'])
 })

@@ -321,9 +321,10 @@ export const serializeDesignspace = (
   axisLabels: Record<string, DesignspaceAxisLabelOut[]> = {}
 ): string => {
   const axisEntries = axes?.axes ?? []
-  const hasAxisLabels = Object.values(axisLabels).some(
-    (labels) => labels.length > 0
-  )
+  // Older formats have neither labels nor discrete axes.
+  const isFormat5 =
+    Object.values(axisLabels).some((labels) => labels.length > 0) ||
+    axisEntries.some(({ values }) => values?.length)
 
   const axesXml = axisEntries
     .map((axis) => {
@@ -468,7 +469,7 @@ export const serializeDesignspace = (
     .join('\n')
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<designspace format="${hasAxisLabels ? '5.0' : '4.1'}">
+<designspace format="${isFormat5 ? '5.0' : '4.1'}">
   <axes>
 ${axesXml}
   </axes>
