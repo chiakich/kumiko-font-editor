@@ -154,4 +154,46 @@ describe('assembleGlyph', () => {
 
     expect(overlap).toBeGreaterThan(0.5)
   })
+
+  const bounds = ({ paths }: { paths: PathData[] }) => getPathsBounds(paths)!
+
+  it('follows a font that draws far below the boxes', async () => {
+    const { parts } = await assemble({
+      verticalBox: { top: 950, bottom: 150 },
+    })
+
+    expect(parts.map(bounds)).toMatchObject([
+      { yMin: 0, yMax: 800 },
+      { yMin: 0, yMax: 800 },
+    ])
+  })
+
+  it('looks at the neighbour for a part that only stands alone', async () => {
+    const lonely: Record<string, DrawnCharacter> = {
+      請: font.請!,
+      日: drawn(...ladder(200, 800, 3)),
+    }
+    const { parts } = await assemble({
+      drawnCharacters: Object.keys(lonely),
+      loadCharacters: async (characters) =>
+        new Map(characters.map((character) => [character, lonely[character]!])),
+    })
+
+    expect(Math.abs(bounds(parts[0]!).xMax - 390)).toBeLessThan(10)
+  })
+
+  it('moves parts apart that would touch', async () => {
+    const wide: Record<string, DrawnCharacter> = {
+      ...font,
+      明: drawn(...ladder(60, 465, 3), ...ladder(545, 940, 4)),
+      請: drawn(...ladder(60, 380, 5), ...ladder(460, 940, 2)),
+    }
+    const { parts, overlap } = await assemble({
+      loadCharacters: async (characters) =>
+        new Map(characters.map((character) => [character, wide[character]!])),
+    })
+
+    expect(overlap).toBe(0)
+    expect(bounds(parts[1]!).xMin - bounds(parts[0]!).xMax).toBeGreaterThan(40)
+  })
 })

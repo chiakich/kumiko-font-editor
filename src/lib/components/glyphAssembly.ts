@@ -12,11 +12,17 @@ import {
   cutPartFromCharacter,
   keepConsistentCuts,
 } from '@/lib/components/partReplacement'
+import {
+  predictPartBoxes,
+  unionRects,
+  type PlacementSample,
+} from '@/lib/components/partPlacement'
 import { fitPart, type PartScalingIssue } from '@/lib/components/partScaling'
 import {
   measureStemWidths,
   type StemWidths,
 } from '@/lib/components/partScaling/stems'
+import { measureGap, pullPartsApart } from '@/lib/components/partSpacing'
 import { findPartSlots, type PartSlot } from '@/lib/components/radicalForms'
 import {
   composeNestedPartBox,
@@ -76,7 +82,9 @@ const STEM_SOURCES = 3
 const OTHER_SOURCES = 5
 const TRIED_FITS = 4
 const WHOLE_BOX: GlyphwikiPartBox = { x1: 0, y1: 0, x2: 200, y2: 200 }
-const SIDES = ['xMin', 'yMin', 'xMax', 'yMax'] as const
+const MAX_SPACING_ROUNDS = 3
+// Share of the usual distance between two parts that is still fine.
+const CLOSE_SHARE = 0.6
 
 interface Source {
   character: string
@@ -89,9 +97,7 @@ interface Cut {
   cost: number
   host: PathData[]
   paths: PathData[]
-  bounds: Rect
-  slotRect: Rect
-  isWhole: boolean
+  sample: PlacementSample
 }
 
 const sizeOf = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) => ({
@@ -160,55 +166,32 @@ const cutSource = (
     return null
   }
   const frame = { advanceWidth: drawn.advanceWidth, verticalBox }
+  const toRect = (box: GlyphwikiPartBox) =>
+    mapGlyphwikiBoxToFontUnits(box, drawn.advanceWidth, verticalBox)
   const isWhole = slot.siblings.length === 0
   const paths = isWhole
     ? drawn.paths
     : cutPartFromCharacter(drawn.paths, slot, frame)
   const bounds = paths && getPathsBounds(paths)
+  const rest =
+    paths && getPathsBounds(drawn.paths.filter((path) => !paths.includes(path)))
   return bounds
     ? {
         character,
         cost,
         host: drawn.paths,
         paths,
-        bounds,
-        isWhole,
-        slotRect: mapGlyphwikiBoxToFontUnits(
-          slot.box,
-          drawn.advanceWidth,
-          verticalBox
-        ),
+        sample: {
+          slot: toRect(slot.box),
+          bounds,
+          rest: rest && {
+            slot: unionRects(slot.siblings.map(toRect)),
+            bounds: rest,
+          },
+          cost,
+        },
       }
     : null
-}
-
-const WHOLE_WEIGHT = 0.1
-const lengthOf = (rect: Rect, side: (typeof SIDES)[number]) =>
-  side.startsWith('x') ? rect.xMax - rect.xMin : rect.yMax - rect.yMin
-
-// How the font fills such a slot, learned from where it drew the part before.
-const predictBox = (target: Rect, cuts: Cut[], emHeight: number): Rect => {
-  const box = { ...target }
-  for (const side of SIDES) {
-    let total = 0
-    let weights = 0
-    for (const { bounds, slotRect, cost, isWhole } of cuts) {
-      // A whole character has the margins of a character, not of a part.
-      const weight =
-        (Math.exp(-((cost / 0.15) ** 2)) + 1e-6) * (isWhole ? WHOLE_WEIGHT : 1)
-      const ratio = Math.min(
-        1,
-        lengthOf(target, side) / lengthOf(slotRect, side)
-      )
-      total += weight * ratio * (bounds[side] - slotRect[side])
-      weights += weight
-    }
-    box[side] += Math.max(
-      -0.1 * emHeight,
-      Math.min(0.1 * emHeight, total / weights)
-    )
-  }
-  return box
 }
 
 const medianOf = (values: number[]) =>
@@ -271,10 +254,10 @@ const sampleInk = (paths: PathData[], box: Rect, count: number) => {
 }
 
 // How much ink each cell of a grid over the part holds.
-const describeShape = ({ paths, bounds }: Cut) => {
+const describeShape = ({ paths, sample }: Cut) => {
   const cells = new Array<number>(GRID * GRID).fill(0)
   const count = GRID * SAMPLES
-  sampleInk(paths, bounds, count).forEach((ink, index) => {
+  sampleInk(paths, sample.bounds, count).forEach((ink, index) => {
     const row = Math.floor(index / count / SAMPLES)
     const column = Math.floor((index % count) / SAMPLES)
     cells[row * GRID + column]! += ink
@@ -328,9 +311,21 @@ const rankCuts = (cuts: Cut[]) => {
     .map(({ cut }) => cut)
 }
 
+// How close the parts of the sources stand to the rest of their characters.
+const measureUsualGap = (cuts: Cut[]) => {
+  const gaps = cuts
+    .map(({ host, paths }) =>
+      measureGap(
+        paths,
+        host.filter((path) => !paths.includes(path))
+      )
+    )
+    .filter(Number.isFinite)
+  return gaps.length > 0 ? medianOf(gaps) : 0
+}
+
 interface PlacedPart {
   layout: LayoutPart
-  box: Rect
   cuts: Cut[]
   isChosen: boolean
 }
@@ -393,14 +388,8 @@ export const assembleGlyph = async (
         ? [chosen, ...ranked.filter((cut) => cut !== chosen)]
         : ranked
       if (cuts.length > 0 && (chosen || !from)) {
-        const target = mapGlyphwikiBoxToFontUnits(
-          slot,
-          advanceWidth,
-          verticalBox
-        )
         placed.push({
           layout: planned,
-          box: planned.box ?? predictBox(target, cuts, emHeight),
           cuts,
           isChosen: Boolean(chosen),
         })
@@ -426,40 +415,47 @@ export const assembleGlyph = async (
   }
 
   const placed = await place(input.layout, 1)
+  const boxes = predictPartBoxes(
+    placed.map(({ layout, cuts }) => ({
+      slot: mapGlyphwikiBoxToFontUnits(layout.slot, advanceWidth, verticalBox),
+      samples: cuts.map(({ sample }) => sample),
+    })),
+    emHeight
+  )
   const targetStems = findTargetStems(
     placed.flatMap(({ cuts }) => cuts.slice(0, STEM_SOURCES))
   )
+  const fitCut = (cut: Cut, box: Rect) => {
+    const stems = measureStemWidths(cut.paths)
+    const { paths, scale, issues, isTrusted } = fitPart(cut.paths, box, {
+      targetStems:
+        stems && targetStems
+          ? {
+              x: limitWeightChange(targetStems.x, stems.x),
+              y: limitWeightChange(targetStems.y, stems.y),
+            }
+          : undefined,
+    })
+    return { cut, isTrusted, fitted: { box, paths, scale, issues } }
+  }
   const parts: AssembledPart[] = []
+  const usedCuts: Cut[] = []
   const otherCurves: LayoutPart[] = []
-  for (const { layout, box, cuts, isChosen } of placed) {
-    const tryFit = (cut: Cut) => {
-      const stems = measureStemWidths(cut.paths)
-      return {
-        cut,
-        ...fitPart(cut.paths, box, {
-          targetStems:
-            stems && targetStems
-              ? {
-                  x: limitWeightChange(targetStems.x, stems.x),
-                  y: limitWeightChange(targetStems.y, stems.y),
-                }
-              : undefined,
-        }),
-      }
-    }
-    let fit = tryFit(cuts[0]!)
+  for (const [index, { layout, cuts, isChosen }] of placed.entries()) {
+    const box = layout.box ?? boxes[index]!
+    let fit = fitCut(cuts[0]!, box)
     for (const cut of isChosen ? [] : cuts.slice(1, TRIED_FITS)) {
       if (fit.isTrusted) {
         break
       }
-      const other = tryFit(cut)
+      const other = fitCut(cut, box)
       fit = other.isTrusted ? other : fit
     }
-    const { cut, paths, scale, issues } = fit
+    const { cut, fitted } = fit
     if (
       !canShareLayer(
         parts.flatMap((other) => other.paths),
-        paths
+        fitted.paths
       )
     ) {
       missing.push(layout)
@@ -473,11 +469,32 @@ export const assembleGlyph = async (
         .filter((other) => other !== cut)
         .slice(0, OTHER_SOURCES)
         .map(({ character }) => character),
-      box,
-      scale,
-      issues,
-      paths,
+      ...fitted,
     })
+    usedCuts.push(cut)
+  }
+
+  const minGap =
+    CLOSE_SHARE *
+    measureUsualGap(placed.flatMap(({ cuts }) => cuts.slice(0, OTHER_SOURCES)))
+  for (let round = 0; round < MAX_SPACING_ROUNDS; round += 1) {
+    const moved = pullPartsApart(
+      parts.map(({ layout, box, paths }) => ({
+        box,
+        paths,
+        isFixed: Boolean(layout.box),
+      })),
+      minGap
+    )
+    if (moved.size === 0) {
+      break
+    }
+    for (const [index, box] of moved) {
+      const { isTrusted, fitted } = fitCut(usedCuts[index]!, box)
+      if (isTrusted || parts[index]!.issues.length > 0) {
+        Object.assign(parts[index]!, fitted)
+      }
+    }
   }
   return {
     parts,
