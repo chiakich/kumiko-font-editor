@@ -8,6 +8,7 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 
 const actions = {
   deleteSelectedNodes: vi.fn(),
+  deleteSelectedNodesPlainly: vi.fn(),
   getPreviousPenSelection: () => null,
   onCopySelection: vi.fn(),
   onCutSelection: vi.fn(),
@@ -78,6 +79,13 @@ it('deletes the selected nodes and pans while space is held', () => {
   fireEvent.keyUp(document.body, { key: ' ' })
   expect(actions.onSwitchTool).toHaveBeenLastCalledWith('pointer')
   expect(actions.onSelectTool).not.toHaveBeenCalled()
+})
+
+it('deletes without keeping the shape while Alt is held', () => {
+  render(<Canvas />)
+  press('Delete', document.body, { altKey: true })
+  expect(actions.deleteSelectedNodesPlainly).toHaveBeenCalledWith('A', ['p:n'])
+  expect(actions.deleteSelectedNodes).not.toHaveBeenCalled()
 })
 
 it('stops to pan when another window gets the focus', () => {

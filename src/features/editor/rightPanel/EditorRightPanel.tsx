@@ -1,5 +1,6 @@
 import { Box, Stack, Tabs, Text, useDisclosure } from '@chakra-ui/react'
 import { useEffect, useMemo, useState } from 'react'
+import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
 import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
 import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
 import { useFontExport } from '@/features/common/fontExport/useFontExport'
@@ -219,6 +220,14 @@ export function EditorRightPanel() {
                     onMoveSelection={panel.handleMoveSelection}
                     onPathOperation={panel.handlePathOperation}
                     onOutlineOffset={panel.handleOutlineOffset}
+                  />
+                  <CurveToolsCard
+                    glyphIds={[panel.glyph.id]}
+                    selection={{
+                      nodeIds: panel.selectedNodeIds,
+                      segment: panel.selectedSegment,
+                    }}
+                    isReadOnly={panel.isInterpolatedPreview}
                   />
                 </Stack>
               </Tabs.Content>
