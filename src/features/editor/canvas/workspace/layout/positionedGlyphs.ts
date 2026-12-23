@@ -18,6 +18,7 @@ import type { ComponentData, GuidelineData, PositionedGlyph } from '@/sceneView'
 import { getComponentMatrix } from '@/domain/componentTransform'
 import { listShownStrokes } from '@/lib/strokes/shownStrokes'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import type { OutlinePreview } from '@/store/types'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import {
   getGlyphInkBounds,
@@ -44,6 +45,7 @@ interface BuildPositionedGlyphsOptions {
   fontData: FontData | null
   selectedLayerId: string | null
   layerGeometryCache: Map<string, LayerGeometryCacheEntry>
+  outlinePreview?: OutlinePreview | null
   showGuidelines?: boolean
 }
 
@@ -233,6 +235,7 @@ export const buildPositionedGlyphs = ({
   fontData,
   selectedLayerId,
   layerGeometryCache,
+  outlinePreview = null,
   showGuidelines = true,
 }: BuildPositionedGlyphsOptions): PositionedGlyph[] => {
   if (!fontData) {
@@ -271,10 +274,15 @@ export const buildPositionedGlyphs = ({
         activeMasterId,
         run.glyphId === editorGlyphIds[editorActiveGlyphIndex]
       )
-      const activeLayer = resolvedLayer?.layer
-      if (!glyph || !activeLayer) {
+      if (!glyph || !resolvedLayer) {
         return null
       }
+      const isPreviewed =
+        outlinePreview?.glyphId === glyph.id &&
+        outlinePreview.layerId === resolvedLayer.layer.id
+      const activeLayer = isPreviewed
+        ? { ...resolvedLayer.layer, paths: outlinePreview.paths }
+        : resolvedLayer.layer
       const kerningWithPrevious = getTextKerningValue(
         fontData,
         previousGlyphId,

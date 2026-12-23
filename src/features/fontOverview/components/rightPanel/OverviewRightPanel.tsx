@@ -1,6 +1,7 @@
 import { Box, Stack, Text, useDisclosure } from '@chakra-ui/react'
 import { useState } from 'react'
 import { BatchTransformCard } from '@/features/fontOverview/components/rightPanel/BatchTransformCard'
+import { BatchRoundCornersCard } from '@/features/common/corners/BatchRoundCornersCard'
 import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
 import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
 import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
@@ -106,6 +107,10 @@ export function OverviewRightPanel({
               onOpenQualityCheck={handleOpenSelectedQualityCheck}
             />
             <BatchTransformCard selectedGlyphIds={selectedGlyphIds} />
+            <BatchRoundCornersCard
+              glyphIds={selectedGlyphIds}
+              onLoadGlyphs={loadGlyphGeometry}
+            />
             <CurveToolsCard
               glyphIds={selectedGlyphIds}
               onLoadGlyphs={loadGlyphGeometry}

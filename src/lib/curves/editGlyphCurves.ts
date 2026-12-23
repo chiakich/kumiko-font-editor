@@ -34,7 +34,7 @@ export interface GlyphCurveEdit extends CurveCounts {
 
 // The same points must change in every master that this layer fits, or they
 // would no longer interpolate. Layers that do not fit now lose nothing.
-const listFittingLayers = (glyph: GlyphData, layer: GlyphLayerData) =>
+export const listFittingLayers = (glyph: GlyphData, layer: GlyphLayerData) =>
   layer.type === 'backup'
     ? []
     : Object.values(glyph.layers ?? {}).filter(

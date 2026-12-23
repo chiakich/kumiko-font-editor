@@ -452,6 +452,11 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.componentGhostPaths = paths
     }),
 
+  setOutlinePreview: (preview: GlobalState['outlinePreview']) =>
+    set((state) => {
+      state.outlinePreview = preview
+    }),
+
   setPartReplacementPreview: (preview: GlobalState['partReplacementPreview']) =>
     set((state) => {
       state.partReplacementPreview = preview

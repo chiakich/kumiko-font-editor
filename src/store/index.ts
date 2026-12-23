@@ -86,6 +86,7 @@ const initialState = {
   previewGlyphMetrics: null,
   componentGhostPaths: null,
   partReplacementPreview: null,
+  outlinePreview: null,
   componentTargetRect: null,
   idsDictionary: IDS_DICTIONARY,
   currentSearchQuery: '',
