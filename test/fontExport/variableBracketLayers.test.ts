@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { expect, it, vi } from 'vitest'
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
-import { exportCanonicalProjectAsVariableOtf } from '@/lib/fontFormats/canonicalBinaryExport'
+import { exportCanonicalProjectAsVariableOtfs } from '@/lib/fontFormats/canonicalBinaryExport'
 import {
   buildVariableFontWithFontToolsRuntime,
   compileWithFontToolsRuntime,
@@ -143,7 +143,10 @@ const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900]
 // The width of each encoded glyph at every weight, once substitutions ran.
 const readExport = async (id: string, fontData: FontData) => {
   await saveProjectDraft({ id, title: id, lastModified: 1, fontData })
-  const blob = await exportCanonicalProjectAsVariableOtf({ projectId: id })
+  const { fonts } = await exportCanonicalProjectAsVariableOtfs({
+    projectId: id,
+  })
+  const [{ blob }] = fonts
   const { pyodide } = await getFontToolsRuntime()
   pyodide.FS.writeFile('/tmp/vf.otf', new Uint8Array(await blob.arrayBuffer()))
   return JSON.parse(

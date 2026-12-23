@@ -32,7 +32,7 @@ import {
   collectLocalChanges,
   projectRevisionOf,
   refreshSubstitutes,
-  withBackgroundNames,
+  completeFromHead,
 } from '@/lib/git/localChanges'
 import {
   compareWithRemote,
@@ -631,7 +631,7 @@ export const applyGitRemoteChanges = async (input: {
     // From HEAD, not the remote: that one may file backgrounds under names this
     // project is keeping out.
     completeProject: (project) =>
-      withBackgroundNames(worktree, project, comparison.headOids),
+      completeFromHead(worktree, project, comparison.headOids),
     formerUfos: {
       base: await readFormerUfos(comparison.baseOids),
       head: await readFormerUfos(comparison.headOids),

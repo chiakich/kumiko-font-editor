@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import {
   exportCanonicalProjectAsBinary,
   exportCanonicalProjectInstanceAsBinary,
-  exportCanonicalProjectAsVariableOtf,
+  exportCanonicalProjectAsVariableOtfs,
 } from '@/lib/fontFormats/canonicalBinaryExport'
 import { exportUfoAsZipBlob } from '@/lib/fontFormats/ufoZipExportWorkerClient'
 import {
@@ -29,7 +29,7 @@ import {
   createFontExportErrorReport,
   type FontExportErrorReport,
 } from '@/features/common/fontExport/exportErrorReport'
-import { locationsMatch } from '@/font/designspaceLocation'
+import { listVariableFontParts } from '@/lib/fontFormats/variableFontParts'
 import { useStore } from '@/store'
 import type {
   FontExportFormat,
@@ -154,21 +154,14 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     !isExporting &&
     persistenceStatus !== 'error'
   )
-  const hasVariableDefaultSource = useMemo(() => {
-    const axes = fontData?.axes?.axes ?? []
-    const sources = Object.values(fontData?.sources ?? {})
-    return (
-      axes.length > 0 &&
-      sources.some((source) => locationsMatch(source.location, {}, axes))
-    )
-  }, [fontData])
-  // Only offer variable OTF when the build can actually succeed: at least one
-  // axis, more than one source, and a source at the axis defaults (varLib needs
-  // a default master). Otherwise the option would hard-fail on click.
-  const canExportVariableFont = Boolean(
-    fontData?.axes?.axes.length &&
-    Object.keys(fontData.sources ?? {}).length > 1 &&
-    hasVariableDefaultSource
+  // The option would hard-fail on click otherwise.
+  const canExportVariableFont = useMemo(
+    () =>
+      Boolean(
+        fontData &&
+        listVariableFontParts(fontData).some(({ isVariable }) => isVariable)
+      ),
+    [fontData]
   )
   const loadingText = ufoExportProgress
     ? `匯出中 ${ufoExportProgress.completed}/${ufoExportProgress.total}`
@@ -238,6 +231,8 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         (instanceId) => exportableInstancesById.has(instanceId)
       )
       const includeDefaultBinary = options.includeDefaultBinary !== false
+
+      const skippedVariableNames: string[] = []
 
       const buildExportAssets = async (
         format: FontExportFormat
@@ -317,17 +312,20 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         }
 
         if (format === 'variable-otf') {
-          return [
-            {
-              blob: await exportCanonicalProjectAsVariableOtf({
-                projectId,
-                withoutFeatures,
-              }),
-              fileName: `${baseFileName}-Variable.otf`,
-              label: 'Variable OTF',
-              totalGlyphs: null,
-            },
-          ]
+          const { fonts, skippedNames } =
+            await exportCanonicalProjectAsVariableOtfs({
+              projectId,
+              withoutFeatures,
+            })
+          skippedVariableNames.push(...skippedNames)
+          return fonts.map(({ name, blob }) => ({
+            blob,
+            fileName: name
+              ? `${sanitizeFileStem(`${baseFileName}-${name}`, projectId)}-Variable.otf`
+              : `${baseFileName}-Variable.otf`,
+            label: 'Variable OTF',
+            totalGlyphs: null,
+          }))
         }
 
         if (format === 'zip') {
@@ -394,6 +392,16 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         toaster.create({
           title: 'Glyphs export warning',
           description: `匯出的 Glyphs 3 資料包含 ${glyphs3WarningCount} 個 sheared component，已用 matrix transform 保留；請在 Glyphs 重新開啟確認。`,
+          type: 'warning',
+          duration: 5200,
+          closable: true,
+        })
+      }
+
+      if (skippedVariableNames.length > 0) {
+        toaster.create({
+          title: '有些樣式沒有可變字體',
+          description: `「${skippedVariableNames.map((name) => name || '預設樣式').join('」、「')}」需要兩個以上的 master，其中一個在軸的預設值。其他樣式已匯出。`,
           type: 'warning',
           duration: 5200,
           closable: true,

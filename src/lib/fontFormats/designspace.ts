@@ -102,8 +102,13 @@ const uniqueNumbers = (values: number[]) =>
   )
 
 const parseAxisValues = (axis: XmlNode): number[] =>
-  uniqueNumbers(
-    [
+  uniqueNumbers([
+    // As designspaceLib writes them.
+    ...(axis.attrs.values ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((value) => toNumber(value, Number.NaN)),
+    ...[
       ...childrenNamed(axis, 'values').flatMap((item) =>
         childrenNamed(item, 'value')
       ),
@@ -116,8 +121,8 @@ const parseAxisValues = (axis: XmlNode): number[] =>
           node.text,
         Number.NaN
       )
-    )
-  )
+    ),
+  ])
 
 export const parseDesignspace = (
   text: string,
@@ -144,9 +149,15 @@ export const parseDesignspace = (
     return {
       name: axis.attrs.name ?? '',
       tag: axis.attrs.tag ?? '',
-      minimum: toNumber(axis.attrs.minimum),
+      minimum: toNumber(
+        axis.attrs.minimum,
+        values.length ? Math.min(...values) : 0
+      ),
       default: toNumber(axis.attrs.default),
-      maximum: toNumber(axis.attrs.maximum),
+      maximum: toNumber(
+        axis.attrs.maximum,
+        values.length ? Math.max(...values) : 0
+      ),
       ...(values.length ? { values } : {}),
       ...(map.length ? { map } : {}),
     }
@@ -310,9 +321,10 @@ export const serializeDesignspace = (
   axisLabels: Record<string, DesignspaceAxisLabelOut[]> = {}
 ): string => {
   const axisEntries = axes?.axes ?? []
-  const hasAxisLabels = Object.values(axisLabels).some(
-    (labels) => labels.length > 0
-  )
+  // Older formats have neither labels nor discrete axes.
+  const isFormat5 =
+    Object.values(axisLabels).some((labels) => labels.length > 0) ||
+    axisEntries.some(({ values }) => values?.length)
 
   const axesXml = axisEntries
     .map((axis) => {
@@ -457,7 +469,7 @@ export const serializeDesignspace = (
     .join('\n')
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<designspace format="${hasAxisLabels ? '5.0' : '4.1'}">
+<designspace format="${isFormat5 ? '5.0' : '4.1'}">
   <axes>
 ${axesXml}
   </axes>

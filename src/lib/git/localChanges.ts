@@ -22,6 +22,7 @@ import {
   listUfoTreePaths,
   materializeUfoTree,
 } from '@/lib/fontFormats/ufoMaterialize'
+import type { FontAxis } from '@/domain'
 import { writeTextBlob } from '@/lib/git/commitTree'
 import type { ContentHead } from '@/lib/git/contentHead'
 import {
@@ -168,9 +169,7 @@ const asNames = (value: unknown) =>
     : []
 
 // Projects saved before background file names were kept find them in HEAD.
-export const withBackgroundNames = async <
-  T extends KumikoProjectRecord | undefined,
->(
+const withBackgroundNames = async <T extends KumikoProjectRecord | undefined>(
   worktree: GitWorktree,
   project: T,
   headOids: ReadonlyMap<string, string>
@@ -208,6 +207,58 @@ export const withBackgroundNames = async <
     sourceData: { ...project.sourceData, ufo: { ...ufo, ufos } },
   }
 }
+
+// Older versions read a discrete axis as one from 0 to 0. Sending that would
+// delete its values.
+const withDiscreteAxes = async <T extends KumikoProjectRecord | undefined>(
+  worktree: GitWorktree,
+  project: T,
+  headOids: ReadonlyMap<string, string>
+): Promise<T> => {
+  const isMisread = ({ values, minValue, maxValue }: FontAxis) =>
+    !values?.length && minValue === 0 && maxValue === 0
+  const path = project?.sourceData?.ufo?.designspacePath
+  const oid = path && headOids.get(path)
+  if (!project?.axes?.axes.some(isMisread) || !oid) {
+    return project
+  }
+  const headAxes =
+    designspaceToFontAxes(parseDesignspace(await readText(worktree, oid), path))
+      ?.axes ?? []
+  return {
+    ...project,
+    axes: {
+      ...project.axes,
+      axes: project.axes.axes.map((axis) => {
+        const inHead =
+          headAxes.find(({ tag }) => tag === axis.tag) ??
+          headAxes.find(({ name }) => name === axis.name)
+        return isMisread(axis) && inHead?.values?.length
+          ? {
+              ...axis,
+              minValue: inHead.minValue,
+              maxValue: inHead.maxValue,
+              values: inHead.values,
+            }
+          : axis
+      }),
+    },
+  }
+}
+
+// What older versions did not store.
+export const completeFromHead = async <
+  T extends KumikoProjectRecord | undefined,
+>(
+  worktree: GitWorktree,
+  project: T,
+  headOids: ReadonlyMap<string, string>
+): Promise<T> =>
+  withDiscreteAxes(
+    worktree,
+    await withBackgroundNames(worktree, project, headOids),
+    headOids
+  )
 
 // Rules are taken from HEAD, so a send changes only those of edited glyphs.
 // Older versions also took the file of a substitute for that of its glyph.
@@ -348,7 +399,7 @@ export const collectLocalChanges = async (input: {
     ).map((glyph) => [glyph.glyphId, glyph.updatedAt])
   )
   const storedProject = await loadKumikoProjectRecord(projectId)
-  const project = await withBackgroundNames(worktree, storedProject, treeOids)
+  const project = await completeFromHead(worktree, storedProject, treeOids)
   const excluded = new Set(input.excludePaths ?? [])
   const excludedGlyphIds = new Set(input.excludeGlyphIds ?? [])
   if (input.reviewedGlyphIds) {

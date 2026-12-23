@@ -199,6 +199,17 @@ describe('parseDesignspace', () => {
     expect(parseDesignspace(xml).axes[0].values).toEqual([0, 1])
   })
 
+  it('reads discrete axes as other apps write them', () => {
+    const { axes } = parseDesignspace(`<?xml version="1.0" encoding="UTF-8"?>
+<designspace format="5.0">
+  <axes>
+    <axis tag="ital" name="Italic" values="0 1" default="0"/>
+  </axes>
+  <sources/>
+</designspace>`)
+    expect(axes[0]).toMatchObject({ values: [0, 1], minimum: 0, maximum: 1 })
+  })
+
   it('parses named instances into export instances', () => {
     const ds = parseDesignspace(`<?xml version="1.0" encoding="UTF-8"?>
 <designspace format="5.0">

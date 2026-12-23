@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 import {
   exportCanonicalProjectAsBinary,
-  exportCanonicalProjectAsVariableOtf,
+  exportCanonicalProjectAsVariableOtfs,
   exportCanonicalProjectInstanceAsBinary,
 } from '@/lib/fontFormats/canonicalBinaryExport'
 import {
@@ -142,10 +142,11 @@ const exportFont = async (
   withoutFeatures = false
 ) => {
   await saveProjectDraft({ id, title: id, lastModified: 1, fontData })
-  const blob = await exportCanonicalProjectAsVariableOtf({
+  const { fonts } = await exportCanonicalProjectAsVariableOtfs({
     projectId: id,
     withoutFeatures,
   })
+  const [{ blob }] = fonts
   const { pyodide } = await getFontToolsRuntime()
   pyodide.FS.writeFile('/tmp/vf.otf', new Uint8Array(await blob.arrayBuffer()))
   return async (weight: number, text: string) => {

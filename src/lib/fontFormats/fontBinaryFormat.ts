@@ -888,6 +888,7 @@ export const toPostScriptFontName = (familyName: string, styleName: string) => {
 }
 
 interface ExportGlyphListInput extends ExportStyle {
+  postScriptStyleName?: string
   // Masters that will be merged need the same tables.
   isSetVertically?: boolean
   hasTrueTypeOutlines?: boolean
@@ -1040,7 +1041,9 @@ export const buildExportSfntBuffer = (
   const familyName =
     input.familyName || input.fontData.fontInfo?.familyName || 'KumikoExport'
   const styleName = getExportStyleName(input.fontData.fontInfo, input)
-  const postScriptStyle = getPostScriptStyleName(input.fontData.fontInfo, input)
+  const postScriptStyle =
+    input.postScriptStyleName ??
+    getPostScriptStyleName(input.fontData.fontInfo, input)
   const postScriptName = toPostScriptFontName(familyName, postScriptStyle)
   // For the CFF table, which holds ASCII only. The name table is made below.
   const toAscii = (name: string, fallback: string) =>

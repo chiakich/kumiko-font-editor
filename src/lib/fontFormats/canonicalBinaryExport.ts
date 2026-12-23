@@ -1,4 +1,5 @@
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
+import { listMasterIdsNear } from '@/font/glyphInterpolation'
 import {
   hasKerningForOrientation,
   getMasterKerningPairs,
@@ -19,6 +20,8 @@ import {
 } from '@/lib/fontFormats/fontBinaryFormat'
 import {
   copyStyleClasses,
+  getExportStyleName,
+  getPostScriptStyleName,
   getWeightClassByName,
   getWeightName,
   isRegularName,
@@ -30,6 +33,10 @@ import {
   serializeDesignspace,
   type DesignspaceAxisLabelOut,
 } from '@/lib/fontFormats/designspace'
+import {
+  listVariableFontParts,
+  type VariableFontPart,
+} from '@/lib/fontFormats/variableFontParts'
 import {
   listBracketAlternates,
   type BracketAlternate,
@@ -635,7 +642,8 @@ const listMasterKerning = (
 const getVariableMasterSources = (
   regularSources: FontSource[],
   glyphs: GlyphData[],
-  axes: FontAxis[]
+  axes: FontAxis[],
+  { contains, place }: Pick<VariableFontPart<FontData>, 'contains' | 'place'>
 ): VariableMasterSource[] => {
   const masterSources: VariableMasterSource[] = regularSources.map(
     (source) => ({
@@ -651,10 +659,15 @@ const getVariableMasterSources = (
   let braceIndex = 1
   for (const glyph of glyphs) {
     for (const layer of getOrderedGlyphLayers(glyph)) {
-      if (layer.type !== 'brace' || !layer.braceLocation) {
+      if (
+        layer.type !== 'brace' ||
+        !layer.braceLocation ||
+        !contains(layer.braceLocation)
+      ) {
         continue
       }
-      const key = locationKey(layer.braceLocation, axes)
+      const location = { ...layer.braceLocation, ...place }
+      const key = locationKey(location, axes)
       if (usedLocations.has(key)) {
         continue
       }
@@ -662,7 +675,7 @@ const getVariableMasterSources = (
       masterSources.push({
         id: `brace-${braceIndex}`,
         name: `Brace ${braceIndex}`,
-        location: layer.braceLocation,
+        location,
       })
       braceIndex += 1
     }
@@ -714,12 +727,108 @@ const formatIncompatibleMasterError = (glyphNames: string[]) => {
   return `無法匯出 Variable OTF：${glyphNames.length} 個 glyph 各 master 結構不相容（節點/component 數量或順序不一致）：${preview}${suffix}`
 }
 
-export const exportCanonicalProjectAsVariableOtf = async (
+const listPartLabels = (
+  axes: FontAxis[],
+  labels: Record<string, DesignspaceAxisLabelOut[]>
+) =>
+  Object.fromEntries(
+    axes.map((axis) => [
+      axis.name,
+      (labels[axis.name] ?? []).filter(
+        ({ value }) => !axis.values?.length || axis.values.includes(value)
+      ),
+    ])
+  )
+
+export interface VariableFontExport {
+  // Empty at the default of every discrete axis.
+  name: string
+  blob: Blob
+}
+
+const isItalicValue = (axis: FontAxis, value: number) =>
+  axis.tag === 'ital' && value === 1
+
+const describePlace = (
+  axes: FontAxis[],
+  place: Record<string, number>,
+  describe: (axis: FontAxis, value: number) => string
+) =>
+  axes
+    .filter(({ name }) => name in place)
+    .flatMap((axis) => {
+      const value = toUserValue(axis, place[axis.name])
+      return value === axis.defaultValue ? [] : describe(axis, value)
+    })
+    .join(' ')
+
+const getPartName = (
+  axes: FontAxis[],
+  labels: Record<string, DesignspaceAxisLabelOut[]>,
+  place: Record<string, number>
+) =>
+  describePlace(axes, place, (axis, value) => {
+    const label = labels[axis.name]?.find((item) => item.value === value)
+    if (label && !label.elidable) return label.name
+    return isItalicValue(axis, value)
+      ? 'Italic'
+      : `${axis.label || axis.name} ${value}`
+  })
+
+// In ASCII, and different for each part.
+const getPartTag = (axes: FontAxis[], place: Record<string, number>) =>
+  describePlace(axes, place, (axis, value) =>
+    isItalicValue(axis, value) ? 'Italic' : axis.tag + value
+  )
+
+const toItalicName = (styleName: string) =>
+  /(italic|oblique)$/i.test(styleName)
+    ? styleName
+    : styleName === 'Regular'
+      ? 'Italic'
+      : `${styleName} Italic`
+
+// Characters that the name loses later do not tell names apart.
+const makeUniqueNames = (lost = /[^\p{L}\p{N}.]+/gu) => {
+  const toKey = (name: string) => name.toLowerCase().replace(lost, '')
+  const used = new Set<string>()
+  return (name: string, tag: string) => {
+    const unique = used.has(toKey(name)) ? `${name} ${tag}` : name
+    used.add(toKey(unique))
+    return unique
+  }
+}
+
+// Without the bracket layers of masters that the glyph does not come from here.
+const withBracketsOfPart = (
+  glyph: GlyphData,
+  fontData: FontData,
+  place: Record<string, number>
+): GlyphData => {
+  const layers = Object.entries(glyph.layers ?? {})
+  if (!layers.some(([, { type }]) => type === 'bracket')) {
+    return glyph
+  }
+  const usedIds = new Set(listMasterIdsNear(glyph, fontData, place))
+  return {
+    ...glyph,
+    layers: Object.fromEntries(
+      layers.filter(
+        ([, { type, associatedMasterId }]) =>
+          type !== 'bracket' ||
+          !fontData.sources?.[associatedMasterId ?? ''] ||
+          usedIds.has(associatedMasterId!)
+      )
+    ),
+  }
+}
+
+export const exportCanonicalProjectAsVariableOtfs = async (
   input: {
     projectId: string
     batchSize?: number
   } & FeatureExportOptions
-) => {
+): Promise<{ fonts: VariableFontExport[]; skippedNames: string[] }> => {
   const project = await loadKumikoProjectRecord(input.projectId)
   if (!project) {
     throw new Error('找不到 Kumiko 專案')
@@ -727,9 +836,13 @@ export const exportCanonicalProjectAsVariableOtf = async (
 
   const fontData = loadExportFontData(project, input)
   const axes = fontData.axes?.axes ?? []
-  const regularSources = Object.values(fontData.sources ?? {})
-  if (axes.length === 0 || regularSources.length <= 1) {
-    throw new Error('需要至少一條可變軸與兩個 source 才能匯出 variable OTF。')
+  const parts = listVariableFontParts(fontData)
+  if (!parts.some(({ isVariable }) => isVariable)) {
+    throw new Error(
+      parts.some(({ hasDefaultSource }) => hasDefaultSource)
+        ? '需要至少一條可變軸與兩個 source 才能匯出 variable OTF。'
+        : 'Variable OTF 匯出需要一個位於軸預設值的 default source。'
+    )
   }
 
   const glyphIds = await getCanonicalBinaryExportGlyphIds(
@@ -741,23 +854,101 @@ export const exportCanonicalProjectAsVariableOtf = async (
     glyphIds,
     input.batchSize
   )
-  const isDefaultSource = (source: FontSource) =>
-    locationsMatch(source.location, {}, axes)
-  if (!regularSources.some(isDefaultSource)) {
-    throw new Error('Variable OTF 匯出需要一個位於軸預設值的 default source。')
+  const labels = deriveStatAxisLabels(
+    axes,
+    getVariableBuildExportInstances(fontData.axes, fontData.exportInstances)
+  )
+  const fonts: VariableFontExport[] = []
+  const skippedNames: string[] = []
+  const toPartName = makeUniqueNames()
+  const toStyleName = makeUniqueNames()
+  const toPostScriptStyleName = makeUniqueNames(/[^a-z0-9.]+/g)
+  for (const part of parts) {
+    const tag = getPartTag(axes, part.place)
+    const name = toPartName(getPartName(axes, labels, part.place), tag)
+    if (!part.isVariable) {
+      skippedNames.push(name)
+      continue
+    }
+    const style = getDefaultStyle(part.fontData)
+    const isItalic = axes.some(
+      (axis) =>
+        axis.name in part.place &&
+        isItalicValue(axis, toUserValue(axis, part.place[axis.name]))
+    )
+    const isNamedByInstance = part.fontData.exportInstances?.some(
+      ({ location }) =>
+        locationsMatch(location, {}, part.fontData.axes?.axes ?? [])
+    )
+    const styleName = getExportStyleName(fontData.fontInfo, style)
+    const uniqueStyleName = toStyleName(
+      isItalic && !isNamedByInstance ? toItalicName(styleName) : styleName,
+      tag
+    )
+    const partStyle: ExportStyle = {
+      ...style,
+      ...(uniqueStyleName !== styleName && { styleName: uniqueStyleName }),
+      isItalic: style.isItalic ?? isItalic,
+    }
+    const blob = await buildVariableOtf({
+      part,
+      style: {
+        ...partStyle,
+        postScriptStyleName: toPostScriptStyleName(
+          getPostScriptStyleName(fontData.fontInfo, partStyle),
+          tag
+        ),
+      },
+      wholeFontData: fontData,
+      glyphs,
+      labels,
+      title: project.title,
+    })
+    fonts.push({ name, blob })
   }
-  const variableSources = getVariableMasterSources(regularSources, glyphs, axes)
+  return { fonts, skippedNames }
+}
+
+const buildVariableOtf = async ({
+  part,
+  style,
+  wholeFontData,
+  glyphs,
+  labels,
+  title,
+}: {
+  part: VariableFontPart<FontData>
+  style: ExportStyle & { postScriptStyleName: string }
+  // Glyphs that are not drawn at this place come from another.
+  wholeFontData: FontData
+  glyphs: GlyphData[]
+  labels: Record<string, DesignspaceAxisLabelOut[]>
+  title: string
+}): Promise<Blob> => {
+  const { fontData } = part
+  const axes = fontData.axes?.axes ?? []
+  const regularSources = Object.values(fontData.sources ?? {})
+  const variableSources = getVariableMasterSources(
+    regularSources,
+    glyphs,
+    axes,
+    part
+  )
   const masterIds = regularSources.map(({ id }) => id)
   const usedAlternates = new Map<string, BracketAlternate>()
   const exportedGlyphIds = new Set(glyphs.map(({ id }) => id))
   const brackets = glyphs.map((glyph) => ({
     glyph,
-    ...listBracketAlternates(glyph, masterIds, {
-      axes,
-      isGlyph: (name) => exportedGlyphIds.has(name),
-      usedAlternates,
-      isBuild: true,
-    }),
+    ...listBracketAlternates(
+      withBracketsOfPart(glyph, wholeFontData, part.place),
+      masterIds,
+      {
+        axes,
+        isGlyph: (name) => exportedGlyphIds.has(name),
+        usedAlternates,
+        isBuild: true,
+      }
+    ),
   }))
   const bracketAlternates = brackets.flatMap(({ alternates }) => alternates)
   const glyphsWithAlternates = [
@@ -767,7 +958,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
     ),
   ]
   const masterKerning = listMasterKerning(
-    fontData,
+    wholeFontData,
     variableSources,
     bracketAlternates
   )
@@ -783,8 +974,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
             fontData.openTypeFeatures
           )
         )))
-  const familyName = fontData.fontInfo?.familyName || project.title || 'Kumiko'
-  const style = getDefaultStyle(fontData)
+  const familyName = fontData.fontInfo?.familyName || title || 'Kumiko'
   const variableBuildMasterNames = makeVariableBuildMasterNames(
     familyName,
     variableSources
@@ -803,7 +993,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
   const bakedMasters: BakedMaster[] = variableSources.map((source, index) => {
     const buildNames = variableBuildMasterNames[index]
     const baked = bakeStaticInstanceGlyphs({
-      fontData,
+      fontData: wholeFontData,
       glyphs: glyphsWithAlternates,
       instance: {
         id: `source-${source.id}`,
@@ -877,9 +1067,11 @@ export const exportCanonicalProjectAsVariableOtf = async (
     masters.map((master) => master.source),
     brackets.flatMap(({ rules }) => rules),
     variableExportInstances,
-    deriveStatAxisLabels(axes, variableExportInstances)
+    listPartLabels(axes, labels)
   )
-  const defaultIndex = regularSources.findIndex(isDefaultSource)
+  const defaultIndex = regularSources.findIndex(({ location }) =>
+    locationsMatch(location, {}, axes)
+  )
   // The worker takes the buffers of the masters away.
   const defaultMasterBuffer = masters[defaultIndex].fontBuffer.slice(0)
   const variableBuffer = await buildVariableFontWithFontTools(
@@ -902,8 +1094,8 @@ export const exportCanonicalProjectAsVariableOtf = async (
         fontData.openTypeFeatures,
         {
           kerningGroups: fontData.kerningGroups,
-          kerningPairs: fontData.kerningPairs,
-          verticalKerningPairs: fontData.verticalKerningPairs,
+          // The same in every master, but not in every part.
+          ...masterKerning.pairs[defaultIndex],
           availableGlyphIds: new Set(glyphs.map((glyph) => glyph.id)),
         }
       )
