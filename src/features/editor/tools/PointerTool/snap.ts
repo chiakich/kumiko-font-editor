@@ -122,8 +122,8 @@ export const getSnappedDelta = (
   }
 ) => {
   // Nodes are kept in whole units.
-  let x = Math.round(input.dx)
-  let y = Math.round(input.dy)
+  const x = Math.round(input.dx)
+  const y = Math.round(input.dy)
   const guides: SnapLine[] = []
 
   if (

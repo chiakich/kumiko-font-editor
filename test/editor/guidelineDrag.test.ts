@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { VarPackedPath } from '@/font/VarPackedPath'
 import type { CanvasController } from '@/sceneView/CanvasController'

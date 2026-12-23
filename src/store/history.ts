@@ -142,6 +142,15 @@ const listChangedLayers = (glyph: GlyphData, change: Change<unknown>) => {
   )
 }
 
+const listMastersWithNewGuides = (project: HistoryStep['project']) => {
+  const { before, after } = (project.get('sources') ?? {}) as Partial<
+    Change<FontData['sources']>
+  >
+  return Object.keys(after ?? {}).filter(
+    (id) => before?.[id] && before[id].guidelines !== after![id]!.guidelines
+  )
+}
+
 // The view may have moved to another master or backup since the step.
 const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
   const fontData = state.fontData!
@@ -184,6 +193,7 @@ const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
         .forEach((id) => masterIds.add(id))
     }
   }
+  listMastersWithNewGuides(project).forEach((id) => masterIds.add(id))
   const masterId = [...masterIds].find((id) => fontData.sources?.[id ?? ''])
   if (masterId && (isInstance || !masterIds.has(activeMasterId ?? ''))) {
     showMaster(state, masterId)
@@ -242,8 +252,11 @@ const applyStep = (
       showMaster(state, masterIds[0]!)
     }
   }
-  // A change of the masters touches the layers of all of them.
-  if (!project.has('sources') && !project.has('axes')) {
+  // Other changes of the masters touch the layers of all of them.
+  if (
+    (!project.has('sources') || listMastersWithNewGuides(project).length > 0) &&
+    !project.has('axes')
+  ) {
     revealChange(state, { glyphs: glyphChanges, project })
   }
   activateShownLayer(state, state.fontData)

@@ -167,3 +167,13 @@ it('takes the selection from nodes but leaves them when it ends', () => {
   store().selectGuideline(guide)
   expect(store().selectedNodeIds).toEqual([])
 })
+
+it('shows the master whose shared guide is undone', () => {
+  load(FONT())
+  store().addGuideline('A', 'font', PLACE)
+  store().setActiveMasterId('bold')
+
+  history().undo()
+  expect(fontGuides('light') ?? []).toHaveLength(0)
+  expect(store().activeMasterId).toBe('light')
+})
