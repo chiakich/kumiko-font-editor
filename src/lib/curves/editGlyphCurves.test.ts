@@ -3,6 +3,7 @@ import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import {
   editGlyphCurves,
+  keepExisting,
   type CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
 import { curve, makePath, off, on } from '@/lib/curves/testOutlines'
@@ -118,5 +119,51 @@ describe('editGlyphCurves', () => {
     for (const command of ['extremes', 'clean', 'balance'] as const) {
       expect(editGlyphCurves(glyph, layer, command)).toBeNull()
     }
+  })
+
+  it('cleans only what is selected', () => {
+    const path = makePath(
+      [on(0, 0), on(50, 0), on(100, 0), on(100, 50), on(100, 100)],
+      true,
+      'p'
+    )
+    const layer = makeLayer('light', [path])
+    const edit = editGlyphCurves(
+      makeGlyph(layer),
+      layer,
+      'clean',
+      select(path, 1)
+    )!
+    expect(edit.removed).toBe(1)
+    expect(edit.paths.light![0]!.nodes.map(({ id }) => id)).toEqual(
+      [0, 2, 3, 4].map((index) => path.nodes[index]!.id)
+    )
+  })
+
+  it('takes a selection of points that are gone for none', () => {
+    const layer = makeLayer('light', [arch(200)])
+    const gone = {
+      nodeIds: ['p:gone', 'other:gone'],
+      segment: { pathId: 'p', startNodeId: 'gone', endNodeId: 'gone' },
+    }
+    expect(keepExisting(gone, layer.paths)).toEqual({
+      nodeIds: [],
+      segment: null,
+    })
+    expect(
+      editGlyphCurves(makeGlyph(layer), layer, 'extremes', gone)
+    ).toMatchObject({ changed: 1 })
+  })
+
+  it('keeps masters alike when a reversed path is balanced', () => {
+    const skewed = () => [
+      makePath([curve(200, 200), off(150, 200), off(0, 150), on(0, 0)]),
+    ]
+    const light = makeLayer('light', skewed())
+    const bold = makeLayer('bold', skewed())
+    const edit = editGlyphCurves(makeGlyph(light, bold), light, 'balance')!
+    expect(
+      haveCompatiblePaths({ ...light, paths: edit.paths.light! }, bold)
+    ).toBe(true)
   })
 })

@@ -9,6 +9,7 @@ export type Axis = 'x' | 'y'
 export type Curve = Point[]
 
 const EPSILON = 1e-9
+const LEVEL = 1e-6
 
 export const mix = (from: Point, to: Point, t: number): Point => ({
   x: from.x + (to.x - from.x) * t,
@@ -21,6 +22,11 @@ export const subtract = (a: Point, b: Point): Point => ({
 export const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x
 export const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y
 export const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
+
+export const roundPoint = ({ x, y }: Point): Point => ({
+  x: Math.round(x),
+  y: Math.round(y),
+})
 
 export const directionOf = (from: Point, to: Point): Point | null => {
   const length = distance(from, to)
@@ -93,3 +99,82 @@ export const startDirection = (curve: Curve): Point | null => {
 
 export const endDirection = (curve: Curve): Point | null =>
   startDirection([...curve].reverse())
+
+// In degrees.
+export const turnBetween = (from: Point | null, to: Point | null) =>
+  from && to
+    ? (Math.abs(Math.atan2(cross(from, to), dot(from, to))) * 180) / Math.PI
+    : 0
+
+export interface HandleAnchor {
+  point: Point
+  direction: Point
+}
+
+const NEARBY = [-2, -1, 0, 1, 2]
+// A turn is easier to see than a handle that is a bit longer or shorter.
+const UNITS_PER_DEGREE = 0.15
+
+// The whole units near a handle that keep the direction from its point best.
+export const roundHandle = (handle: Point, anchors: HandleAnchor[]): Point => {
+  const levelOf = (axis: Axis) =>
+    anchors.find(({ direction }) => Math.abs(direction[axis]) < LEVEL)?.point[
+      axis
+    ]
+  const listValues = (axis: Axis) => {
+    const level = levelOf(axis)
+    return level === undefined
+      ? NEARBY.map((step) => Math.round(handle[axis]) + step)
+      : [level]
+  }
+  let best = handle
+  let lowest = Infinity
+  const ys = listValues('y')
+  for (const x of listValues('x')) {
+    for (const y of ys) {
+      const place = { x, y }
+      const turn = anchors.reduce((sum, { point, direction }) => {
+        const toPlace = directionOf(point, place)
+        return sum + (toPlace ? turnBetween(direction, toPlace) : 180)
+      }, 0)
+      const cost = distance(place, handle) + turn * UNITS_PER_DEGREE
+      if (cost < lowest) {
+        lowest = cost
+        best = place
+      }
+    }
+  }
+  return best
+}
+
+export const tracePoints = (curve: Curve, steps: number): Point[] =>
+  curve.length === 2
+    ? [...curve]
+    : Array.from({ length: steps + 1 }, (_, step) =>
+        pointAt(curve, step / steps)
+      )
+
+const farthest = (points: Point[], line: Point[]) => {
+  let most = 0
+  for (const { x, y } of points) {
+    let nearest = Infinity
+    for (let index = 1; index < line.length; index += 1) {
+      const from = line[index - 1]!
+      const to = line[index]!
+      const spanX = to.x - from.x
+      const spanY = to.y - from.y
+      const size = spanX * spanX + spanY * spanY
+      const at = size ? ((x - from.x) * spanX + (y - from.y) * spanY) / size : 0
+      const t = Math.min(1, Math.max(0, at))
+      const offX = from.x + spanX * t - x
+      const offY = from.y + spanY * t - y
+      nearest = Math.min(nearest, offX * offX + offY * offY)
+    }
+    most = Math.max(most, nearest)
+  }
+  return Math.sqrt(most)
+}
+
+// Both ways, so that neither a bulge nor a part cut off goes unseen.
+export const deviationBetween = (one: Point[], other: Point[]) =>
+  Math.max(farthest(one, other), farthest(other, one))

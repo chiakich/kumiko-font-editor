@@ -6,6 +6,7 @@ import {
   endDirection,
   startDirection,
   subtract,
+  turnBetween,
   type Curve,
   type Point,
 } from '@/lib/curves/bezier'
@@ -29,6 +30,10 @@ const MAX_MOVE_SHARE = 0.02
 const STRAIGHT = Math.cos((2.5 * Math.PI) / 180)
 const NEARLY_STRAIGHT = Math.cos((8 * Math.PI) / 180)
 const LEVEL = Math.sin((1.5 * Math.PI) / 180)
+// In degrees: what can pass for no corner, and what is meant to be one.
+const FLAT = 2.5
+const CORNER = 20
+const MAX_END_TURN = 4
 
 const distanceToLine = (point: Point, from: Point, to: Point) => {
   const length = distance(from, to)
@@ -63,6 +68,15 @@ const goesStraightOn = (before: Point, point: Point, after: Point) => {
 interface Shape extends Contour {
   // The curves that a segment stands for, so small moves do not add up.
   origins: Curve[][]
+  // How far the path turned at each point, in degrees.
+  turns: Map<string, number>
+}
+
+// The first contour's points and curves that may change; null for all.
+export interface CleanScope {
+  knotIds: Set<string>
+  // Curves go by the point that they start from.
+  startIds: Set<string>
 }
 
 const previousIndex = ({ path, knots }: Shape, index: number) =>
@@ -81,37 +95,70 @@ const deviatesLess = (shape: Shape, index: number, limit: number) => {
   )
 }
 
-// A line between two curves must not leave a corner where there was none.
-const keepsFlow = (shape: Shape, index: number) => {
-  const { handles } = shape.segments[index]!
-  const start = shape.knots[index]!
-  const end = nextKnot(shape, index)
-  const before = previousIndex(shape, index)
-  const after = shape.segments[(index + 1) % shape.knots.length]
-  const from =
-    before === null
-      ? null
-      : (shape.segments[before]!.handles.at(-1) ?? shape.knots[before]!)
-  const to = after
-    ? (after.handles[0] ?? nextKnot(shape, (index + 1) % shape.knots.length))
-    : null
+const curveOf = (shape: Shape, index: number): Curve => [
+  shape.knots[index]!,
+  ...shape.segments[index]!.handles,
+  nextKnot(shape, index),
+]
+
+const reverse = (direction: Point | null) =>
+  direction && { x: -direction.x, y: -direction.y }
+
+const turnAt = (into: Curve, out: Curve) =>
+  turnBetween(reverse(endDirection(into)), startDirection(out))
+
+const readTurns = (shape: Shape) => {
+  shape.knots.forEach(({ id }, index) => {
+    const before = previousIndex(shape, index)
+    if (before === null || index >= shape.segments.length) return
+    shape.turns.set(id, turnAt(curveOf(shape, before), curveOf(shape, index)))
+  })
+}
+
+// Whether a curve can take the place of some segments without a new corner.
+const keepsFlow = (shape: Shape, first: number, last: number, curve: Curve) => {
+  const before = previousIndex(shape, first)
+  const after = shape.path.closed
+    ? (last + 1) % shape.knots.length
+    : last + 1 < shape.segments.length
+      ? last + 1
+      : null
+  const isFlat = (index: number, into: Curve, out: Curve) => {
+    const old = shape.turns.get(shape.knots[index]!.id) ?? 0
+    return old > CORNER || turnAt(into, out) <= Math.max(FLAT, old)
+  }
+  const isReplaced = (index: number) => index >= first && index <= last
   return (
-    (!from ||
-      !goesStraightOn(from, start, handles[0]!) ||
-      goesStraightOn(from, start, end)) &&
-    (!to ||
-      !goesStraightOn(handles.at(-1)!, end, to) ||
-      goesStraightOn(start, end, to))
+    (before === null ||
+      isFlat(
+        first,
+        isReplaced(before) ? curve : curveOf(shape, before),
+        curve
+      )) &&
+    (after === null ||
+      isFlat(after, curve, isReplaced(after) ? curve : curveOf(shape, after)))
   )
 }
 
-const straighten = (shapes: Shape[]) => {
+// Two lines there and back enclose nothing.
+const isLastCurve = ({ path, segments }: Shape) =>
+  path.closed &&
+  segments.length < 3 &&
+  segments.filter(({ kind }) => kind !== 'line').length < 2
+
+const straighten = (shapes: Shape[], scope: CleanScope | null) => {
   shapes[0]!.segments.forEach(({ kind }, index) => {
     if (
       (kind === 'cubic' || kind === 'quadratic') &&
+      !isLastCurve(shapes[0]!) &&
+      (scope?.startIds.has(shapes[0]!.knots[index]!.id) ?? true) &&
       shapes.every(
         (shape) =>
-          deviatesLess(shape, index, ROUNDING) && keepsFlow(shape, index)
+          deviatesLess(shape, index, ROUNDING) &&
+          keepsFlow(shape, index, index, [
+            shape.knots[index]!,
+            nextKnot(shape, index),
+          ])
       )
     ) {
       for (const shape of shapes) {
@@ -122,7 +169,12 @@ const straighten = (shapes: Shape[]) => {
   })
 }
 
-const isRemovable = (shapes: Shape[], index: number) =>
+const isRemovable = (
+  shapes: Shape[],
+  index: number,
+  scope: CleanScope | null
+) =>
+  (scope?.knotIds.has(shapes[0]!.knots[index]!.id) ?? true) &&
   // A file may refer to a point by its name.
   shapes.every(({ knots }) => !knots[index]!.name) &&
   index > 0 &&
@@ -140,12 +192,12 @@ const isNothing = (shape: Shape, index: number) => {
   )
 }
 
-const removeDoubles = (shapes: Shape[]) => {
+const removeDoubles = (shapes: Shape[], scope: CleanScope | null) => {
   const [first] = shapes
   let index = 0
   while (index < first!.segments.length) {
     const next = (index + 1) % first!.knots.length
-    const spare = [next, index].find((knot) => isRemovable(shapes, knot))
+    const spare = [next, index].find((knot) => isRemovable(shapes, knot, scope))
     if (
       spare === undefined ||
       !hasSpareKnot(first!) ||
@@ -173,6 +225,7 @@ const isOnLine = (shape: Shape, index: number) => {
   const passed = [...shape.origins[index - 1]!, ...shape.origins[index]!].flat()
   return (
     goesStraightOn(before, knot, after) &&
+    keepsFlow(shape, index - 1, index, [before, after]) &&
     (isLevel(before, after) ||
       !(isLevel(before, knot) || isLevel(knot, after))) &&
     passed.every(
@@ -221,7 +274,16 @@ const mergeCurves = (shape: Shape, index: number): Point[] | null => {
   const span = [...shape.origins[index - 1]!, ...shape.origins[index]!]
   const fit = isCubic ? fitCubicToSpan(span) : fitQuadraticToSpan(span)
   const limit = Math.min(MAX_MOVE, distance(start, end) * MAX_MOVE_SHARE)
-  if (!fit || fit.error > limit || findExtremes(fit.curve).length > 0) {
+  if (
+    !fit ||
+    fit.error > limit ||
+    turnBetween(startDirection(span[0]!), startDirection(fit.curve)) >
+      MAX_END_TURN ||
+    turnBetween(endDirection(span.at(-1)!), endDirection(fit.curve)) >
+      MAX_END_TURN ||
+    !keepsFlow(shape, index - 1, index, fit.curve) ||
+    findExtremes(fit.curve).length > 0
+  ) {
     return null
   }
   return fit.curve.slice(1, -1)
@@ -236,7 +298,11 @@ const joinSegments = (shape: Shape, index: number, segment: Segment) => {
   ])
 }
 
-const removeSpareKnots = (shapes: Shape[], isLines: boolean) => {
+const removeSpareKnots = (
+  shapes: Shape[],
+  isLines: boolean,
+  scope: CleanScope | null
+) => {
   const [first] = shapes
   let index = 1
   while (index < first!.segments.length) {
@@ -246,7 +312,7 @@ const removeSpareKnots = (shapes: Shape[], isLines: boolean) => {
       before !== kind ||
       kind === 'other' ||
       (kind === 'line') !== isLines ||
-      !isRemovable(shapes, index) ||
+      !isRemovable(shapes, index, scope) ||
       !hasSpareKnot(first!)
     ) {
       index += 1
@@ -287,14 +353,14 @@ const removeSpareKnots = (shapes: Shape[], isLines: boolean) => {
   }
 }
 
-const markSmooth = (shape: Shape) => {
+const markSmooth = (shape: Shape, included: boolean[]) => {
   let count = 0
   shape.knots.forEach((knot, index) => {
     const after = shape.segments[index]
     const before =
       shape.segments[index - 1] ??
       (shape.path.closed ? shape.segments.at(-1) : undefined)
-    if (!before || !after || knot.smooth) return
+    if (!before || !after || knot.smooth || !included[index]) return
     if (before.kind === 'line' && after.kind === 'line') return
     const from =
       before.handles.at(-1) ?? shape.knots[(index || shape.knots.length) - 1]!
@@ -314,19 +380,27 @@ export interface CleanResult {
 }
 
 // Takes the same contour of every master and removes what all can do without.
-export const cleanContours = (contours: Contour[]): CleanResult => {
+export const cleanContours = (
+  contours: Contour[],
+  scope: CleanScope | null = null
+): CleanResult => {
   const shapes = contours.map(
     (contour): Shape => ({
       path: contour.path,
       knots: [...contour.knots],
       segments: [...contour.segments],
       origins: contour.segments.map((_, index) => listCurves(contour, index)),
+      turns: new Map(),
     })
   )
-  removeDoubles(shapes)
-  removeSpareKnots(shapes, false)
-  straighten(shapes)
-  removeSpareKnots(shapes, true)
-  const [smoothed] = shapes.map(markSmooth)
+  removeDoubles(shapes, scope)
+  shapes.forEach(readTurns)
+  removeSpareKnots(shapes, false, scope)
+  straighten(shapes, scope)
+  removeSpareKnots(shapes, true, scope)
+  const included = shapes[0]!.knots.map(
+    ({ id }) => scope?.knotIds.has(id) ?? true
+  )
+  const [smoothed] = shapes.map((shape) => markSmooth(shape, included))
   return { contours: shapes, smoothed: smoothed! }
 }

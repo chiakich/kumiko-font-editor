@@ -81,6 +81,27 @@ const listSelectedSegments = (
     : pick((index) => nodesOf(index).some(isSelected))
 }
 
+const listSelectedKnots = (
+  { path, knots, segments }: Contour,
+  { nodeIds, segment }: CurveSelection,
+  included: Set<number>
+) => {
+  if (!segment) {
+    return new Set(
+      knots.flatMap(({ id }) =>
+        nodeIds.includes(`${path.id}:${id}`) ? id : []
+      )
+    )
+  }
+  return new Set(
+    segments.flatMap((_, index) =>
+      included.has(index)
+        ? [knots[index]!.id, knots[(index + 1) % knots.length]!.id]
+        : []
+    )
+  )
+}
+
 const isPathSelected = (path: PathData, { nodeIds, segment }: CurveSelection) =>
   segment?.pathId === path.id ||
   nodeIds.some((key) => key.startsWith(`${path.id}:`))
@@ -88,13 +109,34 @@ const isPathSelected = (path: PathData, { nodeIds, segment }: CurveSelection) =>
 export const hasCurveSelection = ({ nodeIds, segment }: CurveSelection) =>
   nodeIds.length > 0 || segment !== null
 
+// Undo and other edits leave keys of points that are gone.
+export const keepExisting = (
+  { nodeIds, segment }: CurveSelection,
+  paths: PathData[]
+): CurveSelection => {
+  if (nodeIds.length === 0 && !segment) return { nodeIds, segment }
+  const keys = new Set(
+    paths.flatMap(({ id, nodes }) => nodes.map((node) => `${id}:${node.id}`))
+  )
+  return {
+    nodeIds: nodeIds.filter((key) => keys.has(key)),
+    segment:
+      segment &&
+      keys.has(`${segment.pathId}:${segment.startNodeId}`) &&
+      keys.has(`${segment.pathId}:${segment.endNodeId}`)
+        ? segment
+        : null,
+  }
+}
+
 export const editGlyphCurves = (
   glyph: GlyphData,
   layer: GlyphLayerData,
   command: CurveCommand,
   selection: CurveSelection | null = null
 ): GlyphCurveEdit | null => {
-  const scope = selection && hasCurveSelection(selection) ? selection : null
+  const present = selection && keepExisting(selection, layer.paths)
+  const scope = present && hasCurveSelection(present) ? present : null
   const others = command === 'balance' ? [] : listFittingLayers(glyph, layer)
   const layers = [layer, ...others]
   const edited = layers.map(({ paths }) => paths)
@@ -111,16 +153,26 @@ export const editGlyphCurves = (
     const isIncluded = (segment: number) => included?.has(segment) ?? true
     let results: Contour[] | null = null
     if (command === 'extremes') {
-      results = addExtremes(contours, isIncluded)
-      if (results) {
-        counts.changed += results[0]!.knots.length - first.knots.length
+      const extremes = addExtremes(contours, isIncluded)
+      if (extremes) {
+        counts.changed += extremes.added
+        results = extremes.contours
       }
     } else if (command === 'balance') {
       const { contour, count } = balanceContour(first, isIncluded)
       counts.changed += count
       results = count > 0 ? [contour] : null
     } else {
-      const { contours: cleaned, smoothed } = cleanContours(contours)
+      const { contours: cleaned, smoothed } = cleanContours(
+        contours,
+        scope &&
+          included && {
+            knotIds: listSelectedKnots(first, scope, included),
+            startIds: new Set(
+              [...included].map((segment) => first.knots[segment]!.id)
+            ),
+          }
+      )
       const sizeOf = ({ knots, segments }: Contour) =>
         segments.reduce((sum, { handles }) => sum + handles.length, 0) +
         knots.length

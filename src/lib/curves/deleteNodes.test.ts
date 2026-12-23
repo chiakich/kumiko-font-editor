@@ -168,4 +168,116 @@ describe('deleteNodesKeepingShape', () => {
     )
     expect(kindsOf(odd)).toEqual(kindsOf(cutCurve()))
   })
+
+  it('finds good handles next to a very short curve', () => {
+    const [w, h, r] = [500, 200, 10]
+    const k = r * 0.45
+    const path = makePath([
+      on(r, 0),
+      on(w - r, 0),
+      off(w - k, 0),
+      off(w, k),
+      curve(w, r),
+      on(w, h),
+      on(r, h),
+    ])
+    const result = remove(path, 1)!
+    expect(result.nodes).toHaveLength(6)
+    expect(measureChange(path, result)).toBeLessThan(4.5)
+  })
+
+  it('is never worse than a straight line', () => {
+    let seed = 11
+    const random = (size: number) => {
+      seed = (seed * 16807) % 2147483647
+      return Math.round((seed / 2147483647) * size)
+    }
+    for (let round = 0; round < 60; round += 1) {
+      const at = () => [random(300), random(300)] as const
+      const open = makePath(
+        [
+          on(0, 0),
+          off(...at()),
+          off(...at()),
+          curve(...at()),
+          off(random(20), random(20)),
+          off(...at()),
+          curve(300, 300),
+        ],
+        false
+      )
+      const line = { ...open, nodes: [open.nodes[0]!, on(300, 300)] }
+      expect(measureChange(open, remove(open, 3)!)).toBeLessThanOrEqual(
+        measureChange(open, line) + 2
+      )
+    }
+  })
+
+  it('leaves the ends as they were', () => {
+    const path = makePath([
+      on(0, 0),
+      off(0, 60),
+      off(40, 100),
+      curve(100, 100),
+      on(400, 100),
+      off(440, 100),
+      off(470, 80),
+      curve(480, 40),
+    ])
+    const result = remove(path, 3, 4)!
+    expect(result.nodes[1]!.x).toBe(0)
+    const [end, handle] = [result.nodes[3]!, result.nodes[2]!]
+    const turn = Math.atan2(end.y - handle.y, end.x - handle.x)
+    expect(Math.abs(turn - Math.atan2(-40, 10))).toBeLessThan(0.05)
+  })
+
+  it('adds real points where one quadratic curve is not enough', () => {
+    const nodes = Array.from({ length: 6 }, (_, index) => {
+      const at = (angle: number, radius: number) =>
+        [
+          Math.round(300 + Math.cos(angle) * radius),
+          Math.round(300 + Math.sin(angle) * radius),
+        ] as const
+      const angle = (index * Math.PI) / 6
+      const half = Math.PI / 12
+      return index === 0
+        ? [on(...at(0, 200))]
+        : [
+            off(...at(angle - half, 200 / Math.cos(half))),
+            quad(...at(angle, 200)),
+          ]
+    }).flat()
+    const path = makePath(nodes)
+    const result = remove(path, 2, 4, 6, 8)!
+    const knots = result.nodes.filter(({ kind }) => kind === 'oncurve')
+    expect(knots).toHaveLength(4)
+    expect(measureChange(path, result)).toBeLessThan(5)
+    result.nodes.forEach((node, index) => {
+      const next = result.nodes[index + 1]
+      expect(node.kind === 'offcurve' && next?.kind === 'offcurve').toBe(false)
+    })
+  })
+
+  it('does not leave handles without a point between them', () => {
+    const path = makePath([
+      on(0, 0),
+      off(0, 100),
+      off(50, 150),
+      quad(100, 150),
+      off(200, 150),
+      off(250, 100),
+      quad(250, 0),
+    ])
+    const result = remove(path, 3)!
+    expect(measureChange(path, result)).toBeLessThan(6)
+    expect(result.nodes.map(({ kind }) => kind[1])).toEqual([
+      'n',
+      'f',
+      'n',
+      'f',
+      'n',
+      'f',
+      'n',
+    ])
+  })
 })

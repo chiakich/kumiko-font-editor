@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { pointAt, type Point } from '@/lib/curves/bezier'
+import {
+  deviationBetween,
+  pointAt,
+  tracePoints,
+  type Point,
+} from '@/lib/curves/bezier'
 import { balanceContour, balanceCurve } from '@/lib/curves/balanceHandles'
 import { readContour, writeContour } from '@/lib/curves/contour'
 import { curve, listPoints, makePath, off, on } from '@/lib/curves/testOutlines'
@@ -55,6 +60,51 @@ describe('balanceCurve', () => {
   })
 })
 
+describe('balanceCurve with handles that nearly meet nowhere', () => {
+  it('leaves a handle that points at the other end', () => {
+    const curves = [
+      [
+        [624, 643],
+        [636, 644],
+        [639, 644],
+        [648, 645],
+      ],
+      [
+        [0, 0],
+        [300, 0],
+        [200, 20],
+        [200, 100],
+      ],
+    ]
+    for (const points of curves) {
+      expect(balanceCurve(toPoints(points))).toBeNull()
+    }
+  })
+
+  it('stays near the curve, whatever the handles are', () => {
+    const values = [2, 9, 40, 90, 130]
+    for (const a of values) {
+      for (const b of values) {
+        for (const lean of [-60, 0, 60]) {
+          const before = toPoints([
+            [0, 0],
+            [0, a],
+            [100 - b, 100 + lean],
+            [100, 100],
+          ])
+          const after = balanceCurve(before)
+          if (!after) continue
+          const change = deviationBetween(
+            tracePoints(before, 40),
+            tracePoints(after, 40)
+          )
+          expect(change).toBeLessThanOrEqual(8)
+        }
+      }
+    }
+  })
+})
+
 describe('balanceContour', () => {
   const path = makePath([
     on(0, 0),
@@ -75,5 +125,18 @@ describe('balanceContour', () => {
     const result = writeContour(contour)
     expect(listPoints(result).slice(3)).toEqual(listPoints(path).slice(3))
     expect(balanceContour(readContour(result)!, (n) => n === 0).count).toBe(0)
+  })
+
+  it('keeps the kinds of points, whatever they say', () => {
+    const reversed = makePath([
+      on(0, 0),
+      off(0, 150),
+      off(150, 200),
+      on(200, 200),
+    ])
+    const { contour } = balanceContour(readContour(reversed)!, () => true)
+    const { nodes } = writeContour(contour)
+    expect(nodes[1]).not.toMatchObject({ y: 150 })
+    expect(nodes[3]).toMatchObject({ segmentType: 'line' })
   })
 })

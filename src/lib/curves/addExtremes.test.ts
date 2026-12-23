@@ -13,7 +13,9 @@ import {
 } from '@/lib/curves/testOutlines'
 
 const run = (...paths: PathData[]) =>
-  addExtremes(paths.map((path) => readContour(path)!))?.map(writeContour)
+  addExtremes(paths.map((path) => readContour(path)!))?.contours.map(
+    writeContour
+  )
 
 const arch = () =>
   makePath([on(0, 0), off(0, 200), off(300, 200), curve(300, 0)])
@@ -173,7 +175,39 @@ describe('addExtremes', () => {
       off(0, -200),
       curve(0, 0),
     ])
-    const [result] = addExtremes([readContour(path)!], (n) => n === 1)!
+    const [result] = addExtremes([readContour(path)!], (n) => n === 1)!.contours
     expect(result!.knots.map(({ y }) => y)).toEqual([0, 0, -150, 0])
+  })
+
+  it('does not turn a smooth point by rounding', () => {
+    let count = 0
+    for (let x = 1; x <= 12; x += 1) {
+      for (let y = 4; y <= 40; y += 3) {
+        const path = makePath([
+          on(0, 0),
+          off(-x, y),
+          off(20, 60),
+          curve(90, 90),
+        ])
+        const [result] = run(path) ?? []
+        if (!result) continue
+        count += 1
+        const turnOf = ({ nodes: [from, to] }: PathData) =>
+          (Math.atan2(to!.y - from!.y, to!.x - from!.x) * 180) / Math.PI
+        expect(Math.abs(turnOf(path) - turnOf(result))).toBeLessThan(2.6)
+      }
+    }
+    expect(count).toBeGreaterThan(20)
+  })
+
+  it('counts an extreme once, also when it needs a second point', () => {
+    const path = makePath([
+      on(0, 0),
+      off(-60, 120),
+      off(260, 240),
+      quad(200, 0),
+    ])
+    const { added, contours } = addExtremes([readContour(path)!])!
+    expect(contours[0]!.knots.length - 2).toBeGreaterThan(added)
   })
 })

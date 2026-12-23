@@ -4,7 +4,12 @@ import {
   distance,
   findTurns,
   pointAt,
+  endDirection,
+  roundHandle,
+  roundPoint,
   splitAt,
+  startDirection,
+  turnBetween,
   type Axis,
   type Curve,
   type Point,
@@ -21,7 +26,8 @@ import {
 const MIN_BULGE = 1
 const MIN_LENGTH = 4
 const MIN_STEP = 0.02
-const SAME = 1e-6
+// In degrees.
+const MAX_TURN = 2.5
 
 interface Extreme {
   t: number
@@ -104,21 +110,20 @@ const listCuts = (curves: Curve[]): number[][] => {
     })
     if (fits) accepted.push(candidate)
   }
-  accepted.sort((a, b) => a.ts[0]! - b.ts[0]!)
-  return curves.map((_, master) => accepted.map(({ ts }) => ts[master]!))
+  while (accepted.length > 0) {
+    const inOrder = accepted.toSorted((a, b) => a.ts[0]! - b.ts[0]!)
+    const cuts = curves.map((_, master) => inOrder.map(({ ts }) => ts[master]!))
+    if (curves.every((curve, master) => isFlat(curve, cuts[master]!))) {
+      return cuts
+    }
+    // Rounding would make a corner here; the weakest extreme is last.
+    accepted.pop()
+  }
+  return curves.map(() => [])
 }
 
-const roundPoint = ({ x, y }: Point): Point => ({
-  x: Math.round(x),
-  y: Math.round(y),
-})
-
-// A handle that is level with its point must stay so.
-const roundLevel = (value: number, anchors: Array<[number, number]>) =>
-  anchors.find(([raw]) => Math.abs(raw - value) < SAME)?.[1] ??
-  Math.round(value)
-
 const cutCurve = (curve: Curve, cuts: number[]): Curve[] => {
+  if (cuts.length === 0) return [curve]
   const pieces: Curve[] = []
   let rest = curve
   let done = 0
@@ -133,19 +138,36 @@ const cutCurve = (curve: Curve, cuts: number[]): Curve[] => {
     const from = index === 0 ? piece[0]! : roundPoint(piece[0]!)
     const isLast = index === pieces.length - 1
     const to = isLast ? piece.at(-1)! : roundPoint(piece.at(-1)!)
-    const handles = piece.slice(1, -1).map((handle, handleIndex, all) => {
-      const level = (axis: Axis) => {
-        const anchors: Array<[number, number]> = []
-        if (handleIndex === 0) anchors.push([piece[0]![axis], from[axis]])
-        if (handleIndex === all.length - 1) {
-          anchors.push([piece.at(-1)![axis], to[axis]])
-        }
-        return roundLevel(handle[axis], anchors)
-      }
-      return { x: level('x'), y: level('y') }
-    })
-    return [from, ...handles, to]
+    const out = startDirection(piece)
+    const into = endDirection(piece)
+    const starts = out ? [{ point: from, direction: out }] : []
+    const ends = into ? [{ point: to, direction: into }] : []
+    const handles = piece.slice(1, -1)
+    return [
+      from,
+      ...handles.map((handle, at) =>
+        roundHandle(handle, [
+          ...(at === 0 ? starts : []),
+          ...(at === handles.length - 1 ? ends : []),
+        ])
+      ),
+      to,
+    ]
   })
+}
+
+const isFlat = (curve: Curve, cuts: number[]) => {
+  const pieces = cutCurve(curve, cuts)
+  const isSame = (one: Point | null, other: Point | null) =>
+    turnBetween(one, other) <= MAX_TURN
+  return (
+    isSame(startDirection(curve), startDirection(pieces[0]!)) &&
+    isSame(endDirection(curve), endDirection(pieces.at(-1)!)) &&
+    pieces.slice(1).every((piece, index) => {
+      const into = endDirection(pieces[index]!)
+      return isSame(into && { x: -into.x, y: -into.y }, startDirection(piece))
+    })
+  )
 }
 
 const cutSegment = (
@@ -205,7 +227,7 @@ export const addExtremes = (
   isIncluded: (segment: number) => boolean = () => true
 ) => {
   const count = contours[0]!.segments.length
-  let isChanged = false
+  let added = 0
   const results = contours.map(() => ({
     knots: [] as Contour['knots'],
     segments: [] as Segment[],
@@ -220,8 +242,9 @@ export const addExtremes = (
     const cuts = curves?.[0]!.map((_, curveIndex) =>
       listCuts(curves.map((list) => list[curveIndex]!))
     )
-    const hasCuts = cuts?.some(([first]) => first!.length > 0) ?? false
-    isChanged ||= hasCuts
+    const cutCount = cuts?.reduce((sum, [first]) => sum + first!.length, 0) ?? 0
+    added += cutCount
+    const hasCuts = cutCount > 0
     contours.forEach((contour, master) => {
       const result = results[master]!
       const { knots, segments } = hasCuts
@@ -239,8 +262,8 @@ export const addExtremes = (
       result.segments.push(...segments)
     })
   }
-  if (!isChanged) return null
-  return contours.map((contour, master): Contour => {
+  if (added === 0) return null
+  const changed = contours.map((contour, master): Contour => {
     const { knots, segments } = results[master]!
     return {
       path: contour.path,
@@ -250,4 +273,5 @@ export const addExtremes = (
       segments,
     }
   })
+  return { contours: changed, added }
 }

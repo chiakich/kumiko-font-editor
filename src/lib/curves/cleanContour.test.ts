@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PathData } from '@/domain'
 import { addExtremes } from '@/lib/curves/addExtremes'
-import { splitAt, type Point } from '@/lib/curves/bezier'
+import { splitAt, subtract, turnBetween, type Point } from '@/lib/curves/bezier'
 import { cleanContours } from '@/lib/curves/cleanContour'
 import { readContour, writeContour } from '@/lib/curves/contour'
 import {
@@ -19,6 +19,22 @@ const clean = (...paths: PathData[]) =>
     writeContour
   )
 const cleanOne = (path: PathData) => listPoints(clean(path)[0]!)
+
+const kinks = (path: PathData) => {
+  const { knots, segments } = readContour(path)!
+  return new Map(
+    knots.map((knot, index) => {
+      const last = (index || knots.length) - 1
+      const into = segments[last]!.handles.at(-1) ?? knots[last]!
+      const out =
+        segments[index]!.handles[0] ?? knots[(index + 1) % knots.length]!
+      return [
+        knot.id,
+        turnBetween(subtract(knot, into), subtract(out, knot)),
+      ] as const
+    })
+  )
+}
 
 const box = [on(0, 0), on(200, 0), on(200, 100), on(0, 100)]
 const boxPoints = listPoints(makePath(box))
@@ -140,7 +156,7 @@ describe('cleanContours', () => {
       off(250, -180),
       off(90, -240),
     ])
-    const [withExtremes] = addExtremes([readContour(path)!])!
+    const [withExtremes] = addExtremes([readContour(path)!])!.contours
     const { contours } = cleanContours([withExtremes!])
     expect(withExtremes!.knots).toHaveLength(4)
     expect(contours[0]!.knots).toHaveLength(4)
@@ -250,5 +266,102 @@ describe('cleanContours', () => {
       const [result] = clean(path)
       expect(measureChange(path, result!)).toBeLessThan(1.5)
     }
+  })
+
+  it('makes no corner of a round tip on a TrueType outline', () => {
+    const path = makePath([
+      on(0, 45),
+      off(120, 45),
+      quad(161, 34),
+      off(200, 23),
+      quad(200, 3),
+      off(200, -12),
+      quad(138, -40),
+      off(76, -68),
+      quad(7, -75),
+    ])
+    const before = kinks(path)
+    const [result] = clean(path)
+    for (const [id, turn] of kinks(result!)) {
+      if (before.get(id)! < 2) expect(turn).toBeLessThan(3)
+    }
+  })
+
+  it('makes no new corners in rounded outlines of any kind', () => {
+    let seed = 5
+    const random = (size: number) => {
+      seed = (seed * 16807) % 2147483647
+      return (seed / 2147483647) * size
+    }
+    for (let round = 0; round < 300; round += 1) {
+      const isQuadratic = round % 2 === 0
+      const count = 6 + Math.floor(random(8))
+      const [width, height] = [10 + random(300), 10 + random(300)]
+      const at = (angle: number, long: number) =>
+        [
+          Math.round(Math.cos(angle) * width - Math.sin(angle) * width * long),
+          Math.round(
+            Math.sin(angle) * height + Math.cos(angle) * height * long
+          ),
+        ] as const
+      const step = (2 * Math.PI) / count
+      const reach = isQuadratic
+        ? Math.tan(step / 2)
+        : (4 / 3) * Math.tan(step / 4)
+      const nodes = Array.from({ length: count }, (_, index) => {
+        const angle = index * step
+        const handles = [
+          off(...at(angle, reach)),
+          off(...at(angle + step, -reach)),
+        ]
+        return [
+          on(...at(angle, 0), isQuadratic ? 'quadratic' : 'cubic'),
+          ...(isQuadratic ? handles.slice(0, 1) : handles),
+        ]
+      }).flat()
+      const path = makePath(nodes)
+      const before = kinks(path)
+      const [result] = clean(path)
+      for (const [id, turn] of kinks(result!)) {
+        expect(turn).toBeLessThanOrEqual(Math.max(3.5, before.get(id)! + 0.01))
+      }
+    }
+  })
+
+  it('stays near the drawing after ten runs', () => {
+    const bend = Array.from({ length: 41 }, (_, x) =>
+      on(x * 10, Math.round((x * 10) ** 2 / 3000))
+    )
+    const path = makePath([...bend, on(400, 300), on(0, 300)])
+    let result = path
+    for (let run = 0; run < 10; run += 1) result = clean(result)[0]!
+    expect(measureChange(path, result)).toBeLessThan(2.1)
+  })
+
+  it('removes only selected points and straightens selected curves', () => {
+    const path = makePath([
+      on(0, 0),
+      on(50, 0),
+      on(100, 0),
+      off(130, 0),
+      off(170, 0),
+      curve(200, 0),
+      off(200, 30),
+      off(200, 70),
+      curve(200, 100),
+    ])
+    const ids = path.nodes.map(({ id }) => id)
+    const { contours } = cleanContours([readContour(path)!], {
+      knotIds: new Set([ids[1]!]),
+      startIds: new Set([ids[2]!]),
+    })
+    expect(listPoints(writeContour(contours[0]!))).toEqual([
+      [0, 0],
+      [100, 0],
+      [200, 0],
+      [200, 30],
+      [200, 70],
+      [200, 100],
+    ])
   })
 })
