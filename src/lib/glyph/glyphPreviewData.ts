@@ -1,6 +1,5 @@
-import { VarPackedPath } from '@/font/VarPackedPath'
+import { packPaths } from '@/font/packPaths'
 import { getComponentMatrix } from '@/domain/componentTransform'
-import { getNodeSegmentType, isOffCurveNode } from '@/domain/glyphGeometry'
 import { getActiveLayerId, getGlyphLayer } from '@/domain/glyphLayer'
 import type { GlyphData, GlyphLayerData } from '@/domain'
 
@@ -41,26 +40,7 @@ export const buildPathSvg = (layer: Pick<GlyphLayerData, 'paths'>) => {
   if (known !== undefined) {
     return known
   }
-  const contours = layer.paths.map((path) => ({
-    isClosed: path.closed,
-    points: path.nodes.map((node, index) => {
-      const nextOnCurve = path.nodes
-        .slice(index + 1)
-        .find((candidate) => !isOffCurveNode(candidate))
-      return {
-        x: node.x,
-        y: node.y,
-        type: (isOffCurveNode(node)
-          ? getNodeSegmentType(nextOnCurve) === 'quadratic'
-            ? 'offCurveQuad'
-            : 'offCurveCubic'
-          : 'onCurve') as 'onCurve' | 'offCurveQuad' | 'offCurveCubic',
-        smooth: isOffCurveNode(node) ? false : (node.smooth ?? false),
-      }
-    }),
-  }))
-
-  const svg = VarPackedPath.fromUnpackedContours(contours).toSVGPath()
+  const svg = packPaths(layer.paths).toSVGPath()
   // Paths in the store are frozen; others may still change in place.
   if (Object.isFrozen(layer.paths)) {
     pathSvgCache.set(layer.paths, svg)

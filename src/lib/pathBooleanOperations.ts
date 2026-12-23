@@ -1,4 +1,5 @@
 import type { PathData, PathNode } from '@/domain'
+import { addImpliedPoints } from '@/domain/impliedPoints'
 import { isOnCurveNode } from '@/domain/glyphGeometry'
 import { groupContourShapes } from '@/lib/contourShapes'
 import { getPaper } from '@/lib/paperRuntime'
@@ -151,7 +152,7 @@ const applyPaperOperation = (
 }
 
 export const pathToPaperPath = (scope: paper.PaperScope, path: PathData) => {
-  const nodes = rotateToFirstOnCurve(path.nodes)
+  const nodes = rotateToFirstOnCurve(addImpliedPoints(path).nodes)
   const onCurveIndices = nodes
     .map((node, index) => (isOnCurve(node) ? index : -1))
     .filter((index) => index >= 0)

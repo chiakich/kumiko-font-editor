@@ -14,6 +14,7 @@ import type {
   PathNode,
   PathSegmentType,
 } from '@/domain'
+import { addImpliedPoints } from '@/domain/impliedPoints'
 // Leaf module rather than the src/store barrel: see the note in ufoFormat.
 import {
   getNodeSegmentType,
@@ -708,9 +709,8 @@ const rotateClosedContourToFirstOnCurve = (nodes: PathNode[]) => {
 const appendShapeToPath = (path: opentype.Path, shape: PathData) => {
   if (shape.nodes.length === 0) return
 
-  const nodes = shape.closed
-    ? rotateClosedContourToFirstOnCurve(shape.nodes)
-    : shape.nodes
+  const { nodes: drawn } = addImpliedPoints(shape)
+  const nodes = shape.closed ? rotateClosedContourToFirstOnCurve(drawn) : drawn
   const first = nodes[0]
   path.moveTo(first.x, first.y)
 

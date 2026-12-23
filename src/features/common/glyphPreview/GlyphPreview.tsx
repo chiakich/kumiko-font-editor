@@ -13,6 +13,7 @@ interface GlyphPreviewProps {
   glyph: GlyphData
   glyphMap: Record<string, GlyphData>
   inheritFallbackColor?: boolean
+  layerId?: string
 }
 
 interface GlyphPreviewArtworkProps {
@@ -75,13 +76,15 @@ export const GlyphPreview = memo(function GlyphPreview({
   glyph,
   glyphMap,
   inheritFallbackColor = false,
+  layerId,
 }: GlyphPreviewProps) {
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm)
   const activeMasterId = useStore((state) => state.activeMasterId)
   // Render the active master's layer (null -> the glyph's own active layer).
+  const shownLayerId = layerId ?? activeMasterId
   const preview = useMemo(
-    () => buildGlyphPreviewData(glyph, glyphMap, unitsPerEm, activeMasterId),
-    [glyph, glyphMap, unitsPerEm, activeMasterId]
+    () => buildGlyphPreviewData(glyph, glyphMap, unitsPerEm, shownLayerId),
+    [glyph, glyphMap, unitsPerEm, shownLayerId]
   )
   return (
     <GlyphPreviewArtwork
