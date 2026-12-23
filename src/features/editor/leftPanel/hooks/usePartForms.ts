@@ -45,6 +45,17 @@ const EMPTY_PATHS: PathData[] = []
 // A swapped-in form may not fill the slot, so its outlines are remembered.
 const swappedParts = new Map<string, { form: string; pathIds: string[] }>()
 
+// Ready to be moved and resized into place.
+const selectPaths = (glyphId: string, pathIds: string[]) => {
+  const { fontData, setSelectedNodeIds } = useStore.getState()
+  const glyph = fontData?.glyphs[glyphId]
+  setSelectedNodeIds(
+    (glyph ? activeLayer(glyph).paths : [])
+      .filter((path) => pathIds.includes(path.id))
+      .flatMap((path) => path.nodes.map((node) => `${path.id}:${node.id}`))
+  )
+}
+
 export interface PartBatchSource {
   character: string
   layerId: string
@@ -350,14 +361,13 @@ export function usePartForms(
       setChoice({ ...choice, sourceId }),
     apply: () => {
       if (glyphId && form && selectedSource) {
-        swappedParts.set(swapKey, {
-          form,
-          pathIds: replacePaths(
-            glyphId,
-            removed.map((path) => path.id),
-            selectedSource.paths
-          ),
-        })
+        const pathIds = replacePaths(
+          glyphId,
+          removed.map((path) => path.id),
+          selectedSource.paths
+        )
+        swappedParts.set(swapKey, { form, pathIds })
+        selectPaths(glyphId, pathIds)
         setChoice({ ...choice, sourceId: null })
       }
     },
