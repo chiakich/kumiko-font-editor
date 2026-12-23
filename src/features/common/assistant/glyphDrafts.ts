@@ -68,6 +68,8 @@ const ISSUES: Record<PartScalingIssue, string> = {
   openPath: 'The source has open outlines, so it was not resized.',
   tooManyNodes:
     'The source has too many points, so it was not resized. Take the part from another character.',
+  manyNodes:
+    'The source has many points, so slanted strokes may have changed their weight.',
   noStems: 'No strokes were found, so their weight may be off.',
   tooSmall: 'The box is too small for the strokes.',
   extremeRatio: 'The part was resized by more than half or double.',

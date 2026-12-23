@@ -41,6 +41,7 @@ export type PartScalingIssue =
   | 'invalidBox'
   | 'openPath'
   | 'tooManyNodes'
+  | 'manyNodes'
   | 'noStems'
   | 'tooSmall'
   | 'extremeRatio'
@@ -81,8 +82,9 @@ const MIN_STEM_SHARE = 0.85
 
 const MAX_PIN_ROUNDS = 5
 
-// The time grows with the cube; most outlines of this size take 0.1 s.
-const MAX_NODES = 500
+// Solving grows with the cube of this; most outlines of this size take 0.1 s.
+const MAX_SOLVED_NODES = 500
+const MAX_NODES = 2000
 
 const ANCHOR_WEIGHTS = [0.05, 2, 20]
 
@@ -196,6 +198,10 @@ export const fitPart = (
       stemSize
     ),
   }
+  const isSolved = countNodes(paths) <= MAX_SOLVED_NODES
+  if (!isSolved) {
+    issues.add('manyNodes')
+  }
   const base = outline.points.map(({ x, y }) => ({
     x: warps.x.at(x),
     y: warps.y.at(y),
@@ -241,7 +247,7 @@ export const fitPart = (
   let attempt = inspect(snapToBox(base, placedBounds(edges, base), targetBox))
   // The warp alone never crosses but thins slanted strokes, so it is last.
   const extremes = findPins(edges, (anchor) => anchor, bounds, -0.5)
-  for (const anchorWeight of ANCHOR_WEIGHTS) {
+  for (const anchorWeight of isSolved ? ANCHOR_WEIGHTS : []) {
     let pins = extremes
     let solved = base
     for (let round = 0; round < MAX_PIN_ROUNDS; round += 1) {

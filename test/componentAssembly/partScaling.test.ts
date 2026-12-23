@@ -285,12 +285,20 @@ describe('fitPart', () => {
     expect(issues).toEqual([])
   })
 
+  it('still resizes larger outlines, but does not vouch for them', () => {
+    const target = box(0, 0, 4000, 900)
+    const { paths, issues, isTrusted } = fitPart(comb(130), target)
+    expect(getPathsBounds(paths)).toEqual(target)
+    expect(issues).toContain('manyNodes')
+    expect(isTrusted).toBe(false)
+  })
+
   it('does not measure strokes that would take seconds', () => {
     expect(measureStemWidths(comb(500))).toBeNull()
   })
 
   it.each([
-    ['tooManyNodes', comb(130), box(0, 0, 4000, 700)],
+    ['tooManyNodes', comb(501), box(0, 0, 16000, 700)],
     ['empty', [], box(0, 0, 100, 100)],
     ['invalidBox', sun(), box(0, 0, 0, 100)],
     ['invalidBox', sun(), box(0, 0, Number.NaN, 100)],

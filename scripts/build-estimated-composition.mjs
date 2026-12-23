@@ -46,6 +46,11 @@ const parseIds = (ids) => {
   return tree?.operator && position === characters.length ? tree : null
 }
 
+const countParts = (tree) =>
+  typeof tree === 'string'
+    ? 1
+    : tree.parts.reduce((sum, part) => sum + countParts(part), 0)
+
 const median = (values) =>
   values.sort((left, right) => left - right)[values.length >> 1]
 
@@ -62,8 +67,12 @@ for (const line of readLines(COMPOSITION_PATH)) {
 
 const trees = new Map()
 for (const line of readLines(IDS_PATH)) {
-  const [target, ...alternatives] = line.split('\t')
-  const tree = alternatives.map(parseIds).find(Boolean)
+  const [target, ...columns] = line.split('\t')
+  const alternatives = columns.flatMap((column) => column.split(';'))
+  // The fewer parts, the less there is to guess: 肴 is 㐅 over 有.
+  const [tree] = alternatives
+    .flatMap((ids) => parseIds(ids) ?? [])
+    .sort((left, right) => countParts(left) - countParts(right))
   if (target && tree) trees.set(target, tree)
 }
 
