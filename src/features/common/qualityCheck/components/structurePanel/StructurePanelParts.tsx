@@ -360,6 +360,7 @@ export function SuspectRow({
       <HStack
         justify="space-between"
         align="center"
+        wrap={{ base: 'wrap', md: 'nowrap' }}
         px={3}
         py={2}
         gap={3}
@@ -367,7 +368,12 @@ export function SuspectRow({
         _hover={{ bg: 'muted' }}
         onClick={() => onToggleExpanded(evaluation.glyphId)}
       >
-        <HStack gap={3} minW={0} align="center">
+        <HStack
+          gap={3}
+          minW={0}
+          align="center"
+          flex={{ base: '1 0 100%', md: '0 1 auto' }}
+        >
           <Box color="mutedForeground" flexShrink={0}>
             {expanded ? (
               <NavArrowDown width={14} height={14} />
@@ -382,6 +388,7 @@ export function SuspectRow({
               color="mutedForeground"
               fontWeight="900"
               w="28px"
+              flexShrink={0}
             >
               #{rank}
             </Text>
@@ -397,11 +404,12 @@ export function SuspectRow({
               <Text fontFamily="glyph" fontSize="md" lineHeight={1}>
                 {evaluation.character}
               </Text>
-              <Text fontFamily="mono" fontSize="xs" fontWeight="900">
+              <Text fontFamily="mono" fontSize="xs" fontWeight="900" truncate>
                 {evaluation.glyphName}
               </Text>
               <Tag.Root
                 size="sm"
+                flexShrink={0}
                 colorPalette={evaluation.score > 4 ? 'red' : 'orange'}
               >
                 風險 {evaluation.score.toFixed(1)}
@@ -426,7 +434,7 @@ export function SuspectRow({
             </HStack>
           </Stack>
         </HStack>
-        <HStack gap={2} flexShrink={0}>
+        <HStack gap={2} flexShrink={0} ml="auto">
           {evaluation.reasons.length > 0 ? (
             <Button
               size="xs"
@@ -452,7 +460,7 @@ export function SuspectRow({
         </HStack>
       </HStack>
       {expanded ? (
-        <Stack gap={2} px={3} pb={3} pl={12}>
+        <Stack gap={2} px={3} pb={3} pl={{ base: 3, md: 12 }}>
           {evaluation.reasons.slice(0, 4).map((reason) => (
             <SuspectReasonDetail
               key={reason.key}
