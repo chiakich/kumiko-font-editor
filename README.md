@@ -9,7 +9,7 @@ English | [繁體中文](README.zh-TW.md)
 
 **Try it live → [kumiko.chiaki.ch](https://kumiko.chiaki.ch)**
 
-Kumiko is a from-scratch, zero-install font editor that runs entirely in the browser. Today it focuses on one job: filling in missing CJK glyphs directly against a GitHub repository. Contributors load a UFO project from a repo, edit glyphs in the browser, and push changes back as pull requests — no local toolchain, no backend to run, no setup.
+Kumiko is a from-scratch, zero-install font editor that runs entirely in the browser. Today it focuses on one job: filling in missing CJK glyphs directly against a GitHub repository. Contributors load a UFO project from a repo, see which characters are missing, draw them or build them from parts the font already has, and send the changes back for a pull request — no local toolchain, no backend to run, no setup.
 
 ## Why Kumiko?
 
@@ -17,25 +17,62 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 
 1. **True Zero-Install Experience**: Unlike existing web-based font tools that still require setting up a local backend server, Kumiko is a pure frontend application. Contributors can open the browser, authenticate with GitHub, and start designing immediately. Zero friction means more community contributions.
 2. **Modern & Sustainable Architecture**: Built entirely with React, TypeScript, and Vite. Kumiko's component-driven architecture makes it deeply customizable and highly welcoming for frontend developers to contribute.
-3. **IDS-Driven Component Workflow**: CJK fonts require tens of thousands of glyphs. Kumiko features a built-in Ideographic Description Characters (IDS) decomposition engine, allowing designers to rapidly construct and supplement missing characters through reusable components.
-4. **Quantified Quality Suggestions**: To maintain professional standards in a decentralized open-source environment, Kumiko acts as a "Linter for typography," integrating live grayscale testing and statistical design suggestions right into the editing canvas. (The suggestion engine ships in an early form today and is actively evolving.)
+3. **Part-Based CJK Workflow**: CJK fonts require tens of thousands of glyphs. Kumiko knows how characters are decomposed (IDS) and where their parts sit, so a radical drawn once can be reused in many characters. Outlines are copied, not linked, because the same radical is drawn slightly differently from one character to the next.
+4. **Quantified Quality Suggestions**: To keep a font consistent when many people draw it, Kumiko acts as a "linter for typography". It learns the margins, size, gray value and balance of the font itself and points out the glyphs that stand out.
 
 ## Features
 
-- **Open from anywhere**: import local `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, or binary font files, or load a UFO project straight from a GitHub repository (via a Cloudflare Pages Functions archive proxy).
-- **GitHub-native workflow**: sign in with GitHub OAuth, check your fork, list branches, push commits, and open a compare page to raise a pull request.
-- **Component-aware glyph editing**: edit paths, nodes, and metrics on the canvas, with an IDS engine for assembling CJK glyphs from reusable components.
-- **Built-in quality checks**: live grayscale preview and statistical design insights surfaced directly in the editor.
-- **Offline-friendly drafts**: work is stored in browser IndexedDB so projects can be reopened later.
+### Completing CJK characters
+
+- **Coverage lists**: see which characters of a set, such as JF7000, are missing and how many are still empty, and add the missing ones in one step.
+- **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
+- **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
+- **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
+- **Quality checks**: compares margins, size, gray value, balance and shared parts with the rest of the font, on the canvas or for the whole font. Advice you disagree with can be dismissed.
+
+### AI assistant (beta)
+
+Connect an assistant such as Claude Code over [MCP](https://modelcontextprotocol.io) and let it work on the project that is open in your browser. It can:
+
+- find missing characters, look at glyphs and run the quality checks;
+- build missing characters from parts of your own font, keeping the weight of the strokes, and repair single strokes.
+
+To set it up, open a project in Chrome, go to **Settings → AI assistant**, download the connector and follow the steps there. You need Node.js 18 or later, and the Kumiko tab has to stay open.
+
+Reading and adding glyphs are separate permissions, and adding is off by default. The assistant cannot replace what you have drawn, and everything it adds is marked "To review". The connector runs on your computer, but glyphs and pictures that the assistant reads are sent to the AI service you use. How it works: [docs/ai-assistant.md](docs/ai-assistant.md) (Chinese).
+
+### Drawing and type design
+
+- **Drawing tools**: pen, brush, knife, shapes and measuring, plus boolean operations and outline offset. Works on phones and tablets too.
+- **Several masters and variable fonts**: edit axes and masters, preview any position between them, and see why a glyph cannot be interpolated.
+- **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.
+- **OpenType features**: edit rules and glyph classes in a workspace of its own, with a live preview shaped by HarfBuzz. `.fea` files can be added there, and `.fea` text is edited in the font settings.
+
+### Working together on GitHub
+
+- **Open a repository**: load a UFO or designspace project from a public repository without signing in. Sending, pulling and switching versions need a GitHub sign-in.
+- **Send and pull changes**: only what changed is committed. Conflicts are resolved glyph by glyph.
+- **Branches and forks**: switch versions in the app, and go on to GitHub to open the pull request.
+
+### Files
+
+|                    | Formats                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Open               | `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, `.ttf`, `.otf`, `.woff`, `.woff2`, or a `.zip` with one project or font |
+| Export for editing | UFO (ZIP), Glyphs 2 and 3. Projects opened from a `.glyphspackage` can also be saved as one                                  |
+| Export fonts       | TTF, OTF, WOFF, WOFF2, variable OTF                                                                                          |
+
+For `.ufo`, `.glyphspackage` and `.designspace` projects, choose or drop the whole folder.
+
+Projects are saved in your browser, so you can close the tab and go on later. The interface is available in Traditional Chinese and English, but some parts, such as quality advice and the export dialog, are still only in Chinese.
 
 ## Roadmap
 
 Kumiko's near-term focus is the **collaborative glyph-completion workflow** — contributor experience first, editor completeness second. Highlights:
 
-- Robust GitHub sync (per-glyph conflict resolution; server-side session storage replacing signed cookies).
-- Kerning anchored to the UFO model (`groups.plist` / `kerning.plist`), exported as FEA. See [docs/kerning.md](docs/kerning.md) for the current plan.
-- Expanded GitHub write-back for more UFO metadata and non-glyph files.
-- Exploring OpenType features support.
+- Better characters from the AI assistant, including a look at models that generate outlines.
+- GitHub sync for Glyphs projects, not only UFO.
+- Server-side sessions for GitHub sign-in, replacing signed cookies.
 
 See [docs/product-direction.md](docs/product-direction.md) for the full direction and agreed routes.
 
@@ -43,7 +80,7 @@ See [docs/product-direction.md](docs/product-direction.md) for the full directio
 
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** — set up the project, run it locally, configure environment variables, and submit changes.
 - **[docs/architecture.md](docs/architecture.md)** — tech stack, state-management strategy, and project structure.
-- **[docs/](docs/README.md)** — developer notes on design decisions (CJK component strategy, quality checks, glyph naming, variable fonts, and more).
+- **[docs/](docs/README.md)** — developer notes on design decisions (CJK component strategy, the AI assistant, quality checks, variable fonts, and more; mostly in Chinese).
 
 ### Relationship to Fontra
 
