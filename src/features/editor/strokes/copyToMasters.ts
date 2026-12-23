@@ -6,6 +6,7 @@ import {
   type GlyphData,
   type GlyphLayerData,
 } from '@/domain'
+import { listLayerNames } from '@/features/editor/masters/masterMessages'
 import {
   keyOfMaster,
   loadFontWeights,
@@ -55,10 +56,7 @@ const tellCopies = (
   glyph: GlyphData,
   { changed, blocked }: { changed: string[]; blocked: string[] }
 ) => {
-  const nameLayers = (ids: string[]) =>
-    ids
-      .map((id) => glyph.layers?.[id]?.name || id)
-      .join(i18n.t('editor.listComma'))
+  const nameLayers = (ids: string[]) => listLayerNames(i18n.t, glyph, ids)
   const note =
     blocked.length > 0
       ? i18n.t('editor.strokeNotPut', { masters: nameLayers(blocked) })

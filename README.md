@@ -45,7 +45,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 
 - **Drawing tools**: pen, brush, knife, shapes and measuring, plus boolean operations and outline offset. Works on phones and tablets too.
 - **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font.
-- **Several masters and variable fonts**: edit axes and masters, preview any position between them, and see why a glyph cannot be interpolated.
+- **Several masters and variable fonts**: edit axes and masters, and preview any position between them. Adding or deleting a point changes all masters, and masters that no longer match can be repaired.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.
 - **OpenType features**: edit rules and glyph classes in a workspace of its own, with a live preview shaped by HarfBuzz. `.fea` files can be added there, and `.fea` text is edited in the font settings.
 

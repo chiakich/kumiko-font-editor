@@ -24,10 +24,14 @@ export interface GlyphCompatibilityIssue {
   code: GlyphCompatibilityIssueCode
   message: string
   layerId?: string
+  // The layer it was compared with.
+  baseLayerId?: string
   pathIndex?: number
   nodeIndex?: number
   componentIndex?: number
   anchorName?: string
+  found?: number
+  expected?: number
 }
 
 export interface GlyphCompatibilityResult {
@@ -58,7 +62,11 @@ const checkPaths = (
       issue(
         'path-count',
         `${layerLabel(layer)} has ${layer.paths.length} paths; expected ${base.length}`,
-        { layerId: layer.id }
+        {
+          layerId: layer.id,
+          found: layer.paths.length,
+          expected: base.length,
+        }
       )
     )
     return
@@ -81,7 +89,12 @@ const checkPaths = (
         issue(
           'node-count',
           `${layerLabel(layer)} path ${pathIndex + 1} has ${path.nodes.length} nodes; expected ${basePath.nodes.length}`,
-          { layerId: layer.id, pathIndex }
+          {
+            layerId: layer.id,
+            pathIndex,
+            found: path.nodes.length,
+            expected: basePath.nodes.length,
+          }
         )
       )
       continue
@@ -132,7 +145,11 @@ const checkComponents = (
       issue(
         'component-count',
         `${layerLabel(layer)} has ${layer.componentRefs.length} components; expected ${base.length}`,
-        { layerId: layer.id }
+        {
+          layerId: layer.id,
+          found: layer.componentRefs.length,
+          expected: base.length,
+        }
       )
     )
     return
@@ -191,7 +208,11 @@ const checkAnchors = (
       issue(
         'anchor-count',
         `${layerLabel(layer)} has ${layer.anchors.length} anchors; expected ${base.length}`,
-        { layerId: layer.id }
+        {
+          layerId: layer.id,
+          found: layer.anchors.length,
+          expected: base.length,
+        }
       )
     )
     return
@@ -243,6 +264,9 @@ export const checkGlyphInterpolationCompatibility = (
 
   return {
     compatible: structuralIssues.length === 0,
-    issues: [...issues, ...structuralIssues],
+    issues: [
+      ...issues,
+      ...structuralIssues.map((found) => ({ ...found, baseLayerId: base.id })),
+    ],
   }
 }

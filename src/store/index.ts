@@ -94,6 +94,7 @@ const initialState = {
   isDesignspaceScrubbing: false,
   selectedNodeIds: [],
   selectedSegment: null,
+  masterEdit: null,
   referenceFontName: null,
   referenceFontVisible: false,
   referenceFontChar: null,

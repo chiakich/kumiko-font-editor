@@ -12,7 +12,11 @@ import {
 
 interface UseCanvasClipboardOptions {
   activeEditorGlyphId: string | null
-  deleteSelectedNodes: (glyphId: string, nodeIds: string[]) => void
+  deleteSelectedNodes: (
+    glyphId: string,
+    nodeIds: string[],
+    isOnlyHere?: boolean
+  ) => void
   fontData: FontData | null
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
@@ -55,7 +59,8 @@ export function useCanvasClipboard({
     }
 
     await copySelection()
-    deleteSelectedNodes(activeEditorGlyphId, selectedNodeIds)
+    // Pasting would bring back only the outline of this master.
+    deleteSelectedNodes(activeEditorGlyphId, selectedNodeIds, true)
   }, [activeEditorGlyphId, copySelection, deleteSelectedNodes, selectedNodeIds])
 
   const pasteSelection = useCallback(async () => {

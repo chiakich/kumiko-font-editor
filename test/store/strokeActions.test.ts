@@ -2,9 +2,11 @@ import '@/lib/registerPaper'
 
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
-import { drawStroke } from '@/lib/strokes/reshapeStroke'
+import { setKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
+import { drawStroke, keepStroke } from '@/lib/strokes/reshapeStroke'
 import { readStroke, type Stroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
+import { listRevertible } from '@/store/masterEdits'
 
 const LINE: Stroke['line'] = [
   { x: 100, y: 300, kind: 'oncurve' },
@@ -41,6 +43,26 @@ const makeGlyph = (id: string, paths?: PathData[]): GlyphData => ({
   layers: { light: makeLayer('light', paths), bold: makeLayer('bold') },
 })
 
+// Layers only belong together where there is an axis between them.
+const DESIGNSPACE = {
+  axes: {
+    axes: [
+      {
+        name: 'Weight',
+        label: 'Weight',
+        tag: 'wght',
+        minValue: 0,
+        defaultValue: 0,
+        maxValue: 100,
+      },
+    ],
+    mappings: [],
+  },
+  sources: {
+    light: { id: 'light', name: 'light', location: { Weight: 0 } },
+    bold: { id: 'bold', name: 'bold', location: { Weight: 100 } },
+  },
+}
 const store = () => useStore.getState()
 const steps = () => useStore.temporal.getState().pastStates.length
 const undo = () => useStore.temporal.getState().undo()
@@ -60,6 +82,7 @@ const moveAll = (move: (point: { x: number; y: number }) => object) => {
 
 beforeEach(() => {
   store().loadProjectState('project-a', 'Project A', {
+    ...DESIGNSPACE,
     glyphs: { A: makeGlyph('A'), B: makeGlyph('B') },
   })
   store().setSelectedGlyphId('A')
@@ -346,6 +369,7 @@ const load = (
     ...more,
   ].map((layer) => [layer.id, layer])
   store().loadProjectState('project-b', 'B', {
+    ...DESIGNSPACE,
     glyphs: { A: { ...makeGlyph('A'), layers: Object.fromEntries(layers) } },
   })
   store().setSelectedGlyphId('A')
@@ -494,6 +518,8 @@ it('gives layers between masters the same points, but not backups', () => {
   const between = (id: string, type: GlyphLayerData['type']) => ({
     ...makeLayer(id, paths),
     type,
+    associatedMasterId: 'light',
+    braceLocation: type === 'brace' ? { Weight: 50 } : null,
   })
   load(paths, paths, [
     between('brace', 'brace'),
@@ -582,3 +608,77 @@ it.each([true, false])(
     expect(strokeOf()!.weight).toEqual({ x: 90, y: 50 })
   }
 )
+
+const drawThin = (id: string, weight: number) =>
+  drawStroke(
+    { id, closed: true, nodes: [] },
+    { ...THIN, weight: { x: weight, y: weight } },
+    'cubic'
+  )!
+
+it('repeats an edit of a contour in a master whose strokes have other points', () => {
+  const light = [drawThin('p0', 40), square('p1', 0, 0)]
+  const bold = [drawThin('x', 160), square('y', 0, 0, 120)]
+  expect(kindsOf(light[0]!.nodes)).not.toEqual(kindsOf(bold[0]!.nodes))
+  load(light, bold)
+  store().deleteSelectedNodes('A', ['p1:p1-2'])
+  expect(pathsOf()[1]!.nodes).toHaveLength(3)
+  expect(pathsOf('A', 'bold')[1]!.nodes.map(({ id }) => id)).toEqual([
+    'y-0',
+    'y-1',
+    'y-3',
+  ])
+  expect(pathsOf()[0]).toBe(light[0])
+  expect(pathsOf('A', 'bold')[0]).toBe(bold[0])
+  expect(readStroke(pathsOf('A', 'bold')[0]!)!.weight.x).toBe(160)
+  expect(store().masterEdit!.missedIds).toEqual([])
+  expect(steps()).toBe(1)
+})
+
+it('leaves the other masters alone when the outline of a stroke is edited', () => {
+  const bold = [drawThin('p0', 160), square('p1', 0, 0, 120)]
+  load([drawThin('p0', 40), square('p1', 0, 0)], bold)
+  store().reversePaths('A', ['p0', 'p1'])
+  expect(readStroke(pathsOf()[0]!)!.line).toEqual(S_LINE)
+  expect(pathsOf('A', 'bold')).toBe(bold)
+  expect(store().masterEdit).toMatchObject({ layers: [], missedIds: ['bold'] })
+  store().deleteSelectedNodes('A', [`p0:${pathsOf()[0]!.nodes[1]!.id}`])
+  expect(pathsOf('A', 'bold')).toBe(bold)
+})
+
+it('says which masters got other ends, and takes them back or leaves them', () => {
+  const round = (paths: PathData[]) => ({
+    pathId: paths[0]!.id,
+    stroke: { ...readStroke(paths[0]!)!, cut: 'round' as const },
+  })
+  const cutsOf = () => bothMasters().map((path) => readStroke(path)!.cut)
+  const light = [drawThin('path_aaaaaa', 40)]
+  load(light, [drawThin('path_aaaaaa', 160)])
+  store().updateStrokes('A', [round(light)])
+  expect(cutsOf()).toEqual(['round', 'round'])
+  expect(listRevertible(store()).map(({ id }) => id)).toEqual(['bold'])
+  store().revertOtherMasters()
+  expect(cutsOf()).toEqual(['round', 'square'])
+
+  setKeepsMastersAlike(false)
+  load(light, [drawThin('path_aaaaaa', 160)])
+  store().updateStrokes('A', [round(light)])
+  setKeepsMastersAlike(true)
+  expect(cutsOf()).toEqual(['round', 'square'])
+})
+
+it('keeps the centre line of a stroke that a repair turns', () => {
+  const path = drawThin('p0', 44)
+  const start = path.nodes.findIndex(
+    ({ kind }, index) => index > path.nodes.length / 2 && kind === 'oncurve'
+  )
+  const turned = keepStroke(path, [
+    ...path.nodes.slice(start),
+    ...path.nodes.slice(0, start),
+  ])
+  load([drawThin('p0', 40)], [turned])
+  expect(store().repairMasters('A')).not.toBeNull()
+  const [bold] = pathsOf('A', 'bold')
+  expect(bold!.nodes[0]!.id).toBe(path.nodes[0]!.id)
+  expect(readStroke(bold!)).toMatchObject({ line: S_LINE, weight: { x: 44 } })
+})

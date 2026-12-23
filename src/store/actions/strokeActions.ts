@@ -3,10 +3,11 @@ import type { StateCreator } from 'zustand'
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { generateId, recomputeGlyphSidebearings } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer } from '@/domain/glyphLayer'
-import { locationsMatch } from '@/font/designspaceLocation'
+import { listOtherMasters } from '@/font/fittingLayers'
 import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import { emboldenPaths } from '@/lib/strokes/emboldenPaths'
-import { isDesignLayer } from '@/lib/glyph/masterLayers'
+import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
+import { rememberMasterEdit } from '@/store/masterEdits'
 import { drawAlike } from '@/lib/strokes/alikeStrokes'
 import {
   findCovered,
@@ -95,23 +96,6 @@ const replacePath = (layer: GlyphLayerData, path: PathData) => {
   layer.paths[layer.paths.findIndex(({ id }) => id === path.id)] = path
 }
 
-// Roman and italic need not match.
-const isOnSameDiscretePlace = (
-  { fontData }: GlobalState,
-  one: GlyphLayerData,
-  other: GlyphLayerData
-) => {
-  const axes = (fontData?.axes?.axes ?? []).filter(
-    ({ values }) => values?.length
-  )
-  if (axes.length === 0) return true
-  const locationOf = (layer: GlyphLayerData) =>
-    (layer.type === 'brace' ? layer.braceLocation : null) ??
-    fontData?.sources?.[layer.associatedMasterId ?? layer.id]?.location
-  const [here, there] = [locationOf(one), locationOf(other)]
-  return Boolean(here && there && locationsMatch(here, there, axes))
-}
-
 interface Twin {
   layer: GlyphLayerData
   id: string
@@ -130,15 +114,13 @@ const listTwins = (
   own: StrokeLayer
 ) => {
   const twins = new Map<string, Twin[]>()
-  if (!isDesignLayer(layer)) return twins
+  const { fontData } = original(state)!
   const kind = getOutlineKind(state, layer)
-  for (const other of Object.values(glyph.layers ?? {})) {
+  for (const { id: otherId } of listOtherMasters(fontData!, glyph, layer)) {
+    const other = glyph.layers![otherId]!
     if (
-      other.id === layer.id ||
-      !isDesignLayer(other) ||
       !other.paths.some(({ stroke }) => stroke) ||
-      getOutlineKind(state, other) !== kind ||
-      !isOnSameDiscretePlace(state, layer, other)
+      getOutlineKind(state, other) !== kind
     ) {
       continue
     }
@@ -189,18 +171,50 @@ const matchCuts = (
   twinsOf: Map<string, Twin[]>
 ) => {
   const cuts = new Map(before.map(({ id, stroke }) => [id, stroke?.cut]))
-  for (const { id, stroke } of strokes) {
-    if (!stroke || stroke.cut === cuts.get(id)) continue
+  const changed = strokes.filter(
+    ({ id, stroke }) => stroke && stroke.cut !== cuts.get(id)
+  )
+  if (changed.length === 0 || !getKeepsMastersAlike()) return null
+  const layerIds = new Set<string>()
+  for (const { id, stroke } of changed) {
     for (const twin of twinsOf.get(id) ?? []) {
       const path = readTwin(twin)
       const own = readStroke(path)
       const kind = getOutlineKind(state, twin.layer)
-      const next = own && drawStroke(path, { ...own, cut: stroke.cut }, kind)
+      const next = own && drawStroke(path, { ...own, cut: stroke!.cut }, kind)
       if (!next) continue
       replacePath(twin.layer, next)
       recomputeGlyphSidebearings(twin.layer)
+      layerIds.add(twin.layer.id)
     }
   }
+  return layerIds
+}
+
+const tellCuts = (
+  state: GlobalState,
+  glyph: GlyphData,
+  layer: GlyphLayerData,
+  layerIds: Set<string>
+) => {
+  const old = original(state)!.fontData!
+  const others = listOtherMasters(
+    old,
+    old.glyphs[glyph.id]!,
+    old.glyphs[glyph.id]!.layers![layer.id]!
+  )
+  const followed = others.flatMap(({ id, paths }) => {
+    if (!layerIds.has(id)) return []
+    const other = glyph.layers![id]!
+    // The very list that is in the layer afterwards.
+    const after = current(other).paths
+    other.paths = after
+    return [{ id, before: paths, after }]
+  })
+  const missedIds = others.flatMap(({ id, paths }) =>
+    !layerIds.has(id) && paths.length === layer.paths.length ? [id] : []
+  )
+  rememberMasterEdit(state, glyph.id, others, followed, missedIds)
 }
 
 export const placeStrokes = (
@@ -217,13 +231,14 @@ export const placeStrokes = (
     replacePath(layer, stroke)
     reselectPath(state, stroke)
   }
-  matchCuts(state, before.paths, strokes, twinsOf)
+  const cutIds = matchCuts(state, before.paths, strokes, twinsOf)
   matchTwins(
     state,
     layer,
     twinsOf,
     strokes.map(({ id }) => id)
   )
+  if (cutIds) tellCuts(state, glyph, layer, cutIds)
 }
 
 // Another path can have its id already.
