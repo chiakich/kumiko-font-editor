@@ -15,6 +15,7 @@ import { useStore } from '@/store'
 
 vi.mock('@/lib/pathBooleanOperations', () => ({
   buildBooleanOperationPaths: vi.fn(),
+  withWholeShapes: (_paths: unknown, pathIds: string[]) => new Set(pathIds),
 }))
 
 // Some files number the points of every path anew, others name each point.

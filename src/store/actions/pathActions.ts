@@ -7,6 +7,7 @@ import type { StateCreator } from 'zustand'
 import {
   buildBooleanOperationPaths,
   type PathBooleanOperation,
+  withWholeShapes,
 } from '@/lib/pathBooleanOperations'
 import {
   offsetGlyphPaths,
@@ -443,16 +444,19 @@ export const buildPathActions = (set: ImmerSet) => ({
   ) => {
     let nextSelection: string[] = []
     set((state) => {
-      const isSelected = new Set(pathIds)
+      const picked = new Set(pathIds)
       const combine = (paths: PathData[], isOpenLayer: boolean) => {
-        const selected = [...isSelected].flatMap(
-          (pathId) =>
-            paths.find((path) => path.id === pathId && path.closed) ?? []
+        const closedPicked = paths.filter(
+          (path) => path.closed && picked.has(path.id)
         )
-        const combined =
-          selected.length < 2
-            ? []
-            : buildBooleanOperationPaths(selected, operation)
+        if (closedPicked.length < 2) {
+          return null
+        }
+        const isSelected = withWholeShapes(paths, [...picked])
+        const combined = buildBooleanOperationPaths(
+          paths.filter((path) => path.closed && isSelected.has(path.id)),
+          operation
+        )
         if (combined.length === 0) {
           return null
         }

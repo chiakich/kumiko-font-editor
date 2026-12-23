@@ -482,6 +482,31 @@ layers = (
 })
 
 describe('importGlyphsFile project source data', () => {
+  it.each([
+    ['2', G2],
+    ['3', G3],
+  ])('does not store outlines twice (Glyphs %s)', async (_, text) => {
+    const { fontData, projectSourceData } = await importGlyphsFile(
+      new File([text], 'Test.glyphs')
+    )
+    const { documentFields = {}, fontMasterFields = {} } =
+      projectSourceData.glyphs!
+    const leftovers: object[] = [
+      documentFields,
+      ...Object.values(fontMasterFields),
+    ]
+    JSON.stringify(fontData, (key, value) => {
+      if (key === 'sourceData' && value?.glyphs?.fields) {
+        leftovers.push(value.glyphs.fields)
+      }
+      return value
+    })
+    const outlineKeys = ['paths', 'shapes', 'components', 'nodes', 'glyphs']
+    expect(
+      leftovers.flatMap(Object.keys).filter((key) => outlineKeys.includes(key))
+    ).toEqual([])
+  })
+
   it('keeps non-vector document and font master fields in sourceData', async () => {
     const imported = await importGlyphsFile(
       new File(
