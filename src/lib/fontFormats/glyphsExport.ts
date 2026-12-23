@@ -6,6 +6,7 @@ import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
 import { renameAxisKeys } from '@/font/renameAxes'
 import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import { writeGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
+import { withoutReviewMark } from '@/lib/glyph/glyphReview'
 import {
   writeGlyphsLayerPlace,
   type GlyphsPlaceContext,
@@ -787,8 +788,9 @@ export const createGlyphsRecordFromFontDataGlyph = (
   assignOptional(patchedGlyph, 'leftMetricsKey', glyph.leftMetricsKey)
   assignOptional(patchedGlyph, 'rightMetricsKey', glyph.rightMetricsKey)
   assignOptional(patchedGlyph, 'widthMetricsKey', glyph.widthMetricsKey)
-  if (hasRecordEntries(glyph.customData)) {
-    patchedGlyph.userData = glyph.customData
+  const userData = withoutReviewMark(glyph)
+  if (hasRecordEntries(userData)) {
+    patchedGlyph.userData = userData
   } else {
     delete patchedGlyph.userData
   }
