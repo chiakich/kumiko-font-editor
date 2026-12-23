@@ -1750,3 +1750,47 @@ it('keeps entries of a master that are no guides', async () => {
     { angle: 82.5, pos: [12, 0] },
   ])
 })
+
+it.each([2, 3] as const)(
+  'keeps the comments of a glyph in a Glyphs %i file',
+  async (version) => {
+    const id = `comments-${version}`
+    const comments = [
+      {
+        id: '2024',
+        x: 12.5,
+        y: -40,
+        text: '起筆太重\n"quoted" \\ 42',
+        author: '007',
+        created: '2026-01-01T00:00:00.000Z',
+        done: true,
+        extra: { note: 'kept' },
+        replies: [{ id: 'r', text: '1', author: 'Bob' }],
+        masterId: 'm-2',
+      },
+      { id: 'b', x: 0, y: 0, text: '2', done: false, masterId: 'm-1' },
+    ]
+    await save(FILES[version], id, (fontData) => ({
+      ...fontData,
+      glyphs: {
+        ...fontData.glyphs,
+        A: { ...fontData.glyphs.A, comments, customData: { zoo: 'other' } },
+      },
+    }))
+    const text = await exportAs(id, version)
+    const { glyphs } = (await read(text)).fontData
+    expect(glyphs.A.comments).toEqual(comments)
+    expect(glyphs.A.customData).toEqual({ zoo: 'other' })
+    expect(glyphs.B).not.toHaveProperty('comments')
+    expect(text.split('fontEditor.comments')).toHaveLength(2)
+
+    await save(text, id, (fontData) => ({
+      ...fontData,
+      glyphs: {
+        ...fontData.glyphs,
+        A: { ...fontData.glyphs.A, comments: undefined, customData: undefined },
+      },
+    }))
+    expect(await exportAs(id, version)).not.toContain('userData')
+  }
+)

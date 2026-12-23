@@ -45,6 +45,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 
 - **Drawing tools**: pen, brush, knife, shapes and measuring, plus boolean operations and outline offset. Works on phones and tablets too.
 - **Trace a drawing**: drop, paste or photograph a sheet and tap a character on it. The paper is removed and the ink is placed where the glyph goes. Pictures stay in your browser.
+- **Round corners**: starts from the radius the rest of your font uses, previews on the canvas, and turns arcs back into sharp corners. Compatible masters change along.
 - **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font.
 - **Several masters and variable fonts**: edit axes and masters, and preview any position between them. Adding or deleting a point changes all masters, and masters that no longer match can be repaired.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.
@@ -54,6 +55,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 
 - **Open a repository**: load a UFO or designspace project from a public repository without signing in. Sending, pulling and switching versions need a GitHub sign-in.
 - **Send and pull changes**: only what changed is committed. Conflicts are resolved glyph by glyph.
+- **Comments on a glyph**: point at what needs work; comments go to GitHub with the project. Others can reply, mark them done, and list every character that still has an open comment.
 - **Branches and forks**: switch versions in the app, and go on to GitHub to open the pull request.
 
 ### Files

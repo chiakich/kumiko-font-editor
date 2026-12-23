@@ -10,6 +10,8 @@ export type {
   FontProjectSettings,
   FontSource,
   GlyphAnchor,
+  GlyphComment,
+  GlyphCommentReply,
   GlyphComponentRef,
   GlyphCustomData,
   GlyphData,

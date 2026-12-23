@@ -116,6 +116,18 @@ export interface GlyphPathReplacement {
   paths: PathData[]
 }
 
+export interface OutlinePreview {
+  glyphId: string
+  layerId: string
+  paths: PathData[]
+}
+
+export interface OutlineEdit {
+  glyphId: string
+  // By layer; an outline changed since then is left alone.
+  layers: Record<string, { from: PathData[]; to: PathData[] }>
+}
+
 // The last edit that other masters followed.
 export interface MasterEdit {
   glyphId: string
@@ -141,6 +153,26 @@ export type FeatureWorkspaceView =
 
 // Guides of different glyphs may have the same id.
 export type SelectedGuideline = GuidelineRef & { glyphId: string }
+
+export interface CommentPlace {
+  x: number
+  y: number
+  masterId: string
+}
+
+export interface CommentAuthor {
+  author: string
+  login?: string
+}
+
+// Either an existing comment or the place of a new one.
+export interface OpenComment {
+  glyphId: string
+  commentId?: string
+  place?: CommentPlace
+  // A list opens one that can be out of view.
+  from: 'canvas' | 'list'
+}
 
 export interface GuidelineRequest {
   glyphId: string
@@ -185,6 +217,8 @@ export interface GlobalState {
   componentGhostPaths: PathData[] | null
   // Outlines a part replacement would add and remove, shown before it applies.
   partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
+  // Outlines shown on the canvas in place of those of the layer.
+  outlinePreview: OutlinePreview | null
   // Destination region of the searched component, in glyph font units.
   componentTargetRect: {
     xMin: number
@@ -226,6 +260,12 @@ export interface GlobalState {
   selectedGuideline: SelectedGuideline | null
   // Only the canvas knows what is visible, so it places new guides.
   guidelineRequest: GuidelineRequest | null
+  openedComment: OpenComment | null
+  // What was typed and not sent, by what it is for.
+  commentDrafts: Record<string, string>
+  showDoneComments: boolean
+  // How someone who is not signed in to GitHub signs.
+  commentName: string
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
   masterEdit: MasterEdit | null
@@ -356,6 +396,37 @@ export interface GlobalState {
   clearReferenceFontResidual: () => void
   toggleBackdropLayer: (layerId: string) => void
   toggleActiveLayerHidden: () => void
+  openComment: (comment: OpenComment | null) => void
+  setCommentDraft: (key: string, text: string | null) => void
+  setShowDoneComments: (isShown: boolean) => void
+  setCommentName: (name: string) => void
+  addComment: (
+    glyphId: string,
+    place: CommentPlace,
+    text: string,
+    author: CommentAuthor
+  ) => void
+  addCommentReply: (
+    glyphId: string,
+    commentId: string,
+    text: string,
+    author: CommentAuthor
+  ) => void
+  editCommentText: (
+    glyphId: string,
+    commentId: string,
+    id: string,
+    text: string
+  ) => void
+  setCommentDone: (
+    glyphId: string,
+    commentId: string,
+    done: boolean,
+    by: CommentAuthor | null,
+    reply?: string
+  ) => void
+  deleteCommentReply: (glyphId: string, commentId: string, id: string) => void
+  deleteComment: (glyphId: string, commentId: string) => void
   setShowGuidelines: (isShown: boolean) => void
   selectGuideline: (guide: SelectedGuideline | null) => void
   requestGuideline: (request: GuidelineRequest | null) => void
@@ -500,6 +571,11 @@ export interface GlobalState {
     command: CurveCommand,
     selection?: CurveSelection
   ) => CurveEditResult
+  // The points to select are given for the open glyph only.
+  applyOutlineEdits: (
+    edits: OutlineEdit[],
+    selectedNodeIds?: string[]
+  ) => string[]
   loadProjectState: (
     id: string,
     title: string,
@@ -559,6 +635,7 @@ export interface GlobalState {
   }) => void
   setPreviewGlyphMetrics: (glyphId: string, metrics: GlyphMetrics) => void
   setComponentGhostPaths: (paths: PathData[] | null) => void
+  setOutlinePreview: (preview: OutlinePreview | null) => void
   setPartReplacementPreview: (
     preview: GlobalState['partReplacementPreview']
   ) => void

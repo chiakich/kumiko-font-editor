@@ -47,6 +47,11 @@ import {
   buildPathSvg,
 } from '@/lib/glyph/glyphPreviewData'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import {
+  isOpenComment,
+  listCommentsByAge,
+  MAX_COMMENT_LENGTH,
+} from '@/lib/glyph/glyphComments'
 import { needsReview } from '@/lib/glyph/glyphReview'
 import { getGlyphNameInfoMap } from '@/lib/glyph/glyphNameInfo'
 import { listPieces } from '@/lib/components/outlinePieces'
@@ -258,6 +263,23 @@ const listParts = async (
   })
 }
 
+const MAX_COMMENTS = 50
+
+const describeOpenComments = (glyph: GlyphData) => {
+  const open = listCommentsByAge(glyph).filter(isOpenComment)
+  const textOf = ({ text }: { text: string }) =>
+    text.slice(0, MAX_COMMENT_LENGTH)
+  return open.length > 0
+    ? open.slice(-MAX_COMMENTS).map((comment) => ({
+        x: comment.x,
+        y: comment.y,
+        layer: comment.masterId,
+        text: textOf(comment),
+        replies: comment.replies?.slice(-MAX_COMMENTS).map(textOf),
+      }))
+    : undefined
+}
+
 const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
   const { fontData, activeMasterId } = getProject()
   const character = String(name)
@@ -293,6 +315,7 @@ const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
         : 'empty',
     needsReview: needsReview(glyph) || undefined,
     note: glyph.note ?? undefined,
+    openComments: describeOpenComments(glyph),
     layers: Object.values(glyph.layers ?? {}).map(({ id, name, type }) => ({
       id,
       name,

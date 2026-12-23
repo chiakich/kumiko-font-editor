@@ -109,12 +109,7 @@ export class SceneController {
   private readonly boundPreventContextMenu = (event: MouseEvent) => {
     event.preventDefault()
     // On a Mac, Ctrl and a press open the menu, which leaves nothing to drag.
-    if (event.ctrlKey && this._eventStream && !this._eventStream.done_) {
-      this._eventStream.end()
-      this._eventStream = null
-      this.activePointerId = null
-      this.lastTap = null
-    }
+    if (event.ctrlKey) this.endPress()
   }
   private onSelectionChange: SceneControllerOptions['onSelectionChange']
   private onSelectedPathHitChange: SceneControllerOptions['onSelectedPathHitChange']
@@ -258,6 +253,15 @@ export class SceneController {
   setHoverPathHit(pathHit?: PathHitInfo) {
     this.hoverPathHit = pathHit
     this.sceneModel.hoverPathHit = pathHit
+  }
+
+  endPress() {
+    if (this._eventStream && !this._eventStream.done_) {
+      this._eventStream.end()
+      this._eventStream = null
+      this.activePointerId = null
+      this.lastTap = null
+    }
   }
 
   get isDragging() {

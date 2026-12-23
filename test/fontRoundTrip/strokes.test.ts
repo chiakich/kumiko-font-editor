@@ -162,6 +162,31 @@ it('keeps strokes in a saved project', async () => {
   expect(strokesIn(draft!.fontData)).toEqual(strokesIn(fontData))
 })
 
+it('keeps strokes and review comments of one glyph apart in UFO files', async () => {
+  const fontData = makeFontData('cubic')
+  const comments = ['Light', 'Black'].map((masterId) => ({
+    id: `c-${masterId}`,
+    masterId,
+    x: 40,
+    y: 0,
+    text: 'Longer',
+    created: '2026-12-24T00:00:00.000Z',
+  }))
+  fontData.glyphs.A!.comments = comments
+  await save('strokes-comments', { fontData, projectSourceFormat: 'glyphs' })
+  const files = await writeUfo('strokes-comments')
+  const imported = await readUfo(files)
+  expect(strokesIn(imported.fontData)).toEqual(strokesIn(fontData))
+  expect(
+    imported.fontData.glyphs.A!.comments!.map(({ id, text }) => [id, text])
+  ).toEqual(comments.map(({ id, text }) => [id, text]))
+  await save('strokes-comments-2', imported)
+  const again = await writeUfo('strokes-comments-2')
+  for (const [path, text] of Object.entries(files)) {
+    if (path.endsWith('.glif')) expect(again[path]).toBe(text)
+  }
+})
+
 it.each(['cubic', 'quadratic'] as const)(
   'keeps %s strokes of every master in UFO files',
   async (kind) => {

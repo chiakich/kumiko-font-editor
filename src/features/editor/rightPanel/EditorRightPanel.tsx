@@ -1,5 +1,6 @@
 import { Box, Stack, Tabs, Text, useDisclosure } from '@chakra-ui/react'
 import { useEffect, useMemo, useState } from 'react'
+import { RoundCornersCard } from '@/features/common/corners/RoundCornersCard'
 import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
 import { keepExisting } from '@/lib/curves/editGlyphCurves'
 import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
@@ -18,6 +19,7 @@ import { FontSettingsModal } from '@/features/common/projectControl/FontSettings
 import { ProjectControlActions } from '@/features/common/projectControl/ProjectControlActions'
 import { FontQualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { DesignspaceLocationControl } from '@/features/editor/canvas/workspace/components/DesignspaceLocationControl'
+import { CommentsCard } from '@/features/editor/comments/CommentsCard'
 import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
 import { GuidelinesCard } from '@/features/editor/rightPanel/components/GuidelinesCard'
 import { InterpolationDiagnosticsCard } from '@/features/editor/rightPanel/components/InterpolationDiagnosticsCard'
@@ -185,6 +187,8 @@ export function EditorRightPanel() {
                     onLayerChange={panel.selectLayer}
                   />
 
+                  <CommentsCard glyph={panel.glyph} />
+
                   <LayerListCard
                     glyphId={panel.glyph.id}
                     layers={panel.availableLayers}
@@ -243,6 +247,11 @@ export function EditorRightPanel() {
                     onMoveSelection={panel.handleMoveSelection}
                     onPathOperation={panel.handlePathOperation}
                     onOutlineOffset={panel.handleOutlineOffset}
+                  />
+                  <RoundCornersCard
+                    glyph={panel.glyph}
+                    selection={curveSelection}
+                    isReadOnly={panel.isInterpolatedPreview}
                   />
                   <CurveToolsCard
                     glyphIds={[panel.glyph.id]}

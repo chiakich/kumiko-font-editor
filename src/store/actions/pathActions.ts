@@ -29,6 +29,7 @@ import type {
   CurveEditResult,
   GlobalState,
   GlyphPathReplacement,
+  OutlineEdit,
 } from '@/store/types'
 import {
   findPath,
@@ -742,5 +743,38 @@ export const buildPathActions = (set: ImmerSet) => ({
       }
     })
     return result
+  },
+  applyOutlineEdits: (
+    edits: OutlineEdit[],
+    selectedNodeIds?: string[]
+  ): string[] => {
+    const changedGlyphIds: string[] = []
+    set((state) => {
+      const { fontData } = original(state)!
+      for (const { glyphId, layers } of edits) {
+        const now = fontData?.glyphs[glyphId]?.layers
+        const entries = Object.entries(layers)
+        // Masters change together or not at all.
+        if (entries.some(([id, { from }]) => now?.[id]?.paths !== from)) {
+          continue
+        }
+        for (const [layerId, { to }] of entries) {
+          const layer = state.fontData!.glyphs[glyphId]!.layers![layerId]!
+          layer.paths = to
+          recomputeGlyphSidebearings(layer)
+        }
+        changedGlyphIds.push(glyphId)
+      }
+      if (changedGlyphIds.length === 0) {
+        return
+      }
+      markGlyphsDirty(state, changedGlyphIds)
+      state.selectedNodeIds = selectedNodeIds ?? []
+      state.selectedSegment = null
+      if (!selectedNodeIds) {
+        syncFilteredGlyphList(state)
+      }
+    })
+    return changedGlyphIds
   },
 })

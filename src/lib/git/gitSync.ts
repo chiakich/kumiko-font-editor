@@ -33,10 +33,17 @@ import {
   projectRevisionOf,
   refreshSubstitutes,
   completeFromHead,
+  readText,
 } from '@/lib/git/localChanges'
+import { isSameGlyphFile, pickDrawing } from '@/lib/git/glyphFileMerge'
 import {
+  commentDirsOf,
   compareWithRemote,
   createIncorporatedCommit,
+  holdsComments,
+  isGoneHere,
+  listGlyphsTakenBack,
+  mergeGlyphBlobs,
   findMergeBaseSha,
   mergeLibBlobs,
   type RemoteComparison,
@@ -533,13 +540,30 @@ export const applyGitRemoteChanges = async (input: {
   store?: FileStore
 }) => {
   const { projectId, remoteHeadSha } = input
-  const resolutions = input.resolutions ?? {}
+  const resolutions = { ...input.resolutions }
   const worktree = await openGitWorktree({ projectId, store: input.store })
   const comparison = await compareWithRemote({
     worktree,
     projectId,
     remoteHeadSha,
   })
+  // With all its files, not only those that upstream changed.
+  const glyphsBack = listGlyphsTakenBack(comparison.entries, resolutions)
+  for (const entry of comparison.entries) {
+    if (isGoneHere(entry) && glyphsBack.has(entry.entity.name)) {
+      entry.status = 'conflict'
+      resolutions[entry.path] = 'takeRemote'
+    } else if (
+      glyphsBack.size > 0 &&
+      entry.path.endsWith('/lib.plist') &&
+      entry.status !== 'conflict' &&
+      entry.remoteOid !== null &&
+      entry.remoteOid !== entry.localOid
+    ) {
+      // It is read merged below, and only a pulled one gives their places.
+      entry.status = 'remoteModified'
+    }
+  }
   const entries = toSyncReportEntries(comparison)
   const removedDesignspace = entries.find(
     (entry) =>
@@ -584,13 +608,18 @@ export const applyGitRemoteChanges = async (input: {
   })
 
   // lib.plist merges key by key, so canonical takes the merged file rather than
-  // the remote's: the remote does not know about unsent glyphs.
+  // the remote's: the remote does not know about unsent glyphs. A pulled glyph
+  // reads its production name here even if the file itself is not pulled.
   for (const ufo of remoteUfos) {
     const path = `${ufo.relativePath}/lib.plist`
     const entry = comparison.entries.find((item) => item.path === path)
     if (
       !entry ||
-      (entry.status !== 'remoteModified' && entry.status !== 'conflict')
+      entry.localOid === entry.remoteOid ||
+      // What was sent and is not merged yet counts as unchanged.
+      (entry.status === 'unchanged' && entry.remoteOid === null) ||
+      entry.status === 'localDeleted' ||
+      entry.status === 'remoteDeleted'
     ) {
       continue
     }
@@ -601,9 +630,47 @@ export const applyGitRemoteChanges = async (input: {
         ours: entry.localOid,
         theirs: entry.remoteOid,
       },
-      resolutions[path]
+      resolutions[path],
+      glyphsBack
     )
     ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
+  }
+
+  // Also those that are back to what upstream has, but not to what was sent.
+  const unsentGlyphIds = new Set([
+    ...comparison.local.glyphIdsChangedElsewhere,
+    ...comparison.entries.flatMap(({ entity, path }) =>
+      entity.kind === 'glyph' && comparison.local.oids.has(path)
+        ? [entity.name]
+        : []
+    ),
+  ])
+
+  // Comments merge one by one, whichever drawing is kept.
+  const mergedComments = new Map<string, unknown[] | undefined>()
+  const mergedPaths = new Set<string>()
+  const commentDirs = commentDirsOf(comparison.project)
+  const blobCache = {}
+  for (const entry of comparison.entries) {
+    const isSettled =
+      entry.keptDrawing !== undefined ||
+      (entry.status === 'conflict' && resolutions[entry.path] !== undefined)
+    if (!isSettled || !holdsComments(commentDirs, entry)) continue
+    const merged = await mergeGlyphBlobs(
+      worktree,
+      {
+        base: entry.baseOid,
+        sent: comparison.headOids.get(entry.path) ?? null,
+        ours: entry.localOid,
+        theirs: entry.remoteOid,
+      },
+      blobCache
+    )
+    if (!merged) continue
+    mergedComments.set(entry.path, merged.storedComments)
+    const drawing =
+      entry.keptDrawing ?? pickDrawing(merged, resolutions[entry.path])
+    if (!merged.isTheirs(drawing)) mergedPaths.add(entry.path)
   }
 
   const readFormerUfos = (oids: ReadonlyMap<string, string>) =>
@@ -628,6 +695,8 @@ export const applyGitRemoteChanges = async (input: {
       remoteHeadSha
     ),
     keepActiveDraft: true,
+    mergedComments,
+    unsentGlyphIds,
     // From HEAD, not the remote: that one may file backgrounds under names this
     // project is keeping out.
     completeProject: (project) =>
@@ -670,6 +739,7 @@ export const applyGitRemoteChanges = async (input: {
       worktree,
       comparison,
       resolutions,
+      mergedPaths,
       message: `Merge ${input.report.target.ref}`,
       author: DEFAULT_COMMIT_AUTHOR,
     })
@@ -680,8 +750,71 @@ export const applyGitRemoteChanges = async (input: {
     if (!hadOpenPull) {
       await clearOpenPull(worktree)
     }
+    // The pull is done by now, and a flag too many only gets sent for nothing.
+    await unflagSettledGlyphs(
+      worktree,
+      projectId,
+      commitSha,
+      new Set([
+        ...unsentGlyphIds,
+        ...entries.flatMap(({ glyphName, status }) =>
+          glyphName && (status === 'conflict' || status.startsWith('remote'))
+            ? [glyphName]
+            : []
+        ),
+      ])
+    ).catch(() => undefined)
   }
   return result
+}
+
+// A pull flags what may differ from the commit it makes. Whatever turned out the
+// same has nothing to send.
+const unflagSettledGlyphs = async (
+  worktree: GitWorktree,
+  projectId: string,
+  headSha: string,
+  pulledGlyphIds: ReadonlySet<string>
+) => {
+  const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(projectId)
+  if (!dirtyGlyphIds.some((id) => pulledGlyphIds.has(id))) {
+    return
+  }
+  const headOids = await readTreeOids(worktree, headSha)
+  const changes = await collectLocalChanges({
+    worktree,
+    projectId,
+    head: { sha: headSha, isTrusted: true },
+    headOids,
+  })
+  const cache = {}
+  const isSame = async (path: string, oid: string | null) => {
+    const headOid = headOids.get(path)
+    if (oid === null || headOid === undefined) return false
+    const [ours, committed] = await Promise.all([
+      readText(worktree, oid, cache),
+      readText(worktree, headOid, cache),
+    ])
+    return isSameGlyphFile(ours, committed)
+  }
+  const changedGlyphIds = new Set(changes.glyphIdsChangedElsewhere)
+  for (const [path, oid] of changes.oids) {
+    const glyphId = changes.glyphIdByPath.get(path)
+    if (
+      glyphId &&
+      !changedGlyphIds.has(glyphId) &&
+      !(await isSame(path, oid))
+    ) {
+      changedGlyphIds.add(glyphId)
+    }
+  }
+  await markKumikoGlyphsSent(
+    dirtyGlyphIds.map((id) => makeKumikoGlyphKey(projectId, id)),
+    ({ glyphId, updatedAt }) =>
+      pulledGlyphIds.has(glyphId) &&
+      !changedGlyphIds.has(glyphId) &&
+      changes.glyphRevisions.get(glyphId) === updatedAt
+  )
 }
 
 // A font folder that moved would otherwise read as every glyph being deleted.
@@ -737,6 +870,7 @@ const flagLocalDifferences = async (
     (entry) =>
       entry.status === 'localModified' ||
       entry.status === 'localDeleted' ||
+      entry.keptDrawing !== undefined ||
       (entry.status === 'conflict' && resolutions[entry.path] === 'keepLocal')
   )
   const glyphIds = new Set(
@@ -775,6 +909,7 @@ const toSyncReportEntries = (
     baselineSha: entry.baseOid,
     remoteSha: entry.remoteOid,
     ...(entry.followsPath ? { followsPath: entry.followsPath } : {}),
+    ...(entry.keptDrawing ? { keptDrawing: entry.keptDrawing } : {}),
     ...(entry.substitute ? { substitute: entry.substitute } : {}),
   }))
 
