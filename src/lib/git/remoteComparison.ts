@@ -564,7 +564,8 @@ export const createIncorporatedCommit = async (input: {
     if (headOid === remoteOid || headOid === baseOid) {
       continue
     }
-    const regainsNames = libPaths.has(path) && glyphsBack.size > 0
+    const regainsNames =
+      libPaths.has(path) && glyphsBack.size > 0 && remoteOid !== null
     if (remoteOid === baseOid && !regainsNames) {
       if (resolutions[path] !== 'takeRemote') changes.set(path, headOid)
       continue

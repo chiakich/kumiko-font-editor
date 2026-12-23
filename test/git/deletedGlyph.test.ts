@@ -66,6 +66,33 @@ it.each([
   expect(sent[path]).toBe(upstream[path])
 })
 
+it('keeps names that were sent to a font without a lib', async () => {
+  const files = Object.fromEntries(
+    Object.entries(BASE).filter(([path]) => !path.endsWith('/lib.plist'))
+  )
+  const project = await setup('no lib', {}, files)
+  const glyph = (await project.glyphs()).get('A')!
+  await saveKumikoGlyphRecord({
+    ...glyph,
+    production: 'A.prod',
+    syncDirty: 1,
+    updatedAt: glyph.updatedAt + 1,
+  })
+  await removeGlyph('no lib', 'D')
+  const sent = await project.filesAt(await project.send())
+  expect(sent['Light.ufo/lib.plist']).toContain('A.prod')
+  const path = 'Bold.ufo/glyphs/D.glif'
+  heads.set(
+    'owner/repo:main',
+    await project.commit({ [path]: glif('D', 666) }, project.base)
+  )
+  await project.pull({ [path]: 'takeRemote' })
+  const head = (await resolveHeadSha(project.worktree))!
+  const merged = await project.filesAt(head)
+  expect(merged['Light.ufo/lib.plist']).toContain('A.prod')
+  expect(merged['Bold.ufo/lib.plist']).toContain('A.prod')
+})
+
 it('brings back only the background that was asked for', async () => {
   const project = await setup('backgrounds', {}, BASE)
   const glyph = structuredClone((await project.glyphs()).get('A')!)
