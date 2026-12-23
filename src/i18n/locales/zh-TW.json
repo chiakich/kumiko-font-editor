@@ -999,6 +999,28 @@
     "glyphPickerVariantFailed": "沒辦法建立這個字形",
     "featureOverview": "總覽"
   },
+  "assistant": {
+    "title": "AI 助理（測試版）",
+    "intro": "讓 Claude Code 等 AI 助理讀取目前開啟的專案，例如查缺字、看字形、找出不協調的字。助理只能讀取，不能修改。",
+    "privacy": "助理讀到的字形和圖片，會傳給你使用的 AI 服務。",
+    "download": "下載連接程式",
+    "setUp": "需要 Node.js 18 以上。下載後，在終端機執行一次這行，再重新啟動 Claude Code：",
+    "copy": "複製指令",
+    "copied": "已複製",
+    "connect": "連接",
+    "cancel": "取消",
+    "searching": "正在尋找這台電腦上的助理…瀏覽器可能會先問你是否允許。",
+    "nothingFound": "找不到正在執行的助理。請確認 Claude Code 已開啟並完成上面的設定；如果瀏覽器問過權限，請選擇允許。",
+    "choose": "要讓哪個助理讀取你在這個分頁開啟的專案？",
+    "allow": "允許讀取",
+    "outdated": "連接程式的版本不同，請重新下載。",
+    "connecting": "連接中…",
+    "connected": "已連接 {{client}}（{{folder}}）",
+    "connectedTooltip": "設定（AI 助理已連接）",
+    "disconnect": "中斷連接",
+    "lost": "AI 助理已離線",
+    "taken": "AI 助理改由另一個 Kumiko 分頁連接"
+  },
   "settings": {
     "appearance": "外觀主題",
     "appearanceDark": "深色",

@@ -54,6 +54,9 @@ export const restoreDismissed = (glyphIds: string[]) =>
     )
   )
 
+export const loadQualityDismissals = (projectId: string) =>
+  saving.then(() => loadKumikoUiValue<QualityDismissals>(projectId, UI_KEY))
+
 export const useQualityDismissals = (): QualityDismissals => {
   const projectId = useStore((state) => state.projectId)
   useEffect(() => {
@@ -61,8 +64,7 @@ export const useQualityDismissals = (): QualityDismissals => {
       return
     }
     // Set after loading, so that nothing is saved over what is stored.
-    saving
-      .then(() => loadKumikoUiValue<QualityDismissals>(projectId, UI_KEY))
+    loadQualityDismissals(projectId)
       .then((stored) => {
         if (useStore.getState().projectId === projectId) {
           useDismissalStore.setState({ projectId, dismissals: stored ?? NONE })

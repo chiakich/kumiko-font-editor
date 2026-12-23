@@ -3,6 +3,7 @@ import { ScreenErrorBoundary } from '@/features/common/screenError/ScreenErrorBo
 import { preloadEditorLayout } from '@/features/common/viewTransition/preloadEditorLayout'
 import { preloadFontOverview } from '@/features/common/viewTransition/preloadFontOverview'
 import { OverviewReturnHeroOverlay } from '@/features/common/viewTransition/OverviewReturnHeroOverlay'
+import { useAssistantConnection } from '@/features/common/assistant/useAssistantConnection'
 import { useAutoDraftSave } from '@/hooks/useAutoDraftSave'
 import { useProjectBroadcastSync } from '@/features/common/projectUpdates/useProjectBroadcastSync'
 import { useApplyColorMode } from '@/lib/preferences/colorMode'
@@ -38,6 +39,7 @@ function BackgroundTasks() {
   useApplyColorMode()
   useAutoDraftSave()
   useProjectBroadcastSync()
+  useAssistantConnection()
   return null
 }
 

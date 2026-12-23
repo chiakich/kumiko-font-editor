@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { AssistantSettings } from '@/features/common/assistant/AssistantSettings'
 import { isClosedDialog } from '@/features/common/isClosedDialog'
 import { Stack, Field, Dialog, Portal } from '@chakra-ui/react'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
@@ -127,6 +128,7 @@ export const AppSettingsModal = memo(function AppSettingsModal({
                     </option>
                   </NativeSelect>
                 </Field.Root>
+                <AssistantSettings />
               </Stack>
             </Dialog.Body>
           </Dialog.Content>

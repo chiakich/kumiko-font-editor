@@ -19,6 +19,7 @@ import {
   TextSquare,
   WarningTriangle,
 } from 'iconoir-react'
+import { useAssistantStore } from '@/features/common/assistant/assistantConnection'
 import { AppSettingsModal } from '@/features/common/projectControl/AppSettingsModal'
 import {
   ProjectVersionMenu,
@@ -61,6 +62,9 @@ export const ProjectControlActions = memo(function ProjectControlActions({
   onOpenQualityCheckModal,
 }: ProjectControlActionsProps) {
   const appSettingsModal = useDisclosure()
+  const isAssistantConnected = useAssistantStore(
+    ({ status }) => status === 'on'
+  )
   const { t } = useTranslation()
   const persistenceStatus = useStore((state) => state.persistenceStatus)
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
@@ -265,9 +269,16 @@ export const ProjectControlActions = memo(function ProjectControlActions({
             />
           </IconButton>
         </Tooltip>
-        <Tooltip content={t('settings.title')}>
+        <Tooltip
+          content={
+            isAssistantConnected
+              ? t('assistant.connectedTooltip')
+              : t('settings.title')
+          }
+        >
           <IconButton
             aria-label={t('projectControl.openSettings')}
+            position="relative"
             size="sm"
             w={9}
             minW={0}
@@ -286,6 +297,20 @@ export const ProjectControlActions = memo(function ProjectControlActions({
               strokeWidth={1.9}
               aria-hidden="true"
             />
+            {isAssistantConnected ? (
+              <Box
+                className="corner-round"
+                position="absolute"
+                top="4px"
+                right="4px"
+                boxSize="9px"
+                borderWidth="2px"
+                borderColor="muted"
+                borderRadius="full"
+                bg="success"
+                aria-hidden="true"
+              />
+            ) : null}
           </IconButton>
         </Tooltip>
         <Tooltip content={t('projectControl.openTypeWorkspace')}>
