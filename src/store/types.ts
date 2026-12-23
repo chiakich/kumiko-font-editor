@@ -16,6 +16,7 @@ import type {
 } from '@/lib/curves/editGlyphCurves'
 import type { CurvePlace } from '@/lib/curves/insertPoint'
 import type { MasterRepair } from '@/lib/masters/repairMasters'
+import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import type {
@@ -565,7 +566,11 @@ export interface GlobalState {
   ) => void
   revertOtherMasters: () => void
   forgetMasterEdit: () => void
-  repairMasters: (glyphId: string) => MasterRepair | null
+  // The weights are by layer, for strokes that are copied to it.
+  repairMasters: (
+    glyphId: string,
+    weights?: Record<string, StrokeWeight>
+  ) => MasterRepair | null
   editCurves: (
     glyphIds: string[],
     command: CurveCommand,

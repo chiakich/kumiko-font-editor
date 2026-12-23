@@ -26,6 +26,7 @@ import {
   withoutStroke,
   type Stroke,
 } from '@/lib/strokes/stroke'
+import { scaleWeight } from '@/lib/strokes/strokeDefaults'
 import { markGlyphDirty } from '@/store/dirtyState'
 import type { GlobalState } from '@/store/types'
 
@@ -344,10 +345,9 @@ export const buildStrokeActions = (set: ImmerSet) => ({
         const drawn = strokes.flatMap((path) => {
           const twin = twins.get(path.id)
           const stroke = readStroke(path)!
-          const weight = (twin && readStroke(twin)?.weight) ?? {
-            x: Math.max(1, Math.round(stroke.weight.x * ratio.x)),
-            y: Math.max(1, Math.round(stroke.weight.y * ratio.y)),
-          }
+          const weight =
+            (twin && readStroke(twin)?.weight) ??
+            scaleWeight(stroke.weight, ratio)
           const next = drawStroke(twin ?? path, { ...stroke, weight }, kind)
           return next ? [{ next, twin }] : []
         })
