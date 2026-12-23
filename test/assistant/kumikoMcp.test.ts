@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { request } from 'node:http'
 import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { assistantTools } from '@/features/common/assistant/assistantTools'
 
 const SITE = 'https://kumiko.chiaki.ch'
 
@@ -16,6 +17,9 @@ let program: ChildProcess
 let port = 0
 let nextId = 0
 const waiting = new Map<number, (message: Message) => void>()
+
+const waitFor = (id: number) =>
+  new Promise<Message>((resolve) => waiting.set(id, resolve))
 
 const ask = (method: string, params?: unknown) =>
   new Promise<Message>((resolve) => {
@@ -75,7 +79,7 @@ const http = (
 
 // Other assistants on this computer may hold the first ports.
 const findPort = async (client: string) => {
-  for (let candidate = 47620; candidate < 47630; candidate += 1) {
+  for (let candidate = 47620; candidate < 47650; candidate += 1) {
     const answer = await http('GET', '/kumiko', { atPort: candidate }).catch(
       () => null
     )
@@ -84,17 +88,21 @@ const findPort = async (client: string) => {
   throw new Error('The program does not listen.')
 }
 
-const connect = async () =>
-  (await http('POST', '/connect')).json!.token as string
+const connect = async () => {
+  const { json } = await http('GET', '/kumiko')
+  const answer = await http('POST', '/connect', { body: { id: json!.id } })
+  return answer.json!.token as string
+}
 
 beforeEach(async () => {
   program = spawn(process.execPath, ['public/mcp/kumiko-mcp.mjs'], {
     stdio: ['pipe', 'pipe', 'inherit'],
   })
   createInterface({ input: program.stdout! }).on('line', (line) => {
-    const message = JSON.parse(line) as Message
-    waiting.get(message.id)?.(message)
-    waiting.delete(message.id)
+    for (const message of [JSON.parse(line)].flat() as Message[]) {
+      waiting.get(message.id)?.(message)
+      waiting.delete(message.id)
+    }
   })
   const client = `test-${process.pid}-${nextId}`
   const { result } = await ask('initialize', {
@@ -171,6 +179,35 @@ describe('kumiko-mcp', () => {
     expect((await answer).result?.isError).toBe(true)
   })
 
+  it('does not let the tab connect to another run than the listed one', async () => {
+    const answer = await http('POST', '/connect', { body: { id: 'older' } })
+
+    expect(answer.status).toBe(409)
+  })
+
+  it('answers open questions when the tab vanishes', async () => {
+    const token = await connect()
+    const next = http('POST', '/next', { token })
+    const answer = ask('tools/call', { name: 'get_project' })
+    await next
+
+    expect((await answer).result?.isError).toBe(true)
+  }, 15_000)
+
+  it('reads line separators inside a text and batches', async () => {
+    const first = waitFor(9001)
+    program.stdin!.write(
+      '{"jsonrpc":"2.0","id":9001,"method":"ping","params":{"a":"\u2028"}}\n'
+    )
+    expect((await first).result).toEqual({})
+
+    const second = waitFor(9002)
+    program.stdin!.write(
+      '[{"jsonrpc":"2.0","method":"x"},{"jsonrpc":"2.0","id":9002,"method":"ping"}]\n'
+    )
+    expect((await second).result).toEqual({})
+  })
+
   it('refuses unknown methods and tools', async () => {
     expect((await ask('resources/list')).error?.code).toBe(-32601)
     expect((await ask('tools/call', { name: 'erase' })).error?.code).toBe(
@@ -179,8 +216,6 @@ describe('kumiko-mcp', () => {
   })
 
   it('has the same tools as the app', async () => {
-    const { assistantTools } =
-      await import('@/features/common/assistant/assistantTools')
     const { result } = await ask('tools/list')
     const names = (result?.tools as unknown as { name: string }[]).map(
       ({ name }) => name

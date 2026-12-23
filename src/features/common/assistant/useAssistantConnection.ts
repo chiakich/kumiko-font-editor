@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toaster } from '@/components/ui/toaster'
 import {
+  rememberAssistant,
   resumeAssistant,
   useAssistantStore,
 } from '@/features/common/assistant/assistantConnection'
@@ -13,7 +14,14 @@ export const useAssistantConnection = () => {
   )
 
   useEffect(() => {
-    void resumeAssistant()
+    const resume = () => void resumeAssistant()
+    resume()
+    window.addEventListener('pagehide', rememberAssistant)
+    window.addEventListener('pageshow', resume)
+    return () => {
+      window.removeEventListener('pagehide', rememberAssistant)
+      window.removeEventListener('pageshow', resume)
+    }
   }, [])
 
   useEffect(() => {

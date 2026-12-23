@@ -3,7 +3,7 @@ import { create } from 'zustand'
 // The program that the AI assistant runs: public/mcp/kumiko-mcp.mjs
 const VERSION = 1
 const FIRST_PORT = 47620
-const PORT_COUNT = 10
+const PORT_COUNT = 30
 const SEARCH_SETTLE_MS = 700
 const RETRY_MS = 1000
 const MAX_RETRIES = 10
@@ -91,9 +91,17 @@ const answerCall = async (
   token: string,
   call: ToolCall
 ) => {
-  const { runAssistantTool } =
-    await import('@/features/common/assistant/assistantTools')
-  const result = await runAssistantTool(call.tool, call.arguments)
+  const result = await import('@/features/common/assistant/assistantTools')
+    .then(({ runAssistantTool }) => runAssistantTool(call.tool, call.arguments))
+    .catch(() => ({
+      content: [
+        {
+          type: 'text',
+          text: 'Kumiko could not load its tools. Ask the user to save and reload the Kumiko tab.',
+        },
+      ],
+      isError: true,
+    }))
   await post(program, '/answer', token, {
     body: JSON.stringify({ id: call.id, result }),
   })
@@ -137,13 +145,17 @@ export const connectAssistant = async (program: AssistantProgram) => {
   try {
     const response = await fetch(`${addressOf(program)}/connect`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: program.id }),
       signal: connection.signal,
     })
+    if (!response.ok) {
+      throw new Error(`The assistant answered ${response.status}.`)
+    }
     const { token } = await response.json()
     connection.signal.addEventListener('abort', () => {
       post(program, '/disconnect', token).catch(() => undefined)
     })
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(program))
     setState({ status: 'on', program })
     const reason = await serve(program, token, connection)
     if (current === connection) {
@@ -158,7 +170,6 @@ export const connectAssistant = async (program: AssistantProgram) => {
 
 const endConnection = (reason?: 'lost' | 'taken') => {
   current = null
-  sessionStorage.removeItem(SESSION_KEY)
   setState({ status: 'off', reason })
 }
 
@@ -167,21 +178,28 @@ export const disconnectAssistant = () => {
   endConnection()
 }
 
+// Stored only while the page is away, since a duplicate of the tab gets a copy.
+export const rememberAssistant = () => {
+  const state = useAssistantStore.getState()
+  if (state.status === 'on') {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(state.program))
+  }
+}
+
 // After a reload the same tab goes on with the same run of the program.
 export const resumeAssistant = async () => {
   const stored = sessionStorage.getItem(SESSION_KEY)
+  sessionStorage.removeItem(SESSION_KEY)
   if (!stored || current) {
     return
   }
   try {
     const { port, id } = JSON.parse(stored) as AssistantProgram
     const program = await readProgram(port, AbortSignal.timeout(5000))
-    if (program.id === id && !current) {
+    if (program.id === id && isSupportedProgram(program) && !current) {
       await connectAssistant(program)
-      return
     }
   } catch {
     // The program has ended.
   }
-  sessionStorage.removeItem(SESSION_KEY)
 }

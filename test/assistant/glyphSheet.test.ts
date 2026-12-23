@@ -21,3 +21,16 @@ it('puts glyphs in rows and keeps labels harmless', () => {
     buildGlyphSheetSvg([glyph('A')], { ...options, guides: false }).svg
   ).not.toContain('<rect x="0"')
 })
+
+it('draws all glyphs at one scale and drops characters that XML forbids', () => {
+  const { svg } = buildGlyphSheetSvg(
+    [glyph('\u0001'), { ...glyph('B'), width: 2000 }],
+    options
+  )
+  const scales = [...svg.matchAll(/matrix\(([\d.]+)/g)].map(
+    ([, scale]) => scale
+  )
+
+  expect(new Set(scales).size).toBe(1)
+  expect(svg).not.toContain('\u0001')
+})

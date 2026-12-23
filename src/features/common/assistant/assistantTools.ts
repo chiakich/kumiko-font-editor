@@ -20,7 +20,10 @@ import {
   defaultGlyphPackageGroupIds,
   loadDefaultGlyphPackages,
 } from '@/lib/glyph/defaultGlyphPackages'
-import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
+import {
+  isEmptyGlyphToEdit,
+  isKnownBlankGlyph,
+} from '@/lib/glyph/glyphBlankness'
 import {
   buildGlyphPreviewData,
   buildPathSvg,
@@ -148,7 +151,12 @@ const loadGlyphs = async (glyphIds: string[]) => {
     } else {
       unloadedIds.add(id)
     }
-    getGlyphComponentGlyphIds(glyph).forEach(visit)
+    // The list of a glyph in memory is as old as its last save.
+    getGlyphComponentGlyphIds(
+      isGlyphGeometryLoaded(glyph)
+        ? { ...glyph, componentGlyphIds: undefined }
+        : glyph
+    ).forEach(visit)
   }
   glyphIds.forEach(visit)
   if (unloadedIds.size > 0) {
@@ -332,7 +340,12 @@ const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
   }
   return asText({
     ...nameGlyph(glyph),
-    status: isEmptyGlyphToEdit(glyph) ? 'empty' : 'drawn',
+    status:
+      layer.paths.length > 0 ||
+      layer.componentRefs.length > 0 ||
+      isKnownBlankGlyph(glyph)
+        ? 'drawn'
+        : 'empty',
     note: glyph.note ?? undefined,
     layers: Object.values(glyph.layers ?? {}).map(({ id, name, type }) => ({
       id,

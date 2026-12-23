@@ -142,3 +142,45 @@ it('fails for a glyph, layer or tool that does not exist', async () => {
   )
   expect((await ask('toString')).isError).toBe(true)
 })
+
+it('says of each master whether it is drawn', async () => {
+  const mountain = glyph('uni5C71', '5C71', true)
+  const { regular } = mountain.layers!
+  mountain.layers = {
+    regular: regular!,
+    bold: { ...regular!, id: 'bold', paths: [] },
+  }
+  open([{ ...mountain, activeLayerId: 'bold' }])
+
+  const statusOf = async (layer: string) =>
+    JSON.parse((await ask('get_glyph', { glyph: '山', layer })).text).status
+  expect(await statusOf('regular')).toBe('drawn')
+  expect(await statusOf('bold')).toBe('empty')
+  const { text } = await ask('check_characters', { text: '山' })
+  expect(JSON.parse(text).drawn).toBe('山')
+})
+
+it('draws components that were added after the last save', async () => {
+  const base = glyph('uni5C71', '5C71', true)
+  const composed = glyph('uni5DDD', '5DDD', false)
+  composed.componentGlyphIds = []
+  composed.layers!.regular!.componentRefs = [
+    {
+      id: 'c0',
+      glyphId: 'uni5C71',
+      x: 0,
+      y: 0,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: 0,
+    },
+  ] as never
+  open([base, composed])
+
+  await ask('view_glyphs', { glyphs: ['川'] })
+
+  const [[sheet]] = drawGlyphSheet.mock.calls as unknown as [
+    [{ shapes: unknown[] }[]],
+  ]
+  expect(sheet[0]!.shapes).toHaveLength(1)
+})

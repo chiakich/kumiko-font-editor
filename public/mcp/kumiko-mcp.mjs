@@ -6,12 +6,11 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { basename } from 'node:path'
-import { createInterface } from 'node:readline'
 
 const VERSION = 1
 const SITE = 'https://kumiko.chiaki.ch'
 const FIRST_PORT = 47620
-const PORT_COUNT = 10
+const PORT_COUNT = 30
 const POLL_MS = 25_000
 const LOST_TAB_MS = 10_000
 const ANSWER_MS = 120_000
@@ -47,7 +46,7 @@ const TOOLS = [
   {
     name: 'check_characters',
     description:
-      'Says for each character of a text whether the font has it drawn, has only an empty glyph, or lacks it.',
+      'Says for each character of a text whether the font has it drawn (in at least one master), has only an empty glyph, or lacks it.',
     properties: {
       text: { type: 'string', description: 'Up to 5000 characters.' },
     },
@@ -120,15 +119,30 @@ let clientName = 'AI assistant'
 let tab = null
 const waitingCalls = new Map()
 let nextCallId = 0
+let lostTimer
 
 const isTabAlive = () =>
   tab !== null && (tab.poll !== null || Date.now() - tab.seenAt < LOST_TAB_MS)
 
+const failCalls = (reason) => {
+  for (const finish of [...waitingCalls.values()]) finish(asError(reason))
+}
+
+const clearPoll = () => {
+  tab.poll = null
+  tab.seenAt = Date.now()
+  clearTimeout(lostTimer)
+  lostTimer = setTimeout(() => {
+    if (isTabAlive()) return
+    if (tab) tab.queue = []
+    failCalls(NOT_CONNECTED)
+  }, LOST_TAB_MS)
+}
+
 const deliver = () => {
   if (!tab?.poll || tab.queue.length === 0) return
   const { response, timer } = tab.poll
-  tab.poll = null
-  tab.seenAt = Date.now()
+  clearPoll()
   clearTimeout(timer)
   sendJson(response, 200, tab.queue.shift())
 }
@@ -136,8 +150,7 @@ const deliver = () => {
 const endPoll = (status) => {
   if (!tab?.poll) return
   const { response, timer } = tab.poll
-  tab.poll = null
-  tab.seenAt = Date.now()
+  clearPoll()
   clearTimeout(timer)
   response.writeHead(status).end()
 }
@@ -145,13 +158,18 @@ const endPoll = (status) => {
 const dropTab = (reason) => {
   endPoll(409)
   tab = null
-  for (const finish of [...waitingCalls.values()]) finish(asError(reason))
+  failCalls(reason)
 }
 
 const asError = (text) => ({ content: [{ type: 'text', text }], isError: true })
 
-const callTool = (name, args) => {
-  if (!isTabAlive()) return Promise.resolve(asError(NOT_CONNECTED))
+const callTool = async (name, args) => {
+  try {
+    await listenOnFreePort()
+  } catch (error) {
+    return asError(error.message)
+  }
+  if (!isTabAlive()) return asError(NOT_CONNECTED)
   return new Promise((resolve) => {
     const callId = (nextCallId += 1)
     const finish = (result) => {
@@ -223,6 +241,11 @@ const handleRequest = async (request, response, port) => {
     return
   }
   if (route === 'POST /connect') {
+    // Another run may have taken the port since the user saw the list.
+    if ((await readJson(request)).id !== id) {
+      response.writeHead(409).end()
+      return
+    }
     dropTab('Another Kumiko tab took over. Try again.')
     tab = {
       token: randomUUID(),
@@ -243,10 +266,7 @@ const handleRequest = async (request, response, port) => {
     tab.poll = poll
     response.on('close', () => {
       clearTimeout(poll.timer)
-      if (tab?.poll === poll) {
-        tab.poll = null
-        tab.seenAt = Date.now()
-      }
+      if (tab?.poll === poll) clearPoll()
     })
     deliver()
     return
@@ -277,21 +297,28 @@ const listen = (port) =>
     server.listen(port, '127.0.0.1', resolve)
   })
 
+let isListening = false
 const listenOnFreePort = async () => {
+  if (isListening) return
+  isListening = true
   for (let port = FIRST_PORT; port < FIRST_PORT + PORT_COUNT; port += 1) {
     try {
       await listen(port)
       return
     } catch (error) {
-      if (error.code !== 'EADDRINUSE') throw error
+      if (error.code === 'EADDRINUSE') continue
+      isListening = false
+      throw error
     }
   }
-  throw new Error('Too many assistants are using Kumiko at once.')
+  isListening = false
+  throw new Error(
+    'Too many AI assistants are running on this computer, so this one cannot reach Kumiko. Ask the user to close some of them, then try again.'
+  )
 }
 
 // The assistant
-const send = (message) =>
-  process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+const write = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
 
 const answer = async ({ method, params = {} }) => {
   switch (method) {
@@ -321,33 +348,48 @@ const answer = async ({ method, params = {} }) => {
   }
 }
 
+const respond = async (message) => {
+  // Notifications have no id and get no answer.
+  if (message?.id === undefined || message.method === undefined) return []
+  const { id } = message
+  try {
+    return [{ jsonrpc: '2.0', id, result: await answer(message) }]
+  } catch ({ code = -32603, message }) {
+    return [{ jsonrpc: '2.0', id, error: { code, message } }]
+  }
+}
+
 const handleLine = async (line) => {
   if (!line.trim()) return
   let message
   try {
     message = JSON.parse(line)
   } catch {
-    send({ id: null, error: { code: -32700, message: 'Not JSON' } })
+    write({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32700, message: 'Not JSON' },
+    })
     return
   }
-  // Notifications have no id and get no answer.
-  if (message?.id === undefined || message.method === undefined) return
-  try {
-    send({ id: message.id, result: await answer(message) })
-  } catch (error) {
-    send({
-      id: message.id,
-      error: { code: error.code ?? -32603, message: error.message },
-    })
+  if (Array.isArray(message)) {
+    const answers = (await Promise.all(message.map(respond))).flat()
+    if (answers.length > 0) write(answers)
+  } else {
+    ;(await respond(message)).forEach(write)
   }
 }
 
-try {
-  await listenOnFreePort()
-} catch (error) {
-  console.error(error.message)
-  process.exit(1)
-}
-createInterface({ input: process.stdin })
-  .on('line', handleLine)
-  .on('close', () => process.exit(0))
+// A tool call tries again and reports it.
+await listenOnFreePort().catch(() => undefined)
+
+// readline would also split at U+2028, which JSON allows inside a text.
+let rest = ''
+process.stdin
+  .setEncoding('utf8')
+  .on('data', (chunk) => {
+    const lines = (rest + chunk).split('\n')
+    rest = lines.pop()
+    lines.forEach(handleLine)
+  })
+  .on('end', () => process.exit(0))

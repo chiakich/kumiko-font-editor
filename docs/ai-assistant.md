@@ -13,7 +13,7 @@ Claude Code ──stdio（MCP）── kumiko-mcp.mjs ──127.0.0.1── Kumi
 - [`public/mcp/kumiko-mcp.mjs`](../public/mcp/kumiko-mcp.mjs)：由助理啟動，單一檔案、不依賴任何套件，隨網站一起提供下載。工具的名稱與說明都定義在這裡。
 - [`src/features/common/assistant/`](../src/features/common/assistant)：分頁端。`assistantConnection.ts` 負責連線，`assistantTools.ts` 是工具的實作，收到第一個問題時才載入。
 
-每個助理工作階段都會啟動自己的程式，所以程式會在 47620–47629 之間找空的連接埠，分頁則逐一尋找並列出來讓使用者選。
+每個助理工作階段都會啟動自己的程式，所以程式會在 47620–47649 之間找空的連接埠，分頁則逐一尋找並列出來讓使用者選。
 
 分頁用長輪詢（`POST /next`）取得問題，再用 `POST /answer` 送回答案。
 

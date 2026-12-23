@@ -16,20 +16,17 @@ const MAX_COLUMNS = 6
 const LABEL_PX = 22
 
 const escapeXml = (text: string) =>
-  text.replace(
-    /[&<>"']/g,
-    (character) => `&#${character.codePointAt(0)!.toString()};`
-  )
+  text
+    // XML has no way to write these, not even escaped.
+    .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+    .replace(/[&<>"']/g, (character) => `&#${character.codePointAt(0)!};`)
 
 const drawCell = (
   { label, width, shapes }: SheetGlyph,
   { top, bottom, guides }: SheetOptions,
-  { x, y, size }: { x: number; y: number; size: number }
+  { x, y, size, scale }: { x: number; y: number; size: number; scale: number }
 ) => {
   const emHeight = top - bottom
-  const margin = emHeight * 0.12
-  const scale =
-    size / Math.max(emHeight + margin * 2, Math.max(width, 0) + margin * 2)
   const left = x + (size - width * scale) / 2
   const baseline = y + (size + (top + bottom) * scale) / 2
   const guideLines = guides
@@ -50,6 +47,9 @@ export const buildGlyphSheetSvg = (
 ) => {
   const size = glyphs.length === 1 ? 640 : glyphs.length <= 6 ? 320 : 220
   const columns = Math.min(glyphs.length, glyphs.length === 4 ? 2 : MAX_COLUMNS)
+  const emHeight = options.top - options.bottom
+  const widest = Math.max(emHeight, ...glyphs.map((glyph) => glyph.width))
+  const scale = size / (widest + emHeight * 0.24)
   const width = columns * size
   const height = Math.ceil(glyphs.length / columns) * (size + LABEL_PX)
   const cells = glyphs.map((glyph, index) =>
@@ -57,6 +57,7 @@ export const buildGlyphSheetSvg = (
       x: (index % columns) * size,
       y: Math.floor(index / columns) * (size + LABEL_PX),
       size,
+      scale,
     })
   )
   return {

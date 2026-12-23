@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AssistantSettings } from '@/features/common/assistant/AssistantSettings'
 import {
   disconnectAssistant,
+  rememberAssistant,
+  resumeAssistant,
   useAssistantStore,
 } from '@/features/common/assistant/assistantConnection'
 import { renderWithProviders } from './renderWithProviders'
@@ -74,6 +76,32 @@ it('reads nothing until the user allows it, and stops on disconnect', async () =
   expect(screen.getByRole('button', { name: '連接' })).toBeInTheDocument()
   expect(requests.at(-1)).toBe('/disconnect')
   expect(sessionStorage).toHaveLength(0)
+})
+
+it('goes on after a reload but not in a copy of the tab', async () => {
+  const user = await search()
+  await user.click(screen.getByRole('button', { name: '允許讀取' }))
+  await screen.findByText('已連接 claude-code（my-font）')
+  expect(sessionStorage).toHaveLength(0)
+
+  rememberAssistant()
+  act(disconnectAssistant)
+  act(() => void resumeAssistant())
+
+  await screen.findByText('已連接 claude-code（my-font）')
+  expect(sessionStorage).toHaveLength(0)
+})
+
+it('does not go on with an outdated program', async () => {
+  sessionStorage.setItem(
+    'kumiko.assistant',
+    JSON.stringify({ port: 47621, id: 'run' })
+  )
+  version = 0
+
+  await resumeAssistant()
+
+  expect(requests).toEqual(['/kumiko'])
 })
 
 it('notices that another tab took over', async () => {
