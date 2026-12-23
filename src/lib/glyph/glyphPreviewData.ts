@@ -44,9 +44,10 @@ export const buildPathSvg = (layer: Pick<GlyphLayerData, 'paths'>) => {
   const contours = layer.paths.map((path) => ({
     isClosed: path.closed,
     points: path.nodes.map((node, index) => {
-      const nextOnCurve = path.nodes
-        .slice(index + 1)
-        .find((candidate) => !isOffCurveNode(candidate))
+      // The last points of a closed contour belong to its first node.
+      const nextOnCurve = [...path.nodes.slice(index + 1), ...path.nodes].find(
+        (candidate) => !isOffCurveNode(candidate)
+      )
       return {
         x: node.x,
         y: node.y,

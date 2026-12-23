@@ -46,15 +46,14 @@ const toFlattenNodes = (
   }>
 ): FlattenNode[] =>
   nodes.map((node, index) => {
-    const nextOnCurve = nodes
-      .slice(index + 1)
-      .find(
-        (candidate) =>
-          candidate.kind === 'oncurve' ||
-          candidate.type === 'corner' ||
-          candidate.type === 'smooth' ||
-          candidate.type === 'qcurve'
-      )
+    // The last points of a closed contour belong to its first node.
+    const nextOnCurve = [...nodes.slice(index + 1), ...nodes].find(
+      (candidate) =>
+        candidate.kind === 'oncurve' ||
+        candidate.type === 'corner' ||
+        candidate.type === 'smooth' ||
+        candidate.type === 'qcurve'
+    )
     return {
       x: node.x,
       y: node.y,
