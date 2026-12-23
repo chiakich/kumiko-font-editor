@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
+import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
@@ -229,4 +230,18 @@ it('moves the selected guide with the arrow keys', () => {
   press('ArrowUp')
   expect(nudge).toHaveBeenCalledTimes(2)
   useStore.setState({ nudgeSelectedGuideline: original })
+})
+
+it('goes to and fro between the two ways of the pen with its key', () => {
+  useStrokeState.setState({ penMode: 'stroke' })
+  const { rerender } = render(<Canvas />)
+  press('p')
+  expect(actions.onSelectTool).toHaveBeenLastCalledWith('stroke')
+  rerender(<Canvas toolId="stroke" />)
+  press('p')
+  expect(actions.onSelectTool).toHaveBeenLastCalledWith('pen')
+  rerender(<Canvas toolId="pen" />)
+  press('p')
+  expect(actions.onSelectTool).toHaveBeenLastCalledWith('stroke')
+  useStrokeState.setState({ penMode: 'pen' })
 })

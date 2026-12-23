@@ -8,6 +8,7 @@ import { useStore } from '@/store'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { EditorViewTransitionLanding } from '@/features/editor/EditorViewTransitionLanding'
 import { GlyphInsightProvider } from '@/features/editor/insight/GlyphInsightProvider'
+import { MasterEditNote } from '@/features/editor/masters/MasterEditNote'
 import { LeftPanel } from '@/features/editor/leftPanel/LeftPanel'
 import { useTracingImageStore } from '@/features/editor/tracingImage/tracingImageStore'
 import { EditorRightPanel } from '@/features/editor/rightPanel/EditorRightPanel'
@@ -79,6 +80,7 @@ export function EditorLayout() {
         onActivePaneChange={setActivePane}
       />
       <EditorViewTransitionLanding />
+      <MasterEditNote />
     </GlyphInsightProvider>
   )
 }

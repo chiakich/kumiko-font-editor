@@ -4,6 +4,8 @@ import {
   isControlInput,
   shouldIgnoreGlobalShortcut,
 } from '@/features/common/keyboardShortcutTargets'
+import { getNextPenTool } from '@/features/editor/strokes/penMode'
+import { handleStrokeKey } from '@/features/editor/strokes/strokeKeys'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import type { GlyphLayerData, PathData } from '@/domain'
@@ -304,6 +306,16 @@ export function useCanvasKeyboardShortcuts({
         return
       }
 
+      if (
+        canEdit &&
+        !temporaryToolRef.current &&
+        handleStrokeKey(event, activeEditorGlyphId, activeToolId)
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+
       if (isCommand) {
         if (event.key === 'c' || event.key === 'C') {
           event.preventDefault()
@@ -344,7 +356,7 @@ export function useCanvasKeyboardShortcuts({
       } else if (event.key === 'v' || event.key === 'V') {
         selectToolByKey(event, 'pointer')
       } else if (event.key === 'p' || event.key === 'P') {
-        selectToolByKey(event, 'pen')
+        selectToolByKey(event, getNextPenTool(activeToolId))
       } else if (event.key === 'b' || event.key === 'B') {
         selectToolByKey(event, 'brush')
       } else if (event.key === 'r' || event.key === 'R') {

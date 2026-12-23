@@ -14,6 +14,7 @@ import type {
   OnCurveNodeType,
   PathNode,
 } from '@/domain'
+import { listMovedStrokes, placeStrokes } from '@/store/actions/strokeActions'
 import { createEmptyGlyph, type NewGlyph } from '@/store/emptyGlyph'
 import type { GlobalState } from '@/store/types'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
@@ -551,6 +552,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         return
       }
 
+      const strokes = listMovedStrokes(state, layer, updates)
       const findNodeOfLayer = createNodeLookup(layer)
       for (const update of updates) {
         const node = findNodeOfLayer(update.pathId, update.nodeId)
@@ -561,6 +563,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         node.x = Math.round(update.newPos.x)
         node.y = Math.round(update.newPos.y)
       }
+      placeStrokes(state, glyph, layer, strokes)
       recomputeGlyphSidebearings(layer)
       markGlyphDirty(state, glyphId)
     }),
@@ -579,10 +582,11 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       for (const { glyphId, updates } of batch) {
         const glyph = state.fontData?.glyphs[glyphId]
         const layer = getBatchLayer(glyph, state.activeMasterId)
-        if (!layer) {
+        if (!glyph || !layer) {
           continue
         }
 
+        const strokes = listMovedStrokes(state, layer, updates)
         for (const update of updates) {
           const node = findNode(findPath(layer, update.pathId), update.nodeId)
           if (!node) {
@@ -592,6 +596,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
           node.x = Math.round(update.newPos.x)
           node.y = Math.round(update.newPos.y)
         }
+        placeStrokes(state, glyph, layer, strokes)
         recomputeGlyphSidebearings(layer)
         markGlyphDirty(state, glyphId)
       }

@@ -7,12 +7,15 @@ import type {
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import type { PersistenceStatus } from '@/lib/project/persistenceStatus'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
+import type { Stroke } from '@/lib/strokes/stroke'
 import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import type {
   CurveCommand,
   CurveCounts,
   CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
+import type { CurvePlace } from '@/lib/curves/insertPoint'
+import type { MasterRepair } from '@/lib/masters/repairMasters'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import type {
@@ -111,6 +114,16 @@ export interface GlyphPathReplacement {
   expectedPaths: PathData[]
   removedPathIds: string[]
   paths: PathData[]
+}
+
+// The last edit that other masters followed.
+export interface MasterEdit {
+  glyphId: string
+  openLayerId: string
+  // All that followed while the note about it is up.
+  layers: Array<{ id: string; before: PathData[]; after: PathData[] }>
+  // Those the latest edit did not reach.
+  missedIds: string[]
 }
 
 export interface CurveEditResult extends CurveCounts {
@@ -215,6 +228,7 @@ export interface GlobalState {
   guidelineRequest: GuidelineRequest | null
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
+  masterEdit: MasterEdit | null
   workspaceView: WorkspaceView
   // One-shot request from other screens (e.g. the feature workspace) to open
   // a specific editor right-panel tab; the panel consumes and clears it.
@@ -394,6 +408,19 @@ export interface GlobalState {
   ) => void
   updateGlyphMetrics: (glyphId: string, metrics: Partial<GlyphMetrics>) => void
   createPath: (glyphId: string, path: PathData) => void
+  // Tells the id of the new path, which is selected as well.
+  addStroke: (glyphId: string, stroke: Stroke) => string | null
+  updateStrokes: (
+    glyphId: string,
+    updates: Array<{ pathId: string; stroke: Stroke }>
+  ) => void
+  copyStrokes: (
+    glyphId: string,
+    layerId: string,
+    pathIds: string[],
+    ratios: Record<string, { x: number; y: number }>
+  ) => { changed: string[]; blocked: string[] }
+  releaseStrokes: (glyphId: string, pathIds: string[]) => void
   // Skips glyphs whose outlines are no longer the expected ones.
   replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => string[]
   replacePaths: (
@@ -407,18 +434,20 @@ export interface GlobalState {
     nodes: PathNode[],
     prepend?: boolean
   ) => void
-  replacePathNodes: (
+  // The id of the new point.
+  insertPoint: (
     glyphId: string,
     pathId: string,
-    startNodeId: string,
-    endNodeId: string,
-    nodes: PathNode[]
-  ) => void
-  replacePathWithOpenPieces: (
+    place: CurvePlace,
+    pull?: { x: number; y: number }
+  ) => string | null
+  // Returns the keys of the points at the cuts.
+  cutPaths: (
     glyphId: string,
-    pathId: string,
-    pieces: PathData[]
-  ) => void
+    cut: (
+      path: PathData
+    ) => { pieces: PathData[]; selectedNodeIds: string[] } | null
+  ) => string[]
   closePath: (glyphId: string, pathId: string) => void
   connectOpenPaths: (
     glyphId: string,
@@ -451,14 +480,21 @@ export interface GlobalState {
     pathId: string,
     startNodeId: string,
     endNodeId: string
-  ) => void
+  ) => string[]
   reversePaths: (glyphId: string, pathIds: string[]) => void
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
-  deleteSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
+  deleteSelectedNodes: (
+    glyphId: string,
+    selectedNodeIds: string[],
+    isOnlyHere?: boolean
+  ) => void
   deleteSelectedNodesKeepingShape: (
     glyphId: string,
     selectedNodeIds: string[]
   ) => void
+  revertOtherMasters: () => void
+  forgetMasterEdit: () => void
+  repairMasters: (glyphId: string) => MasterRepair | null
   editCurves: (
     glyphIds: string[],
     command: CurveCommand,

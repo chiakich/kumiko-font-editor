@@ -49,7 +49,16 @@ fontra（`classes.py`）的 `VariableGlyph` 無 top-level 內容，`layers: dict
 - **`.glyphs` / `.glyphspackage` importer 仍需 hardening**：已能解析常見 master / layer / path / component / anchor / guide / background / hint，但 Glyphs 特有 corner/cap component、smart component、更多 custom parameter round-trip 仍需實測補齊。
 - **`.designspace` parser 仍是最小範圍**：已支援 axes / sources / rules 與匯出；`<instance>`、離散軸 `values`、avar2 / cross-axis mapping 尚未完整。
 - **任意 location 插值預覽尚未做**：目前 UI 與 canvas 仍以離散 master layer 為主；非 master 位置的唯讀插值渲染屬 variable-fonts.md。
-- **相容性檢查尚未做**：多 master layer 是否可插值，仍缺輪廓數、點數、點型別與 component 結構檢查。
+- **組件與錨點不會自動對齊**：各主板的組件或錨點不同時，只在「內插檢查」說明差異，不提供修正。
+
+## 讓主板結構保持相同
+
+- **一起改結構**：加點、刪點、直線轉曲線、反轉、改起點、接合、切開與布林運算，會在其他主板的同一個位置照做一次（`src/store/masterEdits.ts`），整組只佔一步復原。移動節點、平滑與折線、畫新輪廓、剪下與貼上只改目前的主板。
+- **哪些圖層會跟著改**：離散軸位置相同、改之前結構相同，而且相應的點沒有錯開的主板與 brace 圖層（`src/font/fittingLayers.ts`）。備份從不更動。
+- **做法**：編輯寫成不修改輸入的函式。`followEdit`（`src/lib/masters/followEdit.ts`）先借用目前主板的 id 重做一次，再換回自己的 id。結果仍和目前主板相同才會採用；布林運算與重新連接的結果取決於形狀，還要先對過順序。
+- **有疑慮就不跟**：是否對應由 `doPathsMatch` 判斷，門檻比「對好主板」寬，寧可不跟也不改錯輪廓或節點。因此不能再內插的主板會在通知裡點名；本來就不同的只在「內插檢查」裡說明，免得每個字都跳通知。
+- **關掉**：「圖層」卡片的開關，記在瀏覽器。只想改一次時，按通知上的「只改這裡」，會收回通知出現以來其他主板的所有修改，之後結構不同，就不會再跟著改。換到別的主板或字符時，通知就會消失。
+- **對好主板**：「內插檢查」卡片以預設主板為準，修正輪廓順序、起點與方向，並互補缺少的節點，形狀不變（`src/lib/masters/repairMasters.ts`）。對應不明確時不猜，只說明差在哪裡；外框與字腔不會互相對應，填滿的範圍也不會改變（`filledShape.ts`）。某個主板少了輪廓時可以先複製過去，粗細再自己調整。
 
 ## 各來源格式的多 master 對應
 

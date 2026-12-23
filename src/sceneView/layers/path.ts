@@ -6,6 +6,7 @@ import {
 } from '@/sceneView/SceneView'
 import type { Point, PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
 import type { CanvasController } from '@/sceneView/CanvasController'
+import { getEditableStrokes } from '@/lib/strokes/shownStrokes'
 import { extensionHanStack, isExtensionHan } from '@/design/typography'
 
 function strokeLine(
@@ -19,6 +20,16 @@ function strokeLine(
   context.moveTo(x1, y1)
   context.lineTo(x2, y2)
   context.stroke()
+}
+
+// A stroke is changed by its centre line instead.
+function listHiddenPoints(positionedGlyph: PositionedGlyph, model: SceneModel) {
+  return new Set(
+    getEditableStrokes({ ...model, glyph: positionedGlyph }).flatMap(
+      ({ firstPoint, pointCount }) =>
+        Array.from({ length: pointCount }, (_, index) => firstPoint + index)
+    )
+  )
 }
 
 function isHandTool(model: SceneModel) {
@@ -673,7 +684,14 @@ registerVisualizationLayerDefinition({
 
     const selectedPlaces = listPlaces(glyph.path, selectedPointIndices)
     const hoveredPlaces = listPlaces(glyph.path, hoveredPointIndices)
+    const hiddenPlaces = listPlaces(
+      glyph.path,
+      listHiddenPoints(positionedGlyph, model)
+    )
     for (const [pt1, pt2] of glyph.path.iterHandles()) {
+      if (hiddenPlaces.has(placeKey(pt1)) && hiddenPlaces.has(placeKey(pt2))) {
+        continue
+      }
       const isAt = (places: Set<string>) =>
         places.size > 0 &&
         (places.has(placeKey(pt1)) || places.has(placeKey(pt2)))
@@ -722,8 +740,10 @@ registerVisualizationLayerDefinition({
       parameters.handleSize as number
     )
 
+    const hiddenPoints = listHiddenPoints(positionedGlyph, model)
     context.fillStyle = parameters.color as string
     for (const pt of glyph.path.iterPoints()) {
+      if (hiddenPoints.has(pt.index)) continue
       fillNode(context, pt, cornerSize, smoothSize, handleSize)
     }
   },
@@ -783,15 +803,16 @@ registerVisualizationLayerDefinition({
       parameters.underlayOffset as number
     )
 
+    const hiddenPoints = listHiddenPoints(positionedGlyph, model)
     const selectedPointIndices = Array.from(
       expandSelectionForDisplay(
         glyph.path,
         new Set(parseSelection(model.selection || new Set()))
       )
-    )
+    ).filter((index) => !hiddenPoints.has(index))
     const hoveredPointIndices = parseSelection(
       model.hoverSelection || new Set()
-    )
+    ).filter((index) => !hiddenPoints.has(index))
 
     // Draw underlay (white background)
     context.fillStyle = parameters.underColor as string
@@ -860,7 +881,10 @@ registerVisualizationLayerDefinition({
       canvasController,
       parameters.underlayOffset as number
     )
-    const startDirections = buildStartDirectionByIndex(glyph.path)
+    const hiddenPoints = listHiddenPoints(positionedGlyph, model)
+    const startDirections = [...buildStartDirectionByIndex(glyph.path)].filter(
+      ([index]) => !hiddenPoints.has(index)
+    )
 
     context.fillStyle = parameters.underColor as string
     for (const [startIndex, directionPoint] of startDirections) {
