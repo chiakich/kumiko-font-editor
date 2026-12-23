@@ -122,6 +122,14 @@ master 名稱無固定字串（Glyphs 的 `customName`、designspace 的 source 
 - 名稱為空 → fallback 以 `location` 組標籤（如 `wght 700`）。
 - hover 顯示完整 `location`。
 
+### 參考線
+
+- 只屬於一個字的存在 `layer.guidelines`；整套字體共用的存在 `FontSource.guidelines`，每個 master 各有一份，備份圖層看它所屬 master 的。
+- 共用的對應 UFO `fontinfo.plist` 的 `guidelines` 與 Glyphs master 的 `guides`（G2 `guideLines`）。`undefined` 表示沒動過，匯出照抄原檔；`[]` 表示使用者刪光了，匯出會移除。沒改過的參考線一律寫回原本的內容。
+- UFO 沒有鎖定欄位，沿用 glyphsLib 的慣例：名稱加上 ` [locked]`。
+- 各 master 的參考線數量可以不同，不影響插值；數量不同時預覽直接用 base 的。
+- 吸附寫在 `PointerTool/guideSnap.ts`，拖曳寫在 `guideDrag.ts`。畫布上節點、控制點、線段都優先於參考線；隱藏的參考線不會吸附。
+
 ## 分階段實作
 
 ### M0 — 狀態拆分與渲染解耦（已完成）

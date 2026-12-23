@@ -25,6 +25,7 @@ export type { OverviewCustomFilter }
 export type { PersistenceStatus }
 import type { RenamedAxes } from '@/font/renameAxes'
 import type {
+  GlyphGuideline,
   FontData,
   FontInfo,
   FontSource,
@@ -36,6 +37,11 @@ import type {
   PathData,
   PathNode,
 } from '@/domain/types'
+import type {
+  GuidelinePlace,
+  GuidelineRef,
+  GuidelineScope,
+} from '@/domain/guidelines'
 
 export interface SelectedNodeRef {
   pathId: string
@@ -111,6 +117,13 @@ export type FeatureWorkspaceView =
   | { kind: 'kern'; orientation?: 'horizontal' | 'vertical' }
   | { kind: 'classes' }
 
+// Guides of different glyphs may have the same id.
+export type SelectedGuideline = GuidelineRef & { glyphId: string }
+
+export type GuidelineChanges = Partial<
+  Pick<GlyphGuideline, 'x' | 'y' | 'angle' | 'name' | 'locked'>
+>
+
 export interface GlobalState {
   fontData: FontData | null
   projectId: string | null
@@ -179,6 +192,8 @@ export interface GlobalState {
   visibleBackdropLayerIds: string[]
   // Hide the active editing layer's outline, e.g. to trace from a backdrop.
   hideActiveLayer: boolean
+  showGuidelines: boolean
+  selectedGuideline: SelectedGuideline | null
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
   workspaceView: WorkspaceView
@@ -308,6 +323,23 @@ export interface GlobalState {
   clearReferenceFontResidual: () => void
   toggleBackdropLayer: (layerId: string) => void
   toggleActiveLayerHidden: () => void
+  setShowGuidelines: (isShown: boolean) => void
+  selectGuideline: (guide: SelectedGuideline | null) => void
+  addGuideline: (
+    glyphId: string,
+    scope: GuidelineScope,
+    place: GuidelinePlace
+  ) => void
+  updateGuideline: (
+    glyphId: string,
+    guide: GuidelineRef,
+    changes: GuidelineChanges
+  ) => void
+  deleteGuideline: (glyphId: string, guide: GuidelineRef) => void
+  // False when there is none here, or when it is locked.
+  deleteSelectedGuideline: (glyphId: string) => boolean
+  // Moves a guide from the glyph to its master or back.
+  toggleGuidelineScope: (glyphId: string, guide: GuidelineRef) => void
   updateViewport: (zoom: number, panX: number, panY: number) => void
   updateNodePosition: (
     glyphId: string,

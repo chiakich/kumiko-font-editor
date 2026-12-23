@@ -4,13 +4,16 @@ import {
   getShownLayer,
   isInterpolatedGlyphLocation,
 } from '@/font/designspaceLocation'
+import { findGuidelineSource } from '@/font/fontGuidelines'
 import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
 import {
   getEffectiveNodeType,
   getNodeSegmentType,
   isOffCurveNode,
   type FontData,
+  type GlyphGuideline,
   type GlyphLayerData,
+  type GuidelineScope,
   type PathData,
 } from '@/domain'
 import type { ComponentData, GuidelineData, PositionedGlyph } from '@/sceneView'
@@ -42,6 +45,7 @@ interface BuildPositionedGlyphsOptions {
   fontData: FontData | null
   selectedLayerId: string | null
   layerGeometryCache: Map<string, LayerGeometryCacheEntry>
+  showGuidelines?: boolean
 }
 
 interface ResolvedLayer {
@@ -62,6 +66,20 @@ const pruneStaleLayerGeometryCache = (
     }
   }
 }
+
+const toGuidelineData = (
+  guidelines: GlyphGuideline[] | undefined,
+  scope: GuidelineScope
+): GuidelineData[] =>
+  (guidelines ?? []).map(({ id, x, y, angle, locked, name }) => ({
+    scope,
+    id,
+    x,
+    y,
+    angle,
+    locked,
+    name,
+  }))
 
 const pathDataToVarPackedPath = (paths: PathData[]) => {
   const contours = paths.map((pathData) => ({
@@ -217,6 +235,7 @@ export const buildPositionedGlyphs = ({
   fontData,
   selectedLayerId,
   layerGeometryCache,
+  showGuidelines = true,
 }: BuildPositionedGlyphsOptions): PositionedGlyph[] => {
   if (!fontData) {
     layerGeometryCache.clear()
@@ -330,12 +349,7 @@ export const buildPositionedGlyphs = ({
             path2d,
           })
         }
-        guidelines = (activeLayer.guidelines ?? []).map((guide) => ({
-          x: guide.x,
-          y: guide.y,
-          angle: guide.angle,
-          locked: guide.locked,
-        }))
+        guidelines = toGuidelineData(activeLayer.guidelines, 'glyph')
 
         if (!resolvedLayer.isInterpolated) {
           layerGeometryCache.set(cacheKey, {
@@ -350,6 +364,15 @@ export const buildPositionedGlyphs = ({
         }
       }
 
+      const isAtCursor =
+        run.sourceStartIndex <= editorActiveGlyphIndex &&
+        editorActiveGlyphIndex < run.sourceStartIndex + run.sourceLength
+      const isEditing =
+        !resolvedLayer.isInterpolated && activeToolId !== 'text' && isAtCursor
+      const fontGuidelines = isEditing
+        ? findGuidelineSource(fontData, activeLayer, kerningMasterId)
+            ?.guidelines
+        : undefined
       const positionedGlyph: PositionedGlyph = {
         glyph: {
           path: varPath,
@@ -359,7 +382,9 @@ export const buildPositionedGlyphs = ({
           kerningWithPrevious,
           previousAdvanceEndX,
           components,
-          guidelines,
+          guidelines: showGuidelines
+            ? [...toGuidelineData(fontGuidelines, 'font'), ...guidelines]
+            : [],
           flattenedPath2d: undefined,
           closedContoursPath2d: undefined,
         },
@@ -371,14 +396,8 @@ export const buildPositionedGlyphs = ({
         sourceGlyphIds: run.sourceGlyphIds,
         sourceStartIndex: run.sourceStartIndex,
         sourceLength: run.sourceLength,
-        isEditing:
-          !resolvedLayer.isInterpolated &&
-          activeToolId !== 'text' &&
-          run.sourceStartIndex <= editorActiveGlyphIndex &&
-          editorActiveGlyphIndex < run.sourceStartIndex + run.sourceLength,
-        isSelected:
-          run.sourceStartIndex <= editorActiveGlyphIndex &&
-          editorActiveGlyphIndex < run.sourceStartIndex + run.sourceLength,
+        isEditing,
+        isSelected: isAtCursor,
         isEmpty: activeLayer.paths.length === 0,
       }
       previousGlyphId = glyph.id

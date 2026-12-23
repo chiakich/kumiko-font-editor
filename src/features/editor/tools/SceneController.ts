@@ -1,6 +1,7 @@
 // 場景控制器 - 管理編輯狀態和互動
 
 import { Bezier } from 'bezier-js'
+import type { GuidelineRef } from '@/domain'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { PathHitInfo, Point, SceneModel } from '@/sceneView/SceneView'
 import {
@@ -51,6 +52,12 @@ export interface SceneControllerOptions {
     metrics: { lsb: number; rsb: number; width: number }
   ) => void
   onClearPreviewGlyphMetrics?: (glyphId?: string) => void
+  onSelectGuideline?: (guide: GuidelineRef | null) => void
+  onMoveGuideline?: (
+    glyphId: string,
+    guide: GuidelineRef,
+    place: { x: number; y: number }
+  ) => void
 }
 
 type IndexedPoint = Point & { index: number }
@@ -105,6 +112,8 @@ export class SceneController {
   onUpdateNodeType: SceneControllerOptions['onUpdateNodeType']
   onPreviewGlyphMetrics: SceneControllerOptions['onPreviewGlyphMetrics']
   onClearPreviewGlyphMetrics: SceneControllerOptions['onClearPreviewGlyphMetrics']
+  onSelectGuideline: SceneControllerOptions['onSelectGuideline']
+  onMoveGuideline: SceneControllerOptions['onMoveGuideline']
   private activePointerId: number | null = null
   private lastTap:
     | (Point & { time: number; count: number; target: string })
@@ -126,6 +135,8 @@ export class SceneController {
     this.onUpdateNodeType = options.onUpdateNodeType
     this.onPreviewGlyphMetrics = options.onPreviewGlyphMetrics
     this.onClearPreviewGlyphMetrics = options.onClearPreviewGlyphMetrics
+    this.onSelectGuideline = options.onSelectGuideline
+    this.onMoveGuideline = options.onMoveGuideline
 
     this.tools.set(
       'pointer',
@@ -179,6 +190,7 @@ export class SceneController {
     this.sceneModel.selectionTransformBounds = undefined
     this.setHoverSelection(new Set())
     this.setHoverPathHit(undefined)
+    this.sceneModel.hoveredGuideline = null
 
     this.activeTool = this.tools.get(toolName) || null
     if (this.activeTool) {

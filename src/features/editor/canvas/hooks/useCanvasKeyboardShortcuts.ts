@@ -1,3 +1,4 @@
+import { useStore } from '@/store'
 import { useEffect, type RefObject } from 'react'
 import { shouldIgnoreGlobalShortcut } from '@/features/common/keyboardShortcutTargets'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
@@ -297,6 +298,14 @@ export function useCanvasKeyboardShortcuts({
         if (nextPenSelection) {
           setSelectedNodeIds([nextPenSelection])
         }
+      } else if (
+        canEdit &&
+        (event.key === 'Backspace' || event.key === 'Delete') &&
+        activeEditorGlyphId &&
+        activeToolId === 'pointer' &&
+        useStore.getState().deleteSelectedGuideline(activeEditorGlyphId)
+      ) {
+        event.preventDefault()
       } else if (event.key === 'v' || event.key === 'V') {
         selectToolByKey(event, 'pointer')
       } else if (event.key === 'p' || event.key === 'P') {

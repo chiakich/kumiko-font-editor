@@ -1,14 +1,13 @@
 import type { Point, SceneModel } from '@/sceneView/SceneView'
+import type { GuidelinePlace } from '@/domain'
+import {
+  snapToGuides,
+  type AxisSnap,
+  type SnapLine,
+} from '@/features/editor/tools/PointerTool/guideSnap'
 import type { DragMode } from '@/features/editor/tools/PointerTool/state'
 
 export type Axis = 'x' | 'y'
-
-export interface AlignmentGuide {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-}
 
 // A place to snap to on one axis, and the stretch across it to draw.
 interface SnapTarget {
@@ -119,12 +118,13 @@ export const getSnappedDelta = (
     isSnappingPaused?: boolean
     lockedAxis?: Axis
     targets?: SnapTargets
+    guidelines?: GuidelinePlace[]
   }
 ) => {
   // Nodes are kept in whole units.
   let x = Math.round(input.dx)
   let y = Math.round(input.dy)
-  const guides: AlignmentGuide[] = []
+  const guides: SnapLine[] = []
 
   if (
     input.isSnappingPaused ||
@@ -188,15 +188,47 @@ export const getSnappedDelta = (
       snapY = null
     }
   }
-  if (snapX) {
-    const { value, from, to } = snapX.target
-    x += snapX.diff
-    guides.push({ x1: value, y1: from, x2: value, y2: to })
+  const aligned: Record<Axis, AxisSnap | null> = {
+    x: snapX && {
+      diff: snapX.diff,
+      line: {
+        x1: snapX.target.value,
+        y1: snapX.target.from,
+        x2: snapX.target.value,
+        y2: snapX.target.to,
+      },
+    },
+    y: snapY && {
+      diff: snapY.diff,
+      line: {
+        x1: snapY.target.from,
+        y1: snapY.target.value,
+        x2: snapY.target.to,
+        y2: snapY.target.value,
+      },
+    },
   }
-  if (snapY) {
-    const { value, from, to } = snapY.target
-    y += snapY.diff
-    guides.push({ x1: from, y1: value, x2: to, y2: value })
-  }
-  return { x, y, guides }
+  const onGuides = isHandle
+    ? null
+    : snapToGuides({
+        points: moved,
+        guides: input.guidelines ?? [],
+        tolerance,
+        delta: { x, y },
+        lockedAxis: input.lockedAxis,
+        aligned,
+      })
+  return onGuides
+    ? {
+        x: Math.round(x + onGuides.x),
+        y: Math.round(y + onGuides.y),
+        guides: onGuides.lines,
+      }
+    : {
+        x: x + (aligned.x?.diff ?? 0),
+        y: y + (aligned.y?.diff ?? 0),
+        guides: [aligned.x, aligned.y].flatMap((snap) =>
+          snap ? [snap.line] : []
+        ),
+      }
 }
