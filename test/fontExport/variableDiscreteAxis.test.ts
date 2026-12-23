@@ -1,0 +1,339 @@
+import 'fake-indexeddb/auto'
+
+import { beforeAll, expect, it, vi } from 'vitest'
+import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
+import { exportCanonicalProjectAsVariableOtfs } from '@/lib/fontFormats/canonicalBinaryExport'
+import {
+  buildVariableFontWithFontToolsRuntime,
+  compileWithFontToolsRuntime,
+  getFontToolsRuntime,
+} from '@/lib/openTypeFeatures/fontToolsPyodideRuntime'
+import { shapeTextWithHarfBuzz } from '@/lib/openTypeFeatures/shapeTextWithHarfBuzz'
+import { saveProjectDraft } from '@/lib/project/projectRepository'
+
+vi.stubGlobal('self', { location: { href: 'http://localhost' } })
+vi.mock('pyodide', async (importOriginal) => {
+  const pyodide = await importOriginal<typeof import('pyodide')>()
+  return { ...pyodide, loadPyodide: () => pyodide.loadPyodide() }
+})
+vi.mock('@/lib/openTypeFeatures/openTypeFeatureCompilerWorkerClient', () => ({
+  compileFontWithFeatures: (
+    ...args: Parameters<typeof compileWithFontToolsRuntime>
+  ) => compileWithFontToolsRuntime(...args),
+}))
+vi.mock('@/lib/fontFormats/variableFontExportWorkerClient', () => ({
+  buildVariableFontWithFontTools: async (
+    designspaceText: string,
+    masters: { fileName: string; fontBuffer: ArrayBuffer }[]
+  ) =>
+    (await buildVariableFontWithFontToolsRuntime({ designspaceText, masters }))
+      .fontBuffer,
+}))
+
+// Loading Python can take longer than a test may.
+beforeAll(async () => {
+  await getFontToolsRuntime()
+}, 60_000)
+
+const makeLayer = (
+  id: string,
+  points: number[][],
+  width: number,
+  extra: Partial<GlyphLayerData> = {}
+): GlyphLayerData => ({
+  id,
+  name: id,
+  type: 'master',
+  associatedMasterId: id,
+  paths: [
+    {
+      id: 'p',
+      closed: true,
+      nodes: points.map(([x, y], index) => ({
+        id: `n${index}`,
+        kind: 'oncurve' as const,
+        segmentType: 'line' as const,
+        x,
+        y,
+      })),
+    },
+  ],
+  componentRefs: [],
+  anchors: [],
+  guidelines: [],
+  metrics: { lsb: 0, rsb: 0, width },
+  ...extra,
+})
+
+const triangle = (size: number) => [
+  [0, 0],
+  [size, 0],
+  [size, 500],
+]
+// Another number of points than the roman.
+const slanted = (size: number) => [
+  [0, 0],
+  [size, 0],
+  [size + 100, 500],
+  [100, 500],
+]
+
+const makeGlyph = (
+  id: string,
+  layers: GlyphLayerData[],
+  unicodes: string[]
+): GlyphData => ({
+  id,
+  name: id,
+  unicodes,
+  activeLayerId: layers[0].id,
+  layerOrder: layers.map((layer) => layer.id),
+  layers: Object.fromEntries(layers.map((layer) => [layer.id, layer])),
+})
+
+const at = (Weight: number, Italic: number) => ({ Weight, Italic })
+const named = (id: string, location: Record<string, number>) => ({
+  id,
+  name: id,
+  location,
+})
+const pair = (value: number) => ({
+  id: 'ab',
+  left: { kind: 'glyph' as const, glyph: 'a' },
+  right: { kind: 'glyph' as const, glyph: 'b' },
+  value,
+})
+
+const makeFontData = (): FontData => {
+  const romanLayers = [
+    makeLayer('Light', triangle(100), 500),
+    makeLayer('Bold', triangle(200), 600),
+  ]
+  const italicLayers = [
+    makeLayer('Light Italic', slanted(100), 510),
+    makeLayer('Bold Italic', slanted(200), 610),
+  ]
+  const glyphs = [
+    makeGlyph('.notdef', romanLayers, []),
+    makeGlyph(
+      'a',
+      [
+        ...romanLayers,
+        ...italicLayers,
+        makeLayer('middle', slanted(190), 540, {
+          type: 'brace',
+          associatedMasterId: 'Light Italic',
+          braceLocation: at(50, 1),
+        }),
+      ],
+      ['0061']
+    ),
+    makeGlyph('b', [...romanLayers, ...italicLayers], ['0062']),
+  ]
+  const instance = (name: string, location: Record<string, number>) => ({
+    ...named(name, location),
+    styleName: name,
+    export: true,
+  })
+  return {
+    glyphOrder: glyphs.map(({ id }) => id),
+    glyphs: Object.fromEntries(glyphs.map((glyph) => [glyph.id, glyph])),
+    fontInfo: { familyName: 'Test' },
+    axes: {
+      axes: [
+        {
+          name: 'Weight',
+          label: 'Weight',
+          tag: 'wght',
+          minValue: 0,
+          defaultValue: 0,
+          maxValue: 100,
+        },
+        {
+          name: 'Italic',
+          label: 'Italic',
+          tag: 'ital',
+          minValue: 0,
+          defaultValue: 0,
+          maxValue: 1,
+          values: [0, 1],
+        },
+      ],
+      mappings: [],
+    },
+    sources: {
+      // As in a file that leaves out what is at the default.
+      Light: named('Light', { Weight: 0 }),
+      Bold: named('Bold', { Weight: 100 }),
+      'Light Italic': named('Light Italic', at(0, 1)),
+      'Bold Italic': named('Bold Italic', at(100, 1)),
+    },
+    exportInstances: [
+      instance('Light', at(0, 0)),
+      instance('Bold', at(100, 0)),
+      instance('Light Italic', at(0, 1)),
+      instance('Bold Italic', at(100, 1)),
+    ],
+  }
+}
+
+const exportFonts = async (projectId: string, fontData: FontData) => {
+  await saveProjectDraft({
+    id: projectId,
+    title: 'Test',
+    lastModified: 1,
+    fontData,
+  })
+  return exportCanonicalProjectAsVariableOtfs({ projectId })
+}
+
+const describeFont = async (blob: Blob) => {
+  const { pyodide } = await getFontToolsRuntime()
+  pyodide.FS.writeFile(
+    '/tmp/part.otf',
+    new Uint8Array(await blob.arrayBuffer())
+  )
+  return JSON.parse(
+    pyodide.runPython(`
+import json
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+from fontTools.pens.recordingPen import RecordingPen
+
+def middle(weight):
+    font = instantiateVariableFont(TTFont("/tmp/part.otf"), {"wght": weight})
+    font.save("/tmp/part-%d.otf" % weight)
+    pen = RecordingPen()
+    glyphs = font.getGlyphSet()
+    glyphs["a"].draw(pen)
+    return [glyphs["a"].width, max(p[0] for _, ps in pen.value for p in ps), len(pen.value)]
+
+font = TTFont("/tmp/part.otf")
+name = font["name"].getDebugName
+stat = font["STAT"].table
+json.dumps({
+    "axes": [axis.axisTag for axis in font["fvar"].axes],
+    "instances": [name(i.subfamilyNameID) for i in font["fvar"].instances],
+    "stat": [[stat.DesignAxisRecord.Axis[v.AxisIndex].AxisTag, v.Value, name(v.ValueNameID), v.Flags]
+             for v in stat.AxisValueArray.AxisValue],
+    "style": name(17) or name(2),
+    "isItalic": bool(font["OS/2"].fsSelection & 1),
+    "at": [middle(w) for w in (0, 50, 100)],
+})
+`) as string
+  )
+}
+
+const advanceAt = async (weight: number) => {
+  const { pyodide } = await getFontToolsRuntime()
+  const font = pyodide.FS.readFile(`/tmp/part-${weight}.otf`) as Uint8Array
+  const result = await shapeTextWithHarfBuzz(
+    font.slice().buffer as ArrayBuffer,
+    'ab',
+    { script: 'Latn' }
+  )
+  return result.ok ? result.glyphs[0].xAdvance : null
+}
+
+it('makes a font for the roman and one for the italic', async () => {
+  const { fonts, skippedNames } = await exportFonts('both', makeFontData())
+
+  expect(skippedNames).toEqual([])
+  expect(fonts.map(({ name }) => name)).toEqual(['', 'Italic'])
+  expect(await describeFont(fonts[0].blob)).toEqual({
+    axes: ['wght'],
+    instances: ['Light', 'Bold'],
+    stat: [
+      ['wght', 0, 'Light', 0],
+      ['wght', 100, 'Bold', 0],
+      ['ital', 0, 'Regular', 2],
+    ],
+    style: 'Light',
+    isItalic: false,
+    at: [
+      [500, 100, 4],
+      [550, 150, 4],
+      [600, 200, 4],
+    ],
+  })
+  expect(await describeFont(fonts[1].blob)).toEqual({
+    axes: ['wght'],
+    instances: ['Light Italic', 'Bold Italic'],
+    stat: [
+      ['wght', 0, 'Light', 0],
+      ['wght', 100, 'Bold', 0],
+      ['ital', 1, 'Italic', 0],
+    ],
+    style: 'Light Italic',
+    isItalic: true,
+    at: [
+      [510, 200, 5],
+      [540, 290, 5],
+      [610, 300, 5],
+    ],
+  })
+})
+
+it('kerns the italic with pairs of its own', async () => {
+  const kern = (
+    light: number,
+    bold: number,
+    lightItalic: number,
+    boldItalic: number
+  ) => ({
+    ...makeFontData(),
+    kerningPairs: [pair(light)],
+    kerningPairsByMaster: {
+      Bold: [pair(bold)],
+      'Light Italic': [pair(lightItalic)],
+      'Bold Italic': [pair(boldItalic)],
+    },
+  })
+  const listAdvances = async (id: string, fontData: FontData) => {
+    const { fonts } = await exportFonts(id, fontData)
+    const result = []
+    for (const { blob } of fonts) {
+      await describeFont(blob)
+      result.push([await advanceAt(0), await advanceAt(100)])
+    }
+    return result
+  }
+  expect(await listAdvances('same', kern(-50, -50, -90, -90))).toEqual([
+    [450, 550],
+    [420, 520],
+  ])
+  expect(await listAdvances('varying', kern(-50, -50, -90, -10))).toEqual([
+    [450, 550],
+    [420, 600],
+  ])
+})
+
+it('swaps a glyph only in the font that its rule is for', async () => {
+  const fontData = makeFontData()
+  const { a } = fontData.glyphs
+  for (const id of ['Light Italic', 'Bold Italic']) {
+    a.layers![`${id} bracket`] = makeLayer(`${id} bracket`, slanted(50), 700, {
+      type: 'bracket',
+      associatedMasterId: id,
+      bracketAxisRules: { Weight: { min: 60 }, Italic: { min: 1 } },
+    })
+  }
+  const { fonts } = await exportFonts('bracket', fontData)
+  const widths = []
+  for (const { blob } of fonts) {
+    await describeFont(blob)
+    widths.push([await advanceAt(0), await advanceAt(100)])
+  }
+  expect(widths).toEqual([
+    [500, 600],
+    [510, 700],
+  ])
+})
+
+it('says which styles cannot vary', async () => {
+  const fontData = makeFontData()
+  delete fontData.sources!['Bold Italic']
+  const { fonts, skippedNames } = await exportFonts('single', fontData)
+  expect(fonts.map(({ name }) => name)).toEqual([''])
+  expect(skippedNames).toEqual(['Italic'])
+})

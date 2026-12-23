@@ -102,8 +102,13 @@ const uniqueNumbers = (values: number[]) =>
   )
 
 const parseAxisValues = (axis: XmlNode): number[] =>
-  uniqueNumbers(
-    [
+  uniqueNumbers([
+    // As designspaceLib writes them.
+    ...(axis.attrs.values ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((value) => toNumber(value, Number.NaN)),
+    ...[
       ...childrenNamed(axis, 'values').flatMap((item) =>
         childrenNamed(item, 'value')
       ),
@@ -116,8 +121,8 @@ const parseAxisValues = (axis: XmlNode): number[] =>
           node.text,
         Number.NaN
       )
-    )
-  )
+    ),
+  ])
 
 export const parseDesignspace = (
   text: string,
@@ -144,9 +149,15 @@ export const parseDesignspace = (
     return {
       name: axis.attrs.name ?? '',
       tag: axis.attrs.tag ?? '',
-      minimum: toNumber(axis.attrs.minimum),
+      minimum: toNumber(
+        axis.attrs.minimum,
+        values.length ? Math.min(...values) : 0
+      ),
       default: toNumber(axis.attrs.default),
-      maximum: toNumber(axis.attrs.maximum),
+      maximum: toNumber(
+        axis.attrs.maximum,
+        values.length ? Math.max(...values) : 0
+      ),
       ...(values.length ? { values } : {}),
       ...(map.length ? { map } : {}),
     }

@@ -239,12 +239,20 @@ export const interpolateGlyphLayer = ({
   includeBracketLayers = true,
 }: InterpolateGlyphLayerOptions): GlyphInterpolationResult => {
   const axisList = axes?.axes ?? []
-  const entries = getSourceLayerEntries(
+  const allEntries = getSourceLayerEntries(
     glyph,
     sources,
     location,
     includeBracketLayers
   )
+  const discreteAxes = axisList.filter((axis) => axis.values?.length)
+  // Roman and italic drawings need not match.
+  const entriesHere = allEntries.filter(({ source }) =>
+    locationsMatch(source.location, location, discreteAxes)
+  )
+  const entries = entriesHere.some(({ layer }) => layer)
+    ? entriesHere
+    : allEntries
   const baseLayer = chooseBaseLayer(entries, axisList)
   const layers = entries.map((entry) => entry.layer)
   const compatibility = checkGlyphInterpolationCompatibility(layers)

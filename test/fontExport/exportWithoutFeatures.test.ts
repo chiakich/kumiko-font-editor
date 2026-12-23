@@ -4,7 +4,7 @@ import opentype from 'opentype.js'
 import { expect, it, vi } from 'vitest'
 import {
   exportCanonicalProjectAsBinary,
-  exportCanonicalProjectAsVariableOtf,
+  exportCanonicalProjectAsVariableOtfs,
   exportCanonicalProjectInstanceAsBinary,
 } from '@/lib/fontFormats/canonicalBinaryExport'
 import { saveProjectDraft } from '@/lib/project/projectRepository'
@@ -102,7 +102,7 @@ it('keeps the kerning when the features are left out', async () => {
         ...input,
         instanceId: 'i',
       }),
-      await exportCanonicalProjectAsVariableOtf(input),
+      (await exportCanonicalProjectAsVariableOtfs(input)).fonts[0].blob,
     ]
     for (const font of fonts) {
       const { glyphs } = opentype.parse(await font.arrayBuffer())
