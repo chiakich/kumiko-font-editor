@@ -160,6 +160,7 @@
     "tracingOtherPicture": "換一張圖",
     "tracingConfirm": "描這個字",
     "tracingDrop": "放開就能描這張圖",
+    "tracingPasteRefused": "瀏覽器不讓選單讀取圖片，請按 Cmd/Ctrl+V 貼上。",
     "tracingAdjustHint": "拖曳移動，拉角落縮放",
     "tracingNotSaved": "描圖底稿沒有存下來",
     "tracingNotSavedHint": "瀏覽器的儲存空間可能滿了。圖片可以繼續用，關掉分頁後會消失。",

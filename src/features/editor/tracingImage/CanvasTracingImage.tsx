@@ -12,6 +12,7 @@ import {
 import { usePictureDrop } from '@/features/editor/tracingImage/usePictureDrop'
 import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphOverview'
 import { placeTracingImage, type Size } from '@/lib/tracingImage/placement'
+import type { SheetPlace } from '@/lib/tracingImage/sheetPlace'
 import { useStore } from '@/store'
 
 export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
@@ -26,8 +27,8 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
   const { baseline } = useGlyphInsight()
   const isDropping = usePictureDrop(Boolean(glyph))
 
-  const place = async (picture: Blob, size: Size) => {
-    const places = findTracingPlaces(baseline)
+  const place = async (picture: Blob, size: Size, sheet: SheetPlace | null) => {
+    const places = findTracingPlaces(baseline, sheet)
     if (places) {
       await setTracingImage({ picture, box: placeTracingImage(size, places) })
     }
@@ -94,6 +95,7 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
       {picking && glyph ? (
         <TracingImagePicker
           key={picking.id}
+          id={picking.id}
           file={picking.file}
           character={getGlyphDisplayCharacter(glyph) || glyph.id}
           onPick={place}

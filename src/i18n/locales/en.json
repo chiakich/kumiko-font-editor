@@ -160,6 +160,7 @@
     "tracingOtherPicture": "Use another picture",
     "tracingConfirm": "Trace this character",
     "tracingDrop": "Drop to trace this picture",
+    "tracingPasteRefused": "The browser keeps pictures from the menu. Press Cmd/Ctrl+V to paste.",
     "tracingAdjustHint": "Drag to move, pull a corner to scale",
     "tracingNotSaved": "The drawing was not saved",
     "tracingNotSavedHint": "The storage of the browser may be full. You can go on using the picture until you close the tab.",

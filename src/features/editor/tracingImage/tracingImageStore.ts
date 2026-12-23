@@ -48,12 +48,15 @@ const { getState, setState } = useTracingImageStore
 
 // Pictures that did not fit in the storage last until the page is closed.
 const unsaved = new Map<string, TracingImageRecord>()
+let pickings = 0
 let removal: { key: string; toast: string } | null = null
 const keyOf = (projectId: string, glyphId: string) => `${projectId}\0${glyphId}`
 
 const reportUnsaved = (error: unknown) => {
   console.warn(error)
   toaster.create({
+    // The character and its sheet usually fail together.
+    id: 'tracing-not-saved',
     title: i18n.t('editor.tracingNotSaved'),
     description: i18n.t('editor.tracingNotSavedHint'),
     type: 'warning',
@@ -202,8 +205,8 @@ export const setTracingOpacity = (opacity: number) => setState({ opacity })
 
 export const pickTracingImage = (file: Blob | null) => {
   finishAdjusting()
-  const id = (getState().picking?.id ?? 0) + 1
-  setState({ picking: { id, file } })
+  pickings += 1
+  setState({ picking: { id: pickings, file } })
 }
 
 export const closeTracingPicker = () => setState({ picking: null })

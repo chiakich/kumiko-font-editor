@@ -1,4 +1,5 @@
 import type { StructureBaseline } from '@/lib/qualityCheck/structureMetrics'
+import { FULL_SIZE, type SheetPlace } from '@/lib/tracingImage/sheetPlace'
 
 export interface Size {
   width: number
@@ -43,12 +44,46 @@ const isRoom = (bounds: Bounds | null | undefined): bounds is Bounds =>
   !!bounds && bounds.xMax - bounds.xMin > 1 && bounds.yMax - bounds.yMin > 1
 
 // A single stroke of an unfinished character must not set the size.
-const isLikeOutline = (size: Size, outline: Bounds) => {
+const isLike = (size: Size, bounds: Bounds) => {
   const ratio =
     size.width /
     size.height /
-    ((outline.xMax - outline.xMin) / (outline.yMax - outline.yMin))
+    ((bounds.xMax - bounds.xMin) / (bounds.yMax - bounds.yMin))
   return Math.max(ratio, 1 / ratio) < SAME_SHAPE
+}
+
+const longSide = ({ width, height }: Size) => Math.max(width, height)
+
+const moveInside = (box: TracingBox, bounds: Bounds): TracingBox => ({
+  ...box,
+  x: Math.max(bounds.xMin, Math.min(bounds.xMax - box.width, box.x)),
+  y: Math.max(bounds.yMin, Math.min(bounds.yMax - box.height, box.y)),
+})
+
+const placeAsOnSheet = (
+  size: Size,
+  sheet: SheetPlace,
+  face: Bounds,
+  own: TracingBox
+) => {
+  const unit = Math.min(face.xMax - face.xMin, face.yMax - face.yMin)
+  const scale = (unit * sheet.scale) / longSide(size)
+  const width = size.width * scale
+  const height = size.height * scale
+  const middle = (low: number, high: number, offset: number) =>
+    (low + high) / 2 + offset * unit
+  const x =
+    sheet.x === null
+      ? own.x + own.width / 2
+      : middle(face.xMin, face.xMax, sheet.x)
+  const y =
+    sheet.y === null
+      ? own.y + own.height / 2
+      : middle(face.yMin, face.yMax, sheet.y)
+  return moveInside(
+    { x: x - width / 2, y: y - height / 2, width, height },
+    face
+  )
 }
 
 export const placeTracingImage = (
@@ -58,21 +93,27 @@ export const placeTracingImage = (
     outline?: Bounds | null
     reference?: Bounds | null
     face: Bounds
+    usual?: Bounds | null
+    sheet?: SheetPlace | null
   }
 ): TracingBox => {
-  const { previous, outline, reference, face } = places
-  if (isRoom(outline) && isLikeOutline(size, outline)) {
-    return fitInside(size, outline)
+  const { previous, outline, reference, face, usual, sheet } = places
+  const last = previous && {
+    xMin: previous.x,
+    yMin: previous.y,
+    xMax: previous.x + previous.width,
+    yMax: previous.y + previous.height,
   }
-  if (previous) {
-    return fitInside(size, {
-      xMin: previous.x,
-      yMin: previous.y,
-      xMax: previous.x + previous.width,
-      yMax: previous.y + previous.height,
-    })
+  for (const place of [outline, last]) {
+    if (isRoom(place) && isLike(size, place)) return fitInside(size, place)
   }
-  return fitInside(size, isRoom(reference) ? reference : face)
+  if (isRoom(reference)) return fitInside(size, reference)
+
+  const own = fitInside(size, isRoom(usual) ? usual : face)
+  if (!sheet || sheet.scale >= FULL_SIZE) return own
+  const box = placeAsOnSheet(size, sheet, face, own)
+  // On a sheet of commas even the largest one is small.
+  return longSide(box) > longSide(own) * 1.6 ? own : box
 }
 
 export const getFaceBounds = (

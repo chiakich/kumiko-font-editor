@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { extractInk } from '@/lib/tracingImage/inkExtraction'
-import { cutCharacter, findCharacters } from '@/lib/tracingImage/inkShapes'
+import {
+  cutCharacter,
+  findCharacters,
+  sharpenCut,
+} from '@/lib/tracingImage/inkShapes'
 import { drawChuan, drawPicture, drawSan, drawWang, type Rect } from './drawing'
 
 const alphaAt = (
@@ -44,6 +48,31 @@ describe('extractInk', () => {
     expect(alphaAt(ink, 20, 60)).toBe(0)
   })
 
+  it.each([
+    ['thick strokes', { ink: 30, paper: 240 }],
+    ['thick strokes, white on black', { ink: 235, paper: 20 }],
+  ])('fills %s in a tight crop', (_, options) => {
+    const picture = drawPicture(
+      240,
+      240,
+      [
+        [8, 8, 224, 72],
+        [8, 160, 224, 72],
+        [8, 8, 72, 224],
+        [160, 8, 72, 224],
+      ],
+      options
+    )
+    const ink = extractInk(picture)
+    expect(alphaAt(ink, 44, 120)).toBe(255)
+    expect(alphaAt(ink, 120, 44)).toBe(255)
+    expect(alphaAt(ink, 120, 120)).toBe(0)
+    expect(alphaAt(ink, 3, 3)).toBe(0)
+    expect(findCharacters(picture)).toEqual([
+      { x: 8, y: 8, width: 224, height: 224 },
+    ])
+  })
+
   it('finds nothing on empty paper', () => {
     const paper = drawPicture(300, 300, [], { shadow: 0.4 })
     expect(extractInk(paper).alpha.some(Boolean)).toBe(false)
@@ -85,7 +114,86 @@ describe('findCharacters', () => {
   })
 })
 
+describe('findCharacters with more than characters in the picture', () => {
+  const places = [0, 1, 2, 3, 4, 5].map((index) => ({
+    x: 50 + (index % 3) * 160,
+    y: 50 + Math.floor(index / 3) * 160,
+    width: 100,
+    height: 100,
+  }))
+  const written = places.flatMap(({ x, y }, index) =>
+    [drawWang, drawSan, drawChuan][index % 3](x, y)
+  )
+
+  it('takes no ruled cell for a character', () => {
+    const lines: Rect[] = [
+      ...[20, 180, 340, 500].map((x): Rect => [x, 0, 3, 360]),
+      ...[20, 180, 340].map((y): Rect => [0, y, 520, 3]),
+    ]
+    const page = drawPicture(520, 360, [...written, ...lines])
+    expect(findCharacters(page)).toEqual(places)
+    const table = lines.map(
+      ([x, y, width, height]): Rect =>
+        width === 3 ? [x, 20, 3, 323] : [20, y, 483, height]
+    )
+    expect(
+      findCharacters(drawPicture(520, 360, [...written, ...table]))
+    ).toEqual(places)
+  })
+
+  it('takes no desk for a character', () => {
+    const desk: Rect[] = [
+      [0, 0, 520, 20],
+      [0, 0, 20, 360],
+      [500, 0, 20, 360],
+      [0, 340, 520, 20],
+    ]
+    expect(
+      findCharacters(drawPicture(520, 360, [...written, ...desk]))
+    ).toEqual(places)
+  })
+
+  it('offers nothing when lines run through the only character', () => {
+    const lines = [40, 100, 160, 220, 280].flatMap((at): Rect[] => [
+      [at, 0, 2, 300],
+      [0, at, 300, 2],
+    ])
+    expect(findCharacters(drawPicture(300, 300, [...WANG, ...lines]))).toEqual(
+      []
+    )
+  })
+})
+
 describe('cutCharacter', () => {
+  it('keeps thin strokes at the sides of a box that fits exactly', () => {
+    const thin = drawPicture(300, 300, [
+      [100, 100, 6, 100],
+      [147, 100, 6, 90],
+      [194, 100, 6, 100],
+    ])
+    const box = { x: 100, y: 100, width: 100, height: 100 }
+    expect(cutCharacter(thin, box)?.box).toEqual(box)
+  })
+
+  it('takes the ink from a sharper copy of the same place', () => {
+    const cut = cutCharacter(drawPicture(300, 300, WANG), {
+      x: 90,
+      y: 90,
+      width: 120,
+      height: 120,
+    })!
+    const sharp = drawPicture(
+      600,
+      600,
+      WANG.map(([x, y, w, h]): Rect => [x * 2, y * 2, w * 2, h * 2])
+    )
+    const box = { x: 200, y: 200, width: 200, height: 200 }
+    expect(sharpenCut(cut, { pixels: sharp, box }).width).toBe(200)
+    expect(sharpenCut(cut, null)).toBe(cut.ink)
+    const blank = drawPicture(600, 600, [])
+    expect(sharpenCut(cut, { pixels: blank, box })).toBe(cut.ink)
+  })
+
   it('shrinks a rough box to the ink and leaves the neighbours out', () => {
     const picture = drawPicture(420, 300, [
       ...drawWang(40, 100),

@@ -114,6 +114,11 @@ it('goes on with a picture that the full storage refuses', async () => {
   )
   await setTracingImage(makeRecord())
   expect(create).toHaveBeenCalledTimes(1)
+  await rememberTracingSheet(new Blob(['sheet']), BOX)
+  // The same toast again, not a second one.
+  expect(new Set(create.mock.calls.map(([{ id }]) => id))).toEqual(
+    new Set(['tracing-not-saved'])
+  )
   await openTracingGlyph('p', 'B')
   await openTracingGlyph('p', 'A')
   expect(shown().record?.box).toEqual(BOX)

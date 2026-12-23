@@ -28,10 +28,12 @@ import {
 import {
   cutCharacter,
   findCharacters,
+  sharpenCut,
   type CutCharacter,
   type PixelBox,
 } from '@/lib/tracingImage/inkShapes'
 import type { Size } from '@/lib/tracingImage/placement'
+import { getSheetPlace, type SheetPlace } from '@/lib/tracingImage/sheetPlace'
 import {
   readSheet,
   writeInk,
@@ -47,9 +49,10 @@ interface LoadedSheet extends Sheet {
 }
 
 interface TracingImagePickerProps {
+  id: number
   file: Blob | null
   character: string
-  onPick: (picture: Blob, size: Size) => Promise<void>
+  onPick: (picture: Blob, size: Size, sheet: SheetPlace | null) => Promise<void>
 }
 
 const findAt = (boxes: PixelBox[], point: { x: number; y: number }) => {
@@ -71,6 +74,7 @@ const rectPath = ({ x, y, width, height }: PixelBox) =>
   `M${x} ${y}h${width}v${height}h${-width}z`
 
 export function TracingImagePicker({
+  id,
   file,
   character,
   onPick,
@@ -178,15 +182,15 @@ export function TracingImagePicker({
     if (!sheet || !cut || isSaving) return
     setIsSaving(true)
     try {
-      const picture = await writeInk(cut.ink)
       const isSheet = sheet.characters.length !== 1 || isDrawn
-      if (isSheet) {
-        void rememberTracingSheet(
-          file ? await writeSheet(sheet) : null,
-          cut.box
-        )
-      }
-      await onPick(picture, cut.box)
+      const [picture, sheetFile] = await Promise.all([
+        writeInk(sharpenCut(cut, sheet.readDetail(cut.box))),
+        isSheet && file ? writeSheet(sheet) : null,
+      ])
+      // Closed meanwhile, or on to another glyph or picture.
+      if (useTracingImageStore.getState().picking?.id !== id) return
+      if (isSheet) void rememberTracingSheet(sheetFile, cut.box)
+      await onPick(picture, cut.box, getSheetPlace(sheet.characters, cut.box))
     } catch (error) {
       console.warn(error)
       setHasFailed(true)
@@ -261,8 +265,8 @@ export function TracingImagePicker({
                       cursor="crosshair"
                       touchAction="none"
                       userSelect="none"
-                      borderWidth="1px"
-                      borderColor="border"
+                      outline="1px solid"
+                      outlineColor="border"
                       style={{
                         aspectRatio: `${width} / ${height}`,
                         width: `min(100%, calc(56dvh * ${width / height}))`,
@@ -291,6 +295,7 @@ export function TracingImagePicker({
                       />
                       <svg
                         viewBox={`0 0 ${width} ${height}`}
+                        preserveAspectRatio="none"
                         aria-hidden="true"
                         style={{
                           position: 'absolute',

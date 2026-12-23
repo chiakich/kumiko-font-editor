@@ -7,6 +7,10 @@ import {
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import type { GlyphLayerData, PathData } from '@/domain'
+import {
+  waitForPaste,
+  type PastedContent,
+} from '@/features/editor/tracingImage/incomingPictures'
 import { handleTracingKey } from '@/features/editor/tracingImage/tracingKeys'
 
 interface UseCanvasKeyboardShortcutsOptions {
@@ -20,7 +24,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   getPreviousPenSelection: () => string | null
   onCopySelection: () => Promise<void>
   onCutSelection: () => Promise<void>
-  onPasteSelection: () => Promise<void>
+  onPasteSelection: (pasted: Promise<PastedContent | null>) => Promise<void>
   onRedo: () => void
   onSelectTool: (toolId: ToolId) => void
   onSwitchTool: (toolId: ToolId) => void
@@ -308,8 +312,7 @@ export function useCanvasKeyboardShortcuts({
           event.preventDefault()
           void onCutSelection()
         } else if (canEdit && (event.key === 'v' || event.key === 'V')) {
-          event.preventDefault()
-          void onPasteSelection()
+          void onPasteSelection(waitForPaste())
         } else if (canEdit && (event.key === 'a' || event.key === 'A')) {
           event.preventDefault()
           event.stopPropagation()

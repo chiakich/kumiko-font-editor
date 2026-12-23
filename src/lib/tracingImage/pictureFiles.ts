@@ -1,4 +1,5 @@
 import type { InkMap, PixelMap } from '@/lib/tracingImage/inkExtraction'
+import type { PixelBox } from '@/lib/tracingImage/inkShapes'
 
 export const SHEET_LONG_SIDE = 2400
 export const CHARACTER_LONG_SIDE = 1200
@@ -23,8 +24,37 @@ const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
     )
   )
 
+// Browsers draw an SVG without a size at 300 pixels or not at all.
+const enlargeSvg = async (file: Blob) => {
+  const { documentElement: svg } = new DOMParser().parseFromString(
+    await file.text(),
+    'image/svg+xml'
+  )
+  const read = (name: string) => {
+    const value = svg.getAttribute(name) ?? ''
+    return value.endsWith('%') ? 0 : parseFloat(value) || 0
+  }
+  const viewBox = (svg.getAttribute('viewBox') ?? '')
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  const width = viewBox[2] || read('width')
+  const height = viewBox[3] || read('height')
+  if (!(width > 0 && height > 0)) return file
+  if (!svg.hasAttribute('viewBox')) {
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+  }
+  const scale = CHARACTER_LONG_SIDE / Math.max(width, height)
+  svg.setAttribute('width', String(width * scale))
+  svg.setAttribute('height', String(height * scale))
+  return new Blob([new XMLSerializer().serializeToString(svg)], {
+    type: file.type,
+  })
+}
+
 // An <img> also turns photos upright and reads SVG.
-const decode = async (blob: Blob) => {
+const decode = async (file: Blob) => {
+  const blob = file.type === 'image/svg+xml' ? await enlargeSvg(file) : file
   const url = URL.createObjectURL(blob)
   try {
     const image = new Image()
@@ -57,6 +87,49 @@ const getPaperColor = ({ data }: PixelMap) => {
 export interface Sheet {
   canvas: HTMLCanvasElement
   pixels: PixelMap
+  // The place around a box as sharp as the file has it, if the sheet is not.
+  readDetail: (box: PixelBox) => { pixels: PixelMap; box: PixelBox } | null
+}
+
+const readDetail = (
+  image: HTMLImageElement,
+  paper: string,
+  sheetScale: number,
+  box: PixelBox
+) => {
+  const side = Math.max(box.width, box.height)
+  const margin = side * 0.3
+  const scale = Math.min(1 / sheetScale, (CHARACTER_LONG_SIDE * 1.25) / side)
+  if (scale <= 1) return null
+  const x = Math.max(0, box.x - margin)
+  const y = Math.max(0, box.y - margin)
+  const { canvas, context } = makeCanvas(
+    (Math.min(image.naturalWidth * sheetScale, box.x + box.width + margin) -
+      x) *
+      scale,
+    (Math.min(image.naturalHeight * sheetScale, box.y + box.height + margin) -
+      y) *
+      scale
+  )
+  context.fillStyle = paper
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(
+    image,
+    -x * scale,
+    -y * scale,
+    image.naturalWidth * sheetScale * scale,
+    image.naturalHeight * sheetScale * scale
+  )
+  return {
+    pixels: context.getImageData(0, 0, canvas.width, canvas.height),
+    box: {
+      x: (box.x - x) * scale,
+      y: (box.y - y) * scale,
+      width: box.width * scale,
+      height: box.height * scale,
+    },
+  }
 }
 
 export const readSheet = async (blob: Blob): Promise<Sheet> => {
@@ -73,9 +146,15 @@ export const readSheet = async (blob: Blob): Promise<Sheet> => {
   context.imageSmoothingQuality = 'high'
   context.drawImage(image, 0, 0, width, height)
   context.globalCompositeOperation = 'destination-over'
-  context.fillStyle = getPaperColor(context.getImageData(0, 0, width, height))
+  const paper = getPaperColor(context.getImageData(0, 0, width, height))
+  context.fillStyle = paper
   context.fillRect(0, 0, width, height)
-  return { canvas, pixels: context.getImageData(0, 0, width, height) }
+  return {
+    canvas,
+    pixels: context.getImageData(0, 0, width, height),
+    readDetail: (box) =>
+      scale < 1 ? readDetail(image, paper, scale, box) : null,
+  }
 }
 
 export const writeSheet = ({ canvas }: Sheet) =>

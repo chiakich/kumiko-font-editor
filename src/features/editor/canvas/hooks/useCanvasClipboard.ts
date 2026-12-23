@@ -8,7 +8,10 @@ import {
   parseClipboardPathsText,
   serializeClipboardPathsAsSvg,
 } from '@/features/editor/canvas/utils/clipboardPaths'
-import { pasteTracingImage } from '@/features/editor/tracingImage/incomingPictures'
+import {
+  pasteTracingImage,
+  type PastedContent,
+} from '@/features/editor/tracingImage/incomingPictures'
 
 interface UseCanvasClipboardOptions {
   activeEditorGlyphId: string | null
@@ -58,34 +61,39 @@ export function useCanvasClipboard({
     deleteSelectedNodes(activeEditorGlyphId, selectedNodeIds)
   }, [activeEditorGlyphId, copySelection, deleteSelectedNodes, selectedNodeIds])
 
-  const pasteSelection = useCallback(async () => {
-    if (!activeEditorGlyphId) {
-      return
-    }
-
-    const clipboardText = await navigator.clipboard.readText()
-    const payload = parseClipboardPathsText(clipboardText)
-    if (!payload) {
-      if (!clipboardText.trim()) {
-        await pasteTracingImage()
+  const pasteSelection = useCallback(
+    async (pasted?: Promise<PastedContent | null>) => {
+      if (!activeEditorGlyphId) {
+        return
       }
-      return
-    }
 
-    const paths = materializeClipboardPaths(payload)
-    if (!paths.length) {
-      return
-    }
+      const content = (await pasted) ?? null
+      const clipboardText =
+        content?.text ?? (await navigator.clipboard.readText())
+      const payload = parseClipboardPathsText(clipboardText)
+      if (!payload) {
+        await pasteTracingImage(clipboardText, content)
+        return
+      }
 
-    const store = useStore.getState()
-    for (const path of paths) {
-      store.createPath(activeEditorGlyphId, path)
-    }
+      const paths = materializeClipboardPaths(payload)
+      if (!paths.length) {
+        return
+      }
 
-    setSelectedNodeIds(
-      paths.flatMap((path) => path.nodes.map((node) => `${path.id}:${node.id}`))
-    )
-  }, [activeEditorGlyphId, setSelectedNodeIds])
+      const store = useStore.getState()
+      for (const path of paths) {
+        store.createPath(activeEditorGlyphId, path)
+      }
+
+      setSelectedNodeIds(
+        paths.flatMap((path) =>
+          path.nodes.map((node) => `${path.id}:${node.id}`)
+        )
+      )
+    },
+    [activeEditorGlyphId, setSelectedNodeIds]
+  )
 
   return {
     copySelection,

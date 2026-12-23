@@ -11,10 +11,15 @@ import { resolveFontGlyphs } from '@/lib/qualityCheck/resolvedGlyph'
 import type { StructureBaseline } from '@/lib/qualityCheck/structureMetrics'
 import { getReferenceCharBounds } from '@/lib/referenceFont/referenceFontStore'
 import { getFaceBounds } from '@/lib/tracingImage/placement'
+import type { SheetPlace } from '@/lib/tracingImage/sheetPlace'
+import { getUsualPlace } from '@/lib/tracingImage/usualPlace'
 import { useStore } from '@/store'
 
 // Boxes that a new picture can take, for the glyph that is shown.
-export const findTracingPlaces = (baseline: StructureBaseline | null) => {
+export const findTracingPlaces = (
+  baseline: StructureBaseline | null,
+  sheet: SheetPlace | null
+) => {
   const { fontData, referenceFontChar, referenceFontName, ...state } =
     useStore.getState()
   const { glyphId, record } = useTracingImageStore.getState()
@@ -25,7 +30,17 @@ export const findTracingPlaces = (baseline: StructureBaseline | null) => {
   const advance = getGlyphLayer(glyph, null)?.metrics.width ?? unitsPerEm
   const { glyphs } = resolveFontGlyphs(fontData)
   const resolved = glyphs[glyph.id]
-  const character = referenceFontChar || getGlyphUnicodeChar(glyph)
+  const ownCharacter = getGlyphUnicodeChar(glyph)
+  const character = referenceFontChar || ownCharacter
+  const isHan = isHanGlyph(glyph)
+  const face = getFaceBounds(
+    advance,
+    getStructureBodyBox(fontData),
+    isHan ? baseline : null
+  )
+  const usual = ownCharacter
+    ? getUsualPlace(ownCharacter, { isHan, face, advance, unitsPerEm })
+    : null
   return {
     previous: record?.box,
     outline: resolved
@@ -35,10 +50,9 @@ export const findTracingPlaces = (baseline: StructureBaseline | null) => {
       state.referenceFontVisible && referenceFontName && character
         ? getReferenceCharBounds(character, unitsPerEm, advance)
         : null,
-    face: getFaceBounds(
-      advance,
-      getStructureBodyBox(fontData),
-      isHanGlyph(glyph) ? baseline : null
-    ),
+    face,
+    usual,
+    // Letters have no cell to fill.
+    sheet: isHan || !usual ? sheet : null,
   }
 }

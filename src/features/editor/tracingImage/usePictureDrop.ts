@@ -9,7 +9,9 @@ const hasFiles = (event: DragEvent) =>
 
 const isBehindOtherDialog = () =>
   !useTracingImageStore.getState().picking &&
-  document.querySelector('[role="dialog"][data-state="open"]') !== null
+  document.querySelector(
+    '[role="dialog"][data-scope="dialog"][data-state="open"]'
+  ) !== null
 
 // Listens on the window: a file dropped beside the canvas would otherwise
 // replace the editor in the tab.

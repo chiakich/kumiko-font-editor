@@ -13,8 +13,11 @@ export interface InkMap {
 }
 
 const GRID_LONG_SIDE = 160
-// Strokes up to this share of the long side are ink; wider areas are paper.
+// Wider areas than this share of the long side can be shadows.
 const WIDEST_STROKE = 0.2
+// Between neighbours in the grid, and of the light on the paper.
+const SOFTEST_EDGE = 0.85
+const DARKEST_SHADOW = 0.5
 const MIN_CONTRAST = 0.13 * 255
 const NOISE_SIGMAS = 4
 const INK_START = 0.35
@@ -137,10 +140,116 @@ const shrink = (
   return { columns, rows, values: grid }
 }
 
+const getNeighbours = ({ columns, rows }: Grid, index: number) => {
+  const column = index % columns
+  const near: number[] = []
+  if (column > 0) near.push(index - 1)
+  if (column < columns - 1) near.push(index + 1)
+  if (index >= columns) near.push(index - columns)
+  if (index < columns * (rows - 1)) near.push(index + columns)
+  return near
+}
+
+const flood = (
+  grid: Grid,
+  seeds: number[],
+  canStep: (from: number, to: number) => boolean
+) => {
+  const isReached = new Uint8Array(grid.values.length)
+  const reached = [...seeds]
+  for (const seed of seeds) isReached[seed] = 1
+  for (const from of reached) {
+    for (const to of getNeighbours(grid, from)) {
+      if (isReached[to] || !canStep(from, to)) continue
+      isReached[to] = 1
+      reached.push(to)
+    }
+  }
+  return { isReached, reached }
+}
+
+const getEdge = ({ columns, rows, values }: Grid) =>
+  Array.from(values.keys()).filter((index) => {
+    const column = index % columns
+    const row = (index - column) / columns
+    return (
+      column === 0 || row === 0 || column === columns - 1 || row === rows - 1
+    )
+  })
+
+// The level that separates light from dark best, if there are two at all.
+const splitLevels = (values: Float32Array) => {
+  const histogram = new Uint32Array(256)
+  for (const value of values) histogram[Math.round(value)] += 1
+  const total = histogram.reduce((sum, count, level) => sum + count * level, 0)
+  let below = 0
+  let sumBelow = 0
+  let best = { level: 0, spread: 0, step: 0 }
+  for (let level = 0; level < 255; level += 1) {
+    below += histogram[level]
+    sumBelow += histogram[level] * level
+    const above = values.length - below
+    if (below === 0 || above === 0) continue
+    const step = (total - sumBelow) / above - sumBelow / below
+    const spread = below * above * step ** 2
+    if (spread > best.spread) best = { level, spread, step }
+  }
+  return best.step > 0.3 * 255 ? best.level : null
+}
+
+// A frame of one level is the paper, unless it is the desk below the paper:
+// then what it surrounds is nearly solid and holds strokes.
+const isFramedByLight = (grid: Grid) => {
+  const level = splitLevels(grid.values)
+  if (level === null) return null
+  const edge = getEdge(grid)
+  const isLight = (index: number) => grid.values[index] > level
+  const light = edge.filter(isLight).length / edge.length
+  if (light > 0.08 && light < 0.92) return null
+  const isFrameLight = light > 0.5
+  const isSame = (index: number) => isLight(index) === isFrameLight
+  const { isReached: isFrame } = flood(grid, edge.filter(isSame), (_, to) =>
+    isSame(to)
+  )
+  const seen = new Uint8Array(isFrame)
+  let inside = 0
+  let largest = 0
+  let area = 0
+  let strokes = 0
+  for (let first = 0; first < seen.length; first += 1) {
+    if (seen[first]) continue
+    const isHole = isSame(first)
+    const { reached } = flood(grid, [first], (_, to) => isSame(to) === isHole)
+    for (const index of reached) seen[index] = 1
+    inside += reached.length
+    if (!isHole) {
+      largest = Math.max(largest, reached.length)
+      continue
+    }
+    const columns = reached.map((index) => index % grid.columns)
+    const rows = reached.map((index) => Math.floor(index / grid.columns))
+    const width = Math.max(...columns) - Math.min(...columns) + 1
+    const height = Math.max(...rows) - Math.min(...rows) + 1
+    area += reached.length
+    const isStroke =
+      reached.length > 20 &&
+      (reached.length < width * height * 0.5 ||
+        Math.max(width, height) > Math.min(width, height) * 5)
+    if (isStroke) strokes += 1
+  }
+  const mostWritten = strokes >= 4 ? 0.35 : 0.16
+  const isDesk =
+    strokes > 0 && area < inside * mostWritten && largest + area > inside * 0.9
+  return isDesk ? !isFrameLight : isFrameLight
+}
+
 // Ink is the rarer extreme near any place, whatever the light does. In heavy
 // characters it is not, but paper is still what is left around them.
 const isLightOnDark = (grid: Grid) => {
-  const { columns, rows, values } = grid
+  const isPaperLight = isFramedByLight(grid)
+  if (isPaperLight !== null) return !isPaperLight
+
+  const { values } = grid
   const radius = Math.max(2, Math.round(GRID_LONG_SIDE * 0.12))
   const nearby = filterGrid(grid, averageRow, radius)
   let skew = 0
@@ -150,21 +259,54 @@ const isLightOnDark = (grid: Grid) => {
     skew += cube
     size += Math.abs(cube)
   }
-  const isEdge = (_: number, index: number) => {
-    const column = index % columns
-    const row = (index - column) / columns
-    return (
-      column === 0 || row === 0 || column === columns - 1 || row === rows - 1
-    )
-  }
   const sorted = [...values].sort((a, b) => a - b)
-  const edge = [...values.filter(isEdge)].sort((a, b) => a - b)
+  const edge = getEdge(grid)
+    .map((index) => values[index])
+    .sort((a, b) => a - b)
   const low = sorted[Math.floor(sorted.length * 0.02)]
   const high = sorted[Math.floor(sorted.length * 0.98)]
   const edgeLight =
     (2 * edge[Math.floor(edge.length / 2)] - low - high) /
     Math.max(1, high - low)
   return (2 * skew) / Math.max(1, size) - edgeLight > 0.5
+}
+
+// Shadows fade in, ink starts at once: what no gradual way from the light
+// paper leads to is a wide stroke and gets the paper around it.
+const coverWideInk = (paper: Grid): Grid => {
+  const { values } = paper
+  const sorted = [...values].sort((a, b) => a - b)
+  const light = sorted[Math.floor(sorted.length * 0.9)] * 0.9
+  const seeds = Array.from(values.keys()).filter(
+    (index) => values[index] >= light
+  )
+  const { isReached, reached } = flood(paper, seeds, (from, to) => {
+    const [a, b] = [values[from], values[to]]
+    return Math.min(a, b) > Math.max(a, b) * SOFTEST_EDGE
+  })
+  const around = new Float32Array(values)
+  const known = new Uint8Array(isReached)
+  for (let ring = reached; ring.length > 0; ) {
+    const next = new Set<number>()
+    for (const index of ring) {
+      for (const near of getNeighbours(paper, index)) {
+        if (!known[near]) next.add(near)
+      }
+    }
+    for (const index of next) {
+      const near = getNeighbours(paper, index).filter((other) => known[other])
+      around[index] =
+        near.reduce((sum, other) => sum + around[other], 0) / near.length
+    }
+    for (const index of next) known[index] = 1
+    ring = [...next]
+  }
+  return {
+    ...paper,
+    values: values.map((value, index) =>
+      value < around[index] * DARKEST_SHADOW ? around[index] : value
+    ),
+  }
 }
 
 const getPaper = (
@@ -182,7 +324,7 @@ const getPaper = (
     extremeRow(-1),
     radius
   )
-  return filterGrid(closed, averageRow, 1)
+  return filterGrid(coverWideInk(closed), averageRow, 1)
 }
 
 const percentile = (histogram: Uint32Array, from: number, share: number) => {
