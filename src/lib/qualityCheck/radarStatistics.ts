@@ -122,7 +122,7 @@ export interface GlyphFeatureEntry {
 /**
  * 放置類特徵：邊距與重心描述的是「字放在字身框的哪裡」，
  * 排印慣例（部件形式、間距形式）因字體而異，參考字體單獨不可信，
- * 同儕統計也會被天生特殊的字誤導。邊距要兩把尺同向才算異常；
+ * 同儕統計也會被天生特殊的字誤導。邊距要同儕、參考字體與置中三把尺同向才算異常；
  * 重心則先扣掉每個字的自然偏移，再和同樣扣過的同儕比。
  * 形狀類特徵先經目前字體的 style scale／error 校正，再平移期待值。
  */
@@ -158,7 +158,9 @@ export const buildStrata = (
         Array<{ value: number; character: string }>
       >()
       for (const entry of slice) {
-        for (const feature of entry.features) {
+        for (const feature of entry.features.flatMap((item) =>
+          item.crossCheck ? [item, item.crossCheck] : [item]
+        )) {
           for (const statKey of featureStatKeys(feature)) {
             const values = entriesByKey.get(statKey) ?? []
             values.push({
