@@ -130,8 +130,11 @@ export const useStore = create<GlobalState>()(
       ...buildKerningActions(set),
 
       setActiveMasterId: (id: string | null) => {
+        const isSwitch = id !== useStore.getState().activeMasterId
         buildGlyphActions(set).setActiveMasterId(id)
-        forgetMasterListHistory(useStore.temporal)
+        if (isSwitch) {
+          forgetMasterListHistory(useStore.temporal)
+        }
       },
 
       setEditLocation: (location: Record<string, number>) => {

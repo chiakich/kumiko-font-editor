@@ -508,6 +508,51 @@ describe('updateFontSettings source CRUD consistency', () => {
     expect(store().activeMasterId).toBe('Bold')
   })
 
+  const glyphSide = (glyph: string) => ({ glyph })
+  const loadKerning = () => {
+    loadTwoGlyphs()
+    const pair = { left: glyphSide('A'), right: glyphSide('B'), value: -10 }
+    useStore.setState((state) => {
+      state.fontData!.kerningPairs = [pair]
+      state.fontData!.kerningPairsByMaster = { Bold: [pair] }
+    })
+    useStore.temporal.getState().clear()
+  }
+  const kernAB = (value: number) =>
+    store().upsertKerningPair(glyphSide('A'), glyphSide('B'), value)
+
+  it('shows the default master of undone kerning', () => {
+    loadKerning()
+    kernAB(-30)
+    store().setActiveMasterId('Bold')
+
+    undo()
+    expect(store().fontData!.kerningPairs![0]!.value).toBe(-10)
+    expect(store().activeMasterId).toBe('Light')
+  })
+
+  it('stays in the default master when undone kerning changed in all', () => {
+    loadKerning()
+    useStore.setState((state) => {
+      state.fontData!.kerningPairs = []
+      state.fontData!.kerningPairsByMaster = { Bold: [] }
+    })
+
+    undo()
+    expect(store().fontData!.kerningPairsByMaster!.Bold).toHaveLength(1)
+    expect(store().activeMasterId).toBe('Light')
+  })
+
+  it('stays in the shown master when a rename of another is undone', () => {
+    loadTwoGlyphs()
+    store().updateFontSettings({
+      sources: { ...LIGHT_ONLY, Bold: { ...masterAt('Bold', 100), name: 'B' } },
+    })
+
+    undo()
+    expect(store().activeMasterId).toBe('Light')
+  })
+
   it('leaves an interpolated instance to show the undone change', () => {
     loadTwoGlyphs()
     store().setEditorTextState('A', ['A'], 1, 0)

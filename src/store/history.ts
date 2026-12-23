@@ -172,9 +172,17 @@ const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
   const masterIds = new Set(
     [...glyphs.keys()].flatMap((id) => layersOf(id).map(masterIdOf))
   )
-  for (const key of ['kerningPairsByMaster', 'verticalKerningPairsByMaster']) {
-    const { before, after } = project.get(key) ?? {}
+  for (const [key, ownKey] of [
+    ['kerningPairs', 'kerningPairsByMaster'],
+    ['verticalKerningPairs', 'verticalKerningPairsByMaster'],
+  ] as const) {
+    const { before, after } = project.get(ownKey) ?? {}
     listChanges(before ?? {}, after ?? {}).forEach((_, id) => masterIds.add(id))
+    if (project.has(key)) {
+      Object.keys(fontData.sources ?? {})
+        .filter((id) => !fontData[ownKey]?.[id])
+        .forEach((id) => masterIds.add(id))
+    }
   }
   const masterId = [...masterIds].find((id) => fontData.sources?.[id ?? ''])
   if (masterId && (isInstance || !masterIds.has(activeMasterId ?? ''))) {
@@ -234,7 +242,10 @@ const applyStep = (
       showMaster(state, masterIds[0]!)
     }
   }
-  revealChange(state, { glyphs: glyphChanges, project })
+  // A change of the masters touches the layers of all of them.
+  if (!project.has('sources') && !project.has('axes')) {
+    revealChange(state, { glyphs: glyphChanges, project })
+  }
   activateShownLayer(state, state.fontData)
 }
 
