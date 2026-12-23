@@ -34,6 +34,7 @@ import {
   donorLayerOf,
   frameOf,
   loadGlyphs,
+  selectPaths,
 } from '@/features/editor/leftPanel/utils/partGlyphs'
 import { useStore } from '@/store'
 
@@ -350,14 +351,13 @@ export function usePartForms(
       setChoice({ ...choice, sourceId }),
     apply: () => {
       if (glyphId && form && selectedSource) {
-        swappedParts.set(swapKey, {
-          form,
-          pathIds: replacePaths(
-            glyphId,
-            removed.map((path) => path.id),
-            selectedSource.paths
-          ),
-        })
+        const pathIds = replacePaths(
+          glyphId,
+          removed.map((path) => path.id),
+          selectedSource.paths
+        )
+        swappedParts.set(swapKey, { form, pathIds })
+        selectPaths(glyphId, pathIds)
         setChoice({ ...choice, sourceId: null })
       }
     },

@@ -22,6 +22,8 @@ import {
   MirrorControls,
   OffsetControls,
 } from '@/features/common/transform/components/TransformPanelSections'
+import { StrokeWeightSwitch } from '@/features/editor/resize/StrokeWeightSwitch'
+import { useSelectionResize } from '@/features/editor/resize/useSelectionResize'
 import { hasOffsetableContour } from '@/lib/outlineOffset'
 import {
   AlignControls,
@@ -83,6 +85,11 @@ export function TransformCard({
     () => getSelectionBounds(selectedNodes),
     [selectedNodes]
   )
+  const { part, movingNodes, resizeSelection } = useSelectionResize(
+    glyph,
+    selectedNodeIds,
+    onMoveSelection
+  )
   const selectedClosedPathIds = useMemo(() => {
     const selectedPathIds = new Set(
       selectedNodeIds.flatMap((selectionKey) => {
@@ -131,12 +138,12 @@ export function TransformCard({
     const updates = buildFieldCommitUpdates(
       field,
       value,
-      selectedNodes,
+      movingNodes,
       bounds,
       origin
     )
     if (updates.length > 0) {
-      onMoveSelection(updates)
+      resizeSelection(updates)
     }
   }
 
@@ -157,7 +164,9 @@ export function TransformCard({
     const typed = focusedField === field ? draftValue : null
     const currentValue = typed ?? boundsValues[field]
     const nextValue = String(parseTransformNumber(currentValue) + delta)
-    setDraftValue(null)
+    if (focusedField === field) {
+      setDraftValue(null)
+    }
     commitField(field, nextValue)
   }
 
@@ -166,7 +175,7 @@ export function TransformCard({
       return
     }
 
-    onMoveSelection(buildMirrorUpdates(selectedNodes, bounds, axis, origin))
+    onMoveSelection(buildMirrorUpdates(movingNodes, bounds, axis, origin))
   }
 
   const applyAlign = (target: AlignTarget) => {
@@ -188,7 +197,7 @@ export function TransformCard({
     }
 
     onMoveSelection(
-      buildRotatedUpdates(selectedNodes, bounds, amount * direction, origin)
+      buildRotatedUpdates(movingNodes, bounds, amount * direction, origin)
     )
   }
 
@@ -206,8 +215,8 @@ export function TransformCard({
     const factor = direction === 1 ? amount / 100 : 100 / amount
     const scaleX = isScaleLocked || axis === 'x' ? factor : 1
     const scaleY = isScaleLocked || axis === 'y' ? factor : 1
-    onMoveSelection(
-      buildScaledUpdates(selectedNodes, bounds, scaleX, scaleY, origin)
+    resizeSelection(
+      buildScaledUpdates(movingNodes, bounds, scaleX, scaleY, origin)
     )
   }
 
@@ -224,7 +233,7 @@ export function TransformCard({
 
     onMoveSelection(
       buildSkewedUpdates(
-        selectedNodes,
+        movingNodes,
         bounds,
         axis === 'x' ? amount * direction : 0,
         axis === 'y' ? amount * direction : 0,
@@ -319,6 +328,7 @@ export function TransformCard({
         <Separator borderColor="muted" />
 
         <Stack gap={3}>
+          <StrokeWeightSwitch blocker={part.blocker} isDisabled={isDisabled} />
           <ScaleActionGroup
             scaleX={actionDrafts.scaleX}
             scaleY={actionDrafts.scaleY}
@@ -422,7 +432,7 @@ export function TransformCard({
                 onClick={() =>
                   onMoveSelection(
                     bounds
-                      ? buildRotatedUpdates(selectedNodes, bounds, 90, origin)
+                      ? buildRotatedUpdates(movingNodes, bounds, 90, origin)
                       : []
                   )
                 }
