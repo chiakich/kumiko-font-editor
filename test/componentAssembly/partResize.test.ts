@@ -161,13 +161,6 @@ describe('resizePart', () => {
     expect(paths[0]!.nodes[0]!.x).toBe(530)
   })
 
-  it('lands on the grid of a high zoom as a whole', () => {
-    const { paths } = resizePart(sun(), scaling(0.713), 10)
-    const bounds = getPathsBounds(paths)!
-    expect([bounds.xMin % 10, bounds.xMax % 10]).toEqual([0, 0])
-    expect(measureStemWidths(paths)).toEqual({ x: 60, y: 30 })
-  })
-
   it('leaves bars at their height when only the width changes', () => {
     // 又-like: a bar above crossing slants, which pull on each other.
     const part = [

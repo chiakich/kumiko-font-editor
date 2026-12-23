@@ -84,18 +84,17 @@ export const scalePaths = (
   }))
 
 // A side that stays put must not be rounded away from a curve's edge.
-const settleSide = (before: number, after: number, step: number) =>
-  Math.abs(after - before) < 0.01 ? before : Math.round(after / step) * step
+const settleSide = (before: number, after: number) =>
+  Math.abs(after - before) < 0.01 ? before : Math.round(after)
 
 const settleBox = (
   before: Rect,
-  { scaleX, scaleY, offsetX, offsetY }: AlignTransform,
-  step: number
+  { scaleX, scaleY, offsetX, offsetY }: AlignTransform
 ): Rect => ({
-  xMin: settleSide(before.xMin, before.xMin * scaleX + offsetX, step),
-  xMax: settleSide(before.xMax, before.xMax * scaleX + offsetX, step),
-  yMin: settleSide(before.yMin, before.yMin * scaleY + offsetY, step),
-  yMax: settleSide(before.yMax, before.yMax * scaleY + offsetY, step),
+  xMin: settleSide(before.xMin, before.xMin * scaleX + offsetX),
+  xMax: settleSide(before.xMax, before.xMax * scaleX + offsetX),
+  yMin: settleSide(before.yMin, before.yMin * scaleY + offsetY),
+  yMax: settleSide(before.yMax, before.yMax * scaleY + offsetY),
 })
 
 // The nodes of whole contours all move, handles that were not selected too.
@@ -143,8 +142,7 @@ const isSameShape = (left: PathData[], right: PathData[]) =>
 
 export const resizePart = (
   paths: PathData[],
-  scaling: AlignTransform,
-  step = 1
+  scaling: AlignTransform
 ): { paths: PathData[]; note: ResizeNote | null } => {
   const plain = scalePaths(paths, scaling)
   const mirror = {
@@ -155,15 +153,11 @@ export const resizePart = (
   }
   const source = scalePaths(paths, mirror)
   const bounds = measurePiece(source)
-  const box = settleBox(
-    bounds,
-    {
-      ...scaling,
-      scaleX: Math.abs(scaling.scaleX),
-      scaleY: Math.abs(scaling.scaleY),
-    },
-    step
-  )
+  const box = settleBox(bounds, {
+    ...scaling,
+    scaleX: Math.abs(scaling.scaleX),
+    scaleY: Math.abs(scaling.scaleY),
+  })
   const hasNewSize =
     Math.abs(box.xMax - box.xMin - bounds.xMax + bounds.xMin) >= 0.5 ||
     Math.abs(box.yMax - box.yMin - bounds.yMax + bounds.yMin) >= 0.5

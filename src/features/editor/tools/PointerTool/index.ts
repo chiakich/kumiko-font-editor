@@ -854,7 +854,7 @@ export class PointerTool extends BaseTool {
       pathSnapshot: this.dragState.pathSnapshot,
     })
     if (this.strokeKeeping) {
-      this.strokeKeeping.show(updates, this.canvasController.magnification)
+      this.strokeKeeping.show(updates)
       return
     }
     for (const update of updates) {

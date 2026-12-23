@@ -4,7 +4,6 @@ import {
   updatePointPosition,
   type MutablePointPath,
 } from '@/features/editor/tools/PointerTool/pathEditing'
-import { getGridSnapStep } from '@/features/editor/tools/PointerTool/snap'
 import type { AlignTransform } from '@/lib/components/componentAssembly'
 import {
   findSelectedPart,
@@ -35,7 +34,6 @@ export class StrokeKeepingDrag {
   private readonly snapshot: Map<number, Point>
   private readonly onRefit: () => void
   private scaling: AlignTransform | null = null
-  private step = 1
   private fit: Fit | null = null
   private nextFitAt = 0
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -89,12 +87,8 @@ export class StrokeKeepingDrag {
       : null
   }
 
-  show(
-    updates: Array<{ index: number; x: number; y: number }>,
-    magnification: number
-  ) {
+  show(updates: Array<{ index: number; x: number; y: number }>) {
     clearTimeout(this.timer)
-    this.step = getGridSnapStep(magnification) || 1
     this.scaling = readScaling(
       updates.map(({ index }) => this.snapshot.get(index)!),
       updates
@@ -127,7 +121,7 @@ export class StrokeKeepingDrag {
     const startedAt = performance.now()
     this.fit = {
       scaling: this.scaling!,
-      ...resizePart(this.part, this.scaling!, this.step),
+      ...resizePart(this.part, this.scaling!),
     }
     const cost = performance.now() - startedAt
     this.nextFitAt =
@@ -158,7 +152,6 @@ export class StrokeKeepingDrag {
           index: this.pointIndices[index]!,
           x,
           y,
-          magnification: 0,
         })
       )
   }

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const clock = vi.hoisted(() => ({ cost: 0 }))
@@ -113,8 +114,9 @@ const setUp = (selected: number[], magnification = 1) => {
   const tool = new PointerTool(canvasController, controller, model)
   const events: Array<ToolEvent | undefined> = []
   let wake = () => {}
-  const eventAt = (x: number, y: number) =>
+  const eventAt = (x: number, y: number, keys: Partial<ToolEvent> = {}) =>
     ({
+      ...keys,
       pageX: x,
       pageY: y,
       preventDefault: () => undefined,
@@ -144,7 +146,8 @@ const setUp = (selected: number[], magnification = 1) => {
       )
       return done
     },
-    move: (x: number, y: number) => push(eventAt(x, y)),
+    move: (x: number, y: number, keys?: Partial<ToolEvent>) =>
+      push(eventAt(x, y, keys)),
     end: () => push(),
   }
 }
@@ -190,12 +193,13 @@ afterEach(() => {
 const drag = async (
   selected: number[],
   to: [number, number],
-  magnification?: number
+  magnification?: number,
+  keys?: Partial<ToolEvent>
 ) => {
   const session = setUp(selected, magnification)
   void session.start(500, 350)
   await session.move(490, 350)
-  await session.move(...to)
+  await session.move(...to, keys)
   await session.end()
   return session
 }
@@ -270,10 +274,23 @@ describe('dragging the selection box with the stroke weight kept', () => {
     expect(resizePart).not.toHaveBeenCalled()
   })
 
-  it('does not round single nodes to the grid of a high zoom', async () => {
+  it('ends at the pointer at a high zoom', async () => {
     await drag(MOUTH, [383, 350], 12)
     const [outer, inner] = pathsNow()
-    expect(getPathsBounds([outer!])!.xMax).toBe(380)
+    expect(getPathsBounds([outer!])!.xMax).toBe(383)
+    expect(measureStemWidths([outer!, inner!])).toEqual({ x: 60, y: 30 })
+  })
+
+  it('keeps the proportions of the box and the stems while Shift is held', async () => {
+    const before = getPathsBounds([PATHS[0]!])!
+    await drag(MOUTH, [380, 350], 1, { shiftKey: true })
+    const [outer, inner] = pathsNow()
+    const after = getPathsBounds([outer!])!
+    expect(after.xMax - after.xMin).toBe(280)
+    expect(after.yMax - after.yMin).toBeCloseTo(
+      (before.yMax - before.yMin) * 0.7,
+      -0.5
+    )
     expect(measureStemWidths([outer!, inner!])).toEqual({ x: 60, y: 30 })
   })
 
