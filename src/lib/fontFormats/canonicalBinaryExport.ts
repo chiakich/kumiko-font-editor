@@ -438,7 +438,9 @@ const nameAxisValues = (styleNames: string[], axis: FontAxis) => {
   const words = styleNames.map(splitStyleName)
   const isOfOtherAxis = (word: string) =>
     words.every((others) => others.includes(word)) &&
-    !(axis.tag === 'wght' && getWeightClassByName(word) !== undefined)
+    (axis.tag !== 'wght' ||
+      isPlainName(word) ||
+      getWeightClassByName(word) === undefined)
   return words.map(
     (own) => own.filter((word) => !isOfOtherAxis(word)).join(' ') || 'Regular'
   )
@@ -447,6 +449,7 @@ const nameAxisValues = (styleNames: string[], axis: FontAxis) => {
 const listTellingWords = (names: string[]) =>
   names
     .flatMap(splitStyleName)
+    .map((word) => word.toLowerCase())
     .filter((word) => !isPlainName(word) && !/^(italic|oblique)$/i.test(word))
     .sort()
     .join(' ')

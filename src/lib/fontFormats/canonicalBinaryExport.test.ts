@@ -187,6 +187,23 @@ describe('deriveStatAxisLabels', () => {
     ])
   })
 
+  it('does not take a width called Normal for a weight', () => {
+    const labels = deriveStatAxisLabels(
+      [weight, width],
+      [
+        instance('Normal Light', { Weight: 400, Width: 100 }),
+        instance('Normal Bold', { Weight: 700, Width: 100 }),
+        instance('Condensed Light', { Weight: 400, Width: 75 }),
+        instance('Condensed bold', { Weight: 700, Width: 75 }),
+      ]
+    )
+    expect(labels.Weight.map(({ name }) => name)).toEqual(['Light', 'Bold'])
+    expect(labels.Width.map(({ name }) => name)).toEqual([
+      'Condensed',
+      'Normal',
+    ])
+  })
+
   it.each([
     [['細體', '粗體', '圓細體', '圓粗體']],
     [['Condensed Light', 'Condensed Bold', 'Light', 'Heavy']],
