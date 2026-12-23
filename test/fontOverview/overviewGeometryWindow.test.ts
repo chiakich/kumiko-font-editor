@@ -3,6 +3,7 @@ import {
   collectOverviewGeometryGlyphIds,
   OVERVIEW_GEOMETRY_PRELOAD_MARGIN,
   OVERVIEW_MAX_RESIDENT_GLYPH_GEOMETRY,
+  snapOverviewRange,
 } from '@/features/fontOverview/utils/overviewGeometryWindow'
 import type { GlyphData } from '@/domain'
 
@@ -58,5 +59,15 @@ describe('overview geometry window', () => {
     expect(OVERVIEW_GEOMETRY_PRELOAD_MARGIN).toBe(48)
     expect(OVERVIEW_MAX_RESIDENT_GLYPH_GEOMETRY).toBe(480)
     expect(OVERVIEW_MAX_RESIDENT_GLYPH_GEOMETRY).toBeLessThan(800)
+  })
+
+  it('keeps the same window while a few rows scroll by', () => {
+    const window = snapOverviewRange({ startIndex: 50, endIndex: 90 })
+    expect(window).toEqual({ startIndex: 48, endIndex: 95 })
+    expect(snapOverviewRange({ startIndex: 60, endIndex: 95 })).toEqual(window)
+    expect(snapOverviewRange({ startIndex: 60, endIndex: 96 })).toEqual({
+      startIndex: 48,
+      endIndex: 119,
+    })
   })
 })

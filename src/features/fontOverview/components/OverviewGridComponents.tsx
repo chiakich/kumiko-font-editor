@@ -1,4 +1,4 @@
-import { Grid, Box } from '@chakra-ui/react'
+import { Grid } from '@chakra-ui/react'
 import { forwardRef, type HTMLAttributes } from 'react'
 
 export const OverviewGridList = forwardRef<
@@ -18,5 +18,5 @@ export const OverviewGridList = forwardRef<
 OverviewGridList.displayName = 'OverviewGridList'
 
 export function OverviewGridItem(props: HTMLAttributes<HTMLDivElement>) {
-  return <Box {...props} />
+  return <div {...props} />
 }

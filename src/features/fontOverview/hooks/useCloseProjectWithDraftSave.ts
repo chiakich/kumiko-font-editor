@@ -13,7 +13,6 @@ export function useCloseProjectWithDraftSave() {
   const isDirty = useStore((state) => state.isDirty)
   const projectId = useStore((state) => state.projectId)
   const projectTitle = useStore((state) => state.projectTitle)
-  const fontData = useStore((state) => state.fontData)
   const [isClosingProject, setIsClosingProject] = useState(false)
 
   const closeProject = useCallback(async () => {
@@ -26,7 +25,7 @@ export function useCloseProjectWithDraftSave() {
       return
     }
 
-    if (!fontData || !projectId || !projectTitle) {
+    if (!useStore.getState().fontData || !projectId || !projectTitle) {
       closeProjectState()
       return
     }
@@ -68,7 +67,6 @@ export function useCloseProjectWithDraftSave() {
     }
   }, [
     closeProjectState,
-    fontData,
     isClosingProject,
     isDirty,
     persistenceError,

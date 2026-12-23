@@ -18,7 +18,6 @@ export function useOverviewGridPersistence({
     (state) => state.overviewGridState
   ) as GridStateSnapshot | null
   const setOverviewGridState = useStore((state) => state.setOverviewGridState)
-  const overviewTopGlyphId = useStore((state) => state.overviewTopGlyphId)
   const setOverviewTopGlyphId = useStore((state) => state.setOverviewTopGlyphId)
   const gridRef = useRef<VirtuosoGridHandle | null>(null)
   const pendingOverviewGridStateRef = useRef<GridStateSnapshot | null>(
@@ -76,7 +75,6 @@ export function useOverviewGridPersistence({
     handleGridRangeChange,
     handleGridStateChange,
     overviewGridState,
-    overviewTopGlyphId,
     resetGridState,
     savePendingGridState,
   }

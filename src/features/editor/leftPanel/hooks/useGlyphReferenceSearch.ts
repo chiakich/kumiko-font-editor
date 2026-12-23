@@ -47,10 +47,6 @@ interface StableModel<T> {
 
 const STABLE_MODEL_CACHE_LIMIT = 24
 
-const projectGlyphSummaryCache = new Map<
-  string,
-  StableModel<ProjectGlyphSummary>
->()
 const partFitGlyphCache = new Map<string, StableModel<GlyphData>>()
 
 const cacheStableModel = <T>(
@@ -70,6 +66,42 @@ const cacheStableModel = <T>(
     }
   }
   return model
+}
+
+const glyphSummaries = new WeakMap<GlyphData, ProjectGlyphSummary>()
+let lastSummaries: ProjectGlyphSummary[] = []
+
+const summarizeGlyph = (glyph: GlyphData) => {
+  let summary = glyphSummaries.get(glyph)
+  if (!summary) {
+    summary = {
+      id: glyph.id,
+      name: glyph.name,
+      unicode: getPrimaryGlyphUnicode(glyph),
+    }
+    glyphSummaries.set(glyph, summary)
+  }
+  return summary
+}
+
+// The same list while only outlines change, so the search does not run again.
+const summarizeProjectGlyphs = (glyphs: GlyphData[]) => {
+  const summaries = glyphs.map(summarizeGlyph)
+  const isUnchanged =
+    summaries.length === lastSummaries.length &&
+    summaries.every((summary, index) => {
+      const last = lastSummaries[index]!
+      return (
+        summary === last ||
+        (summary.id === last.id &&
+          summary.name === last.name &&
+          summary.unicode === last.unicode)
+      )
+    })
+  if (!isUnchanged) {
+    lastSummaries = summaries
+  }
+  return lastSummaries
 }
 
 interface UseGlyphReferenceSearchOptions {
@@ -100,23 +132,10 @@ export function useGlyphReferenceSearch({
     [glyphs, isCjkGlyph, selectedGlyph]
   )
 
-  const projectGlyphSummaries = useMemo(() => {
-    const items: ProjectGlyphSummary[] = glyphs.map((glyph) => ({
-      id: glyph.id,
-      name: glyph.name,
-      unicode: getPrimaryGlyphUnicode(glyph),
-    }))
-    return cacheStableModel(projectGlyphSummaryCache, {
-      key: items
-        .map((glyph) =>
-          [glyph.id, glyph.name, glyph.unicode ?? ''].join(
-            GLYPH_SUMMARY_KEY_SEPARATOR
-          )
-        )
-        .join(GLYPH_SUMMARY_ITEM_SEPARATOR),
-      items,
-    }).items
-  }, [glyphs])
+  const projectGlyphSummaries = useMemo(
+    () => summarizeProjectGlyphs(glyphs),
+    [glyphs]
+  )
 
   const unsortedResultGlyphs = useMemo(
     () =>

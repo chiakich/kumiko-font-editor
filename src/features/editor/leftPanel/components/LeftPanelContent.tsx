@@ -1,5 +1,5 @@
 import { HStack, Stack, Text, VStack, Separator } from '@chakra-ui/react'
-import { useCallback, useEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import type { ListRange } from 'react-virtuoso'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
@@ -8,6 +8,7 @@ import { useStore } from '@/store'
 import { ComponentSearchSection } from '@/features/editor/leftPanel/components/ComponentSearchSection'
 import { GlyphPreviewCard } from '@/features/editor/leftPanel/components/GlyphPreviewCard'
 import { GlyphPreviewStrip } from '@/features/editor/leftPanel/components/GlyphPreviewStrip'
+import { getPreviewGlyphMap } from '@/features/editor/leftPanel/utils/previewGlyphMap'
 import { LeftPanelHeader } from '@/features/editor/leftPanel/components/LeftPanelHeader'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
 import { useGlyphReferenceSearch } from '@/features/editor/leftPanel/hooks/useGlyphReferenceSearch'
@@ -18,7 +19,7 @@ interface LeftPanelContentProps {
   selectedGlyph: GlyphData | null
 }
 
-export function LeftPanelContent({
+export const LeftPanelContent = memo(function LeftPanelContent({
   glyphMap,
   glyphs,
   selectedGlyph,
@@ -145,7 +146,10 @@ export function LeftPanelContent({
           onRangeChange={handleStripRangeChange}
         />
 
-        <GlyphPreviewCard glyph={previewGlyph} glyphMap={glyphMap} />
+        <GlyphPreviewCard
+          glyph={previewGlyph}
+          glyphMap={getPreviewGlyphMap(previewGlyph, glyphMap)}
+        />
       </Stack>
       {searchState.error ? (
         <Text mt={3} fontSize="sm" color="destructive">
@@ -154,4 +158,4 @@ export function LeftPanelContent({
       ) : null}
     </>
   )
-}
+})

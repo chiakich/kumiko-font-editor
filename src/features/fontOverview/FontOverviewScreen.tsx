@@ -5,19 +5,17 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type MouseEvent,
 } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { ListRange } from 'react-virtuoso'
 import type { GlyphData, KumikoColor } from '@/domain'
 import { useStore } from '@/store'
+import { getGlyphMapIndex } from '@/store/glyphMapIndex'
 import { WorkspaceLayout } from '@/features/common/workspaceLayout/WorkspaceLayout'
 import type { WorkspacePane } from '@/features/common/workspaceLayout/workspacePane'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
-import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
 import {
   buildGlyphPreviewData,
@@ -26,7 +24,6 @@ import {
 import { setEditorViewTransitionLandingGlyphId } from '@/features/common/viewTransition/editorViewTransitionLandingStore'
 import { setPendingEditorViewportRect } from '@/features/common/viewTransition/pendingEditorViewport'
 import { preloadEditorLayout } from '@/features/common/viewTransition/preloadEditorLayout'
-import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { AddGlyphModal } from '@/features/fontOverview/components/AddGlyphModal'
 import { shouldIgnoreGlobalShortcut } from '@/features/common/keyboardShortcutTargets'
 import {
@@ -40,15 +37,10 @@ import { useAddGlyphsFlow } from '@/features/fontOverview/hooks/useAddGlyphsFlow
 import { useCloseProjectWithDraftSave } from '@/features/fontOverview/hooks/useCloseProjectWithDraftSave'
 import { useHistoryShortcuts } from '@/features/fontOverview/hooks/useHistoryShortcuts'
 import { useOverviewGridPersistence } from '@/features/fontOverview/hooks/useOverviewGridPersistence'
-import { useOverviewGlyphPreviews } from '@/features/fontOverview/hooks/useOverviewGlyphPreviews'
+import { useGlyphGeometryLoader } from '@/features/fontOverview/hooks/useGlyphGeometryLoader'
 import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
 import { useOverviewSelection } from '@/features/fontOverview/hooks/useOverviewSelection'
 import { consumeAddGlyphModalForNewProject } from '@/features/common/navigation/newProjectIntent'
-import {
-  collectOverviewGeometryGlyphIds,
-  collectUnloadedOverviewGeometryGlyphIds,
-  OVERVIEW_MAX_RESIDENT_GLYPH_GEOMETRY,
-} from '@/features/fontOverview/utils/overviewGeometryWindow'
 import {
   buildOverviewGridZoomLayout,
   clampOverviewGridSizePx,
@@ -65,6 +57,17 @@ import {
 } from '@/features/fontOverview/utils/overviewGridZoom'
 
 const OVERVIEW_GRID_SIZE_INPUT_DEBOUNCE_MS = 250
+
+const getSharedGlyphColor = (
+  glyphIds: string[],
+  glyphMap: Record<string, GlyphData>
+): OverviewGlyphContextMenuColor => {
+  const glyphs = glyphIds.flatMap((glyphId) => glyphMap[glyphId] ?? [])
+  const firstColor = glyphs[0]?.color ?? null
+  return glyphs.every((glyph) => areKumikoColorsEqual(glyph.color, firstColor))
+    ? firstColor
+    : 'mixed'
+}
 
 export function FontOverviewScreen() {
   useHistoryShortcuts()
@@ -84,10 +87,6 @@ export function FontOverviewScreen() {
   const [transitioningGlyphId, setTransitioningGlyphId] = useState<
     string | null
   >(null)
-  const [overviewPreviewWindow, setOverviewPreviewWindow] = useState<{
-    glyphIds: string[]
-    sectionId: string
-  } | null>(null)
   const [glyphContextMenu, setGlyphContextMenu] = useState<{
     glyphIds: string[]
     insertAfterGlyphId: string
@@ -108,18 +107,16 @@ export function FontOverviewScreen() {
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
   const projectId = useStore((state) => state.projectId)
   const projectTitle = useStore((state) => state.projectTitle)
-  const fontData = useStore((state) => state.fontData)
+  const totalGlyphCount = useStore((state) =>
+    state.fontData ? getGlyphMapIndex(state.fontData.glyphs).count : 0
+  )
   const glyphEditTimes = useStore((state) => state.glyphEditTimes)
   const selectedSectionId = useStore((state) => state.overviewSectionId)
   const setOverviewSectionId = useStore((state) => state.setOverviewSectionId)
-  const hydrateGlyphGeometry = useStore((state) => state.hydrateGlyphGeometry)
   const pasteGlyphCopies = useStore((state) => state.pasteGlyphCopies)
   const setGlyphColor = useStore((state) => state.setGlyphColor)
   const activeMasterId = useStore((state) => state.activeMasterId)
-  const loadingGlyphGeometryPromisesRef = useRef(
-    new Map<string, Promise<GlyphData[]>>()
-  )
-  const overviewGeometryRequestIdRef = useRef(0)
+  const ensureGlyphGeometryLoaded = useGlyphGeometryLoader()
 
   const { closeProject, isClosingProject } = useCloseProjectWithDraftSave()
   const {
@@ -140,7 +137,6 @@ export function FontOverviewScreen() {
     handleGridRangeChange,
     handleGridStateChange,
     overviewGridState,
-    overviewTopGlyphId,
     resetGridState,
     savePendingGridState,
   } = useOverviewGridPersistence({ activeGlyphs: activeSection.glyphs })
@@ -160,7 +156,6 @@ export function FontOverviewScreen() {
 
   const selectedGlyph =
     overviewGlyphs.find((glyph) => glyph.id === selectedGlyphId) ?? null
-  const glyphMap = useMemo(() => fontData?.glyphs ?? {}, [fontData?.glyphs])
   const selectedActiveGlyphIds = useMemo(
     () =>
       activeSection.glyphs
@@ -168,55 +163,18 @@ export function FontOverviewScreen() {
         .filter((glyphId) => selectedGlyphIdSet.has(glyphId)),
     [activeSection.glyphs, selectedGlyphIdSet]
   )
-  const glyphContextMenuGlyphs = useMemo(
-    () =>
-      glyphContextMenu?.glyphIds
-        .map((glyphId) => glyphMap[glyphId])
-        .filter((glyph): glyph is GlyphData => Boolean(glyph)) ?? [],
-    [glyphContextMenu, glyphMap]
-  )
-  const glyphContextMenuColor = useMemo<OverviewGlyphContextMenuColor>(() => {
-    if (glyphContextMenuGlyphs.length === 0) {
-      return null
-    }
-
-    const firstColor = glyphContextMenuGlyphs[0].color ?? null
-    return glyphContextMenuGlyphs.every((glyph) =>
-      areKumikoColorsEqual(glyph.color, firstColor)
+  const glyphContextMenuColor = useStore((state) =>
+    getSharedGlyphColor(
+      glyphContextMenu?.glyphIds ?? [],
+      state.fontData?.glyphs ?? {}
     )
-      ? firstColor
-      : 'mixed'
-  }, [glyphContextMenuGlyphs])
+  )
   const overviewGridZoom = useMemo(
     () => buildOverviewGridZoomLayout(overviewGridSizePx),
     [overviewGridSizePx]
   )
   const canZoomIn = overviewGridSizePx < MAX_OVERVIEW_GRID_SIZE_PX
   const canZoomOut = overviewGridSizePx > MIN_OVERVIEW_GRID_SIZE_PX
-  const overviewPreviewGlyphIds = useMemo(() => {
-    if (overviewPreviewWindow?.sectionId === activeSection.id) {
-      return overviewPreviewWindow.glyphIds
-    }
-    return collectOverviewGeometryGlyphIds(activeSection.glyphs, {
-      startIndex: 0,
-      endIndex: 0,
-    })
-  }, [activeSection.glyphs, activeSection.id, overviewPreviewWindow])
-  const unloadedOverviewPreviewGlyphIds = useMemo(
-    () =>
-      collectUnloadedOverviewGeometryGlyphIds(
-        overviewPreviewGlyphIds,
-        glyphMap
-      ),
-    [glyphMap, overviewPreviewGlyphIds]
-  )
-  const overviewGlyphPreviews = useOverviewGlyphPreviews({
-    activeMasterId,
-    glyphEditTimes,
-    glyphIds: overviewPreviewGlyphIds,
-    glyphMap,
-    unitsPerEm: fontData?.unitsPerEm,
-  })
   const {
     addGlyphNames,
     addGlyphsFromInput,
@@ -226,8 +184,6 @@ export function FontOverviewScreen() {
     openAddGlyphModal,
     setGlyphInputValue,
   } = useAddGlyphsFlow({
-    fontData,
-    glyphMap,
     onGlyphsAdded: selectAddedGlyphs,
   })
 
@@ -237,141 +193,12 @@ export function FontOverviewScreen() {
     }
   }, [openAddGlyphModal, projectId])
 
-  const getEditorTextForGlyphIds = useCallback(
-    (glyphIds: string[]) =>
-      glyphIds
-        .map((glyphId) => {
-          return getGlyphUnicodeChar(glyphMap[glyphId]) ?? ''
-        })
-        .join(''),
-    [glyphMap]
-  )
-
-  const ensureGlyphGeometryLoaded = useCallback(
-    async (
-      glyphIds: string[],
-      options: {
-        maxLoadedGlyphs?: number
-        shouldHydrate?: () => boolean
-      } = {}
-    ) => {
-      const currentState = useStore.getState()
-      const currentProjectId = currentState.projectId
-      const currentGlyphMap = currentState.fontData?.glyphs
-      if (!currentProjectId || !currentGlyphMap) {
-        return
-      }
-      const pendingLoads: Promise<GlyphData[]>[] = []
-      const missingGlyphIds = collectUnloadedOverviewGeometryGlyphIds(
-        [...new Set(glyphIds)],
-        currentGlyphMap
-      ).filter((glyphId) => {
-        const pendingLoad = loadingGlyphGeometryPromisesRef.current.get(glyphId)
-        if (pendingLoad) {
-          pendingLoads.push(pendingLoad)
-          return false
-        }
-        return true
-      })
-      const loadPromises = [...new Set(pendingLoads)]
-
-      if (missingGlyphIds.length > 0) {
-        const loadPromise = (async () => {
-          const latestState = useStore.getState()
-          const latestGlyphMap =
-            latestState.projectId === currentProjectId
-              ? (latestState.fontData?.glyphs ?? {})
-              : {}
-          const loadedGlyphIds = Object.values(latestGlyphMap)
-            .filter(isGlyphGeometryLoaded)
-            .map((glyph) => glyph.id)
-          return loadProjectGlyphGeometryClosure(
-            currentProjectId,
-            missingGlyphIds,
-            { loadedGlyphIds }
-          )
-        })().finally(() => {
-          for (const glyphId of missingGlyphIds) {
-            loadingGlyphGeometryPromisesRef.current.delete(glyphId)
-          }
-        })
-        for (const glyphId of missingGlyphIds) {
-          loadingGlyphGeometryPromisesRef.current.set(glyphId, loadPromise)
-        }
-        loadPromises.push(loadPromise)
-      }
-
-      if (loadPromises.length === 0) {
-        return
-      }
-
-      const loadedGlyphs = (await Promise.all(loadPromises)).flat()
-      if (useStore.getState().projectId !== currentProjectId) {
-        return
-      }
-      if (options.shouldHydrate && !options.shouldHydrate()) {
-        return
-      }
-      hydrateGlyphGeometry(
-        loadedGlyphs,
-        options.maxLoadedGlyphs
-          ? { geometryOnly: true, maxLoadedGlyphs: options.maxLoadedGlyphs }
-          : { geometryOnly: true }
-      )
-    },
-    [hydrateGlyphGeometry]
-  )
-
-  useEffect(() => {
-    if (unloadedOverviewPreviewGlyphIds.length === 0) {
-      return
-    }
-
-    overviewGeometryRequestIdRef.current += 1
-    const requestId = overviewGeometryRequestIdRef.current
-    void ensureGlyphGeometryLoaded(overviewPreviewGlyphIds, {
-      maxLoadedGlyphs: OVERVIEW_MAX_RESIDENT_GLYPH_GEOMETRY,
-      shouldHydrate: () => overviewGeometryRequestIdRef.current === requestId,
-    })
-  }, [
-    ensureGlyphGeometryLoaded,
-    overviewPreviewGlyphIds,
-    unloadedOverviewPreviewGlyphIds,
-  ])
-
-  const handleRangeChange = useCallback(
-    (range: ListRange) => {
-      handleGridRangeChange(range)
-      overviewGeometryRequestIdRef.current += 1
-      const requestId = overviewGeometryRequestIdRef.current
-      const glyphIds = collectOverviewGeometryGlyphIds(
-        activeSection.glyphs,
-        range
-      )
-      setOverviewPreviewWindow((current) => {
-        if (
-          current?.sectionId === activeSection.id &&
-          current.glyphIds.length === glyphIds.length &&
-          current.glyphIds.every(
-            (glyphId, index) => glyphId === glyphIds[index]
-          )
-        ) {
-          return current
-        }
-        return { glyphIds, sectionId: activeSection.id }
-      })
-      void ensureGlyphGeometryLoaded(glyphIds, {
-        maxLoadedGlyphs: OVERVIEW_MAX_RESIDENT_GLYPH_GEOMETRY,
-        shouldHydrate: () => overviewGeometryRequestIdRef.current === requestId,
-      })
-    },
-    [
-      activeSection.glyphs,
-      activeSection.id,
-      ensureGlyphGeometryLoaded,
-      handleGridRangeChange,
-    ]
-  )
+  const getEditorTextForGlyphIds = useCallback((glyphIds: string[]) => {
+    const glyphMap = useStore.getState().fontData?.glyphs ?? {}
+    return glyphIds
+      .map((glyphId) => getGlyphUnicodeChar(glyphMap[glyphId]) ?? '')
+      .join('')
+  }, [])
 
   const handleSectionSelect = (sectionId: string) => {
     setActivePane('center')
@@ -713,13 +540,13 @@ export function FontOverviewScreen() {
 
       // Store the preview's font-space Rect so the canvas uses the same
       // viewport region on first render, aligning the glyph with the SVG preview.
-      const targetGlyph = useStore.getState().fontData?.glyphs[glyphId]
-      const unitsPerEm = useStore.getState().fontData?.unitsPerEm ?? 1000
-      if (targetGlyph) {
+      const { fontData } = useStore.getState()
+      const targetGlyph = fontData?.glyphs[glyphId]
+      if (fontData && targetGlyph) {
         const preview = buildGlyphPreviewData(
           targetGlyph,
-          glyphMap,
-          unitsPerEm,
+          fontData.glyphs,
+          fontData.unitsPerEm ?? 1000,
           activeMasterId
         )
         setPendingEditorViewportRect(buildGlyphPreviewFontRect(preview))
@@ -750,7 +577,6 @@ export function FontOverviewScreen() {
       activeSection.glyphs,
       activeMasterId,
       getEditorTextForGlyphIds,
-      glyphMap,
       overviewSelectedGlyphIds,
       savePendingGridState,
       selectedGlyphId,
@@ -776,7 +602,7 @@ export function FontOverviewScreen() {
               projectTitle={projectTitle}
               selectedSectionId={selectedSectionId}
               isClosingProject={isClosingProject}
-              totalGlyphCount={Object.keys(glyphMap).length}
+              totalGlyphCount={totalGlyphCount}
               treeNodes={treeNodes}
               visibleGlyphCount={overviewGlyphs.length}
               onCloseProject={closeProject}
@@ -794,10 +620,8 @@ export function FontOverviewScreen() {
             <OverviewContent
               activeSection={activeSection}
               gridRef={gridRef}
-              glyphPreviews={overviewGlyphPreviews}
               restoreSnapshot={overviewGridState}
               selectedGlyphIds={selectedGlyphIdSet}
-              topGlyphId={overviewTopGlyphId}
               transitioningGlyphId={transitioningGlyphId}
               primaryGlyph={selectedGlyph}
               visibleSections={visibleSections}
@@ -813,7 +637,8 @@ export function FontOverviewScreen() {
               onZoomSizeInputChange={handleOverviewGridSizeInputChange}
               onZoomIn={handleOverviewZoomIn}
               onZoomOut={handleOverviewZoomOut}
-              onRangeChange={handleRangeChange}
+              onLoadGlyphGeometry={ensureGlyphGeometryLoaded}
+              onRangeChange={handleGridRangeChange}
               onSelectGlyph={handleGlyphSelect}
             />
           ),
@@ -835,7 +660,6 @@ export function FontOverviewScreen() {
       />
 
       <AddGlyphModal
-        glyphMap={glyphMap}
         inputValue={glyphInputValue}
         isOpen={isAddingGlyphs}
         onClose={closeAddGlyphModal}

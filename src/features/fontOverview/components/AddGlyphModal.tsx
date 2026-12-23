@@ -22,7 +22,6 @@ import {
   type GlyphPackageSelection,
 } from '@/features/fontOverview/components/GlyphPackagePicker'
 import { glyphNameToDisplayCharacter } from '@/features/fontOverview/utils/glyphPackageDisplay'
-import type { GlyphData } from '@/domain'
 import { useTranslation } from 'react-i18next'
 
 const emptyPackageSelection: GlyphPackageSelection = {
@@ -34,7 +33,6 @@ const emptyPackageSelection: GlyphPackageSelection = {
 }
 
 interface AddGlyphModalProps {
-  glyphMap: Record<string, GlyphData>
   inputValue: string
   isOpen: boolean
   onClose: () => void
@@ -44,7 +42,6 @@ interface AddGlyphModalProps {
 }
 
 export function AddGlyphModal({
-  glyphMap,
   inputValue,
   isOpen,
   onClose,
@@ -129,7 +126,6 @@ export function AddGlyphModal({
                   <SlidingTabsContentGroup h="100%" mt={0}>
                     <Tabs.Content value="0" p={0} h="100%" overflow="auto">
                       <GlyphPackagePicker
-                        glyphMap={glyphMap}
                         onSelectionChange={setPackageSelection}
                       />
                     </Tabs.Content>

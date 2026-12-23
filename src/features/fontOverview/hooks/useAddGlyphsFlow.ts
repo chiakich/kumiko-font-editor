@@ -10,20 +10,13 @@ import {
   hasGlyphCandidate,
 } from '@/features/fontOverview/utils/glyphLookup'
 import { getGlyphNameInfoMap } from '@/lib/glyph/glyphNameInfo'
-import type { FontData, GlyphData } from '@/domain'
 import { useStore } from '@/store'
 
 interface UseAddGlyphsFlowOptions {
-  fontData: FontData | null
-  glyphMap: Record<string, GlyphData>
   onGlyphsAdded: (glyphIds: string[]) => void
 }
 
-export function useAddGlyphsFlow({
-  fontData,
-  glyphMap,
-  onGlyphsAdded,
-}: UseAddGlyphsFlowOptions) {
+export function useAddGlyphsFlow({ onGlyphsAdded }: UseAddGlyphsFlowOptions) {
   const { t } = useTranslation()
   const addGlyphs = useStore((state) => state.addGlyphs)
   const [isAddingGlyphs, setIsAddingGlyphs] = useState(false)
@@ -52,8 +45,9 @@ export function useAddGlyphsFlow({
       return
     }
 
+    const { fontData } = useStore.getState()
     const defaultCjkWidth = fontData?.unitsPerEm ?? 1000
-    const existingGlyphKeys = getExistingGlyphLookupKeys(glyphMap)
+    const existingGlyphKeys = getExistingGlyphLookupKeys(fontData?.glyphs ?? {})
     const missingCandidates = candidates
       .filter((candidate) => !hasGlyphCandidate(existingGlyphKeys, candidate))
       .map((candidate) => {

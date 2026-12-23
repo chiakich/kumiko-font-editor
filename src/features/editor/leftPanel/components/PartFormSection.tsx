@@ -44,8 +44,14 @@ interface PartFormSectionProps {
   glyph: GlyphData
 }
 
-export function PartFormSection({ component, glyph }: PartFormSectionProps) {
+export function PartFormSection({
+  component,
+  glyph: shownGlyph,
+}: PartFormSectionProps) {
   const { t } = useTranslation()
+  // The panel may be an edit behind, which replacing a part would undo.
+  const glyph =
+    useStore((state) => state.fontData?.glyphs[shownGlyph.id]) ?? shownGlyph
   const part = usePartForms(glyph, component)
   const [batchSource, setBatchSource] = useState<PartBatchSource | null>(null)
   const glyphMap = useStore((state) => state.fontData?.glyphs)

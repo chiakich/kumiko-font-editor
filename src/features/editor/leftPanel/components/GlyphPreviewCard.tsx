@@ -1,4 +1,5 @@
 import { Box, Button, HStack, Text, VStack } from '@chakra-ui/react'
+import { memo } from 'react'
 import { GlyphReadonlyReference } from '@/features/editor/leftPanel/components/GlyphReadonlyReference'
 import type { GlyphData } from '@/domain'
 import { useStore } from '@/store'
@@ -9,7 +10,10 @@ interface GlyphPreviewCardProps {
   glyphMap: Record<string, GlyphData>
 }
 
-export function GlyphPreviewCard({ glyph, glyphMap }: GlyphPreviewCardProps) {
+export const GlyphPreviewCard = memo(function GlyphPreviewCard({
+  glyph,
+  glyphMap,
+}: GlyphPreviewCardProps) {
   const { t } = useTranslation()
   const addGlyphToEditor = useStore((state) => state.addGlyphToEditor)
 
@@ -50,4 +54,4 @@ export function GlyphPreviewCard({ glyph, glyphMap }: GlyphPreviewCardProps) {
       </VStack>
     </Box>
   )
-}
+})

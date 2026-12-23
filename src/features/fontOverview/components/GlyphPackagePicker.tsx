@@ -27,12 +27,14 @@ import {
 } from '@/features/fontOverview/hooks/useGlyphPackageSelection'
 import type { CharsetCoverage } from '@/lib/charsetCoverage'
 import type { GlyphData } from '@/domain'
+import { useStore } from '@/store'
 import { useTranslation } from 'react-i18next'
 
 export type { GlyphPackageSelection } from '@/features/fontOverview/hooks/useGlyphPackageSelection'
 
+const NO_GLYPHS: Record<string, GlyphData> = {}
+
 interface GlyphPackagePickerProps {
-  glyphMap: Record<string, GlyphData>
   onSelectionChange: (selection: GlyphPackageSelection) => void
 }
 
@@ -392,9 +394,9 @@ export function GlyphPackageSelectionSummary({
 }
 
 export function GlyphPackagePicker({
-  glyphMap,
   onSelectionChange,
 }: GlyphPackagePickerProps) {
+  const glyphMap = useStore((state) => state.fontData?.glyphs) ?? NO_GLYPHS
   const [activeGroupId, setActiveGroupId] = useState<GlyphPackageGroup>(
     firstDefaultGlyphPackageGroupId
   )
