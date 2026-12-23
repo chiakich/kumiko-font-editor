@@ -664,6 +664,11 @@ export const buildPathActions = (set: ImmerSet) => ({
 
   revertOtherMasters: () => set(revertOtherMasters),
 
+  forgetMasterEdit: () =>
+    set((state) => {
+      state.masterEdit = null
+    }),
+
   repairMasters: (glyphId: string) => {
     let repair: MasterRepair | null = null
     set((state) => {

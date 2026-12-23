@@ -1,14 +1,18 @@
 import { original } from 'immer'
-import type { GlyphLayerData, PathData } from '@/domain'
+import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { recomputeGlyphSidebearings } from '@/domain/glyphGeometry'
 import { getGlyphLayer } from '@/domain/glyphLayer'
-import { listFittingLayers, listMastersTogether } from '@/font/fittingLayers'
+import { listOtherMasters, listMastersTogether } from '@/font/fittingLayers'
 import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { followEdit } from '@/lib/masters/followEdit'
-import { alignPathsTo, planMasterRepair } from '@/lib/masters/repairMasters'
+import {
+  alignPathsTo,
+  doPathsMatch,
+  planMasterRepair,
+} from '@/lib/masters/repairMasters'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { markGlyphDirty } from '@/store/dirtyState'
-import type { GlobalState } from '@/store/types'
+import type { GlobalState, MasterEdit } from '@/store/types'
 
 interface EditPathsOptions {
   isOnlyHere?: boolean
@@ -51,45 +55,90 @@ export const editPaths = (
   const others =
     isOnlyHere || !getKeepsMastersAlike()
       ? []
-      : listFittingLayers(fontData, glyph, layer).filter(
-          // Not where the points that match belong to different places.
-          (other) => alignPathsTo(layer, other) === other.paths
-        )
+      : listOtherMasters(fontData, glyph, layer)
   const edited = { ...layer, paths: after }
-  const followed = others.flatMap((other) => {
+  const follow = (other: GlyphLayerData) => {
+    if (
+      !haveCompatiblePaths(layer, other) ||
+      !doPathsMatch(layer.paths, other.paths)
+    ) {
+      return null
+    }
     const paths = followEdit(layer.paths, other.paths, (lent) =>
       edit(lent, false)
     )
-    if (!paths) return []
-    const result = { ...other, paths }
-    const settled = mustMatchShape
-      ? alignPathsTo(edited, result)
-      : haveCompatiblePaths(edited, result) && paths
-    return settled
-      ? [{ id: other.id, before: other.paths, after: settled }]
-      : []
-  })
-  for (const { id, after: paths } of followed) {
-    recomputeGlyphSidebearings(writePaths(state, glyphId, id, paths))
+    const result = paths && { ...other, paths }
+    if (!result || !mustMatchShape) {
+      return result && haveCompatiblePaths(edited, result) ? paths : null
+    }
+    return alignPathsTo(edited, result)
   }
-  state.masterEdit = followed.length > 0 ? { glyphId, layers: followed } : null
+  const followed: MasterEdit['layers'] = []
+  const missedIds: string[] = []
+  for (const other of others) {
+    const paths = follow(other)
+    if (paths) {
+      followed.push({ id: other.id, before: other.paths, after: paths })
+      recomputeGlyphSidebearings(writePaths(state, glyphId, other.id, paths))
+    } else {
+      missedIds.push(other.id)
+    }
+  }
+  if (others.length > 0) {
+    const last = original(state)!.masterEdit
+    const earlier =
+      last && isStillOpen(last, glyph) ? listUnchanged(last, glyph) : []
+    const beforeAll = new Map(earlier.map((entry) => [entry.id, entry]))
+    for (const entry of followed) {
+      const { before } = beforeAll.get(entry.id) ?? entry
+      beforeAll.set(entry.id, { ...entry, before })
+    }
+    state.masterEdit = {
+      glyphId,
+      openLayerId: layer.id,
+      layers: [...beforeAll.values()],
+      missedIds,
+    }
+  }
   markGlyphDirty(state, glyphId)
   return writePaths(state, glyphId, layer.id, after)
 }
 
-// Takes the last edit back where the open layer does not show it.
+const isStillOpen = (edit: MasterEdit, glyph: GlyphData) =>
+  edit.glyphId === glyph.id &&
+  edit.openLayerId === getGlyphLayer(glyph, null)?.id
+
+const listUnchanged = ({ layers }: MasterEdit, glyph: GlyphData) =>
+  layers.filter(({ id, after }) => glyph.layers?.[id]?.paths === after)
+
+// The masters that a revert would change.
+export const listRevertible = ({
+  fontData,
+  masterEdit,
+}: Pick<GlobalState, 'fontData' | 'masterEdit'>) => {
+  const glyph = fontData?.glyphs[masterEdit?.glyphId ?? '']
+  return masterEdit && glyph && isStillOpen(masterEdit, glyph)
+    ? listUnchanged(masterEdit, glyph)
+    : []
+}
+
 export const revertOtherMasters = (state: GlobalState) => {
-  const edit = original(state)!.masterEdit
-  const layers = original(state)!.fontData?.glyphs[edit?.glyphId ?? '']?.layers
-  const unchanged = edit?.layers.filter(
-    ({ id, after }) => layers?.[id]?.paths === after
-  )
+  const before = original(state)!
+  const layers = listRevertible(before)
+  const { glyphId, openLayerId } = before.masterEdit ?? {}
   state.masterEdit = null
-  if (!edit || !unchanged?.length) return
-  for (const { id, before } of unchanged) {
-    recomputeGlyphSidebearings(writePaths(state, edit.glyphId, id, before))
+  if (!glyphId || !openLayerId || layers.length === 0) return
+  for (const entry of layers) {
+    recomputeGlyphSidebearings(
+      writePaths(state, glyphId, entry.id, entry.before)
+    )
   }
-  markGlyphDirty(state, edit.glyphId)
+  // An undo shows a layer that changed, which should be the one now open.
+  const glyph = state.fontData!.glyphs[glyphId]!
+  glyph.layers![openLayerId] = {
+    ...before.fontData!.glyphs[glyphId]!.layers![openLayerId]!,
+  }
+  markGlyphDirty(state, glyphId)
 }
 
 export const repairMasters = (state: GlobalState, glyphId: string) => {

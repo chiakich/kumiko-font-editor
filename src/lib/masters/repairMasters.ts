@@ -3,8 +3,10 @@ import { generateId } from '@/domain/glyphGeometry'
 import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { writeContour, type Contour } from '@/lib/curves/contour'
 import { assignRows } from '@/lib/masters/assign'
+import { isFilledAlike } from '@/lib/masters/filledShape'
 import {
   fitContour,
+  haveMatchingPoints,
   meetKinds,
   readOwnContour,
   reverseContour,
@@ -31,6 +33,8 @@ export interface MasterRepair {
 }
 
 const NEAR = 0.15
+// To be wary of an order takes less than to change it.
+const WARY_NEAR = 0.3
 // Contours that lie this far apart are not the same one.
 const APART = 0.3
 const LIMITLESS = 1e6
@@ -128,7 +132,11 @@ const compareContours = (
 }
 
 // The contour of `own` for each of `base`. Null keeps the order.
-const findOrder = (base: PathData[], own: PathData[]): number[] | null => {
+const findOrder = (
+  base: PathData[],
+  own: PathData[],
+  near = NEAR
+): number[] | null => {
   const costs = compareContours(base, own)
   const best = assignRows(costs)
   const moved = best.flatMap((column, row) => (column === row ? [] : [row]))
@@ -136,7 +144,7 @@ const findOrder = (base: PathData[], own: PathData[]): number[] | null => {
   const now = sum(moved.map((row) => costs[row]![row]!))
   const then = sum(moved.map((row) => costs[row]![best[row]!]!))
   const isClear =
-    moved.every((row) => costs[row]![best[row]!]! < NEAR) &&
+    moved.every((row) => costs[row]![best[row]!]! < near) &&
     then < now * 0.5 &&
     (now - then) / moved.length > 0.1
   return isClear ? best : null
@@ -156,22 +164,13 @@ const isInside = ({ x, y }: { x: number; y: number }, { nodes }: PathData) => {
   return isIn
 }
 
-// Whether a contour runs as its place among the others asks for; to follow one
-// that does not would fill a counter.
-const runsRight = (paths: PathData[], index: number) => {
-  const closed = paths.filter((path) => path.closed)
+// An outline and a counter are never the same contour.
+const isCounter = (paths: PathData[], index: number) => {
   const path = paths[index]!
-  if (!path.closed) return true
-  const largest = closed.toSorted(
-    (a, b) => Math.abs(measureArea(b)) - Math.abs(measureArea(a))
-  )[0]!
-  const depth = closed.filter(
-    (other) => other !== path && isInside(path.nodes[0]!, other)
-  ).length
-  const isOuterLeft = measureArea(largest) > 0
-  return (
-    measureArea(path) > 0 === (depth % 2 === 0 ? isOuterLeft : !isOuterLeft)
+  const around = paths.filter(
+    (other) => other !== path && other.closed && isInside(path.nodes[0]!, other)
   )
+  return around.length % 2 === 1
 }
 
 interface AlignedContour {
@@ -184,7 +183,8 @@ interface AlignedContour {
 
 const alignContour = (
   masters: PathData[][],
-  index: number
+  index: number,
+  canTurn: (master: number, index: number) => boolean
 ): AlignedContour | null => {
   const own = masters.map((paths) => paths[index]!)
   const contours = own.map(readOwnContour)
@@ -201,8 +201,11 @@ const alignContour = (
     fits.push(fit)
   }
   const base = fits[0]!
-  const isTurned = fits.some(({ isReversed }) => isReversed !== base.isReversed)
-  if (isTurned && !runsRight(masters[0]!, index)) return null
+  const canTurnAll = fits.every(
+    ({ isReversed }, master) =>
+      isReversed === base.isReversed || canTurn(master, index)
+  )
+  if (!canTurnAll) return null
   const met = meetKinds(fits.map(({ contour }) => contour))
   if (!met) return null
   const count = template.knots.length
@@ -273,29 +276,77 @@ const finish = (
   }
 }
 
-const alignMasters = (layers: GlyphLayerData[]): MasterRepair | null => {
-  const changes = layers.map(({ id }) => makeChange(id))
-  const masters = layers.map(({ paths }, master) => {
-    const order = master > 0 ? findOrder(layers[0]!.paths, paths) : null
-    changes[master]!.hasNewOrder = order !== null
-    return order ? order.map((index) => paths[index]!) : [...paths]
-  })
+const alignInOrder = (
+  layers: GlyphLayerData[],
+  ordered: PathData[][],
+  changes: MasterChange[],
+  canTurn: (master: number, index: number) => boolean
+) => {
+  const masters = ordered.map((paths) => [...paths])
+  const turned = ordered.map((paths) => paths.map(() => false))
+  const counts = changes.map((change) => ({ ...change }))
   const gaps = masters.map((paths) => compareContours(masters[0]!, paths))
   masters[0]!.forEach((_, index) => {
     if (gaps.some((costs) => costs[index]![index]! > APART)) return
-    const aligned = alignContour(masters, index)
+    const aligned = alignContour(masters, index, canTurn)
     aligned?.paths.forEach((path, master) => {
       masters[master]![index] = path
-      const change = changes[master]!
+      const change = counts[master]!
       const { starts, directions, added, curved } = aligned.changes[master]!
+      turned[master]![index] = directions > 0
       change.starts += starts
       change.directions += directions
       change.added += added
       change.curved += curved
     })
   })
-  return finish('align', layers, masters, changes)
+  return { repair: finish('align', layers, masters, counts), turned }
 }
+
+const alignMasters = (layers: GlyphLayerData[]): MasterRepair | null => {
+  const changes = layers.map(({ id }) => makeChange(id))
+  const ordered = layers.map(({ paths }, master) => {
+    const order = master > 0 ? findOrder(layers[0]!.paths, paths) : null
+    changes[master]!.hasNewOrder = order !== null
+    return order ? order.map((index) => paths[index]!) : paths
+  })
+  const isSameKind = (master: number, index: number) =>
+    isCounter(ordered[0]!, index) === isCounter(ordered[master]!, index)
+  // Contours turned one by one may still change what is filled together.
+  const canTurn = layers.map(() => true)
+  for (;;) {
+    const { repair, turned } = alignInOrder(
+      layers,
+      ordered,
+      changes,
+      (master, index) => canTurn[master]! && isSameKind(master, index)
+    )
+    const harmed = ordered.flatMap((paths, master) =>
+      turned[master]!.includes(true) && !isFilledAlike(paths, turned[master]!)
+        ? [master]
+        : []
+    )
+    if (harmed.length === 0) return repair
+    harmed.forEach((master) => {
+      canTurn[master] = false
+    })
+  }
+}
+
+const isTurnedAround = (one: PathData, other: PathData) => {
+  const [area, otherArea] = [measureArea(one), measureArea(other)]
+  return one.closed && other.closed && area * otherArea < 0
+}
+
+// Whether the contours and points of two masters with the same structure belong
+// together one by one. When in doubt an edit does not follow, so this doubts
+// more than a repair, which has to be sure.
+export const doPathsMatch = (base: PathData[], own: PathData[]) =>
+  base.every(
+    (path, index) =>
+      !isTurnedAround(path, own[index]!) &&
+      haveMatchingPoints(path, own[index]!)
+  ) && findOrder(base, own, WARY_NEAR) === null
 
 const copyPath = (path: PathData): PathData => ({
   ...path,
@@ -368,5 +419,8 @@ export const alignPathsTo = (
   const repair = alignMasters([base, own])
   if (repair?.paths[base.id]) return null
   const paths = repair?.paths[own.id] ?? own.paths
-  return haveCompatiblePaths(base, { ...own, paths }) ? paths : null
+  return haveCompatiblePaths(base, { ...own, paths }) &&
+    doPathsMatch(base.paths, paths)
+    ? paths
+    : null
 }

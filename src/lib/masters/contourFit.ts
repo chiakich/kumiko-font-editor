@@ -130,13 +130,13 @@ interface Candidate {
   cost: number
 }
 
-const fitSameCount = (base: Contour, own: Contour): ContourFit | null => {
+const listCandidates = (base: Contour, own: Contour) => {
   const count = base.knots.length
   const places = listPlaces(base)
-  const candidates: Candidate[] = []
   const ways = own.segments.some(({ kind }) => kind === 'other')
     ? [own]
     : [own, reverseContour(own)]
+  const candidates: Candidate[] = []
   ways.forEach((way, reversed) => {
     const wayPlaces = listPlaces(way)
     const starts = base.path.closed ? count : 1
@@ -153,8 +153,31 @@ const fitSameCount = (base: Contour, own: Contour): ContourFit | null => {
       }
     }
   })
-  const now = candidates.find(({ start, isReversed }) => !start && !isReversed)
-  const [best, next] = candidates.toSorted((a, b) => a.cost - b.cost)
+  return {
+    ways,
+    candidates: candidates.toSorted((a, b) => a.cost - b.cost),
+    now: candidates.find(({ start, isReversed }) => !start && !isReversed),
+  }
+}
+
+// Whether the points of two contours with the same structure seem to belong
+// together as they are. Asks for less proof than a repair does.
+export const haveMatchingPoints = (one: PathData, other: PathData) => {
+  const [base, own] = [readOwnContour(one), readOwnContour(other)]
+  if (!base || !own) return base === own
+  const { candidates, now } = listCandidates(base, own)
+  const best = candidates[0]
+  return (
+    !best ||
+    !now ||
+    !(best.cost < 0.3 && now.cost > FAR && now.cost > best.cost * 2)
+  )
+}
+
+const fitSameCount = (base: Contour, own: Contour): ContourFit | null => {
+  const count = base.knots.length
+  const { ways, candidates, now } = listCandidates(base, own)
+  const [best, next] = candidates
   if (!best) return null
   const toFit = ({ start, isReversed }: Candidate): ContourFit => ({
     contour: rotateContour(ways[isReversed ? 1 : 0]!, start),

@@ -118,7 +118,11 @@ export interface GlyphPathReplacement {
 // The last edit that other masters followed.
 export interface MasterEdit {
   glyphId: string
+  openLayerId: string
+  // All that followed while the note about it is up.
   layers: Array<{ id: string; before: PathData[]; after: PathData[] }>
+  // Those the latest edit did not reach.
+  missedIds: string[]
 }
 
 export interface CurveEditResult extends CurveCounts {
@@ -475,6 +479,7 @@ export interface GlobalState {
     selectedNodeIds: string[]
   ) => void
   revertOtherMasters: () => void
+  forgetMasterEdit: () => void
   repairMasters: (glyphId: string) => MasterRepair | null
   editCurves: (
     glyphIds: string[],

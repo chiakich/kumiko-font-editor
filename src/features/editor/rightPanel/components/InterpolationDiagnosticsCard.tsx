@@ -31,10 +31,11 @@ export function InterpolationDiagnosticsCard({
   glyph,
 }: InterpolationDiagnosticsCardProps) {
   const { t } = useTranslation()
-  const repair = useMasterRepair(glyph)
+  const { repair, unmatchedIds } = useMasterRepair(glyph)
   const repairMasters = useStore((state) => state.repairMasters)
 
-  if (!glyph || (!diagnostics && !repair)) {
+  const isUnclear = !repair && unmatchedIds.length > 0
+  if (!glyph || (!diagnostics && !repair && !isUnclear)) {
     return null
   }
 
@@ -127,6 +128,13 @@ export function InterpolationDiagnosticsCard({
           </>
         ) : isBlocking && issues.length > 0 ? (
           <Text>{t('masters.byHand')}</Text>
+        ) : null}
+        {isUnclear ? (
+          <Text>
+            {t('masters.crossedUnclear', {
+              names: listLayerNames(t, glyph, unmatchedIds),
+            })}
+          </Text>
         ) : null}
         {repair || (isBlocking && issues.length > 0) ? (
           <Text color="mutedForeground">{t('masters.untilThen')}</Text>

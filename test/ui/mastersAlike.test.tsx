@@ -102,6 +102,14 @@ const Card = () => {
   )
 }
 
+const renderNote = () =>
+  renderWithProviders(
+    <>
+      <MasterEditNote />
+      <Toaster />
+    </>
+  )
+
 beforeEach(() => setKeepsMastersAlike(true))
 afterEach(() => {
   cleanup()
@@ -110,12 +118,7 @@ afterEach(() => {
 
 it('tells of the other master, and takes it back there on request', async () => {
   load([box(0, 40)], [box(0, 90)])
-  renderWithProviders(
-    <>
-      <MasterEditNote />
-      <Toaster />
-    </>
-  )
+  renderNote()
   const { id, nodes } = pathsOf('light')[0]!
   act(() =>
     useStore.getState().deleteSelectedNodes('A', [`${id}:${nodes[1]!.id}`])
@@ -133,12 +136,7 @@ it('tells of the other master, and takes it back there on request', async () => 
 it('drops the note after an undo', async () => {
   load([box(0, 40)], [box(0, 90)])
   useStore.temporal.getState().clear()
-  renderWithProviders(
-    <>
-      <MasterEditNote />
-      <Toaster />
-    </>
-  )
+  renderNote()
   const { id } = pathsOf('light')[0]!
   act(() => useStore.getState().reversePaths('A', [id]))
   expect(await screen.findByText('Bold 也一起改了')).toBeInTheDocument()
@@ -146,6 +144,73 @@ it('drops the note after an undo', async () => {
   await waitFor(() =>
     expect(screen.queryByText('Bold 也一起改了')).not.toBeInTheDocument()
   )
+})
+
+const deletePoint = (at: number) => {
+  const { id, nodes } = pathsOf('light')[0]!
+  act(() =>
+    useStore.getState().deleteSelectedNodes('A', [`${id}:${nodes[at]!.id}`])
+  )
+}
+
+it('takes back all edits that one note stands for', async () => {
+  load([box(0, 40)], [box(0, 90)])
+  renderNote()
+  const before = pathsOf('bold')
+  deletePoint(1)
+  await screen.findByText('Bold 也一起改了')
+  deletePoint(1)
+  expect(pathsOf('bold')[0]!.nodes).toHaveLength(2)
+  fireEvent.click(await screen.findByRole('button', { name: '只改這裡' }))
+  expect(pathsOf('bold')).toEqual(before)
+})
+
+it('drops the note when another master or glyph is shown', async () => {
+  for (const leave of [
+    () => useStore.getState().setActiveMasterId('bold'),
+    () => useStore.getState().setSelectedGlyphId(null),
+  ]) {
+    load([box(0, 40)], [box(0, 90)])
+    act(() => {
+      useStore.getState().setSelectedGlyphId('A')
+      useStore.getState().setActiveMasterId('light')
+    })
+    const { unmount } = renderNote()
+    deletePoint(1)
+    await screen.findByText('Bold 也一起改了')
+    act(leave)
+    expect(useStore.getState().masterEdit).toBeNull()
+    await waitFor(() =>
+      expect(screen.queryByText('Bold 也一起改了')).not.toBeInTheDocument()
+    )
+    unmount()
+  }
+})
+
+it('names a master that did not follow, once', async () => {
+  load([box(0, 40)], [box(0, 90), box(200, 90)])
+  renderNote()
+  deletePoint(1)
+  expect(await screen.findByText('Bold 沒有跟著改')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '只改這裡' })).toBeNull()
+  act(() => useStore.getState().forgetMasterEdit())
+  await waitFor(() =>
+    expect(screen.queryByText('Bold 沒有跟著改')).not.toBeInTheDocument()
+  )
+  deletePoint(1)
+  expect(useStore.getState().masterEdit!.missedIds).toEqual(['bold'])
+  expect(screen.queryByText('Bold 沒有跟著改')).not.toBeInTheDocument()
+})
+
+it('says where edits do not follow, though it cannot help', () => {
+  const thin = [on(80, 0), on(880, 0), on(880, 800), on(80, 800)]
+  const inside = [on(120, 40), on(120, 760), on(840, 760), on(840, 40)]
+  const small = [on(220, 140), on(220, 660), on(740, 660), on(740, 140)]
+  const heavy = [on(0, -80), on(960, -80), on(960, 880), on(0, 880)]
+  load([makePath(thin), makePath(inside)], [makePath(small), makePath(heavy)])
+  renderWithProviders(<Card />)
+  expect(screen.getByText(/Bold 的點可能沒有對上/)).toBeInTheDocument()
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })
 
 it('says what differs, puts it right, and goes away', async () => {

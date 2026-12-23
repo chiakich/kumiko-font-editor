@@ -263,7 +263,10 @@ describe('edits that all masters follow', () => {
     const { bold } = store().fontData!.glyphs.A!.layers!
     store().applyPathBooleanOperation('A', ['p0', 'p1'], 'union')
     expect(layerOf('bold')).toBe(bold)
-    expect(store().masterEdit).toBeNull()
+    expect(store().masterEdit).toMatchObject({
+      layers: [],
+      missedIds: ['bold'],
+    })
   })
 
   it('works on TrueType curves', () => {
@@ -410,6 +413,42 @@ describe('edits that stay in one master', () => {
     expect(layerOf('bold')).toBe(bold)
   })
 
+  it('leaves alone a master with crossed dots or another start point', () => {
+    const l = [
+      on(0, 0),
+      on(400, 0),
+      on(400, 90),
+      on(90, 90),
+      on(90, 700),
+      on(0, 700),
+    ]
+    const boldL = [
+      on(200, 700),
+      on(0, 700),
+      on(0, 0),
+      on(430, 0),
+      on(430, 200),
+      on(200, 200),
+    ]
+    load([
+      makeLayer('light', [box(70, 0, 130, 60), box(70, 440, 130, 500), l]),
+      makeLayer('bold', [
+        box(30, 400, 170, 540),
+        box(30, -40, 170, 100),
+        boldL,
+      ]),
+    ])
+    const { bold } = store().fontData!.glyphs.A!.layers!
+    store().deleteSelectedNodes('A', ['p0:n0', 'p0:n1', 'p0:n2', 'p0:n3'])
+    expect(layerOf('bold')).toBe(bold)
+    expect(store().masterEdit!.missedIds).toEqual(['bold'])
+
+    load([makeLayer('light', [l]), makeLayer('bold', [boldL])])
+    store().deleteSelectedNodes('A', ['p0:n0'])
+    expect(pathOf('light', 0).nodes).toHaveLength(5)
+    expect(pathOf('bold', 0).nodes).toHaveLength(6)
+  })
+
   it('edits only the open one when the switch is off', () => {
     setKeepsMastersAlike(false)
     addPoint()
@@ -478,14 +517,35 @@ describe('revertOtherMasters', () => {
     expect(pathOf('bold', 1).nodes).toHaveLength(4)
   })
 
-  it('does not undo later work in the other master', () => {
+  it('takes back all edits it has seen, but none from before', () => {
+    store().insertPoint('A', 'p1', { segment: 0, curve: 0, t: 0.5 })
+    const { bold, medium } = store().fontData!.glyphs.A!.layers!
+    store().forgetMasterEdit()
+    store().deleteSelectedNodes('A', ['p1:n2'])
+    store().updateNodePosition('A', 'p1', 'n0', { x: 410, y: 5 })
+    store().deleteSelectedNodes('A', ['p1:n1'])
+    store().reversePaths('A', ['p0'])
+    store().revertOtherMasters()
+    expect(layerOf('bold').paths).toEqual(bold!.paths)
+    expect(layerOf('medium').paths).toEqual(medium!.paths)
+    expect(pathOf('light', 1).nodes).toHaveLength(3)
+  })
+
+  it('stays in the master on the screen when undone', () => {
+    showLayer('medium')
+    store().deleteSelectedNodes('A', ['medium-1:n2'])
+    store().revertOtherMasters()
+    useStore.temporal.getState().undo()
+    expect(store().activeMasterId).toBe('medium')
+    expect(pathOf('bold', 1).nodes).toHaveLength(3)
+  })
+
+  it('touches no master that is on the screen by now', () => {
     store().deleteSelectedNodes('A', ['p1:n2'])
     showLayer('bold')
-    store().updateNodePosition('A', 'bold-1', 'b0', { x: 370, y: -20 })
+    const { layers } = store().fontData!.glyphs.A!
     store().revertOtherMasters()
-    expect(pointsOf('bold', 1)[0]).toEqual([370, -20])
-    expect(pathOf('bold', 1).nodes).toHaveLength(3)
-    expect(pathOf('medium', 1).nodes).toHaveLength(4)
+    expect(store().fontData!.glyphs.A!.layers).toBe(layers)
   })
 })
 

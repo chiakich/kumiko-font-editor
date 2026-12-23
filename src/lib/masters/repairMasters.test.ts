@@ -44,6 +44,26 @@ const reversed = (path: PathData): PathData => ({
   nodes: reverseNodes(path.nodes, path.closed),
 })
 
+const readFilled = (paths: PathData[]) => {
+  let filled = ''
+  for (let y = -80.5; y < 1200; y += 24) {
+    for (let x = -80.5; x < 1200; x += 24) {
+      let winding = 0
+      for (const path of paths) {
+        const points = listPoints(path)
+        points.forEach(([x0, y0], index) => {
+          const [x1, y1] = points[(index + 1) % points.length]!
+          if (y0! > y === y1! > y) return
+          const at = x0! + ((y - y0!) * (x1! - x0!)) / (y1! - y0!)
+          if (at > x) winding += y1! > y0! ? 1 : -1
+        })
+      }
+      filled += winding === 0 ? '.' : '#'
+    }
+  }
+  return filled
+}
+
 const repair = (...masters: PathData[][]) => {
   const layers = masters.map((paths, index) => makeLayer(`m${index}`, paths))
   const plan = planMasterRepair(layers)
@@ -101,6 +121,71 @@ describe('planMasterRepair', () => {
     const wrong = [makeBox(100, 0, 900, 800), makeBox(130, 30, 870, 770)]
     const right = [makeBox(80, -20, 920, 820), hole(140, 40, 860, 760)]
     expect(repair(wrong, right).plan).toBeNull()
+  })
+
+  it('never takes an outline for a counter', () => {
+    const light = [makeBox(80, 0, 880, 800), hole(120, 40, 840, 760)]
+    const bold = [hole(220, 140, 740, 660), makeBox(0, -80, 960, 880)]
+    expect(repair(light, bold).plan).toBeNull()
+    expect(alignPathsTo(makeLayer('a', light), makeLayer('b', bold))).toBeNull()
+  })
+
+  it('never changes what is filled', () => {
+    let seed = 7
+    const random = (from: number, to: number) => {
+      seed = (seed * 48271) % 2147483647
+      return from + (seed % (to - from))
+    }
+    let [repaired, aligned] = [0, 0]
+    for (let round = 0; round < 100; round += 1) {
+      const outlines = Array.from({ length: random(1, 5) }, () => {
+        const [x, y] = [random(0, 700), random(0, 700)]
+        const [width, height] = [random(150, 400), random(150, 400)]
+        const inset = random(20, 70)
+        const outer = [x, y, x + width, y + height] as const
+        const inner = [
+          x + inset,
+          y + inset,
+          x + width - inset,
+          y + height - inset,
+        ] as const
+        return random(0, 2) ? [outer, inner] : [outer]
+      })
+      const draw = (spread: number) => {
+        const near = () => random(-spread, spread + 1)
+        const paths = outlines.flatMap((boxes) =>
+          boxes.map(([x0, y0, x1, y1], index) => {
+            const nodes = box(
+              x0 + near(),
+              y0 + near(),
+              x1 + near(),
+              y1 + near()
+            )
+            const path = makePath(nodes)
+            const turned = (index === 1) !== (random(0, 6) === 0)
+            return turn(turned ? reversed(path) : path, random(0, 4))
+          })
+        )
+        return paths.toSorted(() => random(0, 3) - 1)
+      }
+      const masters = [draw(3), draw(30), draw(60)]
+      const layers = masters.map((paths, at) => makeLayer(`m${at}`, paths))
+      const { plan, paths } = repair(...masters)
+      if (plan?.kind === 'align') {
+        repaired += 1
+        paths.forEach((after, at) =>
+          expect(readFilled(after)).toBe(readFilled(masters[at]!))
+        )
+      }
+      // As the result of a union would be, in an order of its own.
+      const result = alignPathsTo(layers[0]!, layers[1]!)
+      if (result) {
+        aligned += 1
+        expect(readFilled(result)).toBe(readFilled(masters[1]!))
+      }
+    }
+    expect(repaired).toBeGreaterThan(30)
+    expect(aligned).toBeGreaterThan(5)
   })
 
   it('adds points that are missing, in whichever master', () => {

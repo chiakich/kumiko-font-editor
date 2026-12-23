@@ -3,7 +3,6 @@ import {
   getOrderedGlyphLayers,
   locationsMatch,
 } from '@/font/designspaceLocation'
-import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 
 type Designspace = Pick<FontData, 'axes' | 'sources'>
 
@@ -33,13 +32,14 @@ const listLayersTogether = (
   })
 }
 
-export const listFittingLayers = (
+// One without outlines is still to be drawn.
+export const listOtherMasters = (
   font: Designspace,
   glyph: GlyphData,
   layer: GlyphLayerData
 ) =>
   listLayersTogether(font, glyph, layer).filter(
-    (other) => other.id !== layer.id && haveCompatiblePaths(layer, other)
+    (other) => other.id !== layer.id && other.paths.length > 0
   )
 
 // The layers that should fit each other, with the default master first.
