@@ -9,6 +9,7 @@ import {
   isOffCurveNode,
 } from '@/domain/glyphGeometry'
 import { hashString } from '@/lib/hash'
+import { STROKES_KEY, attachStrokes } from '@/lib/strokes/strokeRecords'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
 import { parseUfoColor, serializeUfoColor } from '@/lib/color/kumikoColor'
 import { parseUfoGuideline } from '@/lib/fontFormats/ufoGuidelines'
@@ -409,14 +410,17 @@ export const glyphRecordToLayerContent = (
     ...(record.advance.height !== null && record.advance.height !== undefined
       ? { verticalMetrics: { height: record.advance.height } }
       : {}),
-    paths: record.contours.map((contour, index) => ({
-      id: `p${index}`,
-      // Kept apart from the internal id, like every other element's: an absent
-      // identifier must stay absent when the glyph is written back.
-      identifier: contour.identifier,
-      closed: !isOpenContour(contour),
-      nodes: buildPathNodesFromContour(contour),
-    })),
+    paths: attachStrokes(
+      record.contours.map((contour, index) => ({
+        id: `p${index}`,
+        // Kept apart from the internal id, like every other element's: an absent
+        // identifier must stay absent when the glyph is written back.
+        identifier: contour.identifier,
+        closed: !isOpenContour(contour),
+        nodes: buildPathNodesFromContour(contour),
+      })),
+      record.lib?.[STROKES_KEY]
+    ),
     components: record.components.map((component) => component.base),
     componentRefs: record.components.map((component, index) => ({
       id: component.identifier ?? `c${index}`,

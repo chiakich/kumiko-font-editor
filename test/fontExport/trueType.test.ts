@@ -1,4 +1,5 @@
 import opentype from 'opentype.js'
+import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import { loadPyodide } from 'pyodide'
 import { expect, it, vi } from 'vitest'
 import type { GlyphData, PathNode } from '@/domain'
@@ -195,6 +196,9 @@ it('keeps quadratic curves as they are', async () => {
   expect(path.nodes.map(({ x, y }) => `${x},${y}`).sort()).toEqual(
     drawn.map(({ x, y }) => `${x},${y}`).sort()
   )
+  // Known from the curves, as settings would be written into a UFO.
+  expect(read.settings).toBeUndefined()
+  expect(pickOutlineKind([], read)).toBe('quadratic')
 })
 
 it('leaves out points that TrueType implies', async () => {

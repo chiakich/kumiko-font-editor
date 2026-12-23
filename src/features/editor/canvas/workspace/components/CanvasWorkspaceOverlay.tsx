@@ -8,6 +8,8 @@ import { AVAILABLE_TOOLS } from '@/features/editor/canvas/workspace/types'
 import { HistoryButton } from '@/features/editor/canvas/workspace/components/HistoryButton'
 import { ToolButton } from '@/features/editor/canvas/workspace/components/ToolButton'
 import { BrushOptions } from '@/features/editor/canvas/workspace/components/BrushOptions'
+import { isPenMode } from '@/features/editor/strokes/penMode'
+import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
 
 interface CanvasWorkspaceOverlayProps {
@@ -44,6 +46,7 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
   onUndo,
 }: CanvasWorkspaceOverlayProps) {
   const { t } = useTranslation()
+  const penMode = useStrokeState((state) => state.penMode)
   const history = (
     <HStack gap={1}>
       <HistoryButton action="undo" isDisabled={!canUndo} onClick={onUndo} />
@@ -130,12 +133,17 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
             <ToolButton
               key={tool.id}
               hint={tool.id === 'pointer' ? t('editor.pointerHint') : undefined}
-              isActive={activeToolId === tool.id}
+              isActive={
+                activeToolId === tool.id ||
+                (tool.id === 'pen' && isPenMode(activeToolId))
+              }
               label={tool.label}
               shortcut={tool.shortcut}
               status={tool.status}
               toolId={tool.id}
-              onSelect={onSelectTool}
+              onSelect={(toolId) =>
+                onSelectTool(toolId === 'pen' ? penMode : toolId)
+              }
             />
           ))}
         </HStack>

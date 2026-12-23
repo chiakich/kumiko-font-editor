@@ -23,6 +23,7 @@ import { GuidelinesCard } from '@/features/editor/rightPanel/components/Guidelin
 import { InterpolationDiagnosticsCard } from '@/features/editor/rightPanel/components/InterpolationDiagnosticsCard'
 import { MetricsCard } from '@/features/editor/rightPanel/components/MetricsCard'
 import { LayerListCard } from '@/features/editor/rightPanel/components/LayerListCard'
+import { isStrokeSelected } from '@/features/editor/strokes/selectedStrokes'
 import { NodeInspectorCard } from '@/features/editor/rightPanel/components/NodeInspectorCard'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import { BehaviorsPanel } from '@/features/editor/rightPanel/behaviors/BehaviorsPanel'
@@ -204,6 +205,10 @@ export function EditorRightPanel() {
                     effectiveNodeType={panel.effectiveNodeType}
                     isEndpointNode={panel.isEndpointNode}
                     isOnCurveNode={panel.isOnCurveNode}
+                    isStroke={isStrokeSelected(
+                      panel.glyph,
+                      panel.selectedNodeIds
+                    )}
                     nodeRef={panel.nodeRef}
                     selectedNode={panel.selectedNode ?? null}
                     selectedSegment={panel.selectedSegment}

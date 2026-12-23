@@ -9,6 +9,12 @@ import {
   parsePointSelection,
   pointSelectionKey,
 } from '@/lib/glyph/glyphSelection'
+import {
+  findStrokeOfPoint,
+  getEditableStrokes,
+  listStrokeKeys,
+  selectWholeStrokes,
+} from '@/lib/strokes/shownStrokes'
 import { PointerTool } from '@/features/editor/tools/PointerTool'
 import type { HitTestResult } from '@/features/editor/tools/hitTestResult'
 import { PenTool } from '@/features/editor/tools/PenTool'
@@ -16,6 +22,7 @@ import { BrushTool } from '@/features/editor/tools/BrushTool'
 import { HandTool } from '@/features/editor/tools/HandTool'
 import { TextTool } from '@/features/editor/tools/TextTool'
 import { EllipseTool, RectangleTool } from '@/features/editor/tools/ShapeTool'
+import { StrokeTool } from '@/features/editor/strokes/StrokeTool'
 import { KnifeTool } from '@/features/editor/tools/KnifeTool'
 import { TouchGesture } from '@/features/editor/tools/touchGesture'
 import { PowerRulerTool } from '@/features/editor/tools/PowerRulerTool'
@@ -148,6 +155,10 @@ export class SceneController {
       new PenTool(this.canvasController, this, this.sceneModel)
     )
     this.tools.set(
+      'stroke',
+      new StrokeTool(this.canvasController, this, this.sceneModel)
+    )
+    this.tools.set(
       'brush',
       new BrushTool(this.canvasController, this, this.sceneModel)
     )
@@ -210,13 +221,16 @@ export class SceneController {
     }
   }
 
-  setSelection(selection: Set<string>) {
-    this.selection = new Set(selection)
-    this.sceneModel.selection = new Set(selection)
-    this.onSelectionChange?.(selection)
+  setSelection(points: Set<string>) {
+    this.previewSelection(points)
+    this.onSelectionChange?.(this.selection)
   }
 
-  previewSelection(selection: Set<string>) {
+  previewSelection(points: Set<string>) {
+    const selection = selectWholeStrokes(
+      getEditableStrokes(this.sceneModel),
+      points
+    )
     this.selection = new Set(selection)
     this.sceneModel.selection = new Set(selection)
   }
@@ -465,6 +479,10 @@ export class SceneController {
     }
 
     const pathHit = this.pathHitAtPoint(point, size)
+    const strokeHit = this.strokeHitOfContour(pathHit?.segment.contourIndex)
+    if (strokeHit) {
+      return strokeHit
+    }
     if (pathHit) {
       return {
         type:
@@ -476,10 +494,28 @@ export class SceneController {
 
     const contourInterior = this.contourSelectionAtPoint(point)
     if (contourInterior) {
-      return contourInterior
+      return (
+        this.strokeHitOfContour(contourInterior.contourIndex) ?? contourInterior
+      )
     }
 
     return { type: 'empty', selection: new Set() }
+  }
+
+  // A press on a stroke is meant for all of it.
+  private strokeHitOfContour(
+    contourIndex: number | undefined
+  ): Extract<HitTestResult, { type: 'point' | 'handle' }> | null {
+    const stroke = getEditableStrokes(this.sceneModel).find(
+      (shown) => shown.contourIndex === contourIndex
+    )
+    return stroke
+      ? {
+          type: 'point',
+          pointIndex: stroke.firstPoint,
+          selection: new Set(listStrokeKeys(stroke)),
+        }
+      : null
   }
 
   selectionAtPoint(
@@ -592,8 +628,12 @@ export class SceneController {
     selection: Set<string> | undefined,
     path: { iterPoints(): Generator<IndexedPoint, void> }
   ): Extract<HitTestResult, { type: 'point' | 'handle' }> | null {
+    const strokes = getEditableStrokes(this.sceneModel)
+    const isHidden = (index: number) =>
+      strokes.length > 0 && findStrokeOfPoint(strokes, index) !== undefined
     if (selection?.size) {
       for (const index of parsePointSelection(selection)) {
+        if (isHidden(index)) continue
         const hitPoint = this.getPointByIndex(path, index)
         if (!hitPoint) continue
         if (distance(point, hitPoint) <= threshold) {
@@ -610,7 +650,11 @@ export class SceneController {
     let nearestDistance = Number.POSITIVE_INFINITY
     for (const hitPoint of path.iterPoints()) {
       const hitDistance = distance(point, hitPoint)
-      if (hitDistance <= threshold && hitDistance < nearestDistance) {
+      if (
+        hitDistance <= threshold &&
+        hitDistance < nearestDistance &&
+        !isHidden(hitPoint.index)
+      ) {
         nearest = hitPoint
         nearestDistance = hitDistance
       }

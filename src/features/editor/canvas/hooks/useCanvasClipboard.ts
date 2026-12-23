@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import type { FontData } from '@/domain'
+import { activeLayer, type FontData } from '@/domain'
+import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import type { SelectedSegmentState } from '@/store'
 import { useStore } from '@/store'
 import {
@@ -73,12 +74,17 @@ export function useCanvasClipboard({
       return
     }
 
-    const paths = materializeClipboardPaths(payload)
+    const store = useStore.getState()
+    const glyph = store.fontData?.glyphs[activeEditorGlyphId]
+    const paths = materializeClipboardPaths(
+      payload,
+      undefined,
+      pickOutlineKind(glyph ? activeLayer(glyph).paths : [], store.fontData)
+    )
     if (!paths.length) {
       return
     }
 
-    const store = useStore.getState()
     for (const path of paths) {
       store.createPath(activeEditorGlyphId, path)
     }
