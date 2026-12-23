@@ -49,7 +49,6 @@ export function useRightPanelModel() {
   const hasLocalChanges = useStore((state) => state.hasLocalChanges)
   const localDirtyGlyphIds = useStore((state) => state.localDirtyGlyphIds)
   const localDeletedGlyphIds = useStore((state) => state.localDeletedGlyphIds)
-  const previewGlyphMetrics = useStore((state) => state.previewGlyphMetrics)
   const updateNodePosition = useStore((state) => state.updateNodePosition)
   const updateNodePositions = useStore((state) => state.updateNodePositions)
   const updateNodeType = useStore((state) => state.updateNodeType)
@@ -162,12 +161,9 @@ export function useRightPanelModel() {
       isInterpolatedLocation,
     ])
   const activeLayer = getGlyphLayer(glyph ?? undefined, null)
-  const displayedMetrics = useMemo(
-    () =>
-      glyph && previewGlyphMetrics?.glyphId === glyph.id
-        ? previewGlyphMetrics.metrics
-        : activeLayer && getLayerMetrics(activeLayer),
-    [activeLayer, glyph, previewGlyphMetrics]
+  const activeLayerMetrics = useMemo(
+    () => activeLayer && getLayerMetrics(activeLayer),
+    [activeLayer]
   )
   const availableLayers = glyph ? listGlyphLayers(glyph) : []
   const nodeRef = parseSelectedNode(selectedNodeIds[0])
@@ -339,7 +335,7 @@ export function useRightPanelModel() {
     activeLayer,
     availableLayers,
     selectLayer,
-    displayedMetrics,
+    activeLayerMetrics,
     effectiveNodeType,
     glyph,
     gitHubCommitFlow,

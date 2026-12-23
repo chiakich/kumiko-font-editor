@@ -2,11 +2,13 @@ import { Box, Grid, GridItem, Heading, Input, Text } from '@chakra-ui/react'
 import { useEffect, useState } from 'react'
 import type { GlyphMetrics } from '@/domain'
 import { useTranslation } from 'react-i18next'
+import { useStore } from '@/store'
 
 type MetricField = 'lsb' | 'rsb' | 'width'
 
 interface MetricsCardProps {
-  displayedMetrics: GlyphMetrics | null | undefined
+  glyphId: string
+  layerMetrics: GlyphMetrics | null | undefined
   isReadOnly?: boolean
   onMetricsChange: (field: MetricField, value: string) => void
 }
@@ -20,11 +22,19 @@ const formatMetrics = (metrics: GlyphMetrics | null | undefined) => ({
 })
 
 export function MetricsCard({
-  displayedMetrics,
+  glyphId,
+  layerMetrics,
   isReadOnly = false,
   onMetricsChange,
 }: MetricsCardProps) {
   const { t } = useTranslation()
+  // Read here, as it changes with every move of a drag.
+  const previewMetrics = useStore((state) =>
+    state.previewGlyphMetrics?.glyphId === glyphId
+      ? state.previewGlyphMetrics.metrics
+      : null
+  )
+  const displayedMetrics = previewMetrics ?? layerMetrics
 
   const [focusedField, setFocusedField] = useState<MetricField | null>(null)
   const [draftMetrics, setDraftMetrics] = useState(() =>

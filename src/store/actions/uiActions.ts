@@ -419,6 +419,15 @@ export const buildUiActions = (set: ImmerSet) => ({
 
   setPreviewGlyphMetrics: (glyphId: string, metrics: GlyphMetrics) =>
     set((state) => {
+      const current = state.previewGlyphMetrics
+      if (
+        current?.glyphId === glyphId &&
+        current.metrics.lsb === metrics.lsb &&
+        current.metrics.rsb === metrics.rsb &&
+        current.metrics.width === metrics.width
+      ) {
+        return
+      }
       state.previewGlyphMetrics = { glyphId, metrics }
     }),
 

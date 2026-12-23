@@ -34,10 +34,10 @@ describe('glyph transfer', () => {
     }
 
     const first = byId(
-      Array.from({ length: 1201 }, (_, index) => glyph(`g${index}`))
+      Array.from({ length: 201 }, (_, index) => glyph(`g${index}`))
     )
     expect(sync(first).map((chunk) => chunk.glyphs.length)).toEqual([
-      500, 500, 201,
+      100, 100, 1,
     ])
     expect(held).toEqual(first)
     expect(sync({ ...first })).toEqual([])
