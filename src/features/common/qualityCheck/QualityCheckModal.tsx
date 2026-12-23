@@ -1,3 +1,4 @@
+import { isClosedDialog } from '@/features/common/isClosedDialog'
 import {
   Badge,
   Box,
@@ -11,7 +12,7 @@ import {
   Portal,
 } from '@chakra-ui/react'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { FrameSelect, GraphUp, List, MessageText } from 'iconoir-react'
 import {
@@ -101,7 +102,7 @@ export function QualityCheckModal({
   )
 }
 
-export function FontQualityCheckModal({
+export const FontQualityCheckModal = memo(function FontQualityCheckModal({
   isOpen,
   onClose,
   initialScope = 'changed',
@@ -118,7 +119,7 @@ export function FontQualityCheckModal({
       scopeControl={<ScopeSelector scope={scope} onScopeChange={setScope} />}
     />
   )
-}
+}, isClosedDialog)
 
 export function SelectedGlyphQualityCheckModal({
   isOpen,

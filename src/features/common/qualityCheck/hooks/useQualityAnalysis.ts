@@ -8,13 +8,27 @@ import {
   type ResolvedGlyph,
 } from '@/lib/qualityCheck/resolvedGlyph'
 import { createGlyphTransfer } from '@/lib/qualityCheck/glyphTransfer'
+import {
+  createAnalysisReceiver,
+  type AnalysisPart,
+} from '@/lib/qualityCheck/analysisTransfer'
 import type { PopulationAnalysis } from '@/lib/qualityCheck/populationAnalysis'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 
+interface AnalysisFrameMessage {
+  type: 'analysis-frame'
+  payload: { requestId: number; analysis: PopulationAnalysis }
+}
+
+interface AnalysisPartMessage {
+  type: 'analysis-part'
+  payload: { requestId: number; part: AnalysisPart }
+}
+
 interface AnalysisSuccessMessage {
   type: 'analysis-success'
-  payload: { requestId: number; analysis: PopulationAnalysis }
+  payload: { requestId: number }
 }
 
 interface AnalysisErrorMessage {
@@ -22,10 +36,17 @@ interface AnalysisErrorMessage {
   payload: { requestId: number; message: string }
 }
 
-type WorkerResponse = AnalysisSuccessMessage | AnalysisErrorMessage
+type WorkerResponse =
+  | AnalysisFrameMessage
+  | AnalysisPartMessage
+  | AnalysisSuccessMessage
+  | AnalysisErrorMessage
+
+type AnalysisMessageEvent = MessageEvent<WorkerResponse>
 
 let workerInstance: Worker | null = null
 let glyphTransfer = createGlyphTransfer()
+let analysisReceiver = createAnalysisReceiver()
 
 const getWorker = () => {
   if (!workerInstance) {
@@ -41,6 +62,7 @@ const discardWorker = () => {
   workerInstance?.terminate()
   workerInstance = null
   glyphTransfer = createGlyphTransfer()
+  analysisReceiver = createAnalysisReceiver()
 }
 
 // requestId 必須跨 hook 實例唯一：worker 是單例，多個 hook（編輯頁
@@ -159,6 +181,7 @@ const analyzeInWorker = (
     nextRequestId += 1
     const requestId = nextRequestId
     let hasFailed = false
+    let frame: PopulationAnalysis | null = null
     const stopListening = () => {
       worker.removeEventListener('message', handleMessage)
       worker.removeEventListener('error', handleFailure)
@@ -170,16 +193,43 @@ const analyzeInWorker = (
       discardWorker()
       reject(new Error('The quality analysis worker stopped.'))
     }
-    const handleMessage = (event: MessageEvent<WorkerResponse>) => {
-      if (event.data.payload.requestId !== requestId) {
+    const receive = ({ data: { type, payload } }: AnalysisMessageEvent) => {
+      if (payload.requestId !== requestId) {
         return
       }
-      stopListening()
-      if (event.data.type === 'analysis-success') {
-        resolve(event.data.payload.analysis)
+      if (type === 'analysis-frame') {
+        frame = payload.analysis
+      } else if (type === 'analysis-part') {
+        analysisReceiver.addPart(payload.part)
       } else {
-        reject(new Error(event.data.payload.message))
+        stopListening()
+        if (type === 'analysis-success') {
+          resolve(analysisReceiver.finish(frame!))
+        } else {
+          reject(new Error(payload.message))
+        }
       }
+    }
+    // Reading `data` is the slow part, so that waits for its turn too.
+    const waiting: AnalysisMessageEvent[] = []
+    let isReceiving = false
+    const handleMessage = async (event: AnalysisMessageEvent) => {
+      waiting.push(event)
+      if (isReceiving) {
+        return
+      }
+      isReceiving = true
+      while (waiting.length > 0 && !hasFailed) {
+        await yieldToPage()
+        const startedAt = performance.now()
+        while (
+          waiting.length > 0 &&
+          performance.now() - startedAt < MAX_BUSY_MS
+        ) {
+          receive(waiting.shift()!)
+        }
+      }
+      isReceiving = false
     }
     worker.addEventListener('message', handleMessage)
     // A worker that cannot load fails while the glyphs are still being sent.

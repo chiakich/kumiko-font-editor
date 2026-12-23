@@ -8,9 +8,11 @@ import type { StateCreator } from 'zustand'
 import type {
   FontData,
   GlyphData,
+  GlyphLayerData,
   GlyphMetrics,
   KumikoColor,
   OnCurveNodeType,
+  PathNode,
 } from '@/domain'
 import type { GlobalState } from '@/store/types'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
@@ -175,6 +177,21 @@ const newGlyphLayerId = (state: GlobalState) => {
   const shownMasterId =
     shown && shown.type !== 'master' ? shown.associatedMasterId : shown?.id
   return activeMasterId ?? shownMasterId ?? selectedLayerId ?? 'public.default'
+}
+
+// Searching a draft again for each node of a whole glyph is slow.
+const createNodeLookup = (layer: GlyphLayerData) => {
+  const nodesByPathId = new Map<string, Map<string, PathNode>>()
+  return (pathId: string, nodeId: string) => {
+    let nodes = nodesByPathId.get(pathId)
+    if (!nodes) {
+      nodes = new Map(
+        findPath(layer, pathId)?.nodes.map((node) => [node.id, node])
+      )
+      nodesByPathId.set(pathId, nodes)
+    }
+    return nodes.get(nodeId)
+  }
 }
 
 export const buildGlyphActions = (set: ImmerSet) => ({
@@ -557,8 +574,9 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         return
       }
 
+      const findNodeOfLayer = createNodeLookup(layer)
       for (const update of updates) {
-        const node = findNode(findPath(layer, update.pathId), update.nodeId)
+        const node = findNodeOfLayer(update.pathId, update.nodeId)
         if (!node) {
           continue
         }

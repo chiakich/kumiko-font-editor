@@ -1,5 +1,5 @@
 import { Box, Stack, Tabs, Text, useDisclosure } from '@chakra-ui/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
 import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
 import { useFontExport } from '@/features/common/fontExport/useFontExport'
@@ -24,6 +24,7 @@ import { NodeInspectorCard } from '@/features/editor/rightPanel/components/NodeI
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import { BehaviorsPanel } from '@/features/editor/rightPanel/behaviors/BehaviorsPanel'
 import { KerningPanel } from '@/features/editor/rightPanel/kerning/KerningPanel'
+import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore } from '@/store'
 import { useTranslation } from 'react-i18next'
 
@@ -52,6 +53,59 @@ export function EditorRightPanel() {
     return () => clearTimeout(timer)
   }, [tabRequest, requestEditorRightPanelTab])
 
+  const { gitHubCommitFlow } = panel
+  const {
+    conflictCount,
+    hasSubmitError,
+    isSubmitting,
+    pendingChangeCount,
+    versionMenuProps,
+  } = gitHubCommitFlow
+  const isSignedIn = Boolean(gitHubCommitFlow.modalProps.githubViewer)
+  const gitStatus = useMemo(
+    () => ({
+      pendingChangeCount,
+      conflictCount,
+      hasSubmitError,
+      isSubmitting,
+      isSignedIn,
+    }),
+    [
+      pendingChangeCount,
+      conflictCount,
+      hasSubmitError,
+      isSubmitting,
+      isSignedIn,
+    ]
+  )
+  const onSwitchToDraft = useStableCallback(versionMenuProps.onSwitchToDraft)
+  const onSwitchToMergeTarget = useStableCallback(
+    versionMenuProps.onSwitchToMergeTarget
+  )
+  const { activeTarget, changeDrafts, forkStatus, isSwitching } =
+    versionMenuProps
+  const versionMenu = useMemo(
+    () => ({
+      activeTarget,
+      changeDrafts,
+      forkStatus,
+      isSwitching,
+      onSwitchToDraft,
+      onSwitchToMergeTarget,
+    }),
+    [
+      activeTarget,
+      changeDrafts,
+      forkStatus,
+      isSwitching,
+      onSwitchToDraft,
+      onSwitchToMergeTarget,
+    ]
+  )
+  const openGitHubModal = useStableCallback(
+    () => void gitHubCommitFlow.openGitHubModal()
+  )
+
   return (
     <Box
       p={4}
@@ -64,20 +118,12 @@ export function EditorRightPanel() {
       <Stack gap={5}>
         <ProjectControlActions
           hasGitHubSource={panel.hasGitHubSource}
-          gitStatus={{
-            pendingChangeCount: panel.gitHubCommitFlow.pendingChangeCount,
-            conflictCount: panel.gitHubCommitFlow.conflictCount,
-            hasSubmitError: panel.gitHubCommitFlow.hasSubmitError,
-            isSubmitting: panel.gitHubCommitFlow.isSubmitting,
-            isSignedIn: Boolean(panel.gitHubCommitFlow.modalProps.githubViewer),
-          }}
-          versionMenu={panel.gitHubCommitFlow.versionMenuProps}
+          gitStatus={gitStatus}
+          versionMenu={versionMenu}
           isSavingToLocal={fontExport.isExporting}
           onOpenExportModal={exportModal.onOpen}
           onOpenFontSettingsModal={fontSettingsModal.onOpen}
-          onOpenGitHubModal={() =>
-            void panel.gitHubCommitFlow.openGitHubModal()
-          }
+          onOpenGitHubModal={openGitHubModal}
           onOpenQualityCheckModal={qualityCheckModal.onOpen}
         />
 

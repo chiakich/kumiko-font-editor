@@ -1,3 +1,4 @@
+import { isClosedDialog } from '@/features/common/isClosedDialog'
 import {
   Alert,
   Button,
@@ -11,7 +12,7 @@ import {
 } from '@chakra-ui/react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import {
   SlidingTabList,
   SlidingTabsContentGroup,
@@ -279,7 +280,7 @@ function translateExportWarning(warning: OpenTypeExportWarning, t: TFunction) {
   }
 }
 
-export function ExportFontModal({
+export const ExportFontModal = memo(function ExportFontModal({
   isOpen,
   canExport,
   isExporting,
@@ -594,4 +595,4 @@ export function ExportFontModal({
       </Portal>
     </Dialog.Root>
   )
-}
+}, isClosedDialog)

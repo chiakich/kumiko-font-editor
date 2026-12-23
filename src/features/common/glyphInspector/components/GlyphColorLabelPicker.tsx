@@ -8,6 +8,7 @@ import {
 } from '@/lib/color/kumikoColor'
 import { useResolvedColorMode } from '@/lib/preferences/colorMode'
 import type { KumikoColor } from '@/domain'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface GlyphColorLabelPickerProps {
@@ -15,7 +16,7 @@ interface GlyphColorLabelPickerProps {
   onChange: (color: KumikoColor | null) => void
 }
 
-export function GlyphColorLabelPicker({
+export const GlyphColorLabelPicker = memo(function GlyphColorLabelPicker({
   value,
   onChange,
 }: GlyphColorLabelPickerProps) {
@@ -103,4 +104,4 @@ export function GlyphColorLabelPicker({
       </Flex>
     </Box>
   )
-}
+})

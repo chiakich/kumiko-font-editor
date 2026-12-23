@@ -1,3 +1,4 @@
+import { isClosedDialog } from '@/features/common/isClosedDialog'
 import {
   Box,
   Button,
@@ -13,7 +14,7 @@ import {
 } from '@chakra-ui/react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   clearReferenceFont,
@@ -33,7 +34,7 @@ interface ReferenceFontSettingsModalProps {
   onClose: () => void
 }
 
-export function ReferenceFontSettingsModal({
+function ReferenceFontSettingsDialog({
   isOpen,
   onClose,
 }: ReferenceFontSettingsModalProps) {
@@ -407,3 +408,8 @@ export function ReferenceFontSettingsModal({
     </Dialog.Root>
   )
 }
+
+export const ReferenceFontSettingsModal = memo(
+  ReferenceFontSettingsDialog,
+  isClosedDialog
+)

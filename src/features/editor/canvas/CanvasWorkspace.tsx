@@ -15,6 +15,7 @@ import {
   type BrushSettings,
 } from '@/features/editor/tools/vectorBrush'
 import { getGlyphLayer } from '@/domain'
+import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
@@ -245,6 +246,12 @@ export function CanvasWorkspace() {
       )
     },
     [fontData, setEditorTextState]
+  )
+  const selectNextGlyph = useStableCallback(() =>
+    selectAdjacentGlyph(adjacentOverviewGlyphs.next?.id ?? null)
+  )
+  const selectPreviousGlyph = useStableCallback(() =>
+    selectAdjacentGlyph(adjacentOverviewGlyphs.previous?.id ?? null)
   )
 
   const positionedGlyphs = useMemo(
@@ -763,12 +770,8 @@ export function CanvasWorkspace() {
               adjacentOverviewGlyphs.next.id
             : null
         }
-        onNextGlyph={() =>
-          selectAdjacentGlyph(adjacentOverviewGlyphs.next?.id ?? null)
-        }
-        onPreviousGlyph={() =>
-          selectAdjacentGlyph(adjacentOverviewGlyphs.previous?.id ?? null)
-        }
+        onNextGlyph={selectNextGlyph}
+        onPreviousGlyph={selectPreviousGlyph}
         onBrushSettingsChange={handleBrushSettingsChange}
         previousGlyphLabel={
           adjacentOverviewGlyphs.previous

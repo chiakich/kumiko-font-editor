@@ -253,18 +253,20 @@ export function useCanvasSceneModelSync({
     sceneController.sceneModel.unitsPerEm = fontData?.unitsPerEm
     sceneController.sceneModel.lineMetricsHorizontalLayout =
       fontData?.lineMetricsHorizontalLayout
-    const selectionPointIds = canEdit
-      ? new Set(
-          selectedNodeIds.flatMap((selectedNodeId) => {
-            const pointRefs = positionedGlyph?.pointRefs ?? []
-            const pointIndex = pointRefs.findIndex(
-              (pointRef) =>
-                `${pointRef.pathId}:${pointRef.nodeId}` === selectedNodeId
-            )
-            return pointIndex >= 0 ? [`point/${pointIndex}`] : []
+    const pointIndexByNodeId = new Map(
+      positionedGlyph?.pointRefs?.map(({ pathId, nodeId }, index) => [
+        `${pathId}:${nodeId}`,
+        index,
+      ])
+    )
+    const selectionPointIds = new Set(
+      canEdit
+        ? selectedNodeIds.flatMap((selectedNodeId) => {
+            const pointIndex = pointIndexByNodeId.get(selectedNodeId)
+            return pointIndex === undefined ? [] : [`point/${pointIndex}`]
           })
-        )
-      : new Set<string>()
+        : []
+    )
     sceneController.sceneModel.selection = selectionPointIds
     sceneController.selection = selectionPointIds
     sceneController.sceneModel.canEdit = canEdit
