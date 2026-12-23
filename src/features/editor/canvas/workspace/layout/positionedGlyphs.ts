@@ -34,6 +34,7 @@ export interface LayerGeometryCacheEntry {
 }
 
 interface BuildPositionedGlyphsOptions {
+  activeMasterId?: string | null
   activeToolId: ToolId
   editLocation: Record<string, number>
   editorActiveGlyphIndex: number
@@ -90,6 +91,7 @@ const resolveGlyphLayerForLocation = (
   glyphId: string,
   selectedLayerId: string | null,
   editLocation: Record<string, number>,
+  activeMasterId: string | null,
   isActive: boolean
 ): ResolvedLayer | null => {
   const glyph = fontData.glyphs[glyphId]
@@ -120,7 +122,11 @@ const resolveGlyphLayerForLocation = (
     }
   }
 
-  const sourceId = findSourceIdAtLocation(fontData, editLocation)
+  const sourceId = findSourceIdAtLocation(
+    fontData,
+    editLocation,
+    activeMasterId
+  )
   const layer = getShownLayer(
     glyph,
     sourceId && !isActive ? null : selectedLayerId,
@@ -136,6 +142,7 @@ const buildComponentPath2D = (
   fontData: FontData,
   selectedLayerId: string | null,
   editLocation: Record<string, number>,
+  activeMasterId: string | null,
   layerGeometryCache: Map<string, LayerGeometryCacheEntry>,
   depth = 0,
   visited = new Set<string>()
@@ -150,6 +157,7 @@ const buildComponentPath2D = (
     componentGlyphId,
     selectedLayerId,
     editLocation,
+    activeMasterId,
     false
   )
   const sourceLayer = resolvedLayer?.layer
@@ -175,6 +183,7 @@ const buildComponentPath2D = (
       fontData,
       selectedLayerId,
       editLocation,
+      activeMasterId,
       layerGeometryCache,
       depth + 1,
       nextVisited
@@ -200,6 +209,7 @@ const buildComponentPath2D = (
 }
 
 export const buildPositionedGlyphs = ({
+  activeMasterId = null,
   activeToolId,
   editLocation,
   editorActiveGlyphIndex,
@@ -228,7 +238,11 @@ export const buildPositionedGlyphs = ({
   let previousGlyphId: string | null = null
   let previousAdvanceEndX = 0
   // Kerning follows the edit location's master, like the outlines do.
-  const kerningMasterId = findSourceIdAtLocation(fontData, editLocation)
+  const kerningMasterId = findSourceIdAtLocation(
+    fontData,
+    editLocation,
+    activeMasterId
+  )
   return glyphRuns
     .map((run) => {
       const glyph = fontData.glyphs[run.glyphId]
@@ -237,6 +251,7 @@ export const buildPositionedGlyphs = ({
         run.glyphId,
         selectedLayerId,
         editLocation,
+        activeMasterId,
         run.glyphId === editorGlyphIds[editorActiveGlyphIndex]
       )
       const activeLayer = resolvedLayer?.layer
@@ -282,6 +297,7 @@ export const buildPositionedGlyphs = ({
             fontData,
             selectedLayerId,
             editLocation,
+            activeMasterId,
             layerGeometryCache
           )
           if (!basePath2d) {

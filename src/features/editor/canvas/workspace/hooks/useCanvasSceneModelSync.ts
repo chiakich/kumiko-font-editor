@@ -81,7 +81,6 @@ interface CanvasSceneModelSyncOptions {
   referenceFontOpacity: number
   referenceFontVisible: boolean
   sceneControllerRef: RefObject<SceneController | null>
-  selectedLayerId: string | null
   selectedNodeIds: string[]
   visibleBackdropLayerIds: string[]
 }
@@ -108,7 +107,6 @@ export function useCanvasSceneModelSync({
   referenceFontOpacity,
   referenceFontVisible,
   sceneControllerRef,
-  selectedLayerId,
   selectedNodeIds,
   visibleBackdropLayerIds,
 }: CanvasSceneModelSyncOptions) {
@@ -176,8 +174,7 @@ export function useCanvasSceneModelSync({
     const char = referenceFontChar || fallbackChar
     const unitsPerEm = fontData?.unitsPerEm ?? 1000
     const advanceWidth =
-      getGlyphLayer(glyph ?? undefined, selectedLayerId)?.metrics.width ??
-      unitsPerEm
+      getGlyphLayer(glyph ?? undefined, null)?.metrics.width ?? unitsPerEm
 
     sceneController.sceneModel.referencePath =
       referenceFontVisible && referenceFontName && char
@@ -198,7 +195,6 @@ export function useCanvasSceneModelSync({
     referenceFontOpacity,
     referenceFontVisible,
     sceneControllerRef,
-    selectedLayerId,
   ])
 
   useEffect(() => {
@@ -211,9 +207,7 @@ export function useCanvasSceneModelSync({
     const glyph = activeEditorGlyphId
       ? fontData?.glyphs[activeEditorGlyphId]
       : null
-    const activeLayerId = glyph
-      ? (selectedLayerId ?? glyph.activeLayerId ?? null)
-      : null
+    const activeLayerId = glyph ? (glyph.activeLayerId ?? null) : null
     const paths: Path2D[] = []
     if (glyph) {
       for (const layerId of visibleBackdropLayerIds) {
@@ -235,7 +229,6 @@ export function useCanvasSceneModelSync({
     fontData,
     hideActiveLayer,
     sceneControllerRef,
-    selectedLayerId,
     visibleBackdropLayerIds,
   ])
 

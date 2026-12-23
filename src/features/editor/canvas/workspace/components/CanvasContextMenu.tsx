@@ -20,7 +20,6 @@ interface CanvasContextMenuProps {
   reconnectSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
   reversePaths: (glyphId: string, pathIds: string[]) => void
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
-  selectedLayerId: string | null
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
   onClose: () => void
@@ -38,7 +37,6 @@ export function CanvasContextMenu({
   reconnectSelectedNodes,
   reversePaths,
   setStartPoint,
-  selectedLayerId,
   selectedNodeIds,
   selectedSegment,
   onClose,
@@ -51,10 +49,9 @@ export function CanvasContextMenu({
       getSelectedReversiblePathIds({
         activeEditorGlyphId,
         fontData,
-        selectedLayerId,
         selectedNodeIds,
       }),
-    [activeEditorGlyphId, fontData, selectedLayerId, selectedNodeIds]
+    [activeEditorGlyphId, fontData, selectedNodeIds]
   )
 
   const startPointTarget = useMemo(
@@ -62,10 +59,9 @@ export function CanvasContextMenu({
       getSelectedStartPointTarget({
         activeEditorGlyphId,
         fontData,
-        selectedLayerId,
         selectedNodeIds,
       }),
-    [activeEditorGlyphId, fontData, selectedLayerId, selectedNodeIds]
+    [activeEditorGlyphId, fontData, selectedNodeIds]
   )
 
   const handleSetStartPoint = useCallback(() => {
@@ -266,12 +262,10 @@ function ContextMenuButton({
 function getSelectedReversiblePathIds({
   activeEditorGlyphId,
   fontData,
-  selectedLayerId,
   selectedNodeIds,
 }: {
   activeEditorGlyphId: string | null
   fontData: FontData | null
-  selectedLayerId: string | null
   selectedNodeIds: string[]
 }) {
   if (!fontData || !activeEditorGlyphId || selectedNodeIds.length === 0) {
@@ -283,7 +277,7 @@ function getSelectedReversiblePathIds({
     return []
   }
 
-  const activeLayer = getGlyphLayer(glyph, selectedLayerId)
+  const activeLayer = getGlyphLayer(glyph, null)
   if (!activeLayer) {
     return []
   }
@@ -316,12 +310,10 @@ function getSelectedReversiblePathIds({
 function getSelectedStartPointTarget({
   activeEditorGlyphId,
   fontData,
-  selectedLayerId,
   selectedNodeIds,
 }: {
   activeEditorGlyphId: string | null
   fontData: FontData | null
-  selectedLayerId: string | null
   selectedNodeIds: string[]
 }): { pathId: string; nodeId: string } | null {
   if (!fontData || !activeEditorGlyphId || selectedNodeIds.length !== 1) {
@@ -329,7 +321,7 @@ function getSelectedStartPointTarget({
   }
 
   const glyph = fontData.glyphs[activeEditorGlyphId]
-  const activeLayer = glyph ? getGlyphLayer(glyph, selectedLayerId) : null
+  const activeLayer = glyph ? getGlyphLayer(glyph, null) : null
   if (!activeLayer) {
     return null
   }

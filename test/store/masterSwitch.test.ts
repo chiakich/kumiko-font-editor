@@ -336,4 +336,60 @@ describe('updateFontSettings source CRUD consistency', () => {
       { Light: 10, Bold: 5 },
     ])
   })
+
+  const masterAt = (id: string, Weight: number) => ({
+    id,
+    name: id,
+    location: { Weight },
+  })
+
+  it('stays with the shown master when an axis rename is undone', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    store().setActiveMasterId('Bold')
+    const [weight] = store().fontData!.axes!.axes
+    store().updateFontSettings(
+      {
+        axes: { axes: [{ ...weight!, name: 'Wt' }], mappings: [] },
+        sources: {
+          Light: { ...masterAt('Light', 0), location: { Wt: 0 } },
+          Bold: { ...masterAt('Bold', 100), location: { Wt: 100 } },
+        },
+      },
+      { Weight: 'Wt' }
+    )
+    useStore.temporal.getState().undo()
+
+    expect(store().editLocation).toEqual({ Weight: 100 })
+    expect(moveNode('A')).toEqual([10, 333])
+  })
+
+  it('stays with the shown master when masters are moved, and moved back', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    store().setActiveMasterId('Bold')
+    store().updateFontSettings({
+      sources: { Light: masterAt('Light', 100), Bold: masterAt('Bold', 0) },
+    })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(moveNode('A')).toEqual([10, 333])
+
+    useStore.temporal.getState().undo()
+    useStore.temporal.getState().undo()
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(glyphOf('A').activeLayerId).toBe('Bold')
+  })
+
+  it('shows either of two masters at one place', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    store().updateFontSettings({
+      sources: { Light: masterAt('Light', 100), Bold: masterAt('Bold', 100) },
+    })
+    for (const id of ['Bold', 'Light']) {
+      store().setActiveMasterId(id)
+      expect(shownOnCanvas().layerId).toBe(id)
+      expect(glyphOf('A').activeLayerId).toBe(id)
+    }
+  })
 })

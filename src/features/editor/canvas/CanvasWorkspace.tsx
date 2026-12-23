@@ -83,6 +83,7 @@ export function CanvasWorkspace() {
   const editorActiveGlyphIndex = useStore(
     (state) => state.editorActiveGlyphIndex
   )
+  const activeMasterId = useStore((state) => state.activeMasterId)
   const selectedLayerId = useStore((state) => state.selectedLayerId)
   const editLocation = useStore((state) => state.editLocation)
   const isDesignspaceScrubbing = useStore(
@@ -249,6 +250,7 @@ export function CanvasWorkspace() {
   const positionedGlyphs = useMemo(
     () =>
       buildPositionedGlyphs({
+        activeMasterId,
         activeToolId,
         editorActiveGlyphIndex,
         editorGlyphIds,
@@ -258,6 +260,7 @@ export function CanvasWorkspace() {
         layerGeometryCache,
       }),
     [
+      activeMasterId,
       activeToolId,
       editLocation,
       editorActiveGlyphIndex,
@@ -322,7 +325,7 @@ export function CanvasWorkspace() {
     const [pathId, nodeId] = selectedNodeIds[0].split(':')
     const path = getGlyphLayer(
       fontData.glyphs[activeEditorGlyphId],
-      selectedLayerId
+      null
     )?.paths.find((candidate) => candidate.id === pathId)
     if (!path) {
       return null
@@ -334,13 +337,7 @@ export function CanvasWorkspace() {
     }
 
     return `${pathId}:${path.nodes[currentIndex - 1].id}`
-  }, [
-    activeEditorGlyphId,
-    activeToolId,
-    fontData,
-    selectedLayerId,
-    selectedNodeIds,
-  ])
+  }, [activeEditorGlyphId, activeToolId, fontData, selectedNodeIds])
 
   const resolveGlyphFrameAtPoint = useCallback(
     (point: { x: number; y: number }) =>
@@ -541,7 +538,6 @@ export function CanvasWorkspace() {
     referenceFontOpacity,
     referenceFontVisible,
     sceneControllerRef,
-    selectedLayerId,
     selectedNodeIds,
     visibleBackdropLayerIds,
   })
@@ -701,7 +697,6 @@ export function CanvasWorkspace() {
     onSelectTool: handleToolSelect,
     onSwitchTool: switchTool,
     onUndo: handleUndo,
-    selectedLayerId,
     selectedNodeIds,
     setSelectedNodeIds,
     setSelectedSegment,
@@ -735,7 +730,6 @@ export function CanvasWorkspace() {
           reconnectSelectedNodes={reconnectSelectedNodes}
           reversePaths={reversePaths}
           setStartPoint={setStartPoint}
-          selectedLayerId={selectedLayerId}
           selectedNodeIds={selectedNodeIds}
           selectedSegment={selectedSegment}
           onClose={() => setContextMenu(null)}

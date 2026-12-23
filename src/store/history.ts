@@ -149,16 +149,14 @@ const applyStep = (
     glyphs,
   }
 
-  activateShownLayer(state, state.fontData)
-
   markGlyphsDeleted(state, deleted)
   markGlyphsAdded(state, added)
   markGlyphsDirty(state, changed)
   if (project.size > 0) {
     markProjectDirty(state)
   }
-  // The canvas must not stay at a place that axes of other names describe.
-  if (project.has('axes')) {
+  // The master may be elsewhere now, or its axes may have other names.
+  if (project.has('axes') || project.has('sources')) {
     const master = state.fontData.sources?.[state.activeMasterId ?? '']
     state.editLocation = master
       ? { ...master.location }
@@ -170,6 +168,7 @@ const applyStep = (
           )
         )
   }
+  activateShownLayer(state, state.fontData)
 }
 
 type History = Pick<

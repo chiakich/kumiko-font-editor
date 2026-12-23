@@ -9,7 +9,7 @@ import type { GlobalState } from '@/store/types'
 export const activateShownLayer = (
   state: Pick<
     GlobalState,
-    'editLocation' | 'selectedGlyphId' | 'selectedLayerId'
+    'activeMasterId' | 'editLocation' | 'selectedGlyphId' | 'selectedLayerId'
   >,
   fontData: Pick<FontData, 'glyphs' | 'axes' | 'sources'> | null
 ) => {
@@ -20,7 +20,7 @@ export const activateShownLayer = (
   const layer = getShownLayer(
     glyph,
     state.selectedLayerId,
-    findSourceIdAtLocation(fontData, state.editLocation)
+    findSourceIdAtLocation(fontData, state.editLocation, state.activeMasterId)
   )
   if (layer && layer.id !== glyph.activeLayerId && glyph.layers?.[layer.id]) {
     fontData.glyphs[glyph.id] = { ...glyph, activeLayerId: layer.id }

@@ -170,7 +170,11 @@ export const buildProjectActions = (
         // Multi-master: editLocation is the source of truth. A saved location may
         // be between masters, in which case activeMasterId stays null.
         state.activeMasterId = storedEditLocation
-          ? findSourceIdAtLocation(hotFontData, storedEditLocation)
+          ? findSourceIdAtLocation(
+              hotFontData,
+              storedEditLocation,
+              projectUiState?.activeMasterId
+            )
           : projectUiState?.activeMasterId &&
               hotFontData.sources?.[projectUiState.activeMasterId]
             ? projectUiState.activeMasterId
@@ -708,6 +712,13 @@ export const buildProjectActions = (
         }
       }
 
+      // The master may have been moved.
+      const master = state.fontData.sources?.[state.activeMasterId ?? '']
+      if (master) {
+        state.editLocation = { ...master.location }
+      }
+      activateShownLayer(state, state.fontData)
+
       markProjectDirty(state)
     }),
 
@@ -770,6 +781,7 @@ export const buildProjectActions = (
           ]
         }
       }
+      activateShownLayer(state, state.fontData)
       markProjectDirty(state)
       syncFilteredGlyphList(state)
     }),

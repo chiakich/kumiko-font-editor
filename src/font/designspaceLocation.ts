@@ -66,17 +66,18 @@ export const locationKey = (
 
 export const findSourceIdAtLocation = (
   fontData: Pick<FontData, 'axes' | 'sources'> | null | undefined,
-  location: Record<string, number>
+  location: Record<string, number>,
+  preferredId?: string | null
 ): string | null => {
   const axes = fontData?.axes?.axes ?? []
   const sources = Object.values(fontData?.sources ?? {})
   if (axes.length === 0 || sources.length === 0) {
     return null
   }
-  return (
-    sources.find((source) => locationsMatch(source.location, location, axes))
-      ?.id ?? null
+  const here = sources.filter((source) =>
+    locationsMatch(source.location, location, axes)
   )
+  return (here.find(({ id }) => id === preferredId) ?? here[0])?.id ?? null
 }
 
 export const getGlyphMasterLayerForSource = (

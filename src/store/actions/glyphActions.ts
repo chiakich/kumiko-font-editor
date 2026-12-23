@@ -171,15 +171,10 @@ const followReplacedLayer = (
 
 const newGlyphLayerId = (state: GlobalState) => {
   const { activeMasterId, fontData, selectedGlyphId, selectedLayerId } = state
-  const shown =
-    fontData?.glyphs[selectedGlyphId ?? '']?.layers?.[selectedLayerId ?? '']
-  return (
-    activeMasterId ??
-    (shown && shown.type !== 'master'
-      ? shown.associatedMasterId
-      : selectedLayerId) ??
-    'public.default'
-  )
+  const shown = getGlyphLayer(fontData?.glyphs[selectedGlyphId ?? ''], null)
+  const shownMasterId =
+    shown && shown.type !== 'master' ? shown.associatedMasterId : shown?.id
+  return activeMasterId ?? shownMasterId ?? selectedLayerId ?? 'public.default'
 }
 
 export const buildGlyphActions = (set: ImmerSet) => ({
@@ -500,7 +495,11 @@ export const buildGlyphActions = (set: ImmerSet) => ({
   ) =>
     set((state) => {
       const nextLocation = { ...location }
-      const sourceId = findSourceIdAtLocation(state.fontData, nextLocation)
+      const sourceId = findSourceIdAtLocation(
+        state.fontData,
+        nextLocation,
+        state.activeMasterId
+      )
       state.editLocation = nextLocation
       state.activeMasterId = sourceId
       state.selectedNodeIds = []
