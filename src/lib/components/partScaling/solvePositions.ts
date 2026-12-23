@@ -71,6 +71,7 @@ export const solvePositions = (
   pins: BoxPin[]
 ): Point[] => {
   const { nodeCount, segments } = outline
+  // Both axes of a node lie side by side, which leaves the solver more zeros.
   const system = new LeastSquares(nodeCount * 2)
 
   const addDifference = (
@@ -88,11 +89,11 @@ export const solvePositions = (
         const share = anchor.weights[index]! * sign
         offset += share * (base[node]!.x * along.x + base[node]!.y * along.y)
         if (along.x !== 0) {
-          columns.push(node)
+          columns.push(node * 2)
           factors.push(share * along.x)
         }
         if (along.y !== 0) {
-          columns.push(nodeCount + node)
+          columns.push(node * 2 + 1)
           factors.push(share * along.y)
         }
       })
@@ -192,9 +193,9 @@ export const solvePositions = (
 
   for (const { anchor, side } of pins) {
     const axis = axisOf(side)
-    const column = axis === 'x' ? 0 : nodeCount
+    const offset = axis === 'x' ? 0 : 1
     system.add(
-      anchor.nodes.map((node) => node + column),
+      anchor.nodes.map((node) => node * 2 + offset),
       anchor.weights,
       targetBox[side] - placeAnchor(anchor, base)[axis],
       WEIGHTS.box
@@ -203,7 +204,7 @@ export const solvePositions = (
 
   const moves = system.solve()
   return base.map((point, index) => ({
-    x: point.x + moves[index]!,
-    y: point.y + moves[nodeCount + index]!,
+    x: point.x + moves[index * 2]!,
+    y: point.y + moves[index * 2 + 1]!,
   }))
 }
