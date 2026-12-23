@@ -788,10 +788,9 @@ const toItalicName = (styleName: string) =>
       ? 'Italic'
       : `${styleName} Italic`
 
-const makeUniqueNames = () => {
-  // File and PostScript names lose these characters.
-  const toKey = (name: string) =>
-    name.toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, '')
+// Characters that the name loses later do not tell names apart.
+const makeUniqueNames = (lost = /[^\p{L}\p{N}.]+/gu) => {
+  const toKey = (name: string) => name.toLowerCase().replace(lost, '')
   const used = new Set<string>()
   return (name: string, tag: string) => {
     const unique = used.has(toKey(name)) ? `${name} ${tag}` : name
@@ -863,7 +862,7 @@ export const exportCanonicalProjectAsVariableOtfs = async (
   const skippedNames: string[] = []
   const toPartName = makeUniqueNames()
   const toStyleName = makeUniqueNames()
-  const toPostScriptStyleName = makeUniqueNames()
+  const toPostScriptStyleName = makeUniqueNames(/[^a-z0-9.]+/g)
   for (const part of parts) {
     const tag = getPartTag(axes, part.place)
     const name = toPartName(getPartName(axes, labels, part.place), tag)
@@ -877,9 +876,13 @@ export const exportCanonicalProjectAsVariableOtfs = async (
         axis.name in part.place &&
         isItalicValue(axis, toUserValue(axis, part.place[axis.name]))
     )
+    const isNamedByInstance = part.fontData.exportInstances?.some(
+      ({ location }) =>
+        locationsMatch(location, {}, part.fontData.axes?.axes ?? [])
+    )
     const styleName = getExportStyleName(fontData.fontInfo, style)
     const uniqueStyleName = toStyleName(
-      isItalic && !style.styleName ? toItalicName(styleName) : styleName,
+      isItalic && !isNamedByInstance ? toItalicName(styleName) : styleName,
       tag
     )
     const partStyle: ExportStyle = {

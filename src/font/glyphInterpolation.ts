@@ -116,11 +116,14 @@ const pickNearestPlace = (
   const defaults = getDefaultLocation(discreteAxes)
   const designAxes = toDesignAxes(discreteAxes)
   const distanceTo = ({ source }: SourceLayerEntry) =>
-    designAxes.reduce((sum, { name, minValue, maxValue }) => {
+    designAxes.reduce((sum, { name, tag, minValue, maxValue }) => {
       const here = location[name] ?? defaults[name]!
       const there = source.location[name] ?? defaults[name]!
-      // Axes have units of their own.
-      return sum + Math.abs(there - here) / (maxValue - minValue || 1)
+      // Axes have units of their own. An upright glyph fits an italic least.
+      const weight = tag === 'ital' || tag === 'slnt' ? 2 : 1
+      return (
+        sum + (weight * Math.abs(there - here)) / (maxValue - minValue || 1)
+      )
     }, 0)
   const drawn = entries.filter(({ layer }) => layer)
   const nearestDistance = Math.min(...drawn.map(distanceTo))

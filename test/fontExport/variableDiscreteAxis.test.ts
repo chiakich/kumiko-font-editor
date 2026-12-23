@@ -405,7 +405,7 @@ it('compares discrete axes that have different units', () => {
     name: id,
     location: { Italic, Optical },
   })
-  expect(
+  const near = (Italic: number, Optical: number) =>
     listMasterIdsNear(
       {
         ...glyphs.a,
@@ -428,14 +428,61 @@ it('compares discrete axes that have different units', () => {
           ],
         },
         sources: {
+          italic8: source('italic8', 1, 8),
           roman8: source('roman8', 0, 8),
           roman72: source('roman72', 0, 72),
-          italic8: source('italic8', 1, 8),
+          italic72: source('italic72', 1, 72),
         },
       },
-      { Italic: 0, Optical: 8 }
+      { Italic, Optical }
     )
-  ).toEqual(['roman72'])
+  expect(near(0, 8)).toEqual(['roman72'])
+  expect(near(1, 72)).toEqual(['italic8'])
+})
+
+it('gives styles with Chinese names different PostScript names', async () => {
+  const fontData = makeFontData()
+  const [roman, , italic] = fontData.exportInstances!
+  const { fonts } = await exportFonts('chinese', {
+    ...fontData,
+    exportInstances: [
+      { ...roman, name: 'W3', styleName: 'W3' },
+      { ...italic, name: 'W3 斜體', styleName: 'W3 斜體' },
+    ],
+  })
+  const names = []
+  for (const { blob } of fonts) {
+    const { fullName, postScriptName } = await describeFont(blob)
+    names.push([fullName, postScriptName])
+  }
+  expect(names).toEqual([
+    ['Test W3', 'Test-W3'],
+    ['Test W3 斜體', 'Test-W3Italic'],
+  ])
+})
+
+it('names an italic after the weight of its master', async () => {
+  const fontData = makeFontData()
+  const [roman] = fontData.exportInstances!
+  const { fonts } = await exportFonts('italic-weight', {
+    ...fontData,
+    fontInfo: {
+      ...fontData.fontInfo,
+      customData: { openTypeOS2WeightClass: 400 },
+    },
+    sources: Object.fromEntries(
+      Object.values(fontData.sources!).map((source, index) => [
+        source.id,
+        { ...source, name: `Master ${index + 1}` },
+      ])
+    ),
+    exportInstances: [{ ...roman, name: 'Book', styleName: 'Book' }],
+  })
+  const names = []
+  for (const { blob } of fonts) {
+    names.push((await describeFont(blob)).fullName)
+  }
+  expect(names).toEqual(['Test Book', 'Test Italic'])
 })
 
 it('names an italic without a name', async () => {
