@@ -5,10 +5,7 @@ import {
   isCjkDefaultFullWidthCodePoint,
   parseGlyphAdditionInput,
 } from '@/features/fontOverview/utils/glyphInput'
-import {
-  getExistingGlyphLookupKeys,
-  hasGlyphCandidate,
-} from '@/features/fontOverview/utils/glyphLookup'
+import { buildGlyphLookupMap, getGlyphLookupKeys } from '@/lib/charsetCoverage'
 import { getGlyphNameInfoMap } from '@/lib/glyph/glyphNameInfo'
 import { useStore } from '@/store'
 
@@ -47,9 +44,16 @@ export function useAddGlyphsFlow({ onGlyphsAdded }: UseAddGlyphsFlowOptions) {
 
     const { fontData } = useStore.getState()
     const defaultCjkWidth = fontData?.unitsPerEm ?? 1000
-    const existingGlyphKeys = getExistingGlyphLookupKeys(fontData?.glyphs ?? {})
+    const existingGlyphs = buildGlyphLookupMap(fontData?.glyphs ?? {})
     const missingCandidates = candidates
-      .filter((candidate) => !hasGlyphCandidate(existingGlyphKeys, candidate))
+      .filter(
+        ({ id, name, unicode }) =>
+          !getGlyphLookupKeys({
+            id,
+            name,
+            unicodes: unicode ? [unicode] : [],
+          }).some((key) => existingGlyphs.has(key))
+      )
       .map((candidate) => {
         const codePoint = candidate.unicode
           ? Number.parseInt(candidate.unicode, 16)

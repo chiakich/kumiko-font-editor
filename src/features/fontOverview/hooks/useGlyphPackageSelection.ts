@@ -3,7 +3,11 @@ import {
   loadDefaultGlyphPackages,
   type DefaultGlyphPackage,
   type GlyphPackageGroup,
-} from '@/features/fontOverview/data/defaultGlyphPackages'
+} from '@/lib/glyph/defaultGlyphPackages'
+import {
+  getGlyphNameInfoMap,
+  type GlyphNameInfo,
+} from '@/lib/glyph/glyphNameInfo'
 import {
   buildGlyphLookupMap,
   computeCharsetCoverage,
@@ -128,16 +132,20 @@ export function useGlyphPackageSelection({
       ),
     [loadedPackages]
   )
+  const [nameInfo, setNameInfo] = useState<Map<string, GlyphNameInfo>>()
+  useEffect(() => {
+    getGlyphNameInfoMap().then(setNameInfo, console.warn)
+  }, [])
   const glyphLookup = useMemo(() => buildGlyphLookupMap(glyphMap), [glyphMap])
   const coverageByPackageId = useMemo(
     () =>
       new Map(
         activeGroupPackages.map((glyphPackage) => [
           glyphPackage.id,
-          computeCharsetCoverage(glyphPackage, glyphLookup),
+          computeCharsetCoverage(glyphPackage, glyphLookup, nameInfo),
         ])
       ),
-    [activeGroupPackages, glyphLookup]
+    [activeGroupPackages, glyphLookup, nameInfo]
   )
   const selectedPackages = useMemo(
     () =>
@@ -160,9 +168,10 @@ export function useGlyphPackageSelection({
           section: 'selected',
           glyphNames: Array.from(selectedGlyphNames),
         },
-        glyphLookup
+        glyphLookup,
+        nameInfo
       ),
-    [glyphLookup, selectedGlyphNames]
+    [glyphLookup, nameInfo, selectedGlyphNames]
   )
 
   useEffect(() => {

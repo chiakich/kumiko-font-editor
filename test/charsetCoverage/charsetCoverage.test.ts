@@ -67,21 +67,39 @@ describe('computeCharsetCoverage', () => {
     expect(coverage.missingGlyphNames).toEqual([])
   })
 
-  it('matches case-insensitively on glyph names', () => {
-    const lookup = buildGlyphLookupMap(
-      toGlyphMap([makeGlyph({ id: 'A', drawn: true })])
-    )
-    const coverage = computeCharsetCoverage(
+  const cover = (glyphs: GlyphData[], glyphNames: string[], nameInfo = {}) =>
+    computeCharsetCoverage(
       {
         id: 'test',
         label: 'Test',
         group: 'latin',
         section: 'Basic',
-        glyphNames: ['A'],
+        glyphNames,
       },
-      lookup
+      buildGlyphLookupMap(toGlyphMap(glyphs)),
+      new Map(Object.entries(nameInfo))
     )
-    expect(coverage.missingGlyphNames).toEqual([])
+
+  it('does not take a small letter for a capital', () => {
+    const a = makeGlyph({ id: 'a', unicode: '0061', drawn: true })
+
+    expect(cover([a], ['A', 'a']).missingGlyphNames).toEqual(['A'])
+  })
+
+  it('reads code points in names whatever their case', () => {
+    const one = makeGlyph({ id: 'uni4e00', drawn: true })
+
+    expect(cover([one], ['uni4E00']).missingGlyphNames).toEqual([])
+  })
+
+  it('finds a glyph with a name of its own by its code points', () => {
+    const glyph = makeGlyph({ id: 'cid00034', unicode: '0041', drawn: true })
+    glyph.unicodes = ['0391', '0041']
+
+    expect(
+      cover([glyph], ['A'], { A: { unicode: '0041', production: null } })
+        .missingGlyphNames
+    ).toEqual([])
   })
 
   it('treats components-only glyphs as drawn', () => {

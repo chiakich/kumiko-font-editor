@@ -3,7 +3,8 @@ import {
   hasDrawableGlyphContent,
   isKnownBlankGlyph,
 } from '@/lib/glyph/glyphBlankness'
-import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
+import type { GlyphNameInfo } from '@/lib/glyph/glyphNameInfo'
+import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 
 export interface CharsetCoverageInput {
   id: string
@@ -28,35 +29,26 @@ export interface CharsetCoverage {
 const isGlyphDrawn = (glyph: GlyphData) =>
   hasDrawableGlyphContent(glyph) || isKnownBlankGlyph(glyph)
 
-const addLookupKeys = (keys: string[], glyphName: string) => {
-  keys.push(glyphName.toLowerCase())
+const getUnicodeKey = (unicode: string) => `U+${unicode.toUpperCase()}`
 
-  const uniMatch = glyphName.match(/^uni([0-9a-fA-F]{4,6})$/)
-  if (uniMatch?.[1]) {
-    keys.push(uniMatch[1].toUpperCase())
-  }
-
-  const uMatch = glyphName.match(/^u([0-9a-fA-F]{5,6})$/)
-  if (uMatch?.[1]) {
-    keys.push(uMatch[1].toUpperCase())
-  }
+// Names differ by case (a, A), but uni4e00 and uni4E00 are the same character.
+const getGlyphNameKeys = (glyphName: string) => {
+  const hex = /^(?:uni([0-9a-f]{4,6})|u([0-9a-f]{5,6}))$/i.exec(glyphName)
+  return hex ? [glyphName, getUnicodeKey(hex[1] ?? hex[2]!)] : [glyphName]
 }
 
-// Same key scheme as glyphLookup, but keeping the glyph reference so
-// coverage can distinguish "drawn" from "exists but still empty".
+export const getGlyphLookupKeys = (
+  glyph: Pick<GlyphData, 'id' | 'name' | 'unicodes'>
+) => [
+  ...getGlyphNameKeys(glyph.id),
+  ...getGlyphNameKeys(glyph.name),
+  ...getGlyphUnicodes(glyph).map(getUnicodeKey),
+]
+
 export const buildGlyphLookupMap = (glyphMap: Record<string, GlyphData>) => {
   const lookup = new Map<string, GlyphData>()
   for (const glyph of Object.values(glyphMap)) {
-    const keys: string[] = []
-    addLookupKeys(keys, glyph.id)
-    addLookupKeys(keys, glyph.name)
-    const primaryUnicode = getPrimaryGlyphUnicode(glyph)
-    if (primaryUnicode) {
-      const unicode = primaryUnicode.toUpperCase()
-      keys.push(unicode)
-      keys.push(`uni${unicode}`.toLowerCase())
-    }
-    for (const key of keys) {
+    for (const key of getGlyphLookupKeys(glyph)) {
       if (!lookup.has(key)) {
         lookup.set(key, glyph)
       }
@@ -65,12 +57,17 @@ export const buildGlyphLookupMap = (glyphMap: Record<string, GlyphData>) => {
   return lookup
 }
 
+// Imported fonts may call A cid00034, so its code point counts too.
 export const findGlyphByPackageName = (
   lookup: Map<string, GlyphData>,
-  glyphName: string
+  glyphName: string,
+  nameInfo?: ReadonlyMap<string, GlyphNameInfo>
 ) => {
-  const keys: string[] = []
-  addLookupKeys(keys, glyphName)
+  const keys = getGlyphNameKeys(glyphName)
+  const unicode = nameInfo?.get(glyphName)?.unicode
+  if (unicode) {
+    keys.push(getUnicodeKey(unicode))
+  }
   for (const key of keys) {
     const glyph = lookup.get(key)
     if (glyph) {
@@ -82,14 +79,15 @@ export const findGlyphByPackageName = (
 
 export const computeCharsetCoverage = (
   charsetPackage: CharsetCoverageInput,
-  lookup: Map<string, GlyphData>
+  lookup: Map<string, GlyphData>,
+  nameInfo?: ReadonlyMap<string, GlyphNameInfo>
 ): CharsetCoverage => {
   const emptyGlyphNames: string[] = []
   const missingGlyphNames: string[] = []
   let drawnCount = 0
 
   for (const glyphName of charsetPackage.glyphNames) {
-    const glyph = findGlyphByPackageName(lookup, glyphName)
+    const glyph = findGlyphByPackageName(lookup, glyphName, nameInfo)
     if (!glyph) {
       missingGlyphNames.push(glyphName)
     } else if (isGlyphDrawn(glyph)) {
