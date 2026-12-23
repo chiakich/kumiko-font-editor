@@ -1,6 +1,7 @@
 // 導出所有預設圖層
 
 import '@/sceneView/layers/grid'
+import '@/sceneView/layers/guidelines'
 import '@/sceneView/layers/metrics'
 import '@/sceneView/layers/referenceFont'
 import '@/sceneView/layers/path'

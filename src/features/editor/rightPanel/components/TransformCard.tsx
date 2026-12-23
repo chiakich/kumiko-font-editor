@@ -102,7 +102,8 @@ export function TransformCard({
       .map((path) => path.id)
   }, [glyph, selectedNodeIds])
   const [focusedField, setFocusedField] = useState<TransformField | null>(null)
-  const [draftValue, setDraftValue] = useState('')
+  // Null until something is typed, as the shown value is a rounded one.
+  const [draftValue, setDraftValue] = useState<string | null>(null)
   const [origin, setOrigin] = useState<TransformOrigin>({
     x: 'center',
     y: 'middle',
@@ -153,16 +154,18 @@ export function TransformCard({
 
   const handleFieldBlur = (field: TransformField) => {
     setFocusedField(null)
-    commitField(field, draftValue)
-    setDraftValue('')
+    if (draftValue !== null) {
+      commitField(field, draftValue)
+    }
+    setDraftValue(null)
   }
 
   const stepField = (field: TransformField, delta: number) => {
-    const currentValue =
-      focusedField === field ? draftValue : boundsValues[field]
+    const typed = focusedField === field ? draftValue : null
+    const currentValue = typed ?? boundsValues[field]
     const nextValue = String(parseTransformNumber(currentValue) + delta)
     if (focusedField === field) {
-      setDraftValue(nextValue)
+      setDraftValue(null)
     }
     commitField(field, nextValue)
   }
@@ -309,11 +312,13 @@ export function TransformCard({
           isDisabled={isDisabled}
           onOriginChange={setOrigin}
           focusedField={focusedField}
-          draftValue={draftValue}
+          draftValue={
+            draftValue ?? (focusedField ? boundsValues[focusedField] : '')
+          }
           boundsValues={boundsValues}
           onFocus={(field) => {
             setFocusedField(field)
-            setDraftValue(boundsValues[field])
+            setDraftValue(null)
           }}
           onFieldChange={handleFieldChange}
           onBlur={handleFieldBlur}

@@ -1,5 +1,6 @@
 // 指標工具 - 節點、線段與框選互動
 
+import { isSameGuideline } from '@/domain'
 import {
   BaseTool,
   type EventStream,
@@ -56,6 +57,11 @@ import {
   toggleSmoothFlag,
   updatePointPosition,
 } from '@/features/editor/tools/PointerTool/pathEditing'
+import {
+  dragGuide,
+  findGuideAtPoint,
+  getGuideCursor,
+} from '@/features/editor/tools/PointerTool/guideDrag'
 import { commitMovedPoints } from '@/features/editor/tools/PointerTool/commit'
 import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
 
@@ -73,6 +79,7 @@ export class PointerTool extends BaseTool {
     | undefined
 
   handleHover(event: ToolEvent): void {
+    this.sceneModel.hoveredGuideline = null
     if (!this.sceneModel.canEdit) {
       this.sceneController.setHoverSelection(new Set())
       this.sceneController.setHoverPathHit(undefined)
@@ -100,6 +107,8 @@ export class PointerTool extends BaseTool {
       this.sceneController.mouseClickMargin,
       this.sceneController.selection
     )
+    const guide = this.findMovableGuide(this.localPoint(event), hit)
+    this.sceneModel.hoveredGuideline = guide
 
     if (hit.type === 'point' || hit.type === 'handle') {
       this.sceneController.setHoverSelection(hit.selection)
@@ -112,10 +121,31 @@ export class PointerTool extends BaseTool {
     } else {
       this.sceneController.setHoverSelection(new Set())
       this.sceneController.setHoverPathHit(undefined)
-      this.setCursor()
+      this.setCursor(guide ? getGuideCursor(guide) : undefined)
     }
 
     this.canvasController.requestUpdate()
+  }
+
+  private findGuide(point: Point, hit: HitTestResult) {
+    return findGuideAtPoint(
+      this.sceneModel.glyph?.glyph.guidelines,
+      point,
+      this.sceneController.mouseClickMargin /
+        2 /
+        this.canvasController.magnification,
+      hit
+    )
+  }
+
+  // Null when there is none, or when it is locked.
+  private findMovableGuide(point: Point, hit: HitTestResult) {
+    const guide = this.findGuide(point, hit)
+    // A marquee can start inside a contour.
+    const isInTheWay =
+      hit.type === 'contour-interior' &&
+      !isSameGuideline(this.sceneModel.selectedGuideline, guide)
+    return guide?.locked || isInTheWay ? null : guide
   }
 
   async handleDrag(
@@ -176,6 +206,34 @@ export class PointerTool extends BaseTool {
         selection: new Set(this.sceneController.selection),
         selectedPathHit: this.sceneController.selectedPathHit,
       }
+    }
+
+    const guide =
+      transformHandle || selectionMode !== 'replace'
+        ? null
+        : this.findMovableGuide(point, hit)
+    if (this.sceneModel.selectedGuideline && !guide) {
+      this.sceneController.onSelectGuideline?.(null)
+    }
+    if (guide) {
+      this.sceneController.setSelection(new Set())
+      this.sceneController.setSelectedPathHit(undefined)
+      this.updateSelectionTransformBounds()
+      this.sceneController.onSelectGuideline?.({
+        scope: guide.scope,
+        id: guide.id,
+        ownerId: guide.ownerId,
+      })
+      await dragGuide({
+        guide,
+        start: point,
+        eventStream,
+        localPoint: (event) => this.localPoint(event),
+        model: this.sceneModel,
+        controller: this.sceneController,
+        canvas: this.canvasController,
+      })
+      return
     }
 
     this.dragState = {
@@ -277,6 +335,7 @@ export class PointerTool extends BaseTool {
       handleNodeIndices: this.dragState.handleNodeIndices,
       isSnappingPaused: event.ctrlKey,
       targets: getMetricSnapTargets(this.sceneModel),
+      guidelines: this.sceneModel.glyph?.glyph.guidelines,
     })
     this.dragState.snappedDelta = snappedDelta
     this.sceneModel.alignmentGuides = snappedDelta.guides
@@ -448,6 +507,7 @@ export class PointerTool extends BaseTool {
       this.sceneController.setSelection(new Set())
       this.sceneController.setSelectedPathHit(undefined)
       this.updateSelectionTransformBounds()
+      this.selectGuide(hit)
       return
     }
 
@@ -455,6 +515,18 @@ export class PointerTool extends BaseTool {
       this.sceneController.setSelection(new Set())
       this.sceneController.setSelectedPathHit(undefined)
       this.updateSelectionTransformBounds()
+      this.selectGuide(hit)
+    }
+  }
+
+  private selectGuide(hit: HitTestResult) {
+    const guide = this.findGuide(this.dragState.anchorPoint, hit)
+    if (guide) {
+      this.sceneController.onSelectGuideline?.({
+        scope: guide.scope,
+        id: guide.id,
+        ownerId: guide.ownerId,
+      })
     }
   }
 

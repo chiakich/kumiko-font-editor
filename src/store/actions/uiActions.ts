@@ -129,6 +129,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.selectedGlyphId = id
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
@@ -227,6 +228,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.selectedGlyphId = id
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
@@ -254,6 +256,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.editorTextCursorIndex = insertIndex + 1
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
@@ -276,6 +279,7 @@ export const buildUiActions = (set: ImmerSet) => ({
         syncSelectedGlyphFromEditorLine(state)
         state.selectedNodeIds = []
         state.selectedSegment = null
+        state.selectedGuideline = null
         activateShownLayer(state, state.fontData)
       } else if (index < state.editorActiveGlyphIndex) {
         state.editorActiveGlyphIndex -= 1
@@ -294,6 +298,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       syncSelectedGlyphFromEditorLine(state)
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
@@ -315,6 +320,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       syncSelectedGlyphFromEditorLine(state)
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
@@ -328,6 +334,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.workspaceView = view
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.selectedGuideline = null
       markUiStateDirty(state)
     }),
 
@@ -387,6 +394,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.selectedNodeIds = ids
       if (ids.length > 0) {
         state.selectedSegment = null
+        state.selectedGuideline = null
       }
     }),
 
@@ -395,6 +403,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.selectedSegment = segment
       if (segment) {
         state.selectedNodeIds = []
+        state.selectedGuideline = null
       }
     }),
 

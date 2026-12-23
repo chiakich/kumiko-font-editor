@@ -180,14 +180,11 @@ const layerToInterpolatableValue = (
       const anchor = anchors.get(baseAnchor.name) ?? baseAnchor
       return { x: anchor.x, y: anchor.y }
     }),
-    guidelines: baseLayer.guidelines.map((baseGuide, index) => {
-      const guide = layer.guidelines[index] ?? baseGuide
-      return {
-        x: guide.x,
-        y: guide.y,
-        angle: guide.angle,
-      }
-    }),
+    // Each master may have guides of its own, which then have no counterpart.
+    guidelines: (layer.guidelines.length === baseLayer.guidelines.length
+      ? layer.guidelines
+      : baseLayer.guidelines
+    ).map(({ x, y, angle }) => ({ x, y, angle })),
   }
 }
 

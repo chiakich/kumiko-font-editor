@@ -101,3 +101,13 @@ export {
   translateComponentRef,
   withComponentMatrix,
 } from '@/domain/componentTransform'
+export {
+  type GuidelineDirection,
+  type GuidelinePlace,
+  type GuidelineRef,
+  type GuidelineScope,
+  getDistanceToGuideline,
+  getGuidelineDirection,
+  getGuidelineVectors,
+  isSameGuideline,
+} from '@/domain/guidelines'

@@ -1,3 +1,4 @@
+import { useStore } from '@/store'
 import { useEffect, type RefObject } from 'react'
 import {
   isControlInput,
@@ -119,6 +120,14 @@ const NUDGES: Record<string, [dx: number, dy: number]> = {
   ArrowDown: [0, -1],
 }
 
+const nudgeGuideline = (glyphId: string, event: KeyboardEvent) => {
+  const step = event.shiftKey ? 10 : 1
+  const [dx, dy] = NUDGES[event.key]!
+  return useStore
+    .getState()
+    .nudgeSelectedGuideline(glyphId, dx * step, dy * step)
+}
+
 const EDITING_KEYS = new Set([
   'ArrowLeft',
   'ArrowRight',
@@ -164,9 +173,11 @@ export function useCanvasKeyboardShortcuts({
       const focused = document.activeElement
       if (
         event.target === canvasRef.current &&
-        (isInSlider(focused) || isControlInput(focused))
+        focused instanceof HTMLElement &&
+        // The text tool types into it.
+        !focused.dataset.kumikoHiddenTextInput
       ) {
-        ;(focused as HTMLElement).blur()
+        focused.blur()
       }
     }
     window.addEventListener('pointerdown', handlePointerDown, true)
@@ -309,6 +320,14 @@ export function useCanvasKeyboardShortcuts({
         if (nextPenSelection) {
           setSelectedNodeIds([nextPenSelection])
         }
+      } else if (
+        canEdit &&
+        (event.key === 'Backspace' || event.key === 'Delete') &&
+        activeEditorGlyphId &&
+        activeToolId === 'pointer' &&
+        useStore.getState().deleteSelectedGuideline(activeEditorGlyphId)
+      ) {
+        event.preventDefault()
       } else if (event.key === 'v' || event.key === 'V') {
         selectToolByKey(event, 'pointer')
       } else if (event.key === 'p' || event.key === 'P') {
@@ -333,6 +352,15 @@ export function useCanvasKeyboardShortcuts({
         const step = event.shiftKey ? 10 : 1
         const [dx, dy] = NUDGES[event.key]!
         nudgeSelectedNodes(dx * step, dy * step)
+      } else if (
+        canEdit &&
+        event.key in NUDGES &&
+        activeEditorGlyphId &&
+        activeToolId === 'pointer' &&
+        nudgeGuideline(activeEditorGlyphId, event)
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
       } else if (event.key === ' ' && !event.repeat) {
         event.preventDefault()
         if (!temporaryToolRef.current) {

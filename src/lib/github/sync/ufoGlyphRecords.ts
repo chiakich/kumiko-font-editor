@@ -11,6 +11,7 @@ import {
   isUfoBackgroundLayer,
   pathToUfoContour,
 } from '@/lib/fontFormats/ufoFormat'
+import { toUfoGuideline } from '@/lib/fontFormats/ufoGuidelines'
 import type { UfoGlyphRecord, UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { parseUfoColor, serializeUfoColor } from '@/lib/color/kumikoColor'
 import {
@@ -134,14 +135,7 @@ export const toUfoGlyphRecord = (input: {
       color: serializeUfoColor(anchor.color),
       identifier: anchor.identifier ?? null,
     })),
-    guidelines: content.guidelines.map((guide) => ({
-      x: guide.x,
-      y: guide.y,
-      angle: guide.angle,
-      name: guide.name ?? null,
-      color: serializeUfoColor(guide.color),
-      identifier: guide.identifier ?? null,
-    })),
+    guidelines: content.guidelines.map(toUfoGuideline),
     contours: content.paths.map((path) => pathToUfoContour(path)),
     components: content.componentRefs.map((component) => {
       const matrix = getKumikoComponentRefMatrix(component)

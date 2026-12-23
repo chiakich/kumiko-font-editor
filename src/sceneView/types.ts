@@ -1,5 +1,7 @@
 // Plain data shapes shared by the scene view, the controller, and the layers.
 
+import type { GuidelineRef } from '@/domain'
+
 export interface SceneModel {
   glyph?: PositionedGlyph
   glyphs?: PositionedGlyph[]
@@ -51,6 +53,10 @@ export interface SceneModel {
     intersections: Array<{ x: number; y: number }>
   }
   alignmentGuides?: Array<{ x1: number; y1: number; x2: number; y2: number }>
+  selectedGuideline?: GuidelineRef | null
+  hoveredGuideline?: GuidelineRef | null
+  // Where a guide is shown while it is dragged.
+  draggedGuideline?: GuidelineRef & { x: number; y: number }
   // Power-ruler measuring line, glyph-local font units. Intersections and
   // distances are recomputed each frame from the current glyph.
   powerRuler?: {
@@ -194,9 +200,10 @@ export interface ComponentData {
   path2d?: Path2D
 }
 
-export interface GuidelineData {
+export interface GuidelineData extends GuidelineRef {
   x: number
   y: number
   angle: number
   locked?: boolean
+  name?: string
 }

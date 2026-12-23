@@ -175,12 +175,17 @@ export function AddMasterModal({
     }
     try {
       await requireSavedDraft()
+      const baseGuidelines =
+        useStore.getState().fontData?.sources?.[baseSourceId]?.guidelines
       const source: FontSource = {
         id: makeId('source'),
         name: name || 'Master',
         location,
         ...(method === 'font' && selectedCandidate?.lineMetrics
           ? { lineMetricsHorizontalLayout: selectedCandidate.lineMetrics }
+          : {}),
+        ...(method === 'copy' && baseGuidelines
+          ? { guidelines: structuredClone(baseGuidelines) }
           : {}),
       }
 

@@ -44,8 +44,14 @@ export function AnchorBehaviorTableRow({
   }
   const canCommit = canCommitAnchorBehavior(draft)
 
+  const isUnchanged =
+    row &&
+    name === row.name &&
+    x === String(row.x ?? 0) &&
+    y === String(row.y ?? 700)
+
   const commit = () => {
-    if (!canCommit) return
+    if (!canCommit || isUnchanged) return
     onCommit(draft)
     onDraftCommitted?.()
   }

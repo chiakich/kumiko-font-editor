@@ -17,6 +17,7 @@ import { ProjectControlActions } from '@/features/common/projectControl/ProjectC
 import { FontQualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { DesignspaceLocationControl } from '@/features/editor/canvas/workspace/components/DesignspaceLocationControl'
 import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
+import { GuidelinesCard } from '@/features/editor/rightPanel/components/GuidelinesCard'
 import { InterpolationDiagnosticsCard } from '@/features/editor/rightPanel/components/InterpolationDiagnosticsCard'
 import { MetricsCard } from '@/features/editor/rightPanel/components/MetricsCard'
 import { LayerListCard } from '@/features/editor/rightPanel/components/LayerListCard'
@@ -206,6 +207,12 @@ export function EditorRightPanel() {
                     layerMetrics={panel.activeLayerMetrics}
                     isReadOnly={panel.isInterpolatedPreview}
                     onMetricsChange={panel.handleMetricsChange}
+                  />
+
+                  <GuidelinesCard
+                    glyphId={panel.glyph.id}
+                    layer={panel.activeLayer ?? null}
+                    isReadOnly={panel.isInterpolatedPreview}
                   />
 
                   <GlyphInsightCard />
