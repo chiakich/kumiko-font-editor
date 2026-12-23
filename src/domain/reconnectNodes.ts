@@ -299,7 +299,7 @@ const extendPieceEndpoints = (nodes: PathNode[]): void => {
  * Returns the new selection keys, or an empty array if no reconnect occurred.
  */
 export const performReconnect = (
-  layer: GlyphLayerData,
+  layer: Pick<GlyphLayerData, 'paths'>,
   selectedNodeIds: string[]
 ): string[] => {
   // ── 1. Group selected nodes by path (skip offcurve / qcurve silently) ──

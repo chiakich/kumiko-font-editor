@@ -197,6 +197,7 @@ export function EditorRightPanel() {
 
                   <InterpolationDiagnosticsCard
                     diagnostics={panel.interpolationDiagnostics}
+                    glyph={panel.glyph}
                   />
 
                   <NodeInspectorCard

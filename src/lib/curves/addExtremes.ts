@@ -170,7 +170,8 @@ const isFlat = (curve: Curve, cuts: number[]) => {
   )
 }
 
-const cutSegment = (
+// Cuts are by curve of the segment.
+export const cutSegment = (
   contour: Contour,
   index: number,
   curves: Curve[],
