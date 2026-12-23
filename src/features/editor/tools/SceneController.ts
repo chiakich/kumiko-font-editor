@@ -88,8 +88,16 @@ export class SceneController {
   private readonly boundHandlePointerMove = this.handlePointerMove.bind(this)
   private readonly boundHandlePointerUp = this.handlePointerUp.bind(this)
   private readonly boundHandleDoubleClick = this.handleDoubleClick.bind(this)
-  private readonly boundPreventContextMenu = (e: MouseEvent) =>
-    e.preventDefault()
+  private readonly boundPreventContextMenu = (event: MouseEvent) => {
+    event.preventDefault()
+    // On a Mac, Ctrl and a press open the menu, which leaves nothing to drag.
+    if (event.ctrlKey && this._eventStream && !this._eventStream.done_) {
+      this._eventStream.end()
+      this._eventStream = null
+      this.activePointerId = null
+      this.lastTap = null
+    }
+  }
   private onSelectionChange: SceneControllerOptions['onSelectionChange']
   private onSelectedPathHitChange: SceneControllerOptions['onSelectedPathHitChange']
   onUpdateNodePosition: SceneControllerOptions['onUpdateNodePosition']

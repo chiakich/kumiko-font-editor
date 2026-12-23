@@ -43,7 +43,7 @@ import {
 } from '@/features/editor/tools/PointerTool/transform'
 import { asyncEventIterator } from '@/features/editor/tools/PointerTool/events'
 import {
-  findHandleNodeIndex,
+  findHandleNodeIndices,
   getLinkedHandleDrag,
   getLinkedSmoothHandlePosition,
 } from '@/features/editor/tools/PointerTool/handles'
@@ -205,9 +205,22 @@ export class PointerTool extends BaseTool {
     }
 
     let lastEvent: ToolEvent | undefined
-    for await (const event of asyncEventIterator(eventStream)) {
-      lastEvent = event
-      this.handleDragMove(event)
+    const applyModifiers = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
+      if (lastEvent) {
+        lastEvent = { ...lastEvent, altKey, ctrlKey, shiftKey }
+        this.handleDragMove(lastEvent)
+      }
+    }
+    window.addEventListener('keydown', applyModifiers)
+    window.addEventListener('keyup', applyModifiers)
+    try {
+      for await (const event of asyncEventIterator(eventStream)) {
+        lastEvent = event
+        this.handleDragMove(event)
+      }
+    } finally {
+      window.removeEventListener('keydown', applyModifiers)
+      window.removeEventListener('keyup', applyModifiers)
     }
 
     this.handleDragEnd(lastEvent)
@@ -251,7 +264,7 @@ export class PointerTool extends BaseTool {
       pathSnapshot: this.dragState.pathSnapshot,
       magnification: this.canvasController.magnification,
       ...movement,
-      handleNodeIndex: this.dragState.handleNodeIndex,
+      handleNodeIndices: this.dragState.handleNodeIndices,
       isSnappingPaused: event.ctrlKey,
       targets: getMetricSnapTargets(this.sceneModel),
     })
@@ -296,14 +309,14 @@ export class PointerTool extends BaseTool {
   }
 
   private getMovement(currentPoint: Point, isConstrained: boolean) {
-    const { anchorPoint, handleNodeIndex, pathSnapshot, pendingHit } =
+    const { anchorPoint, handleNodeIndices, pathSnapshot, pendingHit } =
       this.dragState
     const dx = currentPoint.x - anchorPoint.x
     const dy = currentPoint.y - anchorPoint.y
     if (!isConstrained) {
       return { dx, dy }
     }
-    const node = pathSnapshot.get(handleNodeIndex ?? -1)
+    const node = pathSnapshot.get(handleNodeIndices?.[0] ?? -1)
     const handle =
       pendingHit.type === 'handle'
         ? pathSnapshot.get(pendingHit.pointIndex)
@@ -558,20 +571,31 @@ export class PointerTool extends BaseTool {
     if (this.dragState.mode === 'point-drag') {
       const baseSelection = new Set(this.sceneController.selection)
       this.dragState.selectionToRestore = new Set(baseSelection)
-      this.dragState.activePointIndices = expandPointIndicesForMove(
-        path,
-        buildPointSelectionFromSelection(baseSelection)
-      )
-      this.dragState.linkedHandle = getLinkedHandleDrag(path, hit)
-      this.dragState.handleNodeIndex =
-        hit.type === 'handle' && this.dragState.activePointIndices.length === 1
-          ? findHandleNodeIndex(path, hit.pointIndex)
+      // A modifier adds the handle to the selection, which is often its node.
+      const isNewHandle =
+        hit.type === 'handle' &&
+        !this.dragState.initialSelection.has(pointSelectionKey(hit.pointIndex))
+      const activePointIndices = isNewHandle
+        ? [hit.pointIndex]
+        : expandPointIndicesForMove(
+            path,
+            buildPointSelectionFromSelection(baseSelection)
+          )
+      this.dragState.activePointIndices = activePointIndices
+      const linkedHandle = getLinkedHandleDrag(path, hit)
+      this.dragState.linkedHandle =
+        linkedHandle && !activePointIndices.includes(linkedHandle.anchorIndex)
+          ? linkedHandle
           : undefined
+      const nodeIndices =
+        hit.type === 'handle' && activePointIndices.length === 1
+          ? findHandleNodeIndices(path, hit.pointIndex)
+          : []
+      this.dragState.handleNodeIndices =
+        nodeIndices.length > 0 ? nodeIndices : undefined
       this.dragState.pathSnapshot = capturePointSnapshot(path, [
         ...this.dragState.activePointIndices,
-        ...(this.dragState.handleNodeIndex === undefined
-          ? []
-          : [this.dragState.handleNodeIndex]),
+        ...nodeIndices,
         ...(this.dragState.linkedHandle
           ? [
               this.dragState.linkedHandle.anchorIndex,

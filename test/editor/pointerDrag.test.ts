@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { VarPackedPath } from '@/font/VarPackedPath'
 import type { CanvasController } from '@/sceneView/CanvasController'
@@ -122,11 +123,16 @@ const drag = async (
   const guides = model.alignmentGuides
   send('pointerup', to, keys)
   await settle()
+  expectCommittedAsShown(shown)
+  return { shown, guides }
+}
+const expectCommittedAsShown = (shown: Array<{ x: number; y: number }>) => {
   for (const [index, position] of Object.entries(committed)) {
     expect(position).toEqual(shown[Number(index)])
   }
-  return { shown, guides }
 }
+const pressKey = (type: 'keydown' | 'keyup', key: string, keys: Keys = {}) =>
+  window.dispatchEvent(new KeyboardEvent(type, { key, ...keys }))
 const select = (...indices: number[]) =>
   controller.setSelection(new Set(indices.map((index) => `point/${index}`)))
 
@@ -173,6 +179,69 @@ describe('dragging nodes', () => {
   })
 })
 
+describe('small offsets', () => {
+  const OVERSHOOT = [on(100, -12), on(300, 400), on(500, 400)]
+
+  it('keeps an overshoot that is moved sideways or slips', async () => {
+    open(OVERSHOOT, 0.6)
+    await drag([100, -12], [220, -12])
+    expect(committed[0]).toEqual({ x: 220, y: -12 })
+    open(OVERSHOOT, 0.6)
+    await drag([100, -12], [100, -8])
+    expect(committed[0]).toEqual({ x: 100, y: -8 })
+  })
+
+  it('still snaps a node that is moved up to the baseline', async () => {
+    open(OVERSHOOT, 0.6)
+    await drag([100, -12], [220, -3])
+    expect(committed[0]).toEqual({ x: 220, y: 0 })
+  })
+
+  it('stays on a line that the node was on', async () => {
+    open([on(100, 0), on(300, 400), on(500, 400)])
+    await drag([100, 0], [180, 5])
+    expect(committed[0]).toEqual({ x: 180, y: 0 })
+  })
+})
+
+describe('modifier keys during a drag', () => {
+  it('shows and keeps the result of the keys held at the end', async () => {
+    send('pointerdown', [203, 200])
+    await settle()
+    send('pointermove', [143, 217], { shiftKey: true })
+    await settle()
+    const positionOf = () => {
+      const { x, y } = model.glyph!.glyph.path.getPoint!(0)
+      return { x, y }
+    }
+    expect(positionOf()).toEqual({ x: 143, y: 200 })
+    pressKey('keyup', 'Shift')
+    expect(positionOf()).toEqual({ x: 143, y: 217 })
+    pressKey('keydown', 'Shift', { shiftKey: true })
+    expect(positionOf()).toEqual({ x: 143, y: 200 })
+    pressKey('keyup', 'Shift')
+    send('pointerup', [143, 217])
+    await settle()
+    expect(committed[0]).toEqual({ x: 143, y: 217 })
+    pressKey('keydown', 'Shift', { shiftKey: true })
+    expect(positionOf()).toEqual({ x: 143, y: 217 })
+  })
+
+  it('drags nothing after Ctrl and a press opened the context menu', async () => {
+    send('pointerdown', [203, 200], { ctrlKey: true })
+    canvas.dispatchEvent(
+      Object.assign(new Event('contextmenu'), { ctrlKey: true })
+    )
+    await settle()
+    send('pointermove', [143, 217], { ctrlKey: true })
+    send('pointerup', [143, 217], { ctrlKey: true })
+    await settle()
+    expect(committed).toEqual({})
+    await drag([203, 200], [143, 250])
+    expect(committed[0]).toEqual({ x: 143, y: 250 })
+  })
+})
+
 describe('dragging a handle', () => {
   beforeEach(() => {
     open(CURVE)
@@ -189,6 +258,44 @@ describe('dragging a handle', () => {
     await drag([400, 303], [320, 400], { shiftKey: true })
     expect(committed[4]).toEqual({ x: 303, y: 400 })
     expect(committed[2]).toEqual({ x: 303, y: 200 })
+  })
+
+  it('is the only thing that moves when Shift was pressed first', async () => {
+    send('pointerdown', [400, 303], { shiftKey: true })
+    await settle()
+    send('pointermove', [440, 330], { shiftKey: true })
+    send('pointerup', [440, 330], { shiftKey: true })
+    await settle()
+    expect(committed).toEqual({ 2: { x: 200, y: 303 }, 4: { x: 440, y: 303 } })
+  })
+
+  it('moves along with its selected node and the opposite handle', async () => {
+    select(3, 4)
+    await drag([400, 303], [440, 340], { ctrlKey: true })
+    expect([committed[2], committed[3], committed[4]]).toEqual([
+      { x: 240, y: 340 },
+      { x: 343, y: 340 },
+      { x: 440, y: 340 },
+    ])
+  })
+
+  it('can get short without falling onto its node', async () => {
+    await drag([400, 303], [308, 299])
+    expect(committed[4]).toEqual({ x: 308, y: 303 })
+    expect(committed[2]).toEqual({ x: 200, y: 303 })
+  })
+
+  it('leaves the opposite handle alone when put onto the node', async () => {
+    await drag([400, 303], [303, 303], { ctrlKey: true })
+    expect(committed[4]).toEqual({ x: 303, y: 303 })
+    expect(committed[2]).toEqual({ x: 200, y: 303 })
+  })
+
+  it('lines up with both nodes beside a quadratic handle', async () => {
+    const quadratic = { x: 400, y: 200, type: 'offCurveQuad' } as const
+    open([on(100, 100), quadratic, on(500, 400), on(100, 400)])
+    await drag([400, 200], [497, 103])
+    expect(committed[1]).toEqual({ x: 500, y: 100 })
   })
 
   it('lines up with its node and with nothing else', async () => {
@@ -228,6 +335,14 @@ describe('scaling the selection box', () => {
     expect(
       await dragCorner([503, 300], { id: 'ne', altKey: true, shiftKey: true })
     ).toEqual([103, 150, 503, 350])
+  })
+
+  it('leaves handles in place on an axis that the nodes have no size on', async () => {
+    open([on(100, 100), off(150, 160), off(250, 160), on(300, 100)])
+    select(0, 3)
+    send('pointermove', [600, 600])
+    await drag([200, 100], [200, 130])
+    expect(committed[1] ?? { x: 150, y: 160 }).toEqual({ x: 150, y: 160 })
   })
 
   it('stretches freely without a key', async () => {

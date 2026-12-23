@@ -63,6 +63,7 @@ export const getMetricSnapTargets = (
 
 const findSnap = (
   axis: Axis,
+  delta: number,
   moved: Array<Record<Axis, number>>,
   points: Point[],
   targets: SnapTarget[],
@@ -71,8 +72,11 @@ const findSnap = (
   const cross = axis === 'x' ? 'y' : 'x'
   let best: { diff: number; target: SnapTarget } | null = null
   const consider = (diff: number, getTarget: () => SnapTarget) => {
+    // Overshoots and other small offsets are drawn on purpose.
+    const startDiff = diff + delta
     if (
       Math.abs(diff) <= tolerance &&
+      (startDiff === 0 || Math.abs(diff) < Math.abs(startDiff) / 2) &&
       (!best || Math.abs(diff) < Math.abs(best.diff))
     ) {
       best = { diff, target: getTarget() }
@@ -110,8 +114,8 @@ export const getSnappedDelta = (
     magnification: number
     dx: number
     dy: number
-    // The only point that a single dragged handle lines up with.
-    handleNodeIndex?: number
+    // The only points that a single dragged handle lines up with.
+    handleNodeIndices?: number[]
     isSnappingPaused?: boolean
     lockedAxis?: Axis
     targets?: SnapTargets
@@ -134,8 +138,8 @@ export const getSnappedDelta = (
     return { x, y, guides }
   }
 
-  const { handleNodeIndex } = input
-  const isHandle = handleNodeIndex !== undefined
+  const { handleNodeIndices } = input
+  const isHandle = handleNodeIndices !== undefined
   const movingIndices = new Set(input.activePointIndices)
   const moved = [...movingIndices]
     .map((index) => input.pathSnapshot.get(index) ?? path.getPoint?.(index))
@@ -147,7 +151,7 @@ export const getSnappedDelta = (
 
   const points = [...path.iterPoints()].filter((point) =>
     isHandle
-      ? point.index === handleNodeIndex
+      ? handleNodeIndices.includes(point.index)
       : point.type === 'onCurve' && !movingIndices.has(point.index)
   )
   const targets = (!isHandle && input.targets) || { x: [], y: [] }
@@ -155,10 +159,32 @@ export const getSnappedDelta = (
   const snapOn = (axis: Axis) =>
     input.lockedAxis === axis
       ? null
-      : findSnap(axis, moved, points, targets[axis], tolerance)
+      : findSnap(
+          axis,
+          axis === 'x' ? x : y,
+          moved,
+          points,
+          targets[axis],
+          tolerance
+        )
 
-  const snapX = snapOn('x')
-  const snapY = snapOn('y')
+  let snapX = snapOn('x')
+  let snapY = snapOn('y')
+  // A handle on top of its node has no direction.
+  if (
+    isHandle &&
+    snapX &&
+    snapY &&
+    points.some(
+      (node) => node.x === snapX?.target.value && node.y === snapY?.target.value
+    )
+  ) {
+    if (Math.abs(snapX.diff) <= Math.abs(snapY.diff)) {
+      snapY = null
+    } else {
+      snapX = null
+    }
+  }
   if (snapX) {
     const { value, from, to } = snapX.target
     x += snapX.diff
