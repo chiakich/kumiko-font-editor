@@ -34,6 +34,7 @@ import {
   donorLayerOf,
   frameOf,
   loadGlyphs,
+  selectPaths,
 } from '@/features/editor/leftPanel/utils/partGlyphs'
 import { useStore } from '@/store'
 
@@ -44,17 +45,6 @@ const EMPTY_PATHS: PathData[] = []
 
 // A swapped-in form may not fill the slot, so its outlines are remembered.
 const swappedParts = new Map<string, { form: string; pathIds: string[] }>()
-
-// Ready to be moved and resized into place.
-const selectPaths = (glyphId: string, pathIds: string[]) => {
-  const { fontData, setSelectedNodeIds } = useStore.getState()
-  const glyph = fontData?.glyphs[glyphId]
-  setSelectedNodeIds(
-    (glyph ? activeLayer(glyph).paths : [])
-      .filter((path) => pathIds.includes(path.id))
-      .flatMap((path) => path.nodes.map((node) => `${path.id}:${node.id}`))
-  )
-}
 
 export interface PartBatchSource {
   character: string
