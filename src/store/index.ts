@@ -12,6 +12,7 @@ import { buildUiActions } from '@/store/actions/uiActions'
 import { buildGlyphActions } from '@/store/actions/glyphActions'
 import { buildPathActions } from '@/store/actions/pathActions'
 import { buildProjectActions } from '@/store/actions/projectActions'
+import { buildDraftActions } from '@/store/actions/draftActions'
 import { buildBehaviorActions } from '@/store/actions/behaviorActions'
 import { buildKerningActions } from '@/store/actions/kerningActions'
 import {
@@ -122,6 +123,7 @@ export const useStore = create<GlobalState>()(
 
       // ── Glyph-level actions ──────────────────────────────────────────────
       ...buildGlyphActions(set),
+      ...buildDraftActions(set),
       ...buildBehaviorActions(set),
       ...buildKerningActions(set),
 

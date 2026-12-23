@@ -1,11 +1,13 @@
 import { Box, Flex, Stack, Text } from '@chakra-ui/react'
 import { memo, useCallback, type MouseEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   GlyphPreview,
   GlyphPreviewArtwork,
 } from '@/features/common/glyphPreview/GlyphPreview'
 import { kumikoColorToDisplayCssRgba } from '@/lib/color/kumikoColor'
 import { useResolvedColorMode } from '@/lib/preferences/colorMode'
+import { needsReview } from '@/lib/glyph/glyphReview'
 import type { GlyphPreviewData } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphColorLabelDisplayMode } from '@/lib/preferences/appPreferences'
 import type { GlyphData } from '@/domain'
@@ -82,6 +84,7 @@ export const GlyphCard = memo(function GlyphCard({
   )
   const showColorDot = Boolean(glyph.color && colorLabelDisplayMode === 'dot')
   const colorMode = useResolvedColorMode()
+  const { t } = useTranslation()
   const cardColorOverlay = glyph.color
     ? `linear-gradient(${kumikoColorToDisplayCssRgba(
         glyph.color,
@@ -128,6 +131,23 @@ export const GlyphCard = memo(function GlyphCard({
           boxShadow="0 0 0 1px rgba(8, 11, 13, 0.36), 0 0 0 2px rgba(255, 255, 255, 0.72)"
           pointerEvents="none"
         />
+      ) : null}
+      {needsReview(glyph) ? (
+        <Text
+          position="absolute"
+          top="3px"
+          left="3px"
+          zIndex={1}
+          px="4px"
+          borderRadius="sm"
+          bg="foreground"
+          color="background"
+          fontSize="10px"
+          lineHeight="16px"
+          pointerEvents="none"
+        >
+          {t('glyphInspector.reviewBadge')}
+        </Text>
       ) : null}
       <Stack gap={showGlyphName ? 1 : 0} h="100%">
         <Flex

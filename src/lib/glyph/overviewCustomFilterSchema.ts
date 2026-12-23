@@ -34,6 +34,7 @@ const CUSTOM_FILTER_FIELDS = new Set<OverviewCustomFilterRuleField>([
   'hasCustomGlyphInfo',
   'isAutoAligned',
   'hasMetricsKeys',
+  'needsReview',
   'hasColorLabel',
   'colorLabel',
   'hasLayerColorLabel',

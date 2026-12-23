@@ -100,7 +100,7 @@ const hasSameOutlines = (left: PathData[], right: PathData[]) =>
     )
   })
 
-const withNewIds = (paths: PathData[]) =>
+export const withNewIds = (paths: PathData[]) =>
   paths.map((path) => ({
     ...path,
     id: generateId('path'),

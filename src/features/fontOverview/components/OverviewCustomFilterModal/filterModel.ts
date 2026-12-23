@@ -57,6 +57,7 @@ export const BOOLEAN_FIELDS = new Set<OverviewCustomFilterRuleField>([
   'hasCustomGlyphInfo',
   'isAutoAligned',
   'hasMetricsKeys',
+  'needsReview',
   'hasColorLabel',
   'hasLayerColorLabel',
 ])
@@ -102,6 +103,7 @@ export const RULE_FIELDS: OverviewCustomFilterRuleField[] = [
   'hasCustomGlyphInfo',
   'isAutoAligned',
   'hasMetricsKeys',
+  'needsReview',
   'hasColorLabel',
   'colorLabel',
   'hasLayerColorLabel',

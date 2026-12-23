@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PathData, PathNode } from '@/domain'
 import { getPathsBounds } from '@/lib/components/componentAssembly'
-import { fitPart, measureStemWidths } from '@/lib/components/partScaling'
+import { fitPart } from '@/lib/components/partScaling'
+import { measureStemWidths } from '@/lib/components/partScaling/stems'
 
 type Curve = 'cubic' | 'quadratic'
 // A third value marks a handle, or a node that ends a curve.

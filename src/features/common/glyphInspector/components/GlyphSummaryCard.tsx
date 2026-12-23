@@ -3,6 +3,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
 import { GlyphFeatureTags } from '@/features/common/openTypeFeatures/components/GlyphFeatureTags'
 import { GlyphColorLabelPicker } from '@/features/common/glyphInspector/components/GlyphColorLabelPicker'
+import { ReviewNotice } from '@/features/common/glyphInspector/components/ReviewNotice'
 import {
   getGlyphBlockLabel,
   getGlyphDisplayCharacter,
@@ -81,6 +82,7 @@ export function GlyphSummaryCard({
             <GlyphArtwork glyph={glyph} glyphMap={glyphMap} />
           </Box>
         )}
+        <ReviewNotice glyphIds={[glyph.id]} />
         <GlyphColorLabelPicker
           value={glyph.color}
           onChange={onGlyphColorChange}

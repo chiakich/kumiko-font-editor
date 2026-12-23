@@ -14,6 +14,7 @@ import type {
   OnCurveNodeType,
   PathNode,
 } from '@/domain'
+import { createEmptyGlyph, type NewGlyph } from '@/store/emptyGlyph'
 import type { GlobalState } from '@/store/types'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
 import type { GlyphSelector } from '@/lib/openTypeFeatures'
@@ -171,7 +172,7 @@ const followReplacedLayer = (
   }
 }
 
-const newGlyphLayerId = (state: GlobalState) => {
+export const newGlyphLayerId = (state: GlobalState) => {
   const { activeMasterId, fontData, selectedGlyphId, selectedLayerId } = state
   const shown = getGlyphLayer(fontData?.glyphs[selectedGlyphId ?? ''], null)
   const shownMasterId =
@@ -376,15 +377,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
     return pastedGlyphIds
   },
 
-  addGlyphs: (
-    glyphs: Array<{
-      id: string
-      name: string
-      unicode: string | null
-      production?: string | null
-      width?: number
-    }>
-  ) => {
+  addGlyphs: (glyphs: Array<NewGlyph & { width?: number }>) => {
     const addedGlyphIds: string[] = []
     set((state) => {
       if (!state.fontData || glyphs.length === 0) {
@@ -406,27 +399,11 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         const layerId = newGlyphLayerId(state)
         state.fontData.glyphOrder =
           state.fontData.glyphOrder ?? Object.keys(state.fontData.glyphs)
-        state.fontData.glyphs[glyphInput.id] = {
-          id: glyphInput.id,
-          name: glyphInput.name,
-          unicodes: glyphInput.unicode ? [glyphInput.unicode] : [],
-          production: glyphInput.production ?? null,
-          activeLayerId: layerId,
-          layerOrder: [layerId],
-          layers: {
-            [layerId]: {
-              id: layerId,
-              name: layerId,
-              type: 'master',
-              associatedMasterId: layerId,
-              paths: [],
-              componentRefs: [],
-              anchors: [],
-              guidelines: [],
-              metrics: { width, lsb: 0, rsb: width },
-            },
-          },
-        }
+        state.fontData.glyphs[glyphInput.id] = createEmptyGlyph(
+          glyphInput,
+          layerId,
+          width
+        )
         if (!state.fontData.glyphOrder.includes(glyphInput.id)) {
           state.fontData.glyphOrder.push(glyphInput.id)
         }

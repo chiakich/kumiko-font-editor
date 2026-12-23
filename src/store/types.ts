@@ -1,3 +1,4 @@
+import type { NewGlyph } from '@/store/emptyGlyph'
 import type { MasterKerningSeed } from '@/lib/kerning/kerningPairSets'
 import type {
   ProjectRoundTripFormat,
@@ -85,6 +86,12 @@ export interface ReferenceFontResidualSummary {
   source: string
   sampleCount: number
   entryCount: number
+}
+
+export interface GlyphDraft {
+  glyph: NewGlyph
+  paths: PathData[]
+  width: number
 }
 
 export interface GlyphPathReplacement {
@@ -246,15 +253,11 @@ export interface GlobalState {
     options?: { afterGlyphId?: string | null }
   ) => string[]
   addComponentRef: (glyphId: string, componentGlyphId: string) => boolean
-  addGlyphs: (
-    glyphs: Array<{
-      id: string
-      name: string
-      unicode: string | null
-      production?: string | null
-      width?: number
-    }>
-  ) => string[]
+  addGlyphs: (glyphs: Array<NewGlyph & { width?: number }>) => string[]
+  // In the active master. Skips what is drawn already, except earlier drafts
+  // that nobody changed.
+  saveGlyphDrafts: (drafts: GlyphDraft[]) => string[]
+  markGlyphsReviewed: (glyphIds: string[]) => void
   insertGlyph: (glyph: GlyphData) => void
   upsertKerningPair: (
     left: GlyphSelector,

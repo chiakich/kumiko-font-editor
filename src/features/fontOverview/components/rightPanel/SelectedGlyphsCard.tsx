@@ -1,16 +1,17 @@
 import { Box, Button, HStack, Stack, Tag, Text } from '@chakra-ui/react'
 import { NavArrowRight, PageSearch, Trash } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
+import { ReviewNotice } from '@/features/common/glyphInspector/components/ReviewNotice'
 
 interface SelectedGlyphsCardProps {
-  selectedGlyphCount: number
+  selectedGlyphIds: string[]
   onDeleteGlyphs: () => void
   onEnterEditor: () => void
   onOpenQualityCheck: () => void
 }
 
 export function SelectedGlyphsCard({
-  selectedGlyphCount,
+  selectedGlyphIds,
   onDeleteGlyphs,
   onEnterEditor,
   onOpenQualityCheck,
@@ -24,7 +25,7 @@ export function SelectedGlyphsCard({
           <Box>
             <Text fontSize="lg" fontWeight="900" color="foreground">
               {t('fontOverview.selection.selectedGlyphs', {
-                count: selectedGlyphCount,
+                count: selectedGlyphIds.length,
               })}
             </Text>
             <Text fontSize="xs" color="mutedForeground" mt={1}>
@@ -35,6 +36,8 @@ export function SelectedGlyphsCard({
             {t('fontOverview.selection.badge')}
           </Tag.Root>
         </HStack>
+
+        <ReviewNotice glyphIds={selectedGlyphIds} />
 
         <Stack gap={2}>
           <Button size="sm" onClick={onEnterEditor}>

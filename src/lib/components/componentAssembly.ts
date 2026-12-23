@@ -46,6 +46,20 @@ export const mapGlyphwikiBoxToFontUnits = (
   }
 }
 
+export const mapFontUnitsToGlyphwikiBox = (
+  rect: Rect,
+  advanceWidth: number,
+  verticalBox: FontVerticalBox
+): GlyphwikiPartBox => {
+  const emHeight = verticalBox.top - verticalBox.bottom
+  return {
+    x1: (rect.xMin / advanceWidth) * 200,
+    x2: (rect.xMax / advanceWidth) * 200,
+    y1: ((verticalBox.top - rect.yMax) / emHeight) * 200,
+    y2: ((verticalBox.top - rect.yMin) / emHeight) * 200,
+  }
+}
+
 export const getPathsBounds = (paths: PathData[]): Rect | null => {
   let bounds: Rect | null = null
   for (const path of paths) {
