@@ -1,0 +1,283 @@
+import { describe, expect, it } from 'vitest'
+import type { PathData } from '@/domain'
+import { splitAt } from '@/lib/curves/bezier'
+import { readContour } from '@/lib/curves/contour'
+import { deleteNodesKeepingShape } from '@/lib/curves/deleteNodes'
+import {
+  curve,
+  listPoints,
+  makePath,
+  measureChange,
+  off,
+  on,
+  quad,
+} from '@/lib/curves/testOutlines'
+
+const remove = (path: PathData, ...indices: number[]) =>
+  deleteNodesKeepingShape(
+    readContour(path)!,
+    new Set(indices.map((index) => path.nodes[index]!.id))
+  )
+
+const cutCurve = () => {
+  const [left, right] = splitAt(
+    [
+      { x: 0, y: 0 },
+      { x: 0, y: 160 },
+      { x: 120, y: 300 },
+      { x: 300, y: 300 },
+    ],
+    0.5
+  )
+  return makePath([
+    on(0, 0),
+    ...left.slice(1, 3).map(({ x, y }) => off(x, y)),
+    curve(left[3]!.x, left[3]!.y),
+    ...right.slice(1, 3).map(({ x, y }) => off(x, y)),
+    curve(300, 300),
+    on(300, 0),
+  ])
+}
+
+describe('deleteNodesKeepingShape', () => {
+  it('fits one curve over the gap', () => {
+    const path = cutCurve()
+    const result = remove(path, 3)!
+    expect(listPoints(result)).toEqual([
+      [0, 0],
+      [0, 160],
+      [120, 300],
+      [300, 300],
+      [300, 0],
+    ])
+    expect(result.nodes[1]!.id).toBe(path.nodes[1]!.id)
+    expect(result.nodes[2]!.id).toBe(path.nodes[5]!.id)
+  })
+
+  it('does the same when the handles are selected too', () => {
+    expect(remove(cutCurve(), 2, 3, 4)!.nodes).toHaveLength(5)
+  })
+
+  it('stays a corner between lines', () => {
+    const path = makePath([on(0, 0), on(100, 0), on(100, 100), on(0, 100)])
+    expect(listPoints(remove(path, 1)!)).toEqual([
+      [0, 0],
+      [100, 100],
+      [0, 100],
+    ])
+  })
+
+  it('fits a curve over a line and a curve', () => {
+    const path = makePath([
+      on(0, 0),
+      on(0, 50),
+      off(0, 100),
+      off(50, 150),
+      curve(100, 150),
+      on(100, 0),
+    ])
+    const result = remove(path, 1)!
+    expect(result.nodes.map(({ kind }) => kind)).toEqual([
+      'oncurve',
+      'offcurve',
+      'offcurve',
+      'oncurve',
+      'oncurve',
+    ])
+    expect(measureChange(path, result)).toBeLessThan(5)
+  })
+
+  it('turns a segment to a line when only its handles go', () => {
+    const path = cutCurve()
+    const result = remove(path, 1)!
+    expect(listPoints(result).slice(0, 2)).toEqual([
+      [0, 0],
+      [path.nodes[3]!.x, path.nodes[3]!.y],
+    ])
+    expect(result.nodes[1]).toMatchObject({ segmentType: 'line' })
+  })
+
+  it('goes over the start of a closed contour', () => {
+    const path = makePath([
+      curve(300, 0),
+      off(300, -100),
+      off(200, -150),
+      curve(150, -150),
+      on(0, 0),
+      off(0, 100),
+      off(300, 100),
+    ])
+    const result = remove(path, 0)!
+    expect(result.nodes.map(({ kind }) => kind)).toEqual([
+      'oncurve',
+      'oncurve',
+      'offcurve',
+      'offcurve',
+    ])
+    expect(result.nodes[0]).toMatchObject({ x: 150, segmentType: 'cubic' })
+  })
+
+  it('shortens an open path at its ends', () => {
+    const path = makePath(
+      [
+        on(0, 0),
+        off(0, 50),
+        off(50, 100),
+        curve(100, 100),
+        off(150, 100),
+        off(200, 50),
+        curve(200, 0),
+      ],
+      false
+    )
+    expect(listPoints(remove(path, 6)!)).toEqual(listPoints(path).slice(0, 4))
+    expect(listPoints(remove(path, 0)!)).toEqual(listPoints(path).slice(3))
+  })
+
+  it('leaves one point, or no path at all', () => {
+    const path = makePath([on(0, 0), off(0, 50), off(50, 100), curve(100, 100)])
+    expect(listPoints(remove(path, 3)!)).toEqual([[0, 0]])
+    expect(remove(path, 0, 3)).toBeNull()
+  })
+
+  it('keeps quadratic curves quadratic', () => {
+    const path = makePath([
+      on(0, 0),
+      off(0, 100),
+      quad(60, 150),
+      off(120, 200),
+      quad(240, 200),
+      on(240, 0),
+    ])
+    const result = remove(path, 2)!
+    expect(listPoints(result)).toEqual([
+      [0, 0],
+      [0, 200],
+      [240, 200],
+      [240, 0],
+    ])
+    expect(result.nodes[2]).toMatchObject({ segmentType: 'quadratic' })
+  })
+
+  it('gives the same kinds of points whatever the shape', () => {
+    const kindsOf = (path: PathData) =>
+      remove(path, 3)!.nodes.map(({ kind }) => kind)
+    const odd = cutCurve()
+    odd.nodes = odd.nodes.map((node, index) =>
+      index % 2 ? { ...node, x: node.x - 90, y: node.y + 70 } : node
+    )
+    expect(kindsOf(odd)).toEqual(kindsOf(cutCurve()))
+  })
+
+  it('finds good handles next to a very short curve', () => {
+    const [w, h, r] = [500, 200, 10]
+    const k = r * 0.45
+    const path = makePath([
+      on(r, 0),
+      on(w - r, 0),
+      off(w - k, 0),
+      off(w, k),
+      curve(w, r),
+      on(w, h),
+      on(r, h),
+    ])
+    const result = remove(path, 1)!
+    expect(result.nodes).toHaveLength(6)
+    expect(measureChange(path, result)).toBeLessThan(4.5)
+  })
+
+  it('is never worse than a straight line', () => {
+    let seed = 11
+    const random = (size: number) => {
+      seed = (seed * 16807) % 2147483647
+      return Math.round((seed / 2147483647) * size)
+    }
+    for (let round = 0; round < 60; round += 1) {
+      const at = () => [random(300), random(300)] as const
+      const open = makePath(
+        [
+          on(0, 0),
+          off(...at()),
+          off(...at()),
+          curve(...at()),
+          off(random(20), random(20)),
+          off(...at()),
+          curve(300, 300),
+        ],
+        false
+      )
+      const line = { ...open, nodes: [open.nodes[0]!, on(300, 300)] }
+      expect(measureChange(open, remove(open, 3)!)).toBeLessThanOrEqual(
+        measureChange(open, line) + 2
+      )
+    }
+  })
+
+  it('leaves the ends as they were', () => {
+    const path = makePath([
+      on(0, 0),
+      off(0, 60),
+      off(40, 100),
+      curve(100, 100),
+      on(400, 100),
+      off(440, 100),
+      off(470, 80),
+      curve(480, 40),
+    ])
+    const result = remove(path, 3, 4)!
+    expect(result.nodes[1]!.x).toBe(0)
+    const [end, handle] = [result.nodes[3]!, result.nodes[2]!]
+    const turn = Math.atan2(end.y - handle.y, end.x - handle.x)
+    expect(Math.abs(turn - Math.atan2(-40, 10))).toBeLessThan(0.05)
+  })
+
+  it('adds real points where one quadratic curve is not enough', () => {
+    const nodes = Array.from({ length: 6 }, (_, index) => {
+      const at = (angle: number, radius: number) =>
+        [
+          Math.round(300 + Math.cos(angle) * radius),
+          Math.round(300 + Math.sin(angle) * radius),
+        ] as const
+      const angle = (index * Math.PI) / 6
+      const half = Math.PI / 12
+      return index === 0
+        ? [on(...at(0, 200))]
+        : [
+            off(...at(angle - half, 200 / Math.cos(half))),
+            quad(...at(angle, 200)),
+          ]
+    }).flat()
+    const path = makePath(nodes)
+    const result = remove(path, 2, 4, 6, 8)!
+    const knots = result.nodes.filter(({ kind }) => kind === 'oncurve')
+    expect(knots).toHaveLength(4)
+    expect(measureChange(path, result)).toBeLessThan(5)
+    result.nodes.forEach((node, index) => {
+      const next = result.nodes[index + 1]
+      expect(node.kind === 'offcurve' && next?.kind === 'offcurve').toBe(false)
+    })
+  })
+
+  it('does not leave handles without a point between them', () => {
+    const path = makePath([
+      on(0, 0),
+      off(0, 100),
+      off(50, 150),
+      quad(100, 150),
+      off(200, 150),
+      off(250, 100),
+      quad(250, 0),
+    ])
+    const result = remove(path, 3)!
+    expect(measureChange(path, result)).toBeLessThan(6)
+    expect(result.nodes.map(({ kind }) => kind[1])).toEqual([
+      'n',
+      'f',
+      'n',
+      'f',
+      'n',
+      'f',
+      'n',
+    ])
+  })
+})

@@ -14,11 +14,12 @@ import {
   normalizeBrushSettings,
   type BrushSettings,
 } from '@/features/editor/tools/vectorBrush'
-import { getGlyphLayer } from '@/domain'
+import { getGlyphLayer, isOnCurveNode } from '@/domain'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
+import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
 import { HiddenTextInput } from '@/features/editor/canvas/workspace/components/HiddenTextInput'
 import {
   buildPositionedGlyphs,
@@ -112,6 +113,9 @@ export function CanvasWorkspace() {
   const setOverviewSectionId = useStore((state) => state.setOverviewSectionId)
   const updateViewport = useStore((state) => state.updateViewport)
   const deleteSelectedNodes = useStore((state) => state.deleteSelectedNodes)
+  const deleteSelectedNodesKeepingShape = useStore(
+    (state) => state.deleteSelectedNodesKeepingShape
+  )
   const convertLineSegmentToCurve = useStore(
     (state) => state.convertLineSegmentToCurve
   )
@@ -349,12 +353,16 @@ export function CanvasWorkspace() {
       return null
     }
 
+    // The handles of the deleted point go with it.
     const currentIndex = path.nodes.findIndex((node) => node.id === nodeId)
-    if (currentIndex <= 0) {
+    if (currentIndex < 0) {
       return null
     }
-
-    return `${pathId}:${path.nodes[currentIndex - 1].id}`
+    const previous =
+      currentIndex > 0 || path.closed
+        ? path.nodes.slice(0, currentIndex).findLast(isOnCurveNode)
+        : path.nodes.slice(1).find(isOnCurveNode)
+    return previous ? `${pathId}:${previous.id}` : null
   }, [activeEditorGlyphId, activeToolId, fontData, selectedNodeIds])
 
   const resolveGlyphFrameAtPoint = useCallback(
@@ -742,7 +750,8 @@ export function CanvasWorkspace() {
     activeToolId,
     canEdit: !isReadOnlyPreview,
     canvasRef,
-    deleteSelectedNodes,
+    deleteSelectedNodes: deleteSelectedNodesKeepingShape,
+    deleteSelectedNodesPlainly: deleteSelectedNodes,
     fontData,
     getPreviousPenSelection,
     onCopySelection: copySelection,
@@ -805,6 +814,10 @@ export function CanvasWorkspace() {
         onCompositionUpdate={handleTextInputCompositionUpdate}
         onSelect={handleTextInputSelect}
       />
+
+      {activeToolId === 'pointer' && activeEditorGlyph && !isReadOnlyPreview ? (
+        <CanvasResizeOptions glyph={activeEditorGlyph} />
+      ) : null}
 
       <CanvasWorkspaceOverlay
         activeToolId={activeToolId}

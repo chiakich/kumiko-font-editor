@@ -8,6 +8,11 @@ import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import type { PersistenceStatus } from '@/lib/project/persistenceStatus'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
 import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
+import type {
+  CurveCommand,
+  CurveCounts,
+  CurveSelection,
+} from '@/lib/curves/editGlyphCurves'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import type {
@@ -106,6 +111,10 @@ export interface GlyphPathReplacement {
   expectedPaths: PathData[]
   removedPathIds: string[]
   paths: PathData[]
+}
+
+export interface CurveEditResult extends CurveCounts {
+  glyphs: number
 }
 
 export type FeatureWorkspaceView =
@@ -503,6 +512,15 @@ export interface GlobalState {
   reversePaths: (glyphId: string, pathIds: string[]) => void
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
   deleteSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
+  deleteSelectedNodesKeepingShape: (
+    glyphId: string,
+    selectedNodeIds: string[]
+  ) => void
+  editCurves: (
+    glyphIds: string[],
+    command: CurveCommand,
+    selection?: CurveSelection
+  ) => CurveEditResult
   loadProjectState: (
     id: string,
     title: string,

@@ -166,7 +166,8 @@ export const recomputeGlyphSidebearings = (
     return
   }
 
-  const bounds = getGlyphXBounds(layer)
+  // The outlines alone do not tell how wide a glyph with components is.
+  const bounds = layer.componentRefs?.length ? null : getGlyphXBounds(layer)
   if (!bounds) {
     return
   }

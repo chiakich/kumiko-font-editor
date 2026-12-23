@@ -35,7 +35,7 @@ import {
   type SelectionNode,
   type TransformOrigin,
 } from '@/features/common/transform/utils/transformGeometry'
-import { getShownLayer } from '@/font/designspaceLocation'
+import { getBatchLayer } from '@/font/designspaceLocation'
 import { useStore } from '@/store'
 
 interface BatchTransformCardProps {
@@ -90,7 +90,7 @@ export function BatchTransformCard({
     }
 
     const batch = selectedGlyphIds.flatMap((glyphId) => {
-      const layer = getShownLayer(glyphs[glyphId], null, activeMasterId)
+      const layer = getBatchLayer(glyphs[glyphId], activeMasterId)
       if (!layer) {
         return []
       }

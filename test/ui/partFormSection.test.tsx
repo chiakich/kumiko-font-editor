@@ -126,6 +126,9 @@ it('suggests the form for the position, previews a swap, then applies it', async
   expect(pathsOfTarget()).toHaveLength(2)
   expect(pathsOfTarget()[0]!.id).toBe('mu')
   expect(useStore.getState().partReplacementPreview).toBeNull()
+  expect(useStore.getState().selectedNodeIds).toEqual(
+    pathsOfTarget()[1]!.nodes.map(({ id }) => `${pathsOfTarget()[1]!.id}:${id}`)
+  )
 
   act(() => useStore.temporal.getState().undo())
   expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
