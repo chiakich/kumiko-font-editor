@@ -152,11 +152,12 @@ describe('deleteNodesKeepingShape', () => {
     const result = remove(path, 2)!
     expect(listPoints(result)).toEqual([
       [0, 0],
-      [0, 200],
+      [0, 100],
+      [120, 200],
       [240, 200],
       [240, 0],
     ])
-    expect(result.nodes[2]).toMatchObject({ segmentType: 'quadratic' })
+    expect(result.nodes[3]).toMatchObject({ segmentType: 'quadratic' })
   })
 
   it('gives the same kinds of points whatever the shape', () => {
@@ -231,7 +232,7 @@ describe('deleteNodesKeepingShape', () => {
     expect(Math.abs(turn - Math.atan2(-40, 10))).toBeLessThan(0.05)
   })
 
-  it('adds real points where one quadratic curve is not enough', () => {
+  it('follows a long quadratic run with handles alone', () => {
     const nodes = Array.from({ length: 6 }, (_, index) => {
       const at = (angle: number, radius: number) =>
         [
@@ -249,16 +250,11 @@ describe('deleteNodesKeepingShape', () => {
     }).flat()
     const path = makePath(nodes)
     const result = remove(path, 2, 4, 6, 8)!
-    const knots = result.nodes.filter(({ kind }) => kind === 'oncurve')
-    expect(knots).toHaveLength(4)
+    expect(result.nodes.map(({ kind }) => kind[1]).join('')).toBe('nffffn')
     expect(measureChange(path, result)).toBeLessThan(5)
-    result.nodes.forEach((node, index) => {
-      const next = result.nodes[index + 1]
-      expect(node.kind === 'offcurve' && next?.kind === 'offcurve').toBe(false)
-    })
   })
 
-  it('does not leave handles without a point between them', () => {
+  it('keeps the handles beside a point that goes', () => {
     const path = makePath([
       on(0, 0),
       off(0, 100),
@@ -269,15 +265,76 @@ describe('deleteNodesKeepingShape', () => {
       quad(250, 0),
     ])
     const result = remove(path, 3)!
-    expect(measureChange(path, result)).toBeLessThan(6)
-    expect(result.nodes.map(({ kind }) => kind[1])).toEqual([
-      'n',
-      'f',
-      'n',
-      'f',
-      'n',
-      'f',
-      'n',
+    expect(measureChange(path, result)).toBeLessThan(2)
+    expect(result.nodes.map(({ kind }) => kind[1]).join('')).toBe('nffffn')
+  })
+
+  it('makes no spike where the tip of a stroke goes', () => {
+    const cubic = makePath([
+      on(0, 0),
+      on(300, 0),
+      off(290, 200),
+      off(240, 330),
+      curve(150, 400),
+      on(110, 380),
+      off(200, 280),
+      off(230, 150),
+      curve(235, 60),
+      on(100, 50),
     ])
+    expect(measureChange(cubic, remove(cubic, 4, 5)!)).toBeLessThan(30)
+
+    const quadratic = makePath([
+      on(0, 0),
+      on(300, 0),
+      off(290, 260),
+      quad(150, 400),
+      on(110, 380),
+      off(230, 230),
+      quad(235, 60),
+      on(100, 50),
+    ])
+    const result = remove(quadratic, 3, 4)!
+    expect(measureChange(quadratic, result)).toBeLessThan(15)
+    expect(result.nodes[5]).toMatchObject({ segmentType: 'quadratic' })
+  })
+
+  it('marks a smooth point that becomes a corner', () => {
+    const path = makePath([
+      curve(560, 600),
+      on(600, 600),
+      off(600, 560),
+      off(600, 540),
+      on(590, 500, 'cubic', true),
+      off(550, 320),
+      off(300, 60),
+      curve(40, -60),
+      on(30, -40),
+      off(280, 90),
+      off(500, 330),
+      on(550, 500, 'cubic', true),
+      off(555, 530),
+      off(560, 560),
+    ])
+    const result = remove(path, 7, 8)!
+    expect(measureChange(path, result)).toBeLessThan(60)
+    expect(result.nodes[4]).toMatchObject({ x: 590, smooth: false })
+    expect(remove(path, 7)!.nodes[4]).toMatchObject({ x: 590, smooth: true })
+  })
+
+  it('looks further from the first answer when that is not good', () => {
+    const path = makePath(
+      [
+        on(0, 0),
+        off(20, 130),
+        off(99, 130),
+        curve(60, 120),
+        off(12, 107),
+        off(20, 90),
+        curve(300, 300),
+      ],
+      false
+    )
+    expect(measureChange(path, remove(path, 3)!)).toBeLessThan(8)
   })
 })
