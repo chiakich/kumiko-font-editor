@@ -52,6 +52,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 
 - **Open a repository**: load a UFO or designspace project from a public repository without signing in. Sending, pulling and switching versions need a GitHub sign-in.
 - **Send and pull changes**: only what changed is committed. Conflicts are resolved glyph by glyph.
+- **Comments on a glyph**: point at what needs work; comments go to GitHub with the project. Others can reply, mark them done, and list every character that still has an open comment.
 - **Branches and forks**: switch versions in the app, and go on to GitHub to open the pull request.
 
 ### Files

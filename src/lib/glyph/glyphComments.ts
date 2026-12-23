@@ -2,6 +2,7 @@ import type { GlyphComment, GlyphCommentReply, GlyphData } from '@/domain'
 
 export const GLYPH_COMMENTS_KEY = 'com.kumiko.fontEditor.comments'
 
+export const MAX_COMMENT_LENGTH = 2000
 const MAX_ID_LENGTH = 200
 const MAX_COORDINATE = 1_000_000
 
@@ -67,6 +68,14 @@ const readComment = (value: unknown): Omit<GlyphComment, 'masterId'> | null => {
   }
   return comment
 }
+
+// XML cannot hold control characters or half of a surrogate pair.
+export const cleanCommentText = (text: string) =>
+  text
+    .slice(0, MAX_COMMENT_LENGTH)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\n\t\P{Cc}]|[\p{Cs}\uFFFE\uFFFF]/gu, '')
+    .trim()
 
 export const readTime = (value: string | undefined) => {
   const time = value === undefined ? NaN : Date.parse(value)

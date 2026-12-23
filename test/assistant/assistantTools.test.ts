@@ -115,6 +115,36 @@ it('finds a glyph by character or name and gives its outlines', async () => {
   }
 })
 
+it('passes on the comments that are still open', async () => {
+  const mountain = glyph('uni5C71', '5C71', true)
+  const comment = { x: 120, y: 700, masterId: 'regular' }
+  open([
+    {
+      ...mountain,
+      comments: [
+        { ...comment, id: 'b', text: '已改', done: true },
+        {
+          ...comment,
+          id: 'a',
+          text: '這裡太細',
+          author: '小明',
+          replies: [{ id: 'r', text: '左邊也是' }],
+        },
+      ],
+    },
+  ])
+  const { text } = await ask('get_glyph', { glyph: '山' })
+  expect(JSON.parse(text).openComments).toEqual([
+    {
+      x: 120,
+      y: 700,
+      layer: 'regular',
+      text: '這裡太細',
+      replies: ['左邊也是'],
+    },
+  ])
+})
+
 it('says so when a glyph is empty', async () => {
   const result = JSON.parse((await ask('get_glyph', { glyph: '川' })).text)
 

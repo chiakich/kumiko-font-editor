@@ -30,6 +30,11 @@ export function EditorLayout() {
         ) {
           setActivePane('center')
         } else if (
+          state.openedComment !== previous.openedComment &&
+          state.openedComment?.from === 'list'
+        ) {
+          setActivePane('center')
+        } else if (
           state.editorRightPanelTabRequest !== null &&
           state.editorRightPanelTabRequest !==
             previous.editorRightPanelTabRequest

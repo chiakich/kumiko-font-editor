@@ -161,6 +161,14 @@ git、zip 匯出、同步報告與（長期）import 只認這個介面。各格
 - **`contents.plist` / `order.plist` 的經典假衝突消失。** 兩人各補一個新字都會動順序檔，`font:order` 宣告 `setMerge` 就自動合掉。
 - **per-glyph `remoteBlobSha` 整個退役。** 基準線就是 merge-base commit，本地變更偵測就是既有的 `syncDirty` flag。散在數萬筆 record 裡的基準線欄位、`gitBlobShaFromText`、`fetchRemoteTree` 的逐檔比對全部收斂。
 
+### 審字意見另外合併
+
+意見存在 `.glif` 的 lib 裡，但不跟著字形一起選邊。兩邊都有改動時，`src/lib/git/glyphFileMerge.ts` 先把意見抽出來，依 id 逐欄合併（同一欄兩邊都改，取較新的），再比較剩下的字形：
+
+- 只有一邊改了字形 → 不算衝突，字形取有改的那邊，意見是合併後的。
+- 兩邊都改了字形 → 仍是逐字衝突；不管選哪一邊，兩邊的意見都會留下。
+- 有一邊刪掉的意見不會回來。
+
 ### 代價與邊界
 
 - **單檔格式的 parse 是 O(整檔)。** 改一個字要 parse 三版全文。可接受：單檔格式天生如此，CJK 規模的專案本來就該勸離 `.glyphs` 單檔改用 package；模型上它能正確運作，只是慢。

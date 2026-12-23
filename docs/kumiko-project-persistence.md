@@ -193,6 +193,7 @@ interface KumikoGlyphRecord {
   status?: number | null
   color?: KumikoColor | null
   note?: string | null
+  comments?: GlyphComment[]
   leftMetricsKey?: string | null
   rightMetricsKey?: string | null
   widthMetricsKey?: string | null
@@ -216,6 +217,13 @@ authored. `componentGlyphIds` is the de-duplicated union of every
 `componentRefs[].glyphId` across all layers, recomputed on each write.
 `unicodeKeys` and `componentRefKeys` are storage-index fields only and are
 recomputed from `projectId`, `unicodes`, and `componentGlyphIds`.
+
+`comments` are review comments. They stay in memory without the outlines, so the
+overview can mark and filter glyphs that have some. In files they are kept under
+the key `com.kumiko.fontEditor.comments`: in the `lib` of the `.glif` of the
+master that each was written on, or in the glyph's `userData` with the master's
+id for Glyphs. Entries that cannot be read are written back as they were, a glyph
+without comments gets no key, and binary fonts never contain them.
 
 `exportedDigest` / `syncedDigest` are the glyph's canonical content fingerprint
 at the last export and the last Git/source sync. They are the baseline the
@@ -528,6 +536,7 @@ interface GlyphMetadata {
   color?: KumikoColor | null
   status?: number | null
   note?: string | null
+  comments?: GlyphComment[]
   leftMetricsKey?: string | null
   rightMetricsKey?: string | null
   widthMetricsKey?: string | null

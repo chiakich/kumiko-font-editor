@@ -16,6 +16,7 @@ import { FontSettingsModal } from '@/features/common/projectControl/FontSettings
 import { ProjectControlActions } from '@/features/common/projectControl/ProjectControlActions'
 import { FontQualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { DesignspaceLocationControl } from '@/features/editor/canvas/workspace/components/DesignspaceLocationControl'
+import { CommentsCard } from '@/features/editor/comments/CommentsCard'
 import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
 import { GuidelinesCard } from '@/features/editor/rightPanel/components/GuidelinesCard'
 import { InterpolationDiagnosticsCard } from '@/features/editor/rightPanel/components/InterpolationDiagnosticsCard'
@@ -172,6 +173,8 @@ export function EditorRightPanel() {
                     onGlyphColorChange={panel.handleGlyphColorChange}
                     onLayerChange={panel.selectLayer}
                   />
+
+                  <CommentsCard glyph={panel.glyph} />
 
                   <LayerListCard
                     glyphId={panel.glyph.id}

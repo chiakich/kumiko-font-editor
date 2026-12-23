@@ -1,3 +1,4 @@
+import { hasOpenComments } from '@/lib/glyph/glyphComments'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import {
   GLYPH_CATEGORY_DEFINITIONS,
@@ -214,6 +215,23 @@ const buildFilterNodes = (
   })
 }
 
+// Built in, so that it also reaches those who saved their own filters.
+const buildCommentNodes = (glyphs: GlyphData[]) => {
+  const commented = glyphs.filter(hasOpenComments)
+  return commented.length > 0
+    ? [
+        createSectionNode(
+          'has-comments',
+          'With Comments',
+          sortGlyphsByCodePoint(commented),
+          'filter',
+          undefined,
+          'fontOverview.filterLabels.hasComments'
+        ),
+      ]
+    : []
+}
+
 export const getGlyphOverviewTree = (
   glyphs: GlyphData[],
   glyphEditTimes: GlyphEditTimes,
@@ -221,11 +239,14 @@ export const getGlyphOverviewTree = (
 ): GlyphOverviewTreeNode[] => {
   const categoryNodes = buildCategoryNodes(glyphs)
   const languageNodes = buildLanguageNodes(glyphs)
-  const filterNodes = buildFilterNodes(
-    glyphs,
-    glyphEditTimes,
-    normalizeOverviewCustomFilters(customFilters)
-  )
+  const filterNodes = [
+    ...buildCommentNodes(glyphs),
+    ...buildFilterNodes(
+      glyphs,
+      glyphEditTimes,
+      normalizeOverviewCustomFilters(customFilters)
+    ),
+  ]
 
   return [
     createSectionNode('all', 'All', glyphs, 'all'),

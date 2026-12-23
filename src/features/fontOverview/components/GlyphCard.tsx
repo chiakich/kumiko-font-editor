@@ -1,4 +1,5 @@
-import { Box, Flex, Stack, Text } from '@chakra-ui/react'
+import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react'
+import { ChatBubbleEmpty } from 'iconoir-react'
 import { memo, useCallback, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -7,6 +8,7 @@ import {
 } from '@/features/common/glyphPreview/GlyphPreview'
 import { kumikoColorToDisplayCssRgba } from '@/lib/color/kumikoColor'
 import { useResolvedColorMode } from '@/lib/preferences/colorMode'
+import { countOpenComments } from '@/lib/glyph/glyphComments'
 import { needsReview } from '@/lib/glyph/glyphReview'
 import type { GlyphPreviewData } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphColorLabelDisplayMode } from '@/lib/preferences/appPreferences'
@@ -83,6 +85,7 @@ export const GlyphCard = memo(function GlyphCard({
     glyph.color && colorLabelDisplayMode === 'card'
   )
   const showColorDot = Boolean(glyph.color && colorLabelDisplayMode === 'dot')
+  const openCommentCount = countOpenComments(glyph)
   const colorMode = useResolvedColorMode()
   const { t } = useTranslation()
   const cardColorOverlay = glyph.color
@@ -131,6 +134,29 @@ export const GlyphCard = memo(function GlyphCard({
           boxShadow="0 0 0 1px rgba(8, 11, 13, 0.36), 0 0 0 2px rgba(255, 255, 255, 0.72)"
           pointerEvents="none"
         />
+      ) : null}
+      {openCommentCount > 0 ? (
+        <HStack
+          position="absolute"
+          top="3px"
+          right={showColorDot ? '19px' : '3px'}
+          zIndex={1}
+          gap="2px"
+          px="4px"
+          borderRadius="sm"
+          bg="foreground"
+          color="background"
+          fontSize="10px"
+          lineHeight="16px"
+          pointerEvents="none"
+          role="img"
+          aria-label={t('editor.comments.openCount', {
+            count: openCommentCount,
+          })}
+        >
+          <ChatBubbleEmpty width={10} height={10} aria-hidden="true" />
+          {openCommentCount}
+        </HStack>
       ) : null}
       {needsReview(glyph) ? (
         <Text

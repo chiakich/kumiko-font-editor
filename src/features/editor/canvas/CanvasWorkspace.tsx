@@ -30,6 +30,9 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { useCanvasClipboard } from '@/features/editor/canvas/hooks/useCanvasClipboard'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
 import { useReferenceFontRestoration } from '@/features/editor/canvas/workspace/hooks/useReferenceFontRestoration'
+import { useCanvasLongPress } from '@/features/editor/canvas/hooks/useCanvasLongPress'
+import { CanvasComments } from '@/features/editor/comments/CanvasComments'
+import { useCanvasComments } from '@/features/editor/comments/useCanvasComments'
 import { useCanvasGuidelines } from '@/features/editor/canvas/hooks/useCanvasGuidelines'
 import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
@@ -539,6 +542,23 @@ export function CanvasWorkspace() {
     })
   }, [editorGlyphIds, hydrateGlyphGeometry, projectId])
 
+  const comments = useCanvasComments({
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    canAdd: !isReadOnlyPreview,
+    canvasRef,
+    canvasSize,
+    origin: positionedGlyph,
+    sceneControllerRef,
+    viewport,
+    onSwitchTool: switchTool,
+  })
+  const { handlePress: pressComment, handleClick: clickComment } = comments
+  useCanvasLongPress({
+    canvasRef,
+    isEnabled: activeToolId === 'pointer' || activeToolId === 'hand',
+    sceneControllerRef,
+  })
   useCanvasGuidelines({
     glyphId: activeEditorGlyphId,
     activeToolId,
@@ -579,6 +599,7 @@ export function CanvasWorkspace() {
     }
 
     const handlePointerDown = (event: PointerEvent) => {
+      pressComment(event)
       pressPointRef.current = {
         x: event.pageX,
         y: event.pageY,
@@ -595,6 +616,9 @@ export function CanvasWorkspace() {
         press &&
         Math.hypot(event.pageX - press.x, event.pageY - press.y) > press.slop
       ) {
+        return
+      }
+      if (clickComment(event)) {
         return
       }
       const localPoint = controller.localPoint({
@@ -660,8 +684,10 @@ export function CanvasWorkspace() {
   }, [
     activeEditorGlyphId,
     activeToolId,
+    clickComment,
     editorGlyphIds.length,
     handleToolSelect,
+    pressComment,
     resolveGlyphFrameAtPoint,
     setEditorActiveGlyphIndex,
     setEditorTextCursorIndex,
@@ -761,6 +787,7 @@ export function CanvasWorkspace() {
           setStartPoint={setStartPoint}
           selectedNodeIds={selectedNodeIds}
           selectedSegment={selectedSegment}
+          onAddComment={() => comments.addAt(contextMenu)}
           onClose={() => setContextMenu(null)}
           onRequestCanvasUpdate={requestCanvasUpdate}
         />
@@ -805,6 +832,7 @@ export function CanvasWorkspace() {
         onSelectTool={handleToolSelect}
         onUndo={handleUndo}
       />
+      <CanvasComments {...comments} />
     </Box>
   )
 }

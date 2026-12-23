@@ -10,6 +10,7 @@ const OVERVIEW_CUSTOM_FILTERS_STORAGE_KEY =
 const GLYPH_COLOR_LABEL_DISPLAY_MODE_STORAGE_KEY =
   'kumiko.app.glyphColorLabelDisplayMode.v1'
 const SHOW_GUIDELINES_STORAGE_KEY = 'kumiko.app.showGuidelines.v1'
+const COMMENT_NAME_STORAGE_KEY = 'kumiko.app.commentName.v1'
 export type GlyphColorLabelDisplayMode = 'card' | 'dot'
 
 const DEFAULT_GLYPH_COLOR_LABEL_DISPLAY_MODE: GlyphColorLabelDisplayMode =
@@ -172,5 +173,26 @@ export const saveShowGuidelines = (
     storage?.setItem(SHOW_GUIDELINES_STORAGE_KEY, String(isShown))
   } catch {
     // The choice then lasts until the page is closed.
+  }
+}
+
+export const loadCommentName = (
+  storage: StorageLike | null = getLocalStorage()
+): string => {
+  try {
+    return storage?.getItem(COMMENT_NAME_STORAGE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export const saveCommentName = (
+  name: string,
+  storage: StorageLike | null = getLocalStorage()
+) => {
+  try {
+    storage?.setItem(COMMENT_NAME_STORAGE_KEY, name)
+  } catch {
+    // The name then lasts until the page is closed.
   }
 }
