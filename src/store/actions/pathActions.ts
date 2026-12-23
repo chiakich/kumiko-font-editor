@@ -34,6 +34,7 @@ import {
   lerp,
   orientOpenPathNodesForConnection,
   recomputeGlyphSidebearings,
+  reverseNodes,
 } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
 import { getBatchLayer } from '@/font/designspaceLocation'
@@ -685,7 +686,7 @@ export const buildPathActions = (set: ImmerSet) => ({
           continue
         }
 
-        path.nodes = [...path.nodes].reverse()
+        path.nodes = reverseNodes(path.nodes, path.closed)
         didReverse = true
       }
 
