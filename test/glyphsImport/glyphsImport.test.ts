@@ -417,6 +417,36 @@ paths = (
     ).not.toThrow()
   })
 
+  it('converts closing segments and segments of many handles', () => {
+    const mixed = buildFontDataFromGlyphsDocument(
+      parse(`{
+fontMaster = ( { id = "M1"; name = Regular; } );
+glyphs = ( { glyphname = mixed; layers = ( { layerId = "M1"; width = 500; paths = (
+{ closed = 1; nodes = ( "0 0 QCURVE", "300 0 LINE", "300 90 OFFCURVE", "0 90 OFFCURVE" ); },
+{ closed = 0; nodes = ( "0 200 LINE", "50 300 OFFCURVE", "75 325 OFFCURVE", "100 200 CURVE" ); }
+); } ); } );
+}`)
+    )
+    const [closing] = getGlyphLayer(mixed.glyphs.mixed, 'M1')!.paths
+    const places = closing!.nodes.map((node) => [
+      Math.round(node.x),
+      Math.round(node.y),
+      node.kind === 'oncurve' ? node.segmentType : 'handle',
+    ])
+    const start = places.findIndex(
+      ([x, y, kind]) => kind === 'line' && x === 300 && y === 0
+    )
+    expect([...places.slice(start), ...places.slice(0, start)]).toEqual([
+      [300, 0, 'line'],
+      [300, 60, 'handle'],
+      [250, 90, 'handle'],
+      [150, 90, 'cubic'],
+      [50, 90, 'handle'],
+      [0, 60, 'handle'],
+      [0, 0, 'cubic'],
+    ])
+  })
+
   it('round-trips Glyphs node-level extra metadata without storing raw geometry', async () => {
     const source = parse(`{
 .formatVersion = 3;
@@ -452,6 +482,31 @@ layers = (
 })
 
 describe('importGlyphsFile project source data', () => {
+  it.each([
+    ['2', G2],
+    ['3', G3],
+  ])('does not store outlines twice (Glyphs %s)', async (_, text) => {
+    const { fontData, projectSourceData } = await importGlyphsFile(
+      new File([text], 'Test.glyphs')
+    )
+    const { documentFields = {}, fontMasterFields = {} } =
+      projectSourceData.glyphs!
+    const leftovers: object[] = [
+      documentFields,
+      ...Object.values(fontMasterFields),
+    ]
+    JSON.stringify(fontData, (key, value) => {
+      if (key === 'sourceData' && value?.glyphs?.fields) {
+        leftovers.push(value.glyphs.fields)
+      }
+      return value
+    })
+    const outlineKeys = ['paths', 'shapes', 'components', 'nodes', 'glyphs']
+    expect(
+      leftovers.flatMap(Object.keys).filter((key) => outlineKeys.includes(key))
+    ).toEqual([])
+  })
+
   it('keeps non-vector document and font master fields in sourceData', async () => {
     const imported = await importGlyphsFile(
       new File(

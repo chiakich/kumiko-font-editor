@@ -9,7 +9,6 @@ import { normalizeUnicodeHex } from '@/lib/project/unicode'
 import {
   createKumikoGlyphDigest,
   createKumikoProjectDigest,
-  findGeometryBearingSourceDataKey,
   normalizeKumikoGlyphRecord,
 } from '@/lib/project/kumikoFontDataAdapter'
 import type {
@@ -205,7 +204,9 @@ export const patchKumikoProjectData = async (input: {
   glyphKeysToDelete?: KumikoGlyphPrimaryKey[]
   glyphMetadataPatches?: KumikoGlyphMetadataPatchInput[]
   uiStateToSave?: KumikoUiStateRecord[]
+  failedGlyphs?: Map<string, unknown>
 }) => {
+  const failedGlyphs = new Map(input.failedGlyphs)
   const database = await openDatabase()
   const transaction = database.transaction(
     [KUMIKO_PROJECTS_STORE, KUMIKO_GLYPHS_STORE, KUMIKO_UI_STATE_STORE],
@@ -222,13 +223,20 @@ export const patchKumikoProjectData = async (input: {
   for (const glyph of input.glyphsToSave ?? []) {
     putKumikoGlyphRecord(glyphStore, glyph)
   }
-  for (const key of input.glyphKeysToDelete ?? []) {
-    glyphStore.delete(key)
-  }
   for (const patchInput of input.glyphMetadataPatches ?? []) {
-    const patched = await patchGlyphMetadataInStore(glyphStore, patchInput)
-    if (patched) {
-      putKumikoGlyphRecord(glyphStore, patched)
+    try {
+      const patched = await patchGlyphMetadataInStore(glyphStore, patchInput)
+      if (patched) {
+        putKumikoGlyphRecord(glyphStore, patched)
+      }
+    } catch (error) {
+      failedGlyphs.set(patchInput.glyphId, error)
+    }
+  }
+  // A renamed glyph that failed is stored only under its deleted old name.
+  if (failedGlyphs.size === 0) {
+    for (const key of input.glyphKeysToDelete ?? []) {
+      glyphStore.delete(key)
     }
   }
   for (const record of input.uiStateToSave ?? []) {
@@ -236,6 +244,7 @@ export const patchKumikoProjectData = async (input: {
   }
 
   await transactionDone(transaction)
+  return failedGlyphs
 }
 
 export const renameKumikoProjectRecord = async (
@@ -367,16 +376,6 @@ const patchGlyphMetadataInStore = async (
     return null
   }
   const record = normalizeKumikoGlyphRecord(storedRecord)
-
-  const geometrySourceDataKey = findGeometryBearingSourceDataKey(
-    input.patch.sourceData,
-    `glyph(${record.glyphId}).sourceData`
-  )
-  if (geometrySourceDataKey) {
-    throw new Error(
-      `Kumiko sourceData cannot contain geometry key: ${geometrySourceDataKey}`
-    )
-  }
 
   const unicodes = input.patch.unicodes
     ? normalizeGlyphRecordUnicodes(input.patch.unicodes)

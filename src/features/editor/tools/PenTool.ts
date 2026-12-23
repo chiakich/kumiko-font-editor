@@ -595,21 +595,33 @@ export class PenTool extends BaseTool {
 
     if (pathHit.segment.type === 'quad' && segmentNodes.length === 3) {
       const handleNode = segmentNodes[1].node
-      const q0 = lerpPoint(startNode, handleNode, t)
-      const q1 = lerpPoint(handleNode, endNode, t)
+      const [start, , end] = pathHit.segment.points
+      const q0 = lerpPoint(start, handleNode, t)
+      const q1 = lerpPoint(handleNode, end, t)
       const anchor = lerpPoint(q0, q1, t)
       const inserted = this.createNode(anchor.x, anchor.y, 'smooth')
+      // Halfway between two handles is a point only until one of them moves.
+      const makeImplied = ({ x, y }: { x: number; y: number }): PathNode => ({
+        ...this.createNode(x, y, 'smooth'),
+        kind: 'oncurve',
+        segmentType: 'quadratic',
+      })
       const nodes: PathNode[] = [
-        { ...startNode, kind: 'oncurve', smooth: true },
+        ...(isOffCurveNode(startNode)
+          ? [startNode, makeImplied(start)]
+          : [{ ...startNode, smooth: true }]),
         this.createNode(q0.x, q0.y, 'offcurve'),
         { ...inserted, segmentType: 'quadratic' },
         this.createNode(q1.x, q1.y, 'offcurve'),
-        {
-          ...endNode,
-          kind: 'oncurve',
-          segmentType: 'quadratic',
-          smooth: true,
-        },
+        ...(isOffCurveNode(endNode)
+          ? [makeImplied(end), endNode]
+          : [
+              {
+                ...endNode,
+                segmentType: 'quadratic' as const,
+                smooth: true,
+              },
+            ]),
       ]
       return {
         insertedNodeId: inserted.id,

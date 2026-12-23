@@ -532,8 +532,10 @@ export const buildProjectActions = (
           }
           return true
         })
+      // A deletion still waiting has to be stored together with the project.
       if (
         state.persistenceQueue.projectQueued &&
+        state.persistenceQueue.deletedGlyphIds.length === 0 &&
         canClearRevision(state.persistenceQueue.projectRevision ?? undefined)
       ) {
         state.persistenceQueue.projectQueued = false

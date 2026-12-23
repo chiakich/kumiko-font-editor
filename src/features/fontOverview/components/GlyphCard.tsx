@@ -13,6 +13,7 @@ import { needsReview } from '@/lib/glyph/glyphReview'
 import type { GlyphPreviewData } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphColorLabelDisplayMode } from '@/lib/preferences/appPreferences'
 import type { GlyphData } from '@/domain'
+import { getBatchLayer } from '@/font/designspaceLocation'
 import { useStore } from '@/store'
 
 interface GlyphCardProps {
@@ -33,10 +34,13 @@ interface GlyphCardProps {
 // batch of outlines loaded while scrolling.
 function PendingGlyphPreview({ glyph }: { glyph: GlyphData }) {
   const glyphMap = useStore((state) => state.fontData?.glyphs)
+  const activeMasterId = useStore((state) => state.activeMasterId)
+  const current = glyphMap?.[glyph.id] ?? glyph
   return (
     <GlyphPreview
-      glyph={glyphMap?.[glyph.id] ?? glyph}
+      glyph={current}
       glyphMap={glyphMap ?? {}}
+      layerId={getBatchLayer(current, activeMasterId)?.id}
     />
   )
 }

@@ -2,6 +2,9 @@ import {
   saveDraftSnapshotInWorker,
   saveProjectUiStateInWorker,
 } from '@/lib/project/draftSaveWorkerClient'
+import { GlyphSaveError } from '@/lib/project/glyphSaveError'
+import i18n from '@/i18n'
+import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphCategories'
 import { publishProjectDraftSaved } from '@/lib/project/projectBroadcast'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import type { FontData } from '@/domain'
@@ -35,6 +38,25 @@ export interface FlushPendingDraftInput {
 
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback
+
+const MAX_NAMED_GLYPHS = 5
+
+const describeGlyphSaveError = (
+  { glyphIds, message }: GlyphSaveError,
+  fontData: FontData
+) =>
+  i18n.t('projectControl.localSaveGlyphsFailed', {
+    count: glyphIds.length,
+    glyphs:
+      glyphIds
+        .slice(0, MAX_NAMED_GLYPHS)
+        .map((id) => {
+          const glyph = fontData.glyphs[id]
+          return (glyph && getGlyphDisplayCharacter(glyph)) ?? id
+        })
+        .join('、') + (glyphIds.length > MAX_NAMED_GLYPHS ? '…' : ''),
+    reason: message,
+  })
 
 const projectFlushChains = new Map<string, Promise<unknown>>()
 const projectReplacements = new Map<string, Promise<unknown>>()
@@ -99,6 +121,25 @@ const flushPendingDraftNow = async ({
     return false
   }
 
+  const settleSaved = (failedGlyphIds: string[] = []) => {
+    const failed = new Set(failedGlyphIds)
+    const savedGlyphIds = dirtyGlyphIds.filter((id) => !failed.has(id))
+    // Deletions wait until every glyph is stored.
+    const savedDeletedIds = failed.size > 0 ? [] : deletedGlyphIds
+    markDraftSaved(savedGlyphIds, savedDeletedIds, persistenceRevision)
+    if (failed.size === 0) {
+      setPersistenceStatus('saved')
+    }
+    publishProjectDraftSaved({
+      projectId,
+      revision: persistenceRevision ?? null,
+      projectChanged: projectQueued,
+      uiStateChanged: uiStateQueued,
+      glyphIds: savedGlyphIds,
+      deletedGlyphIds: savedDeletedIds,
+    })
+  }
+
   try {
     setPersistenceStatus('saving')
     if (
@@ -124,18 +165,14 @@ const flushPendingDraftNow = async ({
         selectedLayerId,
       })
     }
-    markDraftSaved(dirtyGlyphIds, deletedGlyphIds, persistenceRevision)
-    setPersistenceStatus('saved')
-    publishProjectDraftSaved({
-      projectId,
-      revision: persistenceRevision ?? null,
-      projectChanged: projectQueued,
-      uiStateChanged: uiStateQueued,
-      glyphIds: dirtyGlyphIds,
-      deletedGlyphIds,
-    })
+    settleSaved()
     return true
-  } catch (error) {
+  } catch (cause) {
+    let error = cause
+    if (cause instanceof GlyphSaveError) {
+      settleSaved(cause.glyphIds)
+      error = new Error(describeGlyphSaveError(cause, fontData), { cause })
+    }
     setPersistenceStatus(
       'error',
       getErrorMessage(error, 'Unable to save project draft.')

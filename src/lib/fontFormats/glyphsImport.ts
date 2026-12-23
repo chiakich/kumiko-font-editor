@@ -38,6 +38,7 @@ import type {
   PathSegmentType,
 } from '@/domain'
 import { takeStoredComments } from '@/lib/glyph/glyphComments'
+import { addImpliedPoints } from '@/domain/impliedPoints'
 import { parseGlyphsLabelColor } from '@/lib/color/kumikoColor'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
 
@@ -431,7 +432,23 @@ const convertQuadraticSegmentToCubics = (
   return converted
 }
 
-const convertQuadraticPathToCubic = (path: PathData): PathData => {
+const moveClosingHandlesToFront = (path: PathData): PathData => {
+  const last = path.nodes.findLastIndex(isOnCurveNode)
+  const isQuadratic =
+    path.nodes.find(isOnCurveNode)?.segmentType === 'quadratic'
+  return path.closed && isQuadratic && last < path.nodes.length - 1
+    ? {
+        ...path,
+        nodes: [
+          ...path.nodes.slice(last + 1),
+          ...path.nodes.slice(0, last + 1),
+        ],
+      }
+    : path
+}
+
+const convertQuadraticPathToCubic = (source: PathData): PathData => {
+  const path = moveClosingHandlesToFront(addImpliedPoints(source))
   let previousOnCurve: Extract<PathNode, { kind: 'oncurve' }> | null =
     path.closed
       ? (path.nodes.findLast((node) => isOnCurveNode(node)) as Extract<

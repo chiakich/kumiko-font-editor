@@ -436,10 +436,12 @@ it: GLIF notes map to `note`, point identifiers map to element `identifier`
 fields, colors map to `KumikoColor`, and image records map to `image`. Only
 unknown scalar leftovers stay in `sourceData`.
 
-This boundary is enforced by a test, not by convention alone: a round-trip test
-walks every `sourceData` subtree and fails if it finds a geometry-bearing key
-(`paths`, `nodes`, `points`, `contours`, `segments`, `components`, `shapes`).
-Geometry has a canonical home; `sourceData` is non-vector metadata only.
+This boundary binds what Kumiko itself writes, and tests of the importers check
+it there. It is never checked while saving or importing. `sourceData` also
+carries data of other tools (a UFO's `contents`, `lib` entries, Glyphs
+`userData`), where any key may occur: a glyph may be called `points`, a plug-in
+may keep a list named `components`. Saving must not refuse the user's work
+because of such names.
 
 Compiled binary tables are the one deliberate loss. Binary import is a
 decompilation into editable source: outlines, anchors, kerning, and the parts of
@@ -548,6 +550,15 @@ the glyph's geometry tier is unloaded, the persistence layer performs a
 metadata patch against the existing `KumikoGlyphRecord` or loads the full record
 first. It must not write an empty `layers` object or recompute
 `componentGlyphIds` from missing geometry.
+
+### When One Glyph Cannot Be Stored
+
+A draft save builds each dirty glyph on its own. A glyph that throws does not
+hold back the project record or the other glyphs: those are stored and marked as
+saved, the failed glyph stays dirty, and the save still ends in the `error`
+status, which names it. Export, Git sync, and closing the project therefore stay
+blocked. Pending deletions wait until every glyph is stored, because a renamed
+glyph that failed exists only under its old name.
 
 ### Glyph Identity and the Three Names
 
