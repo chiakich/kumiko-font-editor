@@ -186,6 +186,28 @@ export type GlyphLayerContent = Pick<
   'paths' | 'componentRefs' | 'anchors' | 'guidelines' | 'metrics'
 >
 
+// Written by hand in a repository too, so unknown fields are kept as they are.
+export interface GlyphCommentReply {
+  id: string
+  text: string
+  author?: string
+  // Present when the author was signed in to GitHub.
+  login?: string
+  created?: string
+  edited?: string
+}
+
+export interface GlyphComment extends GlyphCommentReply {
+  x: number
+  y: number
+  masterId: string
+  done?: boolean
+  // Who last finished or reopened it, and when.
+  doneBy?: string
+  doneAt?: string
+  replies?: GlyphCommentReply[]
+}
+
 export interface GlyphData {
   id: string
   name: string
@@ -208,6 +230,7 @@ export interface GlyphData {
   leftMetricsKey?: string | null
   rightMetricsKey?: string | null
   widthMetricsKey?: string | null
+  comments?: GlyphComment[]
   customData?: GlyphCustomData
   sourceData?: GlyphSourceData
 }

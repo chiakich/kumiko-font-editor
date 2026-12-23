@@ -11,9 +11,11 @@ import {
   isSamePlistValue,
   mergePlistDict,
   mergeUfoLib,
+  withoutNames,
 } from '@/lib/git/derivedPlistMerge'
 import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
+import { mergeGlyphFiles, pickDrawing } from '@/lib/git/glyphFileMerge'
 import {
   collectLocalChanges,
   readPlistDict,
@@ -25,6 +27,8 @@ import { buildProjectAdapters } from '@/lib/git/projectAdapters'
 import { readListedTree, type ListedTree } from '@/lib/git/ufoListings'
 import type { GitWorktree } from '@/lib/git/worktree'
 import {
+  getUfoSource,
+  isBraceUfo,
   listNewMasterUfos,
   listProjectUfoSources,
 } from '@/lib/github/sync/ufoExportSources'
@@ -104,17 +108,91 @@ export const mergeLibBlobs = async (
     ours: string | null | undefined
     theirs: string | null | undefined
   },
-  resolution: SyncConflictResolution = 'takeRemote'
+  resolution: SyncConflictResolution = 'takeRemote',
+  // Their names come back too, whoever deleted them.
+  glyphsBack: ReadonlySet<string> = new Set()
 ) => {
-  const [base, ours, theirs] = await Promise.all([
+  const [formerBase, ours, theirs] = await Promise.all([
     readPlistDict(worktree, orUndefined(oids.base)),
     readPlistDict(worktree, orUndefined(oids.ours)),
     readPlistDict(worktree, orUndefined(oids.theirs)),
   ])
+  const base = withoutNames(formerBase, glyphsBack)
   return resolution === 'keepLocal'
     ? mergeUfoLib(base, theirs, ours)
     : mergeUfoLib(base, ours, theirs)
 }
+
+// A file that was deleted here and is still upstream.
+export const isGoneHere = (
+  entry: EntitySyncEntry
+): entry is EntitySyncEntry & { entity: { kind: 'glyph'; name: string } } =>
+  entry.entity.kind === 'glyph' &&
+  entry.localOid === null &&
+  entry.remoteOid !== null
+
+// Glyphs that were deleted here, of which some file is taken from the remote.
+export const listGlyphsTakenBack = (
+  entries: readonly EntitySyncEntry[],
+  resolutions: Record<string, SyncConflictResolution>
+) => {
+  const liveNames = new Set(
+    entries.flatMap(({ entity, localOid }) =>
+      entity.kind === 'glyph' && localOid !== null ? [entity.name] : []
+    )
+  )
+  return new Set(
+    entries
+      .filter(isGoneHere)
+      .filter(
+        ({ status, path, entity }) =>
+          status === 'conflict' &&
+          resolutions[path] === 'takeRemote' &&
+          !liveNames.has(entity.name)
+      )
+      .map(({ entity }) => entity.name)
+  )
+}
+
+// Only these files hold the comments of a glyph.
+export const commentDirsOf = (project: KumikoProjectRecord | undefined) =>
+  new Set(
+    project
+      ? listProjectUfoSources(project)
+          .filter((source) => !isBraceUfo(source))
+          .map((source) => {
+            const { defaultLayer } = getUfoSource(project, source.ufoId, source)
+            return `${source.relativePath}/${defaultLayer.glyphDir}/`
+          })
+      : []
+  )
+
+export const mergeGlyphBlobs = async (
+  worktree: GitWorktree,
+  oids: Record<'base' | 'sent' | 'ours' | 'theirs', string | null>,
+  // Shared by all files: without it each one parses the whole pack index.
+  cache: object
+) => {
+  const { base, sent, ours, theirs } = oids
+  if (ours === null || theirs === null) return null
+  const [baseText, sentText, ourText, theirText] = await Promise.all([
+    base === null ? null : readText(worktree, base, cache),
+    sent === null ? null : readText(worktree, sent, cache),
+    readText(worktree, ours, cache),
+    readText(worktree, theirs, cache),
+  ])
+  return mergeGlyphFiles({
+    base: baseText,
+    sent: sentText,
+    ours: ourText,
+    theirs: theirText,
+  })
+}
+
+export const holdsComments = (
+  commentDirs: ReadonlySet<string>,
+  { path, substitute }: Pick<EntitySyncEntry, 'path' | 'substitute'>
+) => !substitute && path.endsWith('.glif') && commentDirs.has(dirOf(path))
 
 const NO_CHANGES: LocalChanges = {
   oids: new Map(),
@@ -124,6 +202,7 @@ const NO_CHANGES: LocalChanges = {
   isProjectHeldBack: false,
   glyphIdByPath: new Map(),
   substitutePaths: new Set(),
+  glyphIdsChangedElsewhere: new Set(),
   glyphRevisions: new Map(),
   projectRevision: null,
   sentMasters: { ufos: [], removedUfoIds: [] },
@@ -233,6 +312,8 @@ export const compareWithRemote = async (input: {
     return null
   }
   const libPaths = libPathsOf(project)
+  const commentDirs = commentDirsOf(project)
+  const blobCache = {}
 
   const entries: EntitySyncEntry[] = []
   for (const path of new Set([
@@ -252,6 +333,7 @@ export const compareWithRemote = async (input: {
     // A squash merge puts our own content upstream without our commit.
     const baseOid =
       remoteOid === headOid ? headOid : (baseOids.get(path) ?? null)
+    let keptDrawing: EntitySyncEntry['keptDrawing']
     let status = resolveEntityStatus({
       baseOid,
       localOid,
@@ -266,6 +348,23 @@ export const compareWithRemote = async (input: {
       })
       if (merged.conflicts.length === 0) {
         status = 'remoteModified'
+      }
+    } else if (
+      (status === 'conflict' ||
+        // Our own work may be part of what is new there.
+        (status === 'remoteModified' && localOid !== headOid)) &&
+      holdsComments(commentDirs, { path, substitute })
+    ) {
+      const merged = await mergeGlyphBlobs(
+        worktree,
+        { base: baseOid, sent: headOid, ours: localOid, theirs: remoteOid },
+        blobCache
+      )
+      if (merged?.drawing) {
+        status = 'remoteModified'
+        keptDrawing = merged.isTheirs(merged.drawing)
+          ? undefined
+          : merged.drawing
       }
     } else if (
       (status === 'localModified' || status === 'localDeleted') &&
@@ -290,6 +389,7 @@ export const compareWithRemote = async (input: {
       localOid,
       remoteOid,
       ...(substitute ? { substitute } : {}),
+      ...(keptDrawing ? { keptDrawing } : {}),
     })
   }
 
@@ -300,7 +400,9 @@ export const compareWithRemote = async (input: {
         (entry) =>
           entry.entity.kind === 'glyph' &&
           entry.localOid !== null &&
-          (entry.status === 'localModified' || entry.status === 'conflict')
+          (entry.status === 'localModified' ||
+            entry.status === 'conflict' ||
+            entry.keptDrawing !== undefined)
       )
       .map((entry) => (entry.entity.kind === 'glyph' ? entry.entity.name : ''))
   )
@@ -319,6 +421,7 @@ export const compareWithRemote = async (input: {
       editedGlyphs.has(entry.entity.name)
     ) {
       entry.status = 'conflict'
+      delete entry.keptDrawing
     }
   }
 
@@ -389,10 +492,21 @@ export const createIncorporatedCommit = async (input: {
   worktree: GitWorktree
   comparison: RemoteComparison
   resolutions: Record<string, SyncConflictResolution>
+  // Files that the project holds a merge of. It took the others as they are.
+  mergedPaths?: ReadonlySet<string>
   message: string
   author: { name: string; email: string }
 }): Promise<string> => {
-  const { worktree, comparison, resolutions } = input
+  const { worktree, comparison } = input
+  const entryByPath = new Map(
+    comparison.entries.map((entry) => [entry.path, entry])
+  )
+  // One made for a conflict that is gone since then was not applied either.
+  const resolutions = Object.fromEntries(
+    Object.entries(input.resolutions).filter(
+      ([path]) => entryByPath.get(path)?.status === 'conflict'
+    )
+  )
   const { head, mergeBaseSha, remoteHeadSha, project } = comparison
   if (!head.sha || mergeBaseSha === head.sha) {
     return remoteHeadSha
@@ -412,6 +526,8 @@ export const createIncorporatedCommit = async (input: {
   )
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
+  const glyphsBack = listGlyphsTakenBack(comparison.entries, resolutions)
+  const blobCache = {}
   const textStyleOf = (path: string) =>
     project
       ? listProjectUfoSources(project).find((source) =>
@@ -448,21 +564,44 @@ export const createIncorporatedCommit = async (input: {
     if (headOid === remoteOid || headOid === baseOid) {
       continue
     }
-    if (remoteOid === baseOid) {
-      changes.set(path, headOid)
+    const regainsNames =
+      libPaths.has(path) && glyphsBack.size > 0 && remoteOid !== null
+    if (remoteOid === baseOid && !regainsNames) {
+      if (resolutions[path] !== 'takeRemote') changes.set(path, headOid)
       continue
     }
     if (libPaths.has(path) && headOid !== null && remoteOid !== null) {
       const { value } = await mergeLibBlobs(
         worktree,
         { base: baseOid, ours: headOid, theirs: remoteOid },
-        resolutions[path]
+        resolutions[path],
+        glyphsBack
       )
       changes.set(
         path,
         await writeTextBlob(
           worktree,
           serializeXmlPlist(value, textStyleOf(path))
+        )
+      )
+      continue
+    }
+    const merged = input.mergedPaths?.has(path)
+      ? await mergeGlyphBlobs(
+          worktree,
+          { base: baseOid, sent: headOid, ours: headOid, theirs: remoteOid },
+          blobCache
+        )
+      : null
+    if (merged) {
+      changes.set(
+        path,
+        await writeTextBlob(
+          worktree,
+          merged.textFor(
+            pickDrawing(merged, resolutions[path]),
+            textStyleOf(path)
+          )
         )
       )
       continue

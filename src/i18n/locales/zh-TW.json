@@ -333,7 +333,38 @@
     "glyphInNoFeature": "還沒有特性用到這個字形。",
     "featuresNotSearched": "這些特性沒辦法查有沒有用到這個字形：{{tags}}",
     "unusedGlyphBody": "{{glyphs}} 沒有對應的字元，也沒有其他規則或組件用到。要一起刪除嗎？",
-    "showPairOnCanvas": "在畫布上看這一對"
+    "showPairOnCanvas": "在畫布上看這一對",
+    "comments": {
+      "title": "意見",
+      "add": "加意見",
+      "addHere": "在這裡加意見",
+      "cancelAdding": "取消加意見",
+      "pickPlace": "點一下字上要說明的地方",
+      "newComment": "新的意見",
+      "number": "意見 {{number}}",
+      "write": "哪裡要改、怎麼改？",
+      "reply": "回覆",
+      "send": "送出",
+      "save": "儲存",
+      "cancel": "取消",
+      "yourName": "你的名字",
+      "signedAs": "署名「{{name}}」",
+      "changeName": "署名「{{name}}」，改名字",
+      "travels": "意見跟著專案存檔，送到 GitHub 時一起帶上。",
+      "done": "完成",
+      "reopen": "重新打開",
+      "doneBy": "{{name}} 標為完成",
+      "isDone": "已完成",
+      "edit": "編輯",
+      "delete": "刪除",
+      "edited": "已修改",
+      "unknownAuthor": "未署名",
+      "onMaster": "寫在 {{name}}",
+      "showDone": "顯示已完成的 {{count}} 則",
+      "hideDone": "隱藏已完成",
+      "openCount": "{{count}} 則意見還沒完成",
+      "allDone": "都完成了"
+    }
   },
   "fontExport": {
     "close": "關閉",
@@ -543,7 +574,8 @@
       "hasHints": "有 Hints",
       "hasMetricsKeys": "有 Metrics Keys",
       "hasColorLabel": "有色彩標籤",
-      "needsReview": "待審"
+      "needsReview": "待審",
+      "hasComments": "有意見"
     },
     "selected": "已選",
     "selection": {

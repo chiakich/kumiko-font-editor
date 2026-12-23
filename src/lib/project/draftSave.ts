@@ -45,6 +45,7 @@ const toGlyphMetadataPatch = (glyph: GlyphData) => ({
   leftMetricsKey: glyph.leftMetricsKey,
   rightMetricsKey: glyph.rightMetricsKey,
   widthMetricsKey: glyph.widthMetricsKey,
+  comments: glyph.comments,
   customData: glyph.customData,
   sourceData: glyph.sourceData,
 })

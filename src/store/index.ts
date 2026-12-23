@@ -9,6 +9,7 @@ import {
 } from '@/store/glyphSearch'
 import {
   loadAppOverviewCustomFilters,
+  loadCommentName,
   loadShowGuidelines,
 } from '@/lib/preferences/appPreferences'
 import { buildUiActions } from '@/store/actions/uiActions'
@@ -18,6 +19,7 @@ import { buildStrokeActions } from '@/store/actions/strokeActions'
 import { buildProjectActions } from '@/store/actions/projectActions'
 import { buildDraftActions } from '@/store/actions/draftActions'
 import { buildBehaviorActions } from '@/store/actions/behaviorActions'
+import { buildCommentActions } from '@/store/actions/commentActions'
 import { buildGuidelineActions } from '@/store/actions/guidelineActions'
 import { buildKerningActions } from '@/store/actions/kerningActions'
 import {
@@ -30,7 +32,10 @@ import {
 } from '@/store/history'
 
 export type {
+  CommentAuthor,
+  CommentPlace,
   GlobalState,
+  OpenComment,
   OpenTypeFeaturesState,
   OverviewCustomFilter,
   OverviewSearchOptionsState,
@@ -111,6 +116,10 @@ const initialState = {
   showGuidelines: loadShowGuidelines(),
   selectedGuideline: null,
   guidelineRequest: null,
+  openedComment: null,
+  commentDrafts: {},
+  showDoneComments: false,
+  commentName: loadCommentName(),
   workspaceView: 'overview' as const,
   editorRightPanelTabRequest: null,
   featureWorkspaceRequest: null,
@@ -139,6 +148,7 @@ export const useStore = create<GlobalState>()(
       ...buildBehaviorActions(set),
       ...buildKerningActions(set),
       ...buildGuidelineActions(set),
+      ...buildCommentActions(set),
 
       setActiveMasterId: (id: string | null) => {
         const isSwitch = id !== useStore.getState().activeMasterId

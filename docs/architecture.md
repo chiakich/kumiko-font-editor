@@ -72,6 +72,7 @@ under `src/features/editor/tools/`.
 - `src/features/editor/canvas/`: main glyph editing canvas, canvas lifecycle, tool shortcuts, clipboard, and text input integration.
 - `src/features/editor/leftPanel/`: glyph / component search, preview, and editor-line insertion UI for the left editor panel.
 - `src/features/editor/tools/`: editor interaction tools such as pointer, pen, brush, hand, text, and scene controller tools.
+- `src/features/editor/comments/`: review comments on a glyph: pins and their box over the canvas, and the list in the right panel. How they are stored and merged is in `src/lib/glyph/glyphComments.ts` and `glyphCommentMerge.ts`.
 - `src/features/editor/strokes/`: drawing and changing strokes by their centre line. The geometry is in `src/lib/strokes/`.
 - `src/features/fontOverview/`: full font overview, grouping, search, new glyph creation, and overview grid.
 - `src/features/featureWorkspace/`: the OpenType feature workspace screen (feature index, rule detail, glyph classes, kern pairs).

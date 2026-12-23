@@ -4,6 +4,9 @@ import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { SelectedSegmentState } from '@/store'
 import { useTranslation } from 'react-i18next'
 
+const MENU_WIDTH = 176
+const MENU_HEIGHT = 320
+
 interface CanvasContextMenuProps {
   activeEditorGlyphId: string | null
   copySelection: () => Promise<void>
@@ -22,6 +25,7 @@ interface CanvasContextMenuProps {
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
+  onAddComment: () => void
   onClose: () => void
   onRequestCanvasUpdate: () => void
 }
@@ -39,6 +43,7 @@ export function CanvasContextMenu({
   setStartPoint,
   selectedNodeIds,
   selectedSegment,
+  onAddComment,
   onClose,
   onRequestCanvasUpdate,
 }: CanvasContextMenuProps) {
@@ -163,8 +168,9 @@ export function CanvasContextMenu({
   return (
     <Box
       position="absolute"
-      left={`${position.x}px`}
-      top={`${position.y}px`}
+      // Stays inside the canvas, which cuts off what is past its edge.
+      left={`min(${position.x}px, calc(100% - ${MENU_WIDTH}px))`}
+      top={`max(0px, min(${position.y}px, calc(100% - ${MENU_HEIGHT}px)))`}
       zIndex={20}
       minW="168px"
       py="4px"
@@ -217,6 +223,15 @@ export function CanvasContextMenu({
         onClick={handleReconnectSelectedNodes}
       >
         {t('editor.reconnectControlPoints')}
+      </ContextMenuButton>
+      <Box h="1px" my="4px" bg="muted" />
+      <ContextMenuButton
+        onClick={() => {
+          onClose()
+          onAddComment()
+        }}
+      >
+        {t('editor.comments.addHere')}
       </ContextMenuButton>
     </Box>
   )

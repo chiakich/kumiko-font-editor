@@ -154,6 +154,26 @@ export type FeatureWorkspaceView =
 // Guides of different glyphs may have the same id.
 export type SelectedGuideline = GuidelineRef & { glyphId: string }
 
+export interface CommentPlace {
+  x: number
+  y: number
+  masterId: string
+}
+
+export interface CommentAuthor {
+  author: string
+  login?: string
+}
+
+// Either an existing comment or the place of a new one.
+export interface OpenComment {
+  glyphId: string
+  commentId?: string
+  place?: CommentPlace
+  // A list opens one that can be out of view.
+  from: 'canvas' | 'list'
+}
+
 export interface GuidelineRequest {
   glyphId: string
   scope: GuidelineScope
@@ -240,6 +260,12 @@ export interface GlobalState {
   selectedGuideline: SelectedGuideline | null
   // Only the canvas knows what is visible, so it places new guides.
   guidelineRequest: GuidelineRequest | null
+  openedComment: OpenComment | null
+  // What was typed and not sent, by what it is for.
+  commentDrafts: Record<string, string>
+  showDoneComments: boolean
+  // How someone who is not signed in to GitHub signs.
+  commentName: string
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
   masterEdit: MasterEdit | null
@@ -370,6 +396,37 @@ export interface GlobalState {
   clearReferenceFontResidual: () => void
   toggleBackdropLayer: (layerId: string) => void
   toggleActiveLayerHidden: () => void
+  openComment: (comment: OpenComment | null) => void
+  setCommentDraft: (key: string, text: string | null) => void
+  setShowDoneComments: (isShown: boolean) => void
+  setCommentName: (name: string) => void
+  addComment: (
+    glyphId: string,
+    place: CommentPlace,
+    text: string,
+    author: CommentAuthor
+  ) => void
+  addCommentReply: (
+    glyphId: string,
+    commentId: string,
+    text: string,
+    author: CommentAuthor
+  ) => void
+  editCommentText: (
+    glyphId: string,
+    commentId: string,
+    id: string,
+    text: string
+  ) => void
+  setCommentDone: (
+    glyphId: string,
+    commentId: string,
+    done: boolean,
+    by: CommentAuthor | null,
+    reply?: string
+  ) => void
+  deleteCommentReply: (glyphId: string, commentId: string, id: string) => void
+  deleteComment: (glyphId: string, commentId: string) => void
   setShowGuidelines: (isShown: boolean) => void
   selectGuideline: (guide: SelectedGuideline | null) => void
   requestGuideline: (request: GuidelineRequest | null) => void

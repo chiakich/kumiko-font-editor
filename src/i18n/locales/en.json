@@ -333,7 +333,38 @@
     "glyphInNoFeature": "No feature uses this glyph yet.",
     "featuresNotSearched": "These features could not be searched for this glyph: {{tags}}",
     "unusedGlyphBody": "{{glyphs}} has no character, and no other rule or component uses it. Delete it too?",
-    "showPairOnCanvas": "Show pair on canvas"
+    "showPairOnCanvas": "Show pair on canvas",
+    "comments": {
+      "title": "Comments",
+      "add": "Add a comment",
+      "addHere": "Add a comment here",
+      "cancelAdding": "Cancel adding a comment",
+      "pickPlace": "Click the place you mean",
+      "newComment": "New comment",
+      "number": "Comment {{number}}",
+      "write": "What should change here?",
+      "reply": "Reply",
+      "send": "Send",
+      "save": "Save",
+      "cancel": "Cancel",
+      "yourName": "Your name",
+      "signedAs": "Signed “{{name}}”",
+      "changeName": "Signed “{{name}}”, change name",
+      "travels": "Comments are saved with the project and go along to GitHub.",
+      "done": "Done",
+      "reopen": "Reopen",
+      "doneBy": "Marked done by {{name}}",
+      "isDone": "Done",
+      "edit": "Edit",
+      "delete": "Delete",
+      "edited": "edited",
+      "unknownAuthor": "Unsigned",
+      "onMaster": "On {{name}}",
+      "showDone": "Show finished ({{count}})",
+      "hideDone": "Hide finished",
+      "openCount": "Open comments: {{count}}",
+      "allDone": "All done"
+    }
   },
   "fontExport": {
     "close": "Close",
@@ -543,7 +574,8 @@
       "hasHints": "Has Hints",
       "hasMetricsKeys": "Has Metrics Keys",
       "hasColorLabel": "Has Color Label",
-      "needsReview": "To review"
+      "needsReview": "To review",
+      "hasComments": "With comments"
     },
     "selected": "Selected",
     "selection": {

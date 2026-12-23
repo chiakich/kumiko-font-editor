@@ -407,6 +407,7 @@ export const glyphDataToKumikoGlyphRecord = (input: {
     componentRefKeys: componentGlyphIds.map((glyphId) =>
       storageIndexKey(input.projectId, glyphId)
     ),
+    comments: input.glyph.comments,
     customData: input.glyph.customData,
     sourceData: input.glyph.sourceData,
     exportDirty: exportDirty ? 1 : 0,
@@ -530,6 +531,7 @@ export const kumikoGlyphRecordToGlyphData = (
     widthMetricsKey: record.widthMetricsKey,
     componentGlyphIds: record.componentGlyphIds,
     hasDrawableContent: record.hasDrawableContent,
+    comments: record.comments,
     customData: record.customData,
     sourceData: record.sourceData as GlyphSourceData | undefined,
   }
@@ -556,6 +558,7 @@ export const kumikoGlyphRecordToGlyphMetadata = (
   leftMetricsKey: record.leftMetricsKey,
   rightMetricsKey: record.rightMetricsKey,
   widthMetricsKey: record.widthMetricsKey,
+  comments: record.comments,
   customData: record.customData,
   sourceData: record.sourceData as GlyphSourceData | undefined,
 })

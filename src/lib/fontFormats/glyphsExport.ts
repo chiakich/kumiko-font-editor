@@ -11,6 +11,7 @@ import {
   readGlyphsMasterGuidelines,
 } from '@/lib/fontFormats/glyphsImport'
 import { reuseUnchangedGuides } from '@/lib/fontFormats/guidelineRecords'
+import { putStoredComments } from '@/lib/glyph/glyphComments'
 import { withoutReviewMark } from '@/lib/glyph/glyphReview'
 import { withStrokes } from '@/lib/strokes/strokeRecords'
 import {
@@ -830,12 +831,6 @@ export const createGlyphsRecordFromFontDataGlyph = (
   assignOptional(patchedGlyph, 'leftMetricsKey', glyph.leftMetricsKey)
   assignOptional(patchedGlyph, 'rightMetricsKey', glyph.rightMetricsKey)
   assignOptional(patchedGlyph, 'widthMetricsKey', glyph.widthMetricsKey)
-  const userData = withoutReviewMark(glyph)
-  if (hasRecordEntries(userData)) {
-    patchedGlyph.userData = userData
-  } else {
-    delete patchedGlyph.userData
-  }
   // Keep the source production name when the in-memory glyph has none.
   assignOptional(
     patchedGlyph,
@@ -851,6 +846,17 @@ export const createGlyphsRecordFromFontDataGlyph = (
   const glyphLayers = context
     ? withMasterLayerIds(glyph.layers ?? {}, [...context.locations.keys()])
     : (glyph.layers ?? {})
+  const userData = putStoredComments(
+    withoutReviewMark(glyph) ?? null,
+    glyph.comments ?? [],
+    null,
+    (masterId) => glyphLayers[masterId]?.id ?? masterId
+  )
+  if (userData && hasRecordEntries(userData)) {
+    patchedGlyph.userData = userData
+  } else {
+    delete patchedGlyph.userData
+  }
   const patchedLayers: Array<Record<string, unknown>> = []
 
   for (const rawLayer of rawLayers) {

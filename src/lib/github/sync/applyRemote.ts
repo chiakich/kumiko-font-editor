@@ -92,6 +92,7 @@ import { buildMetadata } from '@/lib/github/sync/ufoExportManifest'
 import {
   rebuildBracketLayers,
   ufoGlyphToGlyphData,
+  withLayerComments,
 } from '@/lib/github/sync/ufoGlyphRecords'
 
 export interface ApplyRemoteResult {
@@ -327,6 +328,10 @@ export const applyKumikoRemoteSnapshot = async (input: {
   remoteUfos?: ParsedUfoFolder[]
   // Taking updates into a submitted draft leaves that draft the active one.
   keepActiveDraft?: boolean
+  // By path, for files whose comments both sides may have changed.
+  mergedComments?: ReadonlyMap<string, unknown[] | undefined>
+  // Not sent as they are, though no entry says so.
+  unsentGlyphIds?: ReadonlySet<string>
   remoteDesignspace?: string | null
   // Fills in what the stored project lacks, on the copy that gets saved.
   completeProject?: (
@@ -419,11 +424,14 @@ export const applyKumikoRemoteSnapshot = async (input: {
         (entry) =>
           entry.status === 'localModified' ||
           entry.status === 'localDeleted' ||
+          entry.keptDrawing !== undefined ||
           (entry.status === 'conflict' &&
-            resolutions[entry.path] !== 'takeRemote')
+            (resolutions[entry.path] !== 'takeRemote' ||
+              input.mergedComments?.has(entry.path)))
       )
       .map((entry) => entry.glyphName)
   )
+  input.unsentGlyphIds?.forEach((id) => glyphsWithLocalEdits.add(id))
 
   const productionNamesByUfoId = new Map(
     ufoSources.map((source) => {
@@ -836,6 +844,29 @@ export const applyKumikoRemoteSnapshot = async (input: {
       }
     }
   }
+  const keepDrawing = (
+    { glyphName, remoteSha }: ProjectSyncReport['entries'][number],
+    source: KumikoProjectUfoSource
+  ) => {
+    const existing =
+      recordsToSave.get(glyphName ?? '') ?? existingById.get(glyphName ?? '')
+    if (!glyphName || !existing || !remoteSha) return
+    // Re-baseline this master so the next report sees it as settled.
+    recordsToSave.set(glyphName, {
+      ...existing,
+      sourceData: {
+        ...existing.sourceData,
+        ufo: {
+          ...existing.sourceData?.ufo,
+          remoteBlobShaByUfoId: {
+            ...existing.sourceData?.ufo?.remoteBlobShaByUfoId,
+            [source.ufoId]: remoteSha,
+          },
+        },
+      },
+      updatedAt: timestamp,
+    })
+  }
   for (const { entry, source, isBackground } of glyphEntries) {
     if (
       entry.substitute &&
@@ -867,6 +898,11 @@ export const applyKumikoRemoteSnapshot = async (input: {
     switch (entry.status) {
       case 'remoteModified':
       case 'remoteAdded': {
+        if (entry.keptDrawing === 'ours') {
+          keepDrawing(entry, source)
+          appliedCount += 1
+          break
+        }
         if (await takeRemoteEntry(source, entry.fileName)) {
           appliedCount += 1
         }
@@ -892,26 +928,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
           }
         } else if (resolution === 'keepLocal' && entry.glyphName) {
           appliedCount += 1
-          const existing =
-            recordsToSave.get(entry.glyphName) ??
-            existingById.get(entry.glyphName)
-          if (existing && entry.remoteSha) {
-            // Re-baseline this master so the next report sees it as settled.
-            recordsToSave.set(entry.glyphName, {
-              ...existing,
-              sourceData: {
-                ...existing.sourceData,
-                ufo: {
-                  ...existing.sourceData?.ufo,
-                  remoteBlobShaByUfoId: {
-                    ...existing.sourceData?.ufo?.remoteBlobShaByUfoId,
-                    [source.ufoId]: entry.remoteSha,
-                  },
-                },
-              },
-              updatedAt: timestamp,
-            })
-          }
+          keepDrawing(entry, source)
         } else {
           remainingConflicts += 1
         }
@@ -919,6 +936,22 @@ export const applyKumikoRemoteSnapshot = async (input: {
       }
       default:
         break
+    }
+  }
+
+  for (const { entry, source } of glyphEntries) {
+    const { glyphName, path } = entry
+    const record = glyphName ? recordsToSave.get(glyphName) : undefined
+    if (glyphName && record && input.mergedComments?.has(path)) {
+      recordsToSave.set(
+        glyphName,
+        withLayerComments(
+          pulledProject,
+          source,
+          record,
+          input.mergedComments.get(path)
+        )
+      )
     }
   }
 

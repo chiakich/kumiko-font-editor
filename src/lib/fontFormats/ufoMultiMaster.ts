@@ -1,6 +1,7 @@
 import type {
   FontData,
   FontSource,
+  GlyphComment,
   GlyphData,
   GlyphLayerData,
   KerningPair,
@@ -26,6 +27,7 @@ import {
 } from '@/lib/fontFormats/ufoKerning'
 import { listSourcesWithKerning } from '@/font/layerSources'
 import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
+import { joinComments, takeStoredComments } from '@/lib/glyph/glyphComments'
 import {
   buildBoundsResolver,
   glyphRecordToLayerContent,
@@ -235,6 +237,7 @@ export const buildMultiMasterFontData = (
     const layers: Record<string, GlyphLayerData> = {}
     const layerOrder: string[] = []
     let representative: UfoGlyphRecord | undefined
+    let comments: GlyphComment[] | undefined
 
     const addLayer = (master: MasterSource) => {
       const record = master.recordsByName.get(glyphId)
@@ -242,6 +245,11 @@ export const buildMultiMasterFontData = (
         return
       }
       representative = representative ?? record
+      const { comments: ownComments, rest: lib } = takeStoredComments(
+        record.lib,
+        master.sourceId
+      )
+      comments = joinComments(comments, ownComments)
       layers[master.sourceId] = {
         id: master.sourceId,
         name: master.name,
@@ -256,7 +264,7 @@ export const buildMultiMasterFontData = (
             sourceHash: record.sourceHash,
             remoteBlobSha: record.remoteBlobSha ?? null,
             note: record.note,
-            lib: record.lib,
+            lib,
             glifStyle: record.glifStyle ?? null,
           },
         },
@@ -398,6 +406,7 @@ export const buildMultiMasterFontData = (
       unicodes: representative.unicodes,
       production: postscriptNames[glyphId] ?? null,
       export: true,
+      ...(comments && { comments }),
       sourceData: {
         ufo: {
           fileName: representative.fileName,
