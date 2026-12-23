@@ -363,6 +363,7 @@ export const buildPositionedGlyphs = ({
           closedContoursPath2d: undefined,
         },
         glyphId: glyph.id,
+        layerId: activeLayer.id,
         displayCharacter: getGlyphUnicodeChar(glyph) ?? glyph.name ?? glyph.id,
         x: cursorX,
         y: 0,

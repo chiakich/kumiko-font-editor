@@ -38,3 +38,14 @@ export const donorLayerOf = (
   const isMultiMaster = Object.keys(fontData.sources ?? {}).length > 1
   return glyph.layers?.[layerId] ?? (isMultiMaster ? null : activeLayer(glyph))
 }
+
+// Ready to be moved and resized into place.
+export const selectPaths = (glyphId: string, pathIds: string[]) => {
+  const { fontData, setSelectedNodeIds } = useStore.getState()
+  const glyph = fontData?.glyphs[glyphId]
+  setSelectedNodeIds(
+    (glyph ? activeLayer(glyph).paths : [])
+      .filter((path) => pathIds.includes(path.id))
+      .flatMap((path) => path.nodes.map((node) => `${path.id}:${node.id}`))
+  )
+}
