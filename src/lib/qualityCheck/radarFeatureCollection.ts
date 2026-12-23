@@ -190,23 +190,38 @@ export const collectGlyphFeatures = (
     })
   }
 
-  if (ink.centroidX !== null && ink.centroidY !== null) {
-    features.push({
-      key: 'balance:centroidX',
-      label: '重心水平偏移',
+  const addBalance = (
+    axis: 'X' | 'Y',
+    label: string,
+    toOffset: (value: number) => number
+  ) => {
+    const centroid = ink[`centroid${axis}`]
+    const outline = ink[`outline${axis}`]
+    if (centroid === null) {
+      return
+    }
+    const feature: RadarFeatureValue = {
+      key: `balance:centroid${axis}`,
+      label,
       dimension: 'balance',
       format: 'percent',
-      value: (ink.centroidX - advance / 2) / advance,
+      value: toOffset(centroid),
       scaleFloor: CENTROID_FLOOR,
-    })
+    }
     features.push({
-      key: 'balance:centroidY',
-      label: '重心垂直偏移',
-      dimension: 'balance',
-      format: 'percent',
-      value: (ink.centroidY - bodyCenterY) / unitsPerEm,
-      scaleFloor: CENTROID_FLOOR,
+      ...feature,
+      // Ink alone leans towards the heavy end of a stroke in a serif font.
+      crossCheck:
+        outline === null || outline === undefined
+          ? undefined
+          : {
+              ...feature,
+              key: `balance:outline${axis}`,
+              value: toOffset(outline),
+            },
     })
   }
+  addBalance('X', '重心水平偏移', (x) => (x - advance / 2) / advance)
+  addBalance('Y', '重心垂直偏移', (y) => (y - bodyCenterY) / unitsPerEm)
   return features
 }

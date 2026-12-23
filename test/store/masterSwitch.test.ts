@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { useStore } from '@/store'
 import type { FontData, GlyphData } from '@/domain'
+import {
+  buildPositionedGlyphs,
+  type LayerGeometryCacheEntry,
+} from '@/features/editor/canvas/workspace/layout/positionedGlyphs'
 
 const twoMasterGlyph = (): GlyphData => ({
   id: 'A',
@@ -192,5 +196,200 @@ describe('updateFontSettings source CRUD consistency', () => {
     expect(useStore.getState().fontData?.glyphs.A.layers?.Bold.name).toBe(
       'Black'
     )
+  })
+
+  const loadTwoGlyphs = () => {
+    const font = fontData()
+    font.glyphs.B = { ...twoMasterGlyph(), id: 'B', name: 'B' }
+    font.glyphOrder = ['A', 'B']
+    useStore.getState().loadProjectState('p', 'P', font)
+  }
+  const moveNode = (glyphId: string) => {
+    useStore.getState().updateNodePosition(glyphId, 'p', 'n', { x: 333, y: 0 })
+    const { layers } = useStore.getState().fontData!.glyphs[glyphId]!
+    return ['Light', 'Bold'].map((id) => layers![id]!.paths[0]!.nodes[0]!.x)
+  }
+
+  it('edits the shown master of the glyph that is left after a deletion', () => {
+    loadTwoGlyphs()
+    useStore.getState().setEditorTextState('AB', ['A', 'B'], 2, 1)
+    useStore.getState().setActiveMasterId('Bold')
+    useStore.getState().deleteGlyphs(['B'])
+
+    expect(useStore.getState().selectedGlyphId).toBe('A')
+    expect(moveNode('A')).toEqual([10, 333])
+  })
+
+  it('edits the shown master of a pasted glyph', () => {
+    loadTwoGlyphs()
+    useStore.getState().setSelectedGlyphId('B')
+    useStore.getState().setActiveMasterId('Bold')
+    const copy = useStore.getState().fontData!.glyphs.A!
+    const [pastedId] = useStore.getState().pasteGlyphCopies([copy])
+
+    expect(useStore.getState().selectedGlyphId).toBe(pastedId)
+    expect(moveNode(pastedId!)).toEqual([10, 333])
+  })
+
+  const store = () => useStore.getState()
+  const glyphOf = (glyphId: string) => store().fontData!.glyphs[glyphId]!
+  const xOf = (glyphId: string) =>
+    Object.fromEntries(
+      Object.entries(glyphOf(glyphId).layers!).map(([id, layer]) => [
+        id,
+        layer.paths[0]!.nodes[0]!.x,
+      ])
+    )
+  const shownOnCanvas = () => {
+    const layerGeometryCache = new Map<string, LayerGeometryCacheEntry>()
+    const { glyphId } = buildPositionedGlyphs({
+      ...store(),
+      activeToolId: 'pointer',
+      layerGeometryCache,
+    }).find(({ isEditing }) => isEditing)!
+    const { layerId } = [...layerGeometryCache.values()].find(
+      (entry) => entry.glyphId === glyphId
+    )!
+    return { glyphId, layerId }
+  }
+  const selectBackupOfB = () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('AB', ['A', 'B'], 2, 1)
+    store().setActiveMasterId('Bold')
+    store().createBackupLayer('B')
+    const backupId = glyphOf('B').layerOrder!.at(-1)!
+    store().setSelectedLayerId(backupId)
+    return backupId
+  }
+
+  it('shows a selected backup, which edits go to', () => {
+    const backupId = selectBackupOfB()
+
+    expect(xOf('B')[backupId]).toBe(80)
+    expect(shownOnCanvas()).toEqual({ glyphId: 'B', layerId: backupId })
+    moveNode('B')
+    expect(xOf('B')).toEqual({ Light: 10, Bold: 80, [backupId]: 333 })
+  })
+
+  it('goes back to the shown master with a glyph that has no such backup', () => {
+    selectBackupOfB()
+    store().setEditorActiveGlyphIndex(0)
+
+    expect(shownOnCanvas()).toEqual({ glyphId: 'A', layerId: 'Bold' })
+    expect(moveNode('A')).toEqual([10, 333])
+  })
+
+  it('uses a backup for the master that it was made from', () => {
+    const backupId = selectBackupOfB()
+    moveNode('B')
+    store().promoteBackupToMaster('B', backupId)
+
+    expect(xOf('B')).toMatchObject({ Light: 10, Bold: 333 })
+    expect(store().selectedLayerId).toBe('Bold')
+    expect(shownOnCanvas().layerId).toBe('Bold')
+  })
+
+  it('edits the shown master after a backup is deleted and brought back', () => {
+    const backupId = selectBackupOfB()
+    store().deleteBackupLayer('B', backupId)
+    expect(store().selectedLayerId).toBe('Bold')
+
+    useStore.temporal.getState().undo()
+    expect(moveNode('B')).toEqual([10, 333])
+    expect(xOf('B')[backupId]).toBe(80)
+  })
+
+  it('gives a new glyph the shown master while a backup is selected', () => {
+    selectBackupOfB()
+    store().addGlyphs([{ id: 'C', name: 'C' }])
+
+    expect(glyphOf('C').layerOrder).toEqual(['Bold'])
+  })
+
+  it('stays with the glyph when an earlier one leaves the line', () => {
+    for (const remove of [
+      () => store().deleteGlyphs(['A']),
+      () => store().removeGlyphFromEditor('A'),
+    ]) {
+      loadTwoGlyphs()
+      store().setEditorTextState('AB', ['A', 'B'], 2, 1)
+      store().setActiveMasterId('Bold')
+      remove()
+
+      expect(store().selectedGlyphId).toBe('B')
+      expect(shownOnCanvas()).toEqual({ glyphId: 'B', layerId: 'Bold' })
+    }
+  })
+
+  it('transforms the shown master of all selected glyphs', () => {
+    loadTwoGlyphs()
+    store().setActiveMasterId('Bold')
+    store().applyBatchNodePositions(
+      ['A', 'B'].map((glyphId) => ({
+        glyphId,
+        updates: [{ pathId: 'p', nodeId: 'n', newPos: { x: 5, y: 0 } }],
+      }))
+    )
+
+    expect([xOf('A'), xOf('B')]).toEqual([
+      { Light: 10, Bold: 5 },
+      { Light: 10, Bold: 5 },
+    ])
+  })
+
+  const masterAt = (id: string, Weight: number) => ({
+    id,
+    name: id,
+    location: { Weight },
+  })
+
+  it('stays with the shown master when an axis rename is undone', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    store().setActiveMasterId('Bold')
+    const [weight] = store().fontData!.axes!.axes
+    store().updateFontSettings(
+      {
+        axes: { axes: [{ ...weight!, name: 'Wt' }], mappings: [] },
+        sources: {
+          Light: { ...masterAt('Light', 0), location: { Wt: 0 } },
+          Bold: { ...masterAt('Bold', 100), location: { Wt: 100 } },
+        },
+      },
+      { Weight: 'Wt' }
+    )
+    useStore.temporal.getState().undo()
+
+    expect(store().editLocation).toEqual({ Weight: 100 })
+    expect(moveNode('A')).toEqual([10, 333])
+  })
+
+  it('stays with the shown master when masters are moved, and moved back', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    store().setActiveMasterId('Bold')
+    store().updateFontSettings({
+      sources: { Light: masterAt('Light', 100), Bold: masterAt('Bold', 0) },
+    })
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(moveNode('A')).toEqual([10, 333])
+
+    useStore.temporal.getState().undo()
+    useStore.temporal.getState().undo()
+    expect(shownOnCanvas().layerId).toBe('Bold')
+    expect(glyphOf('A').activeLayerId).toBe('Bold')
+  })
+
+  it('shows either of two masters at one place', () => {
+    loadTwoGlyphs()
+    store().setEditorTextState('A', ['A'], 1, 0)
+    store().updateFontSettings({
+      sources: { Light: masterAt('Light', 100), Bold: masterAt('Bold', 100) },
+    })
+    for (const id of ['Bold', 'Light']) {
+      store().setActiveMasterId(id)
+      expect(shownOnCanvas().layerId).toBe(id)
+      expect(glyphOf('A').activeLayerId).toBe(id)
+    }
   })
 })

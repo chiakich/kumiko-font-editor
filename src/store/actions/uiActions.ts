@@ -13,7 +13,7 @@ import {
   syncSelectedGlyphFromEditorLine,
 } from '@/store/editorLine'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
-import { setGlyphActiveLayer } from '@/domain/glyphLayer'
+import { activateShownLayer } from '@/store/shownLayer'
 import { markUiStateDirty } from '@/store/dirtyState'
 import {
   customOverviewFilterIdToNodeId,
@@ -129,9 +129,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.selectedGlyphId = id
       state.selectedNodeIds = []
       state.selectedSegment = null
-      if (id) {
-        setGlyphActiveLayer(state.fontData?.glyphs[id], state.selectedLayerId)
-      }
+      activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
 
@@ -229,7 +227,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.selectedGlyphId = id
       state.selectedNodeIds = []
       state.selectedSegment = null
-      setGlyphActiveLayer(state.fontData?.glyphs[id], state.selectedLayerId)
+      activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
 
@@ -256,12 +254,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.editorTextCursorIndex = insertIndex + 1
       state.selectedNodeIds = []
       state.selectedSegment = null
-      if (state.selectedGlyphId) {
-        setGlyphActiveLayer(
-          state.fontData?.glyphs[state.selectedGlyphId],
-          state.selectedLayerId
-        )
-      }
+      activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
 
@@ -283,12 +276,9 @@ export const buildUiActions = (set: ImmerSet) => ({
         syncSelectedGlyphFromEditorLine(state)
         state.selectedNodeIds = []
         state.selectedSegment = null
-        if (state.selectedGlyphId) {
-          setGlyphActiveLayer(
-            state.fontData?.glyphs[state.selectedGlyphId],
-            state.selectedLayerId
-          )
-        }
+        activateShownLayer(state, state.fontData)
+      } else if (index < state.editorActiveGlyphIndex) {
+        state.editorActiveGlyphIndex -= 1
       }
       markUiStateDirty(state)
     }),
@@ -304,12 +294,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       syncSelectedGlyphFromEditorLine(state)
       state.selectedNodeIds = []
       state.selectedSegment = null
-      if (state.selectedGlyphId) {
-        setGlyphActiveLayer(
-          state.fontData?.glyphs[state.selectedGlyphId],
-          state.selectedLayerId
-        )
-      }
+      activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
 
@@ -330,12 +315,7 @@ export const buildUiActions = (set: ImmerSet) => ({
       syncSelectedGlyphFromEditorLine(state)
       state.selectedNodeIds = []
       state.selectedSegment = null
-      if (state.selectedGlyphId) {
-        setGlyphActiveLayer(
-          state.fontData?.glyphs[state.selectedGlyphId],
-          state.selectedLayerId
-        )
-      }
+      activateShownLayer(state, state.fontData)
       markUiStateDirty(state)
     }),
 

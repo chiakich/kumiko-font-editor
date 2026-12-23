@@ -7,7 +7,6 @@ import type {
   RadarDimension,
   RadarValueFormat,
   RadarFeatureValue,
-  RadarRobustStat,
   RadarReferenceFeatureKey,
   RadarReferenceData,
   RadarStrata,
@@ -47,6 +46,7 @@ import {
 import {
   buildReferenceStyleScales,
   referenceFeatureKeyOf,
+  centredResidual,
   referenceResidualRange,
   shiftStat,
 } from '@/lib/qualityCheck/radarReferenceModel'
@@ -227,6 +227,16 @@ const samePartReason = (deviation: SamePartDeviation): RadarReason => ({
   part: deviation.part,
 })
 
+// Only a deviation that every ruler sees, and in the same direction.
+const weakest = <T extends { zScore: number }>(rulers: T[]): T => {
+  const found = rulers.reduce((best, ruler) =>
+    Math.abs(ruler.zScore) < Math.abs(best.zScore) ? ruler : best
+  )
+  return rulers.some((ruler) => ruler.zScore * found.zScore <= 0)
+    ? { ...found, zScore: 0 }
+    : found
+}
+
 const evaluateFeatures = (
   sample: GlyphGeometrySample,
   features: RadarFeatureValue[],
@@ -256,13 +266,13 @@ const evaluateFeatures = (
   // 同維度特徵高度共線（字面小 → 邊距/寬比/長寬比/密度全偏），
   // 每維度只取最大偏離計分，避免同一件事疊計多次
   const maxExcessByDimension = new Map<RadarDimension, number>()
-  for (const feature of features) {
+  const rate = (feature: RadarFeatureValue) => {
     const statKey = featureStatKeys(feature).find((key) =>
       window.statsByKey.has(key)
     )
     const peerStat = statKey ? window.statsByKey.get(statKey) : undefined
     if (!statKey || !peerStat) {
-      continue
+      return null
     }
     const residualRange = referenceResidualRange(
       referenceData,
@@ -273,51 +283,56 @@ const evaluateFeatures = (
     )
     const floor = feature.scaleFloor ?? 0
     const shrink = feature.dimension === 'balance' ? 1 : peerShrink
-    const correctedStat = window.statsByKey.get(correctedStatKey(feature.key))
-    let basis: RadarBasis = 'peers'
-    let stat: RadarRobustStat = peerStat
-    let zScore = 0
     if (!residualRange) {
-      zScore = radarZScore(feature.value, peerStat, floor) * shrink
-    } else {
-      const [nearOffset, fullOffset] = residualRange
-      const spread = NATURAL_OFFSET_SPREAD * Math.abs(fullOffset)
-      if (correctedStat) {
-        basis = 'reference'
-        stat = shiftStat(correctedStat, fullOffset, 0, spread)
-        zScore = radarZScore(feature.value, stat, floor)
-      } else {
-        const referenceKey = referenceFeatureKeyOf(feature.key)
-        const styleError = referenceKey
-          ? (referenceStyleErrors[referenceKey] ?? 0)
-          : 0
-        const against = (offset: number) => {
-          const shifted = shiftStat(peerStat, offset, styleError, spread)
-          return {
-            basis: 'reference' as const,
-            stat: shifted,
-            zScore: radarZScore(feature.value, shifted, floor),
-          }
-        }
-        const far = against(fullOffset)
-        // One reference font's placement habits alone must not flag a glyph.
-        const peers = shiftStat(peerStat, 0, 0, spread)
-        const conservative = isPlacementFeature(feature)
-          ? {
-              basis,
-              stat: peers,
-              zScore: radarZScore(feature.value, peers, floor) * shrink,
-            }
-          : against(nearOffset)
-        ;({ basis, stat, zScore } =
-          Math.abs(far.zScore) < Math.abs(conservative.zScore)
-            ? far
-            : conservative)
-        if (far.zScore * conservative.zScore <= 0) {
-          zScore = 0
-        }
-      }
+      const zScore = radarZScore(feature.value, peerStat, floor) * shrink
+      return { statKey, basis: 'peers' as RadarBasis, stat: peerStat, zScore }
     }
+    const [nearOffset, fullOffset] = residualRange
+    const spread = NATURAL_OFFSET_SPREAD * Math.abs(fullOffset)
+    const correctedStat = window.statsByKey.get(correctedStatKey(feature.key))
+    if (correctedStat) {
+      const stat = shiftStat(correctedStat, fullOffset, 0, spread)
+      const zScore = radarZScore(feature.value, stat, floor)
+      return { statKey, basis: 'reference' as RadarBasis, stat, zScore }
+    }
+    const referenceKey = referenceFeatureKeyOf(feature.key)
+    const styleError = referenceKey
+      ? (referenceStyleErrors[referenceKey] ?? 0)
+      : 0
+    const against = (offset: number) => {
+      const stat = shiftStat(peerStat, offset, styleError, spread)
+      const zScore = radarZScore(feature.value, stat, floor)
+      return { statKey, basis: 'reference' as RadarBasis, stat, zScore }
+    }
+    const rulers = [against(fullOffset)]
+    if (isPlacementFeature(feature)) {
+      // One reference font's placement habits alone must not flag a glyph.
+      const stat = shiftStat(peerStat, 0, 0, spread)
+      const zScore = radarZScore(feature.value, stat, floor) * shrink
+      rulers.unshift({ statKey, basis: 'peers', stat, zScore })
+    } else {
+      rulers.unshift(against(nearOffset))
+    }
+    const centred = centredResidual(
+      referenceData,
+      sample.character,
+      feature,
+      unitsPerEm
+    )
+    if (centred !== null) {
+      rulers.push(against(centred))
+    }
+    return weakest(rulers)
+  }
+
+  for (const feature of features) {
+    const own = rate(feature)
+    if (!own) {
+      continue
+    }
+    const check = feature.crossCheck && rate(feature.crossCheck)
+    const { statKey, basis, stat } = own
+    let zScore = check ? weakest([own, check]).zScore : own.zScore
     if (statKey.endsWith(`@${ANY_COHORT}`)) {
       zScore *= COARSE_COHORT_SHRINK
     }

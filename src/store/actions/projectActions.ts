@@ -28,6 +28,7 @@ import type {
 } from '@/lib/project/projectFormats'
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import { findSourceIdAtLocation } from '@/font/designspaceLocation'
+import { activateShownLayer } from '@/store/shownLayer'
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
 import { isLayerOfMaster, isMasterLayer } from '@/lib/glyph/masterLayers'
 import { getProjectGlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
@@ -40,11 +41,7 @@ import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { readsGlyphGeometry } from '@/lib/glyph/overviewCustomFilters'
 import { listGlyphGeometryToEvict } from '@/store/glyphGeometryEviction'
 import { getGlyphMapIndex, setGlyphMapIndex } from '@/store/glyphMapIndex'
-import {
-  getGlyphLayer,
-  getActiveLayerId,
-  setGlyphActiveLayer,
-} from '@/domain/glyphLayer'
+import { getGlyphLayer, getActiveLayerId } from '@/domain/glyphLayer'
 import { markGlyphsDirty, markProjectDirty } from '@/store/dirtyState'
 
 type ImmerSet = Parameters<
@@ -173,7 +170,11 @@ export const buildProjectActions = (
         // Multi-master: editLocation is the source of truth. A saved location may
         // be between masters, in which case activeMasterId stays null.
         state.activeMasterId = storedEditLocation
-          ? findSourceIdAtLocation(hotFontData, storedEditLocation)
+          ? findSourceIdAtLocation(
+              hotFontData,
+              storedEditLocation,
+              projectUiState?.activeMasterId
+            )
           : projectUiState?.activeMasterId &&
               hotFontData.sources?.[projectUiState.activeMasterId]
             ? projectUiState.activeMasterId
@@ -223,10 +224,7 @@ export const buildProjectActions = (
           syncEditorTextFromGlyphIds(state)
           state.editorTextCursorIndex = 1
           state.editorActiveGlyphIndex = 0
-          setGlyphActiveLayer(
-            state.fontData?.glyphs[state.selectedGlyphId],
-            state.selectedLayerId
-          )
+          activateShownLayer(state, state.fontData)
         }
       })
     )
@@ -355,18 +353,9 @@ export const buildProjectActions = (
           delete state.glyphGeometryAccess[glyphId]
         }
 
-        const selected = nextMap[state.selectedGlyphId ?? '']
-        const layerId = state.selectedLayerId
-        if (
-          layerId &&
-          selected?.layers?.[layerId] &&
-          selected.activeLayerId !== layerId
-        ) {
-          nextMap[selected.id] = Object.freeze({
-            ...selected,
-            activeLayerId: layerId,
-          })
-        }
+        const { axes, sources } = state.fontData
+        activateShownLayer(state, { glyphs: nextMap, axes, sources })
+        Object.freeze(nextMap[state.selectedGlyphId ?? ''])
 
         state.fontData.glyphs = Object.freeze(nextMap)
         setGlyphMapIndex(nextMap, { count, loadedIds: nextLoadedIds })
@@ -437,12 +426,7 @@ export const buildProjectActions = (
           state.selectedNodeIds = []
           state.selectedSegment = null
         }
-        if (state.selectedGlyphId) {
-          setGlyphActiveLayer(
-            state.fontData.glyphs[state.selectedGlyphId],
-            state.selectedLayerId
-          )
-        }
+        activateShownLayer(state, state.fontData)
         syncFilteredGlyphList(state)
       })
     }),
@@ -728,6 +712,13 @@ export const buildProjectActions = (
         }
       }
 
+      // The master may have been moved.
+      const master = state.fontData.sources?.[state.activeMasterId ?? '']
+      if (master) {
+        state.editLocation = { ...master.location }
+      }
+      activateShownLayer(state, state.fontData)
+
       markProjectDirty(state)
     }),
 
@@ -790,6 +781,7 @@ export const buildProjectActions = (
           ]
         }
       }
+      activateShownLayer(state, state.fontData)
       markProjectDirty(state)
       syncFilteredGlyphList(state)
     }),

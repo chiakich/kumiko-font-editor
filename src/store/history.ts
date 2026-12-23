@@ -13,6 +13,7 @@ import {
   markGlyphsDirty,
   markProjectDirty,
 } from '@/store/dirtyState'
+import { activateShownLayer } from '@/store/shownLayer'
 import type { GlobalState } from '@/store/types'
 
 interface Change<T> {
@@ -154,8 +155,8 @@ const applyStep = (
   if (project.size > 0) {
     markProjectDirty(state)
   }
-  // The canvas must not stay at a place that axes of other names describe.
-  if (project.has('axes')) {
+  // The master may be elsewhere now, or its axes may have other names.
+  if (project.has('axes') || project.has('sources')) {
     const master = state.fontData.sources?.[state.activeMasterId ?? '']
     state.editLocation = master
       ? { ...master.location }
@@ -167,6 +168,7 @@ const applyStep = (
           )
         )
   }
+  activateShownLayer(state, state.fontData)
 }
 
 type History = Pick<

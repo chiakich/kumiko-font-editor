@@ -224,7 +224,8 @@ export const describeGlyphsAxes = (input: MasterInput) => {
       return own && own !== name ? [[name, own]] : []
     })
   )
-  const raws = fileMasters.map((raw) => renameAxisLocations(raw, newNames))
+  const renameIn = (raw: Raw) => renameAxisLocations(raw, newNames)
+  const raws = fileMasters.map(renameIn)
   return {
     ...listed,
     fontData,
@@ -232,6 +233,7 @@ export const describeGlyphsAxes = (input: MasterInput) => {
     fileNames,
     hasG2Fields,
     raws,
+    rawInstances: asArray(metadata.instances).map(renameIn),
     rawVersion,
     isFromG2,
     isSameVersion: raws.length > 0 && rawVersion === formatVersion,
@@ -261,8 +263,9 @@ const toAxisLocation = (axes: FontAxis[], user: Record<string, number>) => ({
 })
 
 const buildInstances = (
-  { fontData, metadata, formatVersion, source }: MasterInput,
+  { fontData, formatVersion, source }: MasterInput,
   {
+    rawInstances: raws,
     userAxes,
     axes,
     defaults,
@@ -284,7 +287,6 @@ const buildInstances = (
       )
     )
   }
-  const raws = asArray(metadata.instances)
   if (raws.length > 0) {
     const isSameVersion = rawVersion === formatVersion
     const isSameOrder =

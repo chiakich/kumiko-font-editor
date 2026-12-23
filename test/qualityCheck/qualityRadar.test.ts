@@ -994,6 +994,74 @@ describe('characters that are extreme by nature', () => {
   })
 })
 
+describe('simple characters', () => {
+  const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }
+  const peers = Array.from({ length: 40 }, (_, index) =>
+    makeStratumSample(`peer${index}`, 700, 100000, ((index % 5) - 2) * 4)
+  )
+  const withOutline = (
+    sample: GlyphGeometrySample,
+    ink: Partial<GlyphGeometrySample['ink']> = {}
+  ): GlyphGeometrySample => {
+    const outlineX = (sample.bounds.xMin + sample.bounds.xMax) / 2
+    return { ...sample, ink: { ...sample.ink, outlineX, ...ink } }
+  }
+
+  it('does not take the heavy end of a serif stroke for a leaning glyph', () => {
+    // A thin bar with a triangle on its right end.
+    const heng = [
+      { x: 50, y: 400 },
+      { x: 950, y: 400 },
+      { x: 910, y: 460 },
+      { x: 870, y: 425 },
+      { x: 50, y: 425 },
+    ]
+    const { centroidX, outlineX } = computeInkMoments([heng])!
+    expect(centroidX).toBeGreaterThan(510)
+    expect(Math.abs(outlineX - 500)).toBeLessThan((centroidX - 500) / 2)
+
+    const serif = makeStratumSample('一', 700, 100000, 0)
+    const leaning = makeStratumSample('歪', 700, 100000, 0)
+    const radar = computeRadarFromSamples(
+      [
+        ...peers.map((sample) => withOutline(sample)),
+        withOutline(serif, { centroidX: 580 }),
+        withOutline(leaning, { centroidX: 580, outlineX: 575 }),
+      ],
+      bodyBox
+    )!
+    const keysOf = (id: string) =>
+      radar.evaluationByGlyphId.get(id)!.reasons.map(({ key }) => key)
+    expect(keysOf('一')).toEqual([])
+    expect(keysOf('歪')).toEqual(['balance:centroidX'])
+  })
+
+  it('accepts a narrow glyph that is centred unlike in the reference font', () => {
+    const residuals = {
+      'face:widthRatio': -0.2,
+      'bearing:left': 0,
+      'bearing:right': 0.2,
+    }
+    const radar = computeRadarFromSamples(
+      [
+        ...peers,
+        makeStratumSample('月', 500, 100000, 0),
+        makeStratumSample('歪', 500, 100000, 100),
+      ],
+      bodyBox,
+      undefined,
+      {
+        source: 'Synthetic residuals',
+        residualsByCharacter: { 月: residuals, 歪: residuals },
+      }
+    )!
+    const keysOf = (id: string) =>
+      radar.evaluationByGlyphId.get(id)!.reasons.map(({ key }) => key)
+    expect(keysOf('月')).not.toContain('bearing:left:branching')
+    expect(keysOf('歪')).toContain('bearing:left:branching')
+  })
+})
+
 describe('reference residual style adaptation', () => {
   it('learns a narrower per-glyph width-residual amplitude from the current font', () => {
     const bodyBox = { top: 880, bottom: -120, unitsPerEm: 1000 }

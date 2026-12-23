@@ -19,7 +19,6 @@ interface UseCanvasKeyboardShortcutsOptions {
   onSelectTool: (toolId: ToolId) => void
   onSwitchTool: (toolId: ToolId) => void
   onUndo: () => void
-  selectedLayerId: string | null
   selectedNodeIds: string[]
   setSelectedNodeIds: (ids: string[]) => void
   setSelectedSegment: (segment: null) => void
@@ -137,7 +136,6 @@ export function useCanvasKeyboardShortcuts({
   onSelectTool,
   onSwitchTool,
   onUndo,
-  selectedLayerId,
   selectedNodeIds,
   setSelectedNodeIds,
   setSelectedSegment,
@@ -162,9 +160,7 @@ export function useCanvasKeyboardShortcuts({
       activeEditorGlyphId && fontData
         ? fontData.glyphs[activeEditorGlyphId]
         : null
-    const activeLayer = activeGlyph
-      ? getGlyphLayer(activeGlyph, selectedLayerId)
-      : null
+    const activeLayer = activeGlyph ? getGlyphLayer(activeGlyph, null) : null
 
     const selectAllGlyphNodes = () => {
       if (!canEdit || activeToolId === 'text' || !activeLayer) {
@@ -379,7 +375,6 @@ export function useCanvasKeyboardShortcuts({
     onSelectTool,
     onSwitchTool,
     onUndo,
-    selectedLayerId,
     selectedNodeIds,
     setSelectedNodeIds,
     setSelectedSegment,

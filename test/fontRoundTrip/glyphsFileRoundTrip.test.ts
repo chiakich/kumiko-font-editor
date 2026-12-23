@@ -1600,3 +1600,46 @@ it('writes a designspace source that is only a layer as an intermediate layer', 
     )
   ).toMatchObject({ associatedMasterId: middle, metrics: { width: 400 } })
 })
+
+it.each([2, 3] as const)(
+  'keeps an axis with a name of its own in a Glyphs %i file',
+  async (version) => {
+    const text = small(
+      `{ ${at(300)} id = a; weightValue = 20; }, { ${at(700)} id = b; weightValue = 100; }`,
+      [plain('a'), plain('b')].join(', '),
+      `instances = ( { interpolationWeight = 40; name = I; ${at(400)} } );`
+    )
+    const id = `renamed-${version}`
+    await save(text, id, (fontData) => {
+      const [axis] = fontData.axes!.axes
+      const rename = ({ Weight }: Record<string, number>) => ({
+        weight: Weight,
+      })
+      return {
+        ...fontData,
+        axes: { ...fontData.axes!, axes: [{ ...axis, name: 'weight' }] },
+        sources: Object.fromEntries(
+          Object.entries(fontData.sources!).map(([key, item]) => [
+            key,
+            { ...item, location: rename(item.location) },
+          ])
+        ),
+      }
+    })
+    const { fontData } = await read(await exportAs(id, version))
+    expect(fontData.axes!.axes[0]).toMatchObject({
+      name: 'weight',
+      tag: 'wght',
+      minValue: 300,
+      maxValue: 700,
+      mapping: [
+        [300, 20],
+        [400, 40],
+        [700, 100],
+      ],
+    })
+    expect(
+      Object.values(fontData.sources!).map(({ location }) => location)
+    ).toEqual([{ weight: 20 }, { weight: 100 }])
+  }
+)

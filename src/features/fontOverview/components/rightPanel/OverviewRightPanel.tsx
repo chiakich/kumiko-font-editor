@@ -122,7 +122,7 @@ export function OverviewRightPanel({
             }}
             onGlyphColorChange={panel.handleGlyphColorChange}
             onOpenQualityCheck={handleOpenSelectedQualityCheck}
-            onLayerChange={panel.setSelectedLayerId}
+            onLayerChange={panel.selectLayer}
           />
         )}
       </Stack>
