@@ -20,6 +20,8 @@ import { useStore, useTemporalStore } from '@/store'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
+import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
+import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
 import { HiddenTextInput } from '@/features/editor/canvas/workspace/components/HiddenTextInput'
 import {
   buildPositionedGlyphs,
@@ -213,7 +215,11 @@ export function CanvasWorkspace() {
   const handleToolSelect = useCallback(
     (toolId: ToolId) => {
       temporaryToolRef.current = null
+      const wasDrawingStrokes =
+        sceneControllerRef.current?.activeToolIdentifier === 'stroke'
       switchTool(toolId)
+      // The stroke just drawn is the one to change.
+      if (wasDrawingStrokes && toolId === 'pointer') return
       setSelectedNodeIds([])
       setSelectedSegment(null)
     },
@@ -573,6 +579,7 @@ export function CanvasWorkspace() {
     onSelectTool: handleToolSelect,
     sceneControllerRef,
   })
+  useStrokeWorkspace(activeEditorGlyphId, activeToolId, sceneControllerRef)
   useCanvasSceneModelSync({
     activeEditorGlyphId,
     activeToolId,
@@ -818,6 +825,15 @@ export function CanvasWorkspace() {
       {activeToolId === 'pointer' && activeEditorGlyph && !isReadOnlyPreview ? (
         <CanvasResizeOptions glyph={activeEditorGlyph} />
       ) : null}
+
+      <StrokeOptions
+        glyph={activeEditorGlyph}
+        canEdit={!isReadOnlyPreview}
+        toolId={activeToolId}
+        onSelectTool={handleToolSelect}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+      />
 
       <CanvasWorkspaceOverlay
         activeToolId={activeToolId}

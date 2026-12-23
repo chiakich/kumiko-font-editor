@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import type { FontData } from '@/domain'
+import { activeLayer, type FontData } from '@/domain'
+import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import type { SelectedSegmentState } from '@/store'
 import { useStore } from '@/store'
 import {
@@ -11,7 +12,11 @@ import {
 
 interface UseCanvasClipboardOptions {
   activeEditorGlyphId: string | null
-  deleteSelectedNodes: (glyphId: string, nodeIds: string[]) => void
+  deleteSelectedNodes: (
+    glyphId: string,
+    nodeIds: string[],
+    isOnlyHere?: boolean
+  ) => void
   fontData: FontData | null
   selectedNodeIds: string[]
   selectedSegment: SelectedSegmentState | null
@@ -54,7 +59,8 @@ export function useCanvasClipboard({
     }
 
     await copySelection()
-    deleteSelectedNodes(activeEditorGlyphId, selectedNodeIds)
+    // Pasting would bring back only the outline of this master.
+    deleteSelectedNodes(activeEditorGlyphId, selectedNodeIds, true)
   }, [activeEditorGlyphId, copySelection, deleteSelectedNodes, selectedNodeIds])
 
   const pasteSelection = useCallback(async () => {
@@ -68,12 +74,17 @@ export function useCanvasClipboard({
       return
     }
 
-    const paths = materializeClipboardPaths(payload)
+    const store = useStore.getState()
+    const glyph = store.fontData?.glyphs[activeEditorGlyphId]
+    const paths = materializeClipboardPaths(
+      payload,
+      undefined,
+      pickOutlineKind(glyph ? activeLayer(glyph).paths : [], store.fontData)
+    )
     if (!paths.length) {
       return
     }
 
-    const store = useStore.getState()
     for (const path of paths) {
       store.createPath(activeEditorGlyphId, path)
     }

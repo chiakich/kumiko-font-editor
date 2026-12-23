@@ -7,6 +7,7 @@ import {
   takeStoredComments,
 } from '@/lib/glyph/glyphComments'
 import { withUfoVerticalOrigin } from '@/lib/fontFormats/verticalMetrics'
+import { withStrokes } from '@/lib/strokes/strokeRecords'
 import type {
   KumikoGlyphLayerRecord,
   KumikoGlyphRecord,
@@ -118,12 +119,15 @@ export const toUfoGlyphRecord = (input: {
       layerSource.ufoId === source.ufoId &&
       targetLayer.layerId === defaultLayer.layerId)
 
-  const lib = isOwnFile
-    ? withUfoVerticalOrigin(
-        layerSource.lib ?? null,
-        layer.verticalMetrics?.origin
-      )
-    : null
+  const lib = withStrokes(
+    isOwnFile
+      ? withUfoVerticalOrigin(
+          layerSource.lib ?? null,
+          layer.verticalMetrics?.origin
+        )
+      : null,
+    content.paths
+  )
 
   return {
     projectId: input.project.projectId,

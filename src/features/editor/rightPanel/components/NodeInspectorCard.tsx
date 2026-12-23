@@ -19,6 +19,7 @@ interface NodeInspectorCardProps {
   effectiveNodeType: NodeType | undefined
   isEndpointNode: boolean
   isOnCurveNode: boolean
+  isStroke: boolean
   nodeRef: { pathId: string; nodeId: string } | null
   selectedNode: { x: number; y: number } | null
   selectedSegment: SelectedSegmentState | null
@@ -31,6 +32,7 @@ export function NodeInspectorCard({
   effectiveNodeType,
   isEndpointNode,
   isOnCurveNode,
+  isStroke,
   nodeRef,
   selectedNode,
   selectedSegment,
@@ -45,7 +47,11 @@ export function NodeInspectorCard({
       <Heading size="sm" mb={3} textTransform="uppercase" color="foreground">
         {t('editor.nodeView')}
       </Heading>
-      {!selectedNode || !nodeRef ? (
+      {isStroke ? (
+        <Text fontSize="sm" color="mutedForeground">
+          {t('editor.strokeSelectedHint')}
+        </Text>
+      ) : !selectedNode || !nodeRef ? (
         selectedSegment ? (
           <Stack gap={3}>
             <Text fontSize="sm" color="foreground" fontFamily="mono">

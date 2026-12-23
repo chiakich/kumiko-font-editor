@@ -91,7 +91,7 @@ const joinRun = (contour: Contour, indices: number[]) => {
       pieces[index + 1]?.span[0] ??
         (segments[after] && listCurves(contour, after)[0])
     )
-    const places = searchSpan(span, {
+    const found = searchSpan(span, {
       kind,
       count,
       turnOf: (curves) => {
@@ -99,18 +99,17 @@ const joinRun = (contour: Contour, indices: number[]) => {
         return atStart + atEnd
       },
     })
-    const curves = places
-      ? toCurves(kind, span[0]![0]!, places, span.at(-1)!.at(-1)!)
-      : [[span[0]![0]!, span.at(-1)!.at(-1)!]]
-    const [atStart, atEnd] = places ? listTurns(curves) : [0, 0]
+    const start = span[0]![0]!
+    // In one master the span may have no length at all.
+    const places =
+      found ?? Array.from({ length: count }, () => ({ x: start.x, y: start.y }))
+    const curves = toCurves(kind, start, places, span.at(-1)!.at(-1)!)
+    const [atStart, atEnd] = found ? listTurns(curves) : [0, 0]
     if (index === 0) turns[0] = atStart
     if (index === pieces.length - 1) turns[1] = atEnd
     return { places, curves }
   })
-  const total = fitted.reduce(
-    (sum, { places }) => sum + (places?.length ?? 0),
-    0
-  )
+  const total = fitted.reduce((sum, { places }) => sum + places.length, 0)
   let used = 0
   const takeHandle = () => {
     used += 1
@@ -132,14 +131,11 @@ const joinRun = (contour: Contour, indices: number[]) => {
       }
     }),
     segments: fitted.map(
-      ({ places }): Segment =>
-        places
-          ? {
-              kind,
-              handles: places.map((place) => moveHandle(takeHandle(), place)),
-              isChanged: true,
-            }
-          : LINE
+      ({ places }): Segment => ({
+        kind,
+        handles: places.map((place) => moveHandle(takeHandle(), place)),
+        isChanged: true,
+      })
     ),
     turns,
   }

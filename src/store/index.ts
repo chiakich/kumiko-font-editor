@@ -15,6 +15,7 @@ import {
 import { buildUiActions } from '@/store/actions/uiActions'
 import { buildGlyphActions } from '@/store/actions/glyphActions'
 import { buildPathActions } from '@/store/actions/pathActions'
+import { buildStrokeActions } from '@/store/actions/strokeActions'
 import { buildProjectActions } from '@/store/actions/projectActions'
 import { buildDraftActions } from '@/store/actions/draftActions'
 import { buildBehaviorActions } from '@/store/actions/behaviorActions'
@@ -98,6 +99,7 @@ const initialState = {
   isDesignspaceScrubbing: false,
   selectedNodeIds: [],
   selectedSegment: null,
+  masterEdit: null,
   referenceFontName: null,
   referenceFontVisible: false,
   referenceFontChar: null,
@@ -162,6 +164,7 @@ export const useStore = create<GlobalState>()(
 
       // ── Path / node actions ──────────────────────────────────────────────
       ...buildPathActions(set),
+      ...buildStrokeActions(set),
 
       // ── Project lifecycle actions ────────────────────────────────────────
       ...buildProjectActions(

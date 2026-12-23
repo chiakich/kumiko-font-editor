@@ -459,6 +459,7 @@ export const buildProjectActions = (
       state.filteredGlyphList = []
       state.selectedNodeIds = []
       state.selectedSegment = null
+      state.masterEdit = null
       state.selectedGuideline = null
       state.openedComment = null
       state.commentDrafts = {}

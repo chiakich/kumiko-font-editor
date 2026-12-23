@@ -73,6 +73,7 @@ under `src/features/editor/tools/`.
 - `src/features/editor/leftPanel/`: glyph / component search, preview, and editor-line insertion UI for the left editor panel.
 - `src/features/editor/tools/`: editor interaction tools such as pointer, pen, brush, hand, text, and scene controller tools.
 - `src/features/editor/comments/`: review comments on a glyph: pins and their box over the canvas, and the list in the right panel. How they are stored and merged is in `src/lib/glyph/glyphComments.ts` and `glyphCommentMerge.ts`.
+- `src/features/editor/strokes/`: drawing and changing strokes by their centre line. The geometry is in `src/lib/strokes/`.
 - `src/features/fontOverview/`: full font overview, grouping, search, new glyph creation, and overview grid.
 - `src/features/featureWorkspace/`: the OpenType feature workspace screen (feature index, rule detail, glyph classes, kern pairs).
 - `src/features/common/`: feature-level UI and hooks shared across major features. A module belongs here only when two or more screens use it.
@@ -119,6 +120,7 @@ specific decisions and the "why" that code and git history don't show:
 
 - [Product direction & roadmap](product-direction.md) — Kumiko as a collaborative glyph-completion platform, and the agreed sync / kerning / IDS routes.
 - [CJK component strategy & data pipeline](cjk-component-strategy.md) — why outlines are copied rather than referenced as components; the BabelStone / GlyphWiki pipeline and coordinate conventions.
+- [Strokes with an adjustable weight](live-strokes.md) — centre lines bound to ordinary contours, how they are stored and when they stop counting.
 - [Quality-check architecture](quality-check-architecture.md) — qualityCheck layering, ResolvedGlyph decoupling, the worker boundary, and editor-page insights.
 - [Glyph naming & name mapping](glyph-naming.md) — Glyphs nice name vs production name, the GlyphData.xml pipeline, and why AGL isn't enough.
 - [Fontra parity & tracking strategy](fontra-parity.md) — UFO interop, the ported algorithm layer, baseline SHA, and re-sync process.

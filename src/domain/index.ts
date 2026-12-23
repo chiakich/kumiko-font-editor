@@ -34,6 +34,9 @@ export type {
   PathNode,
   PathNodeKind,
   PathSegmentType,
+  PathStroke,
+  StrokeCut,
+  StrokeNode,
 } from '@/domain/types'
 export {
   ACTIVE_LAYER_FALLBACK,

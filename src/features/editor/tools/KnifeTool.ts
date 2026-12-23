@@ -99,7 +99,6 @@ export class KnifeTool extends BaseTool {
       return
     }
 
-    const insertedSelections: string[] = []
     const cutsByPath = new Map<string, CutCandidate[]>()
 
     for (const cut of cuts) {
@@ -111,22 +110,17 @@ export class KnifeTool extends BaseTool {
       cutsByPath.set(cut.pathId, pathCuts)
     }
 
-    for (const [pathId, pathCuts] of cutsByPath) {
-      const path = activeLayer(glyph).paths.find(
-        (candidate) => candidate.id === pathId
+    const insertedSelections = store.cutPaths(glyphId, (path) => {
+      const pathCuts = cutsByPath.get(path.id)
+      if (!pathCuts) {
+        return null
+      }
+      const whole = addImpliedPoints(path)
+      return this.buildOpenPieces(
+        whole,
+        pathCuts.map((cut) => followCut(whole, cut))
       )
-      if (!path) {
-        continue
-      }
-
-      const split = this.buildOpenPieces(addImpliedPoints(path), pathCuts)
-      if (split.pieces.length === 0) {
-        continue
-      }
-
-      store.replacePathWithOpenPieces(glyphId, pathId, split.pieces)
-      insertedSelections.push(...split.selectedNodeIds)
-    }
+    })
 
     if (insertedSelections.length > 0) {
       store.setSelectedNodeIds(insertedSelections)
@@ -503,6 +497,20 @@ function* iterPathSegments(path: PathData): Generator<PathSegment> {
       type: 'line',
     }
   }
+}
+
+// The same cut in the path of another master.
+function followCut(path: PathData, cut: CutCandidate): CutCandidate {
+  const count = cut.segmentNodes.length
+  const segmentNodes = Array.from(
+    { length: count },
+    (_, index) => path.nodes[(cut.startIndex + index) % path.nodes.length]!
+  )
+  const point =
+    count === 2
+      ? lerpPoint(segmentNodes[0]!, segmentNodes[1]!, cut.t)
+      : new Bezier(...segmentNodes).get(cut.t)
+  return { ...cut, segmentNodes, point: { x: point.x, y: point.y } }
 }
 
 function isOnCurve(node: PathNode) {
