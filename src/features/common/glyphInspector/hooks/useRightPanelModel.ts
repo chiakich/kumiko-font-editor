@@ -281,7 +281,14 @@ export function useRightPanelModel() {
       return
     }
 
-    applyPathBooleanOperation(glyph.id, pathIds, operation)
+    if (applyPathBooleanOperation(glyph.id, pathIds, operation).length === 0) {
+      toaster.create({
+        title: t('editor.pathOpsUnchanged'),
+        type: 'info',
+        duration: 2200,
+        closable: true,
+      })
+    }
   }
 
   const handleOutlineOffset = (

@@ -105,6 +105,7 @@
     "paste": "貼上",
     "path": "Path",
     "pathOps": "Path ops",
+    "pathOpsUnchanged": "所選的輪廓沒有改變",
     "quick": "Quick",
     "offset": "外框偏移",
     "embolden": "加粗",
