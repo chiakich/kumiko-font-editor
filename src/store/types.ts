@@ -113,6 +113,18 @@ export interface GlyphPathReplacement {
   paths: PathData[]
 }
 
+export interface OutlinePreview {
+  glyphId: string
+  layerId: string
+  paths: PathData[]
+}
+
+export interface OutlineEdit {
+  glyphId: string
+  // By layer; an outline changed since then is left alone.
+  layers: Record<string, { from: PathData[]; to: PathData[] }>
+}
+
 export interface CurveEditResult extends CurveCounts {
   glyphs: number
 }
@@ -172,6 +184,8 @@ export interface GlobalState {
   componentGhostPaths: PathData[] | null
   // Outlines a part replacement would add and remove, shown before it applies.
   partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
+  // Outlines shown on the canvas in place of those of the layer.
+  outlinePreview: OutlinePreview | null
   // Destination region of the searched component, in glyph font units.
   componentTargetRect: {
     xMin: number
@@ -464,6 +478,11 @@ export interface GlobalState {
     command: CurveCommand,
     selection?: CurveSelection
   ) => CurveEditResult
+  // The points to select are given for the open glyph only.
+  applyOutlineEdits: (
+    edits: OutlineEdit[],
+    selectedNodeIds?: string[]
+  ) => string[]
   loadProjectState: (
     id: string,
     title: string,
@@ -523,6 +542,7 @@ export interface GlobalState {
   }) => void
   setPreviewGlyphMetrics: (glyphId: string, metrics: GlyphMetrics) => void
   setComponentGhostPaths: (paths: PathData[] | null) => void
+  setOutlinePreview: (preview: OutlinePreview | null) => void
   setPartReplacementPreview: (
     preview: GlobalState['partReplacementPreview']
   ) => void

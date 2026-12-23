@@ -74,6 +74,7 @@ export function CanvasWorkspace() {
   const partReplacementPreview = useStore(
     (state) => state.partReplacementPreview
   )
+  const outlinePreview = useStore((state) => state.outlinePreview)
   const componentTargetRect = useStore((state) => state.componentTargetRect)
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
   const filteredGlyphList = useStore((state) => state.filteredGlyphList)
@@ -273,6 +274,7 @@ export function CanvasWorkspace() {
         editorGlyphIds,
         editLocation,
         fontData,
+        outlinePreview,
         selectedLayerId,
         layerGeometryCache,
         showGuidelines,
@@ -285,6 +287,7 @@ export function CanvasWorkspace() {
       editorGlyphIds,
       fontData,
       layerGeometryCache,
+      outlinePreview,
       selectedLayerId,
       showGuidelines,
     ]
