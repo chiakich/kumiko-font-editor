@@ -399,6 +399,24 @@ describe('dragging the selection box with the stroke weight kept', () => {
     expect(measureStemWidths(pathsNow().slice(0, 2))).toEqual({ x: 60, y: 30 })
   })
 
+  it.each([true, false])(
+    'leaves other contours alone when one is deleted during the drag (%s)',
+    async (keepsStrokes) => {
+      setKeepsStrokeWeight(keepsStrokes)
+      const session = setUp(MOUTH)
+      void session.start(500, 350)
+      await session.move(490, 350)
+      useStore.getState().replacePaths('口', ['outer'], [])
+      session.rebuild()
+      const kept = structuredClone(pathsNow())
+      const steps = useStore.temporal.getState().pastStates.length
+      await session.move(380, 350)
+      await session.end()
+      expect(pathsNow()).toEqual(kept)
+      expect(useStore.temporal.getState().pastStates).toHaveLength(steps)
+    }
+  )
+
   it('keeps the resize when an edit comes in between', async () => {
     const session = setUp(MOUTH)
     void session.start(500, 350)

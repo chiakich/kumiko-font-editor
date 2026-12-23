@@ -24,6 +24,7 @@ import {
   type PointerSelectionMode,
 } from '@/features/editor/tools/PointerTool/selection'
 import {
+  hasSamePoints,
   capturePointSnapshot,
   createInitialPointerDragState,
   type DragMode,
@@ -63,6 +64,7 @@ export class PointerTool extends BaseTool {
 
   private dragState: PointerDragState = createInitialPointerDragState()
   private strokeKeeping: StrokeKeepingDrag | null = null
+  private draggedGlyph: PositionedGlyph | undefined
   private doubleClickSelectionBase:
     | {
         selection: Set<string>
@@ -206,6 +208,7 @@ export class PointerTool extends BaseTool {
       this.preparePointInteraction(hit)
     }
 
+    this.draggedGlyph = this.sceneModel.glyph
     let lastEvent: ToolEvent | undefined
     const applyModifiers = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
       // A held key repeats, which is no movement.
@@ -259,7 +262,7 @@ export class PointerTool extends BaseTool {
       return
     }
 
-    const path = this.sceneModel.glyph?.glyph.path
+    const path = this.getDraggedPath()
     if (!path) {
       return
     }
@@ -312,6 +315,14 @@ export class PointerTool extends BaseTool {
     this.showMovedPoints(path)
   }
 
+  // A drag knows its points by number, so it ends when these change.
+  private getDraggedPath() {
+    const { glyph } = this.sceneModel
+    return glyph && hasSamePoints(glyph, this.draggedGlyph)
+      ? glyph.glyph.path
+      : undefined
+  }
+
   private showMovedPoints(path: PositionedGlyph['glyph']['path']) {
     this.updateSelectionTransformBounds()
     this.updatePreviewGlyphMetrics(path)
@@ -360,12 +371,14 @@ export class PointerTool extends BaseTool {
       return
     }
 
-    commitMovedPoints(
-      this.sceneModel.glyph,
-      this.sceneController,
-      this.dragState
-    )
-    this.restoreSelectionAfterDrag(finalRectSelection)
+    if (finalRectSelection || this.getDraggedPath()) {
+      commitMovedPoints(
+        this.sceneModel.glyph,
+        this.sceneController,
+        this.dragState
+      )
+      this.restoreSelectionAfterDrag(finalRectSelection)
+    }
     this.sceneController.onClearPreviewGlyphMetrics?.(
       this.sceneModel.glyph?.glyphId
     )
@@ -580,7 +593,7 @@ export class PointerTool extends BaseTool {
       this.strokeKeeping = StrokeKeepingDrag.start(
         this.sceneModel.glyph,
         this.dragState.pathSnapshot,
-        () => this.sceneModel.glyph?.glyph.path,
+        () => this.getDraggedPath(),
         (shownPath) => this.showMovedPoints(shownPath)
       )
       this.sceneController.setSelectedPathHit(undefined)

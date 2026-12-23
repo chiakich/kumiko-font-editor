@@ -1,5 +1,5 @@
 import { Box, HStack, Text } from '@chakra-ui/react'
-import { useMemo, type MouseEvent } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -13,19 +13,6 @@ import {
   useKeepsStrokeWeight,
 } from '@/lib/preferences/strokeWeightPreference'
 import { useStore } from '@/store'
-
-// The canvas needs the space bar back after a click, which focuses late.
-const releaseFocus = ({ currentTarget, detail }: MouseEvent<HTMLElement>) => {
-  if (detail === 0) {
-    return
-  }
-  setTimeout(() => {
-    const focused = document.activeElement
-    if (focused instanceof HTMLElement && currentTarget.contains(focused)) {
-      focused.blur()
-    }
-  })
-}
 
 interface StrokeWeightSwitchProps {
   blocker: SelectedPart['blocker']
@@ -52,7 +39,6 @@ export function StrokeWeightSwitch({
             checked={isOn}
             disabled={isDisabled}
             onCheckedChange={({ checked }) => setKeepsStrokeWeight(checked)}
-            onClick={releaseFocus}
             aria-label={label}
           />
         </HStack>

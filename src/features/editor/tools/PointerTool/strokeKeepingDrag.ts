@@ -123,7 +123,7 @@ export class StrokeKeepingDrag {
 
   finish() {
     clearTimeout(this.timer)
-    if (!this.scaling) {
+    if (!this.scaling || !this.getPath()) {
       return
     }
     if (this.fit.scaling !== this.scaling) {

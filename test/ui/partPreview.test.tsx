@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { fireEvent } from '@testing-library/react'
+import { cleanup, fireEvent } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { activeLayer, type GlyphData } from '@/domain'
 import { GlyphReadonlyReference } from '@/features/editor/leftPanel/components/GlyphReadonlyReference'
 import { useStore } from '@/store'
+import type { GlobalState } from '@/store/types'
 import { renderWithProviders } from './renderWithProviders'
 
 vi.stubGlobal('Path2D', class {})
@@ -63,15 +64,19 @@ const makeGlyph = (id: string, paths: ReturnType<typeof square>[]) =>
     },
   }) as unknown as GlyphData
 
-afterEach(() => useStore.getState().closeProjectState())
+afterEach(() => {
+  cleanup()
+  useStore.setState({ isDesignspaceScrubbing: false })
+  useStore.getState().closeProjectState()
+})
 
-it('selects a part that is copied in, in one undo step', () => {
+const openAndClick = (state: Partial<GlobalState> = {}) => {
   const glyphs = {
     A: makeGlyph('A', [square('own', 0, 50)]),
     口: makeGlyph('口', [square('outer', 0, 600), square('inner', 100, 500)]),
   }
   useStore.getState().loadProjectState('p', 'P', { unitsPerEm: 1000, glyphs })
-  useStore.setState({ selectedGlyphId: 'A' })
+  useStore.setState({ selectedGlyphId: 'A', ...state })
   useStore.temporal.getState().clear()
   const { container } = renderWithProviders(
     <GlyphReadonlyReference glyph={glyphs['口']} glyphMap={glyphs} />
@@ -79,7 +84,10 @@ it('selects a part that is copied in, in one undo step', () => {
   const canvas = container.querySelector('canvas')!
   fireEvent.pointerDown(canvas, { clientX: 1, clientY: 1 })
   fireEvent.pointerUp(canvas, { clientX: 1, clientY: 1 })
+}
 
+it('selects a part that is copied in, in one undo step', () => {
+  openAndClick()
   const { fontData, selectedNodeIds } = useStore.getState()
   const [own, ...added] = activeLayer(fontData!.glyphs.A!).paths
   expect(own!.id).toBe('own')
@@ -88,4 +96,11 @@ it('selects a part that is copied in, in one undo step', () => {
     added.flatMap(({ id, nodes }) => nodes.map((node) => `${id}:${node.id}`))
   )
   expect(useStore.temporal.getState().pastStates).toHaveLength(1)
+})
+
+it('copies nothing while an instance between masters is shown', () => {
+  openAndClick({ isDesignspaceScrubbing: true })
+  const { fontData } = useStore.getState()
+  expect(activeLayer(fontData!.glyphs.A!).paths).toHaveLength(1)
+  expect(useStore.temporal.getState().pastStates).toHaveLength(0)
 })

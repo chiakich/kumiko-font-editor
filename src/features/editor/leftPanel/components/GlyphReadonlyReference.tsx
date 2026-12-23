@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { VarPackedPath } from '@/font/VarPackedPath'
 import { getPathsBounds, type Rect } from '@/lib/components/componentAssembly'
 import { getComponentMatrix } from '@/domain/componentTransform'
+import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import {
   activeLayer,
   getNodeSegmentType,
@@ -513,7 +514,17 @@ export function GlyphReadonlyReference({
 
   const insertParts = useCallback(
     (parts: PreviewPart[]) => {
-      if (!selectedGlyphId) {
+      const { fontData, editLocation, isDesignspaceScrubbing } =
+        useStore.getState()
+      if (
+        !selectedGlyphId ||
+        isDesignspaceScrubbing ||
+        isInterpolatedGlyphLocation(
+          fontData,
+          fontData?.glyphs[selectedGlyphId] ?? null,
+          editLocation
+        )
+      ) {
         return
       }
       const pathIds = replacePaths(
