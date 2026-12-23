@@ -1,5 +1,5 @@
 import { Box, Button, Heading, HStack, Stack, Text } from '@chakra-ui/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -9,6 +9,7 @@ import {
   type CurveCommand,
   type CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
+import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 
 interface CurveToolsCardProps {
@@ -28,15 +29,22 @@ export function CurveToolsCard({
   const { t } = useTranslation()
   const editCurves = useStore((state) => state.editCurves)
   const [running, setRunning] = useState<CurveCommand | null>(null)
+  const isRunningRef = useRef(false)
   const hasSelection = Boolean(selection && hasCurveSelection(selection))
   const commands: CurveCommand[] = selection
     ? ['extremes', 'clean', 'balance']
     : ['extremes', 'clean']
 
   const run = async (command: CurveCommand) => {
+    if (isRunningRef.current) {
+      return
+    }
+    isRunningRef.current = true
     setRunning(command)
     try {
       await onLoadGlyphs?.(glyphIds)
+      // The work blocks the page, so the busy state must be drawn before it.
+      await yieldToPage()
       const result = editCurves(glyphIds, command, selection)
       toaster.create({
         ...describeCurveEdit(t, command, result, !selection),
@@ -52,6 +60,9 @@ export function CurveToolsCard({
         closable: true,
       })
     } finally {
+      // Clicks made during the work arrive only now, and must find it busy.
+      await yieldToPage()
+      isRunningRef.current = false
       setRunning(null)
     }
   }

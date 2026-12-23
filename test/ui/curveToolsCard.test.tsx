@@ -72,3 +72,27 @@ it('is off where the glyph cannot be edited', () => {
   expect(button('加極值點')).toBeDisabled()
   expect(button('清理節點')).toBeDisabled()
 })
+
+it('is busy before the work starts and drops clicks made during it', async () => {
+  const { editCurves } = useStore.getState()
+  const work = vi.fn((...args: Parameters<typeof editCurves>) => {
+    expect(button('清理節點')).toBeDisabled()
+    // The browser hands over such a click when the work is done.
+    setTimeout(() => fireEvent.click(button('清理節點')), 0)
+    return editCurves(...args)
+  })
+  useStore.setState({ editCurves: work })
+  try {
+    renderWithProviders(<CurveToolsCard glyphIds={['A', 'B']} />)
+    const extremes = button('加極值點')
+    fireEvent.click(extremes)
+    fireEvent.click(extremes)
+    expect(work).not.toHaveBeenCalled()
+    await waitFor(() => expect(work).toHaveBeenCalled())
+    await waitFor(() => expect(button('加極值點')).toBeEnabled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(work).toHaveBeenCalledTimes(1)
+  } finally {
+    act(() => useStore.setState({ editCurves }))
+  }
+})

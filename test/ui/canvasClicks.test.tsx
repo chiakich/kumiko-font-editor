@@ -161,3 +161,41 @@ it('undoes nothing while the pointer is down', () => {
   pressUndo()
   expect(layerWidth()).toBe(500)
 })
+
+const openPen = (nodeId: string) => {
+  fireEvent.keyDown(document.body, { key: 'p' })
+  act(() => useStore.getState().setSelectedNodeIds([`p:${nodeId}`]))
+}
+
+it.each([
+  ['the last point', 'n100', 'n0'],
+  ['the first point', 'n0', 'n100'],
+])('goes on with the pen after %s is deleted', (_, deleted, next) => {
+  openPen(deleted)
+  fireEvent.keyDown(document.body, { key: 'Backspace' })
+  expect(useStore.getState().selectedNodeIds).toEqual([`p:${next}`])
+})
+
+it('keeps the shape on Delete, and not on Alt+Delete', () => {
+  const handles = [
+    { id: 'a', x: 100, y: 60, kind: 'offcurve' },
+    { id: 'b', x: 200, y: 60, kind: 'offcurve' },
+    { id: 'c', x: 300, y: 0, kind: 'oncurve', segmentType: 'cubic' },
+  ]
+  const deletePoint = (altKey: boolean) => {
+    act(() => {
+      useStore.setState((state) => {
+        const [path] = makeGlyph('A').layers.L.paths
+        state.fontData!.glyphs.A!.layers!.L!.paths = [
+          { ...path!, nodes: [...path!.nodes, ...handles] },
+        ] as never
+      })
+      useStore.getState().setSelectedNodeIds(['p:n100'])
+    })
+    fireEvent.keyDown(document.body, { key: 'Delete', altKey })
+    const { layers } = useStore.getState().fontData!.glyphs.A!
+    return layers!.L!.paths[0]!.nodes.map(({ id }) => id)
+  }
+  expect(deletePoint(false)).toEqual(['n0', 'a', 'b', 'c'])
+  expect(deletePoint(true)).toEqual(['n0', 'c'])
+})

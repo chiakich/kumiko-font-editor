@@ -1,6 +1,7 @@
 import { Box, Stack, Tabs, Text, useDisclosure } from '@chakra-ui/react'
 import { useEffect, useMemo, useState } from 'react'
 import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
+import { keepExisting } from '@/lib/curves/editGlyphCurves'
 import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
 import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
 import { useFontExport } from '@/features/common/fontExport/useFontExport'
@@ -33,6 +34,15 @@ export function EditorRightPanel() {
   const { t } = useTranslation()
 
   const panel = useRightPanelModel()
+  const { activeLayer, selectedNodeIds, selectedSegment } = panel
+  const curveSelection = useMemo(
+    () =>
+      keepExisting(
+        { nodeIds: selectedNodeIds, segment: selectedSegment },
+        activeLayer?.paths ?? []
+      ),
+    [activeLayer, selectedNodeIds, selectedSegment]
+  )
   const exportModal = useDisclosure()
   const fontSettingsModal = useDisclosure()
   const qualityCheckModal = useDisclosure()
@@ -223,10 +233,7 @@ export function EditorRightPanel() {
                   />
                   <CurveToolsCard
                     glyphIds={[panel.glyph.id]}
-                    selection={{
-                      nodeIds: panel.selectedNodeIds,
-                      segment: panel.selectedSegment,
-                    }}
+                    selection={curveSelection}
                     isReadOnly={panel.isInterpolatedPreview}
                   />
                 </Stack>
