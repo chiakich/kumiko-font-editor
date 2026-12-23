@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  findGeometryBearingSourceDataKey,
   fontDataToKumikoGlyphRecords,
   fontDataToKumikoProjectRecord,
   kumikoRecordsToFontData,
@@ -301,63 +300,36 @@ describe('kumikoFontDataAdapter', () => {
     ).toThrow(/metadata-only glyph A/)
   })
 
-  it('detects geometry-bearing keys inside sourceData', () => {
-    expect(
-      findGeometryBearingSourceDataKey({
-        glyphs: { documentFields: { customParameters: [] } },
-      })
-    ).toBeNull()
-    expect(
-      findGeometryBearingSourceDataKey({
-        glyphs: { documentFields: { shapes: [] } },
-      })
-    ).toBe('sourceData.glyphs.documentFields.shapes')
-  })
+  it('keeps foreign source data that is named like outlines', () => {
+    const foreign = { points: [1], nested: { components: { shapes: 'x' } } }
+    const project = fontDataToKumikoProjectRecord({
+      projectId: 'project-1',
+      title: 'Foreign',
+      fontData,
+      createdAt: 10,
+      updatedAt: 20,
+      sourceData: { glyphs: { documentFields: foreign } },
+    })
+    expect(project.sourceData?.glyphs?.documentFields).toEqual(foreign)
 
-  it('rejects sourceData that duplicates glyph geometry', () => {
-    expect(() =>
-      fontDataToKumikoProjectRecord({
-        projectId: 'project-1',
-        title: 'Bad Source Data',
-        fontData,
-        createdAt: 10,
-        updatedAt: 20,
-        sourceData: {
-          glyphs: {
-            documentFields: { paths: [] },
-          },
-        },
-      })
-    ).toThrow(/geometry key/)
-  })
-
-  it('rejects geometry-bearing sourceData on glyph elements', () => {
-    const withNodeSourceData: FontData = structuredClone(fontData)
-    withNodeSourceData.glyphs.A.layers!.M1.paths[0].nodes[0].sourceData = {
-      glyphs: { points: [] },
-    }
-
-    expect(() =>
-      fontDataToKumikoGlyphRecords({
-        projectId: 'project-1',
-        fontData: withNodeSourceData,
-        updatedAt: 20,
-      })
-    ).toThrow(/geometry key: node\(n1\)/)
-
-    const withComponentSourceData: FontData = structuredClone(fontData)
-    withComponentSourceData.glyphs.A.layers![
-      'backup-1'
-    ].componentRefs[0].sourceData = {
-      glyphs: { components: [] },
-    }
-
-    expect(() =>
-      fontDataToKumikoGlyphRecords({
-        projectId: 'project-1',
-        fontData: withComponentSourceData,
-        updatedAt: 20,
-      })
-    ).toThrow(/geometry key: component\(c1\)/)
+    const withForeign: FontData = structuredClone(fontData)
+    const glyph = withForeign.glyphs.A
+    const sourceData = { glyphs: { fields: foreign } }
+    glyph.sourceData = sourceData
+    glyph.layers!.M1.sourceData = { ufo: { lib: foreign } }
+    glyph.layers!.M1.paths[0].nodes[0].sourceData = sourceData
+    glyph.layers!['backup-1'].componentRefs[0].sourceData = sourceData
+    const records = fontDataToKumikoGlyphRecords({
+      projectId: 'project-1',
+      fontData: withForeign,
+      updatedAt: 20,
+    })
+    const rebuilt = kumikoRecordsToFontData(project, records).glyphs.A
+    expect(rebuilt.sourceData).toEqual(sourceData)
+    expect(rebuilt.layers!.M1.sourceData).toEqual({ ufo: { lib: foreign } })
+    expect(rebuilt.layers!.M1.paths[0].nodes[0].sourceData).toEqual(sourceData)
+    expect(rebuilt.layers!['backup-1'].componentRefs[0].sourceData).toEqual(
+      sourceData
+    )
   })
 })

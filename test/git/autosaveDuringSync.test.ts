@@ -115,6 +115,30 @@ describe('autosave while a sync replaces the project', () => {
     ).toMatchObject({ familyName: 'Later' })
   })
 
+  it('still saves after pulling a glyph and lib named like outlines', async () => {
+    const p = await setup('autosave-foreign-names')
+    await open(p)
+    const glyphIds = ['aaa1', 'aaa5', 'bbb1', 'points']
+    await p.commitUpstream({
+      [`${UFO}/lib.plist`]: lib(glyphIds).replace(
+        '<dict>',
+        '<dict><key>com.tool</key><dict><key>components</key><array/></dict>'
+      ),
+      [`${UFO}/glyphs/contents.plist`]: listing(glyphIds),
+      [`${UFO}/glyphs/points.glif`]: glif('points', 300),
+    })
+    await replaceOpenProject(p.projectId, () => p.pull())
+    expect(await orderOf(p)).toContain('points')
+    useStore.getState().deleteGlyphs(['aaa5'])
+    rename('Later')
+
+    expect(await save()).toBe(true)
+    expect(await orderOf(p)).not.toContain('aaa5')
+    expect(
+      (await loadKumikoProjectRecord(p.projectId))!.fontInfo
+    ).toMatchObject({ familyName: 'Later' })
+  })
+
   it('closes the project when the new content cannot be loaded', async () => {
     const p = await setup('autosave-unreadable')
     await open(p)

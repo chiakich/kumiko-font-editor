@@ -32,7 +32,7 @@ self.onmessage = (event: MessageEvent<BuildOverviewPreviewsMessage>) => {
               glyph,
               payload.glyphs,
               payload.unitsPerEm,
-              payload.activeMasterId,
+              request.layerId,
               {
                 dependencyKey: request.cacheKey,
                 useCache: false,

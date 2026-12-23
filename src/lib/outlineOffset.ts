@@ -1,4 +1,5 @@
 import type { PathData, PathNode } from '@/domain'
+import { addImpliedPoints } from '@/domain/impliedPoints'
 import { isOffCurveNode, isOnCurveNode } from '@/domain/glyphGeometry'
 import { getPaper } from '@/lib/paperRuntime'
 import {
@@ -73,7 +74,7 @@ const globalOrientationSign = (paths: PathData[]): number => {
 }
 
 const isOffsetable = (path: PathData): boolean =>
-  path.closed && path.nodes.filter(isOnCurveNode).length >= 2
+  path.closed && addImpliedPoints(path).nodes.filter(isOnCurveNode).length >= 2
 
 // Intersection of line (a + t·da) with line (b + s·db). Null if near-parallel.
 const intersectLines = (a: Vec, da: Vec, b: Vec, db: Vec): Vec | null => {
@@ -123,11 +124,12 @@ const onCurveDisplacement = (
 }
 
 const displaceContour = (
-  path: PathData,
+  source: PathData,
   distance: number,
   sign: number,
   miterLimit: number
 ): PathData => {
+  const path = addImpliedPoints(source)
   const nodes = path.nodes
   const count = nodes.length
   const delta = distance * sign
@@ -268,7 +270,8 @@ const displaceContour = (
     }
   }
 
-  return { ...path, nodes: result }
+  const ids = new Set(source.nodes.map(({ id }) => id))
+  return { ...source, nodes: result.filter(({ id }) => ids.has(id)) }
 }
 
 // Clean each contour's OWN self-intersections (the spikes/loops an offset can

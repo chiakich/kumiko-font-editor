@@ -1,18 +1,13 @@
 import {
   cross,
-  deviationBetween,
   directionOf,
   distance,
   dot,
   endDirection,
-  mix,
   pointAt,
   roundHandle,
-  roundPoint,
-  splitAt,
   startDirection,
   subtract,
-  tracePoints,
   type Curve,
   type Point,
 } from '@/lib/curves/bezier'
@@ -30,7 +25,7 @@ export interface SpanFit {
   error: number
 }
 
-const lengthOf = (curve: Curve) =>
+export const lengthOf = (curve: Curve) =>
   curve.slice(1).reduce((sum, point, i) => sum + distance(curve[i]!, point), 0)
 
 // Each curve gets the share of the parameter that it would have as a piece of
@@ -160,7 +155,7 @@ const solveLengths = (
   return [(x * c - y * b) / determinant, (y * a - x * b) / determinant]
 }
 
-const moveAlong = (
+export const moveAlong = (
   { x, y }: Point,
   direction: Point,
   length: number
@@ -169,10 +164,10 @@ const moveAlong = (
   y: y + direction.y * length,
 })
 
-const placeHandle = (point: Point, direction: Point, length: number) =>
+export const placeHandle = (point: Point, direction: Point, length: number) =>
   roundHandle(moveAlong(point, direction, length), [{ point, direction }])
 
-const spanEnds = (span: Curve[]) => {
+export const spanEnds = (span: Curve[]) => {
   const start = span[0]![0]!
   const end = span.at(-1)!.at(-1)!
   return {
@@ -224,106 +219,6 @@ export const fitCubicToSpan = (span: Curve[]): SpanFit | null => {
   return best
 }
 
-// How far each handle may go: to where the two would meet.
-const findReach = (
-  start: Point,
-  end: Point,
-  out: Point,
-  into: Point,
-  length: number
-): [number, number] => {
-  const turn = cross(out, into)
-  const gap = subtract(end, start)
-  const first = cross(gap, into) / turn
-  const second = cross(gap, out) / turn
-  return Math.abs(turn) > 0.01 && first > 0 && second > 0
-    ? [Math.min(first, length), Math.min(second, length)]
-    : [length, length]
-}
-
-const SHARES = [0.01, 0.03, 0.07, 0.14, 0.24, 0.36, 0.5, 0.65, 0.82, 1]
-const SEARCH_STEPS = 12
-const SEARCH_ROUNDS = 12
-const GOOD_ENOUGH = 3
-
-const searchLengths = (
-  errorOf: (lengths: [number, number]) => number,
-  reach: [number, number]
-) => {
-  let lengths: [number, number] = [0, 0]
-  let error = Infinity
-  const attempt = (first: number, second: number) => {
-    const next: [number, number] = [
-      Math.min(reach[0], Math.max(1, first)),
-      Math.min(reach[1], Math.max(1, second)),
-    ]
-    const nextError = errorOf(next)
-    if (nextError >= error - 1e-6) return false
-    lengths = next
-    error = nextError
-    return true
-  }
-  for (const first of SHARES) {
-    for (const second of SHARES) attempt(first * reach[0], second * reach[1])
-  }
-  const steps = reach.map((value) => value * 0.08) as [number, number]
-  for (let round = 0; round < SEARCH_ROUNDS; round += 1) {
-    const [first, second] = lengths
-    let isBetter = false
-    for (const x of [-1, 0, 1]) {
-      for (const y of [-1, 0, 1]) {
-        isBetter =
-          attempt(first + x * steps[0], second + y * steps[1]) || isBetter
-      }
-    }
-    if (!isBetter) {
-      steps[0] /= 2
-      steps[1] /= 2
-    }
-  }
-  return { lengths, error }
-}
-
-// Tries all handle lengths, so it finds an answer for any shape. Too slow for
-// many glyphs at once.
-export const searchCubicForSpan = (span: Curve[]): SpanFit | null => {
-  const { start, end, out, into } = spanEnds(span)
-  if (!out || !into) return null
-  const outline = span.flatMap((curve) => tracePoints(curve, SEARCH_STEPS))
-  const length = span.reduce((sum, curve) => sum + lengthOf(curve), 0)
-  const errorOf = (curve: Curve) =>
-    deviationBetween(outline, tracePoints(curve, SEARCH_STEPS * 2))
-  const errorOfLengths = ([first, second]: [number, number]) =>
-    errorOf([
-      start,
-      moveAlong(start, out, first),
-      moveAlong(end, into, second),
-      end,
-    ])
-  let found = searchLengths(
-    errorOfLengths,
-    findReach(start, end, out, into, length)
-  )
-  if (found.error > GOOD_ENOUGH) {
-    // Handles that cross make a hook, which only some outlines have.
-    const far = searchLengths(errorOfLengths, [length, length])
-    if (far.error < found.error / 2) found = far
-  }
-  const curves = [
-    [
-      start,
-      placeHandle(start, out, found.lengths[0]),
-      placeHandle(end, into, found.lengths[1]),
-      end,
-    ],
-  ]
-  const fit = fitCubicToSpan(span)
-  if (fit) curves.push(fit.curve)
-  return curves
-    .map((curve) => ({ curve, error: errorOf(curve) }))
-    .reduce((best, next) => (next.error < best.error ? next : best))
-}
-
 // The handle must lie where the two ends meet, or the curve leaves them in
 // another direction.
 export const fitQuadraticToSpan = (span: Curve[]): SpanFit | null => {
@@ -342,60 +237,3 @@ export const fitQuadraticToSpan = (span: Curve[]): SpanFit | null => {
   const curve = [start, handle, end]
   return { curve, error: measure(curve, sampleSpan(span)) }
 }
-
-const bendQuadratic = (span: Curve[]): Curve => {
-  const { start, end } = spanEnds(span)
-  const outline = span.flatMap((curve) => tracePoints(curve, SEARCH_STEPS))
-  const errorOf = (curve: Curve) =>
-    deviationBetween(outline, tracePoints(curve, SEARCH_STEPS))
-  const middle = mix(start, end, 0.5)
-  // The place of the handle that takes the curve through the farthest point.
-  const candidates = outline.map(({ x, y }) => ({
-    x: Math.round(2 * x - middle.x),
-    y: Math.round(2 * y - middle.y),
-  }))
-  let best: Curve = [start, middle, end]
-  let error = errorOf(best)
-  for (const handle of candidates) {
-    const curve = [start, handle, end]
-    const next = errorOf(curve)
-    if (next < error) {
-      best = curve
-      error = next
-    }
-  }
-  const fit = fitQuadraticToSpan(span)
-  // A corner shows more than a curve that is somewhat off.
-  return fit && errorOf(fit.curve) <= Math.max(2, error * 2.5)
-    ? fit.curve
-    : best
-}
-
-const splitSpan = (span: Curve[], count: number): Curve[][] => {
-  const lengths = span.map(lengthOf)
-  const total = lengths.reduce((sum, length) => sum + length, 0)
-  const parts: Curve[][] = []
-  let part: Curve[] = []
-  let done = 0
-  span.forEach((curve, index) => {
-    let rest = curve
-    let left = lengths[index]!
-    while (parts.length < count - 1) {
-      const wanted = ((parts.length + 1) * total) / count - done
-      if (wanted > left) break
-      const [before, after] = splitAt(rest, left > 0 ? wanted / left : 0.5)
-      const joint = roundPoint(after[0]!)
-      parts.push([...part, [...before.slice(0, -1), joint]])
-      part = []
-      rest = [joint, ...after.slice(1)]
-      done += wanted
-      left -= wanted
-    }
-    part.push(rest)
-    done += left
-  })
-  return [...parts, part]
-}
-
-export const fitQuadraticsToSpan = (span: Curve[], count: number): Curve[] =>
-  splitSpan(span, count).map(bendQuadratic)

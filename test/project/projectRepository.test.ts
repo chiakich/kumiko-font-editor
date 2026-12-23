@@ -1013,14 +1013,14 @@ describe('projectRepository canonical storage', () => {
     expect(clean?.exportedDigest).not.toBe(original?.exportedDigest)
   })
 
-  it('rejects geometry-bearing sourceData in metadata patches', async () => {
+  it('accepts foreign sourceData in metadata patches', async () => {
     await saveProjectDraft({
-      id: 'project-bad-metadata-patch',
-      title: 'Bad Metadata Patch',
+      id: 'project-foreign-metadata-patch',
+      title: 'Foreign Metadata Patch',
       lastModified: 20,
       createdAt: 10,
       updatedAt: 20,
-      sourceName: 'BadMetadataPatch.ufo',
+      sourceName: 'ForeignMetadataPatch.ufo',
       sourceType: 'local',
       fontData,
       projectMetadata: null,
@@ -1028,26 +1028,17 @@ describe('projectRepository canonical storage', () => {
       projectSourceFormat: 'ufo',
     })
 
-    await expect(
-      patchKumikoGlyphMetadata({
-        projectId: 'project-bad-metadata-patch',
-        glyphId: 'A',
-        patch: {
-          sourceData: {
-            glyphs: {
-              fields: {
-                paths: [],
-              },
-            },
-          },
-        },
-      })
-    ).rejects.toThrow(/geometry key/)
+    const sourceData = { glyphs: { fields: { paths: [] } } }
+    await patchKumikoGlyphMetadata({
+      projectId: 'project-foreign-metadata-patch',
+      glyphId: 'A',
+      patch: { sourceData },
+    })
 
     const glyph = await loadKumikoGlyphRecord(
-      makeKumikoGlyphKey('project-bad-metadata-patch', 'A')
+      makeKumikoGlyphKey('project-foreign-metadata-patch', 'A')
     )
-    expect(glyph?.sourceData).toBeUndefined()
+    expect(glyph?.sourceData).toEqual(sourceData)
   })
   it('prunes glyphs dropped from the font data on a full save', async () => {
     const draft = {

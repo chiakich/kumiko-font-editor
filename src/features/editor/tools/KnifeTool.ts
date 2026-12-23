@@ -14,6 +14,7 @@ import {
   type PathData,
   type PathNode,
 } from '@/domain'
+import { addImpliedPoints } from '@/domain/impliedPoints'
 import { useStore } from '@/store'
 
 type NodeRole = 'corner' | 'smooth' | 'offcurve'
@@ -118,7 +119,7 @@ export class KnifeTool extends BaseTool {
         continue
       }
 
-      const split = this.buildOpenPieces(path, pathCuts)
+      const split = this.buildOpenPieces(addImpliedPoints(path), pathCuts)
       if (split.pieces.length === 0) {
         continue
       }
@@ -153,7 +154,10 @@ export class KnifeTool extends BaseTool {
           ? [cut.segmentNodes[0], inserted, cut.segmentNodes.at(-1)!]
           : this.splitCurve(cut, inserted)
 
-      expandedNodes.push(...replacement)
+      // The cut before this one already gave the point that both share.
+      expandedNodes.push(
+        ...(cut.startIndex < cursor ? replacement.slice(1) : replacement)
+      )
       cutNodeIds.push(inserted.id)
       cursor =
         cut.endIndex >= path.nodes.length ? path.nodes.length : cut.endIndex + 1
@@ -276,7 +280,7 @@ export class KnifeTool extends BaseTool {
 
     const cuts: CutCandidate[] = []
     for (const path of activeLayer(glyph).paths) {
-      for (const segment of iterPathSegments(path)) {
+      for (const segment of iterPathSegments(addImpliedPoints(path))) {
         const cut = this.findSegmentIntersection(segment, pointA, pointB)
         if (cut) {
           cuts.push(cut)
