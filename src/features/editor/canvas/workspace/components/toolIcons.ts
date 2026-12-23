@@ -8,6 +8,7 @@ import {
   Text,
   Circle,
   Ruler,
+  MediaImage,
 } from 'iconoir-react'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 
@@ -23,4 +24,5 @@ export const TOOL_ICONS: Record<ToolId, ToolIcon> = {
   ruler: Ruler,
   text: Text,
   hand: DragHandGesture,
+  tracing: MediaImage,
 }

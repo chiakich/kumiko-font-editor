@@ -4,6 +4,7 @@ import { shouldIgnoreGlobalShortcut } from '@/features/common/keyboardShortcutTa
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import type { GlyphLayerData, PathData } from '@/domain'
+import { handleTracingKey } from '@/features/editor/tracingImage/tracingKeys'
 
 interface UseCanvasKeyboardShortcutsOptions {
   activeEditorGlyphId: string | null
@@ -252,6 +253,10 @@ export function useCanvasKeyboardShortcuts({
         // Focus can fall back to the page while a dialog is open.
         canvasRef.current?.closest('[aria-hidden="true"]')
       ) {
+        return
+      }
+
+      if (handleTracingKey(event)) {
         return
       }
 

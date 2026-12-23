@@ -9,6 +9,7 @@ import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { EditorViewTransitionLanding } from '@/features/editor/EditorViewTransitionLanding'
 import { GlyphInsightProvider } from '@/features/editor/insight/GlyphInsightProvider'
 import { LeftPanel } from '@/features/editor/leftPanel/LeftPanel'
+import { useTracingImageStore } from '@/features/editor/tracingImage/tracingImageStore'
 import { EditorRightPanel } from '@/features/editor/rightPanel/EditorRightPanel'
 
 export function EditorLayout() {
@@ -35,6 +36,19 @@ export function EditorLayout() {
             previous.editorRightPanelTabRequest
         ) {
           setActivePane('right')
+        }
+      }),
+    []
+  )
+
+  useEffect(
+    () =>
+      useTracingImageStore.subscribe((state, previous) => {
+        if (
+          (state.adjustedFrom && !previous.adjustedFrom) ||
+          (previous.picking && state.record !== previous.record)
+        ) {
+          setActivePane('center')
         }
       }),
     []

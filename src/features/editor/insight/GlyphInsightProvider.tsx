@@ -120,15 +120,16 @@ export function GlyphInsightProvider({ children }: { children: ReactNode }) {
   }, [baselineCandidate, frozenPartSpacing, liveFontData, radar, sample])
 
   const value = useMemo<GlyphInsightValue>(() => {
-    if (!sample) {
-      return { ...idleGlyphInsight, showBands, setShowBands }
-    }
     const ruler = analysis?.ruler ?? null
+    const baseline = ruler?.baseline ?? analysis?.baseline ?? null
+    if (!sample) {
+      return { ...idleGlyphInsight, baseline, showBands, setShowBands }
+    }
     return {
       status: radar ? 'ready' : isAnalyzing ? 'analyzing' : 'insufficient',
       sample,
       evaluation,
-      baseline: ruler?.baseline ?? analysis?.baseline ?? null,
+      baseline,
       sampleCount: radar?.sampleCount ?? 0,
       ruler,
       showBands,

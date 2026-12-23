@@ -31,6 +31,12 @@ import { useCanvasClipboard } from '@/features/editor/canvas/hooks/useCanvasClip
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
 import { useReferenceFontRestoration } from '@/features/editor/canvas/workspace/hooks/useReferenceFontRestoration'
 import { useCanvasGuidelines } from '@/features/editor/canvas/hooks/useCanvasGuidelines'
+import { CanvasTracingImage } from '@/features/editor/tracingImage/CanvasTracingImage'
+import {
+  finishAdjusting,
+  moveTracingImage,
+} from '@/features/editor/tracingImage/tracingImageStore'
+import { useCanvasTracingImage } from '@/features/editor/tracingImage/useCanvasTracingImage'
 import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
@@ -205,6 +211,9 @@ export function CanvasWorkspace() {
 
   const handleToolSelect = useCallback(
     (toolId: ToolId) => {
+      if (toolId !== 'tracing') {
+        finishAdjusting()
+      }
       temporaryToolRef.current = null
       switchTool(toolId)
       setSelectedNodeIds([])
@@ -438,6 +447,7 @@ export function CanvasWorkspace() {
       },
       onMoveGuideline: (glyphId, guide, place) =>
         useStore.getState().updateGuideline(glyphId, guide, place),
+      onMoveTracingImage: moveTracingImage,
       onUpdateNodePosition: (glyphId, pathId, nodeId, newPos) => {
         useStore.getState().updateNodePosition(glyphId, pathId, nodeId, newPos)
       },
@@ -544,6 +554,14 @@ export function CanvasWorkspace() {
     activeToolId,
     onSelectTool: handleToolSelect,
     sceneControllerRef,
+  })
+  useCanvasTracingImage({
+    projectId,
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    onSelectTool: handleToolSelect,
+    sceneControllerRef,
+    temporaryToolRef,
   })
   useCanvasSceneModelSync({
     activeEditorGlyphId,
@@ -676,6 +694,7 @@ export function CanvasWorkspace() {
     const handleCanvasContextMenu = (event: MouseEvent) => {
       if (
         activeToolId === 'text' ||
+        activeToolId === 'tracing' ||
         !activeEditorGlyphId ||
         isReadOnlyPreview
       ) {
@@ -782,8 +801,8 @@ export function CanvasWorkspace() {
       <CanvasWorkspaceOverlay
         activeToolId={activeToolId}
         brushSettings={brushSettings}
-        canRedo={futureStatesLength > 0}
-        canUndo={pastStatesLength > 0}
+        canRedo={futureStatesLength > 0 && activeToolId !== 'tracing'}
+        canUndo={pastStatesLength > 0 && activeToolId !== 'tracing'}
         hasNextGlyph={Boolean(adjacentOverviewGlyphs.next)}
         hasPreviousGlyph={Boolean(adjacentOverviewGlyphs.previous)}
         nextGlyphLabel={
@@ -805,6 +824,7 @@ export function CanvasWorkspace() {
         onSelectTool={handleToolSelect}
         onUndo={handleUndo}
       />
+      <CanvasTracingImage glyphId={activeEditorGlyphId} />
     </Box>
   )
 }

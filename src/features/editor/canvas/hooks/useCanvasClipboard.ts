@@ -8,6 +8,7 @@ import {
   parseClipboardPathsText,
   serializeClipboardPathsAsSvg,
 } from '@/features/editor/canvas/utils/clipboardPaths'
+import { pasteTracingImage } from '@/features/editor/tracingImage/incomingPictures'
 
 interface UseCanvasClipboardOptions {
   activeEditorGlyphId: string | null
@@ -65,6 +66,9 @@ export function useCanvasClipboard({
     const clipboardText = await navigator.clipboard.readText()
     const payload = parseClipboardPathsText(clipboardText)
     if (!payload) {
+      if (!clipboardText.trim()) {
+        await pasteTracingImage()
+      }
       return
     }
 

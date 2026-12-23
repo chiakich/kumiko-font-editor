@@ -78,6 +78,13 @@ export interface SceneModel {
   // (glyph-local, font units). See lib/referenceFont.
   referencePath?: Path2D
   referenceFillColor?: string
+  // Drawing to trace, placed in the editing glyph (glyph-local, font units).
+  tracingImage?: {
+    picture: CanvasImageSource
+    box: { x: number; y: number; width: number; height: number }
+    opacity: number
+    isAdjusting: boolean
+  }
   // Non-active glyph layers shown faintly behind the editing layer.
   backdropPaths?: Path2D[]
   // When true, the active layer's outline fill is not drawn.

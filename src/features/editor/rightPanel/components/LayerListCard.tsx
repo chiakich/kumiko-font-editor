@@ -13,13 +13,11 @@ import {
   Portal,
 } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
-import { EyeClosed, EyeSolid, Settings } from 'iconoir-react'
-import {
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent,
-} from 'react'
+import { Settings } from 'iconoir-react'
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { EyeToggle } from '@/features/editor/rightPanel/components/LayerListCard/EyeToggle'
+import { TracingImageRow } from '@/features/editor/rightPanel/components/LayerListCard/TracingImageRow'
 import {
   LayerColorContextMenu,
   LayerColorDot,
@@ -39,41 +37,6 @@ interface LayerColorMenuState {
   layerId: string
   x: number
   y: number
-}
-
-function EyeToggle({
-  visible,
-  isDisabled = false,
-  onToggle,
-}: {
-  visible: boolean
-  isDisabled?: boolean
-  onToggle: () => void
-}) {
-  return (
-    <Box
-      lineHeight={0}
-      flexShrink={0}
-      color={isDisabled ? 'mutedForeground' : 'foreground'}
-      opacity={isDisabled ? 0.4 : 1}
-      cursor={isDisabled ? 'default' : 'pointer'}
-      asChild
-    >
-      <button
-        type="button"
-        onClick={(event: MouseEvent<HTMLButtonElement>) => {
-          event.stopPropagation()
-          if (!isDisabled) onToggle()
-        }}
-      >
-        {visible ? (
-          <EyeSolid width={16} height={16} />
-        ) : (
-          <EyeClosed width={16} height={16} />
-        )}
-      </button>
-    </Box>
-  )
 }
 
 // Glyphs-style layer list: the active master (the edit surface, bold) plus
@@ -356,6 +319,7 @@ export function LayerListCard({
             </IconButton>
           </Tooltip>
         </HStack>
+        <TracingImageRow />
       </Stack>
       <ReferenceFontSettingsModal
         isOpen={referenceFontSettings.open}

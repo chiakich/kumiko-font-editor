@@ -137,6 +137,27 @@ export function getReferenceFontBytes(): ArrayBuffer | null {
   return loaded?.fontBytes.slice(0) ?? null
 }
 
+// Where buildReferenceCharPath puts the ink of `char`.
+export function getReferenceCharBounds(
+  char: string,
+  targetUnitsPerEm: number,
+  advanceWidth: number
+) {
+  const glyph = loaded?.font.charToGlyph(char)
+  if (!loaded || !glyph || glyph.index === 0) {
+    return null
+  }
+  const scale = targetUnitsPerEm / loaded.unitsPerEm
+  const { x1, y1, x2, y2 } = glyph.getBoundingBox()
+  const halfWidth = ((x2 - x1) / 2) * scale
+  return {
+    xMin: advanceWidth / 2 - halfWidth,
+    yMin: y1 * scale,
+    xMax: advanceWidth / 2 + halfWidth,
+    yMax: y2 * scale,
+  }
+}
+
 // Build a fill Path2D for `char`, scaled to `targetUnitsPerEm` and expressed in
 // font units (y-up) to match the editor's per-glyph coordinate space. Returns
 // null when no font is loaded or the character is absent from the font.

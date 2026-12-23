@@ -25,6 +25,11 @@ function isHandTool(model: SceneModel) {
   return model.activeToolIdentifier === 'hand'
 }
 
+// Points that cannot be edited now are not shown.
+function hidesPoints(model: SceneModel) {
+  return isHandTool(model) || model.activeToolIdentifier === 'tracing'
+}
+
 function screenLength(canvasController: CanvasController, value: number) {
   return value / canvasController.magnification
 }
@@ -107,7 +112,7 @@ registerVisualizationLayerDefinition({
       (model.activeToolIdentifier !== 'text' && !positionedGlyph.isEditing) ||
       !positionedGlyph.isEmpty ||
       !positionedGlyph.displayCharacter ||
-      (positionedGlyph.isEditing && model.referencePath)
+      (positionedGlyph.isEditing && (model.referencePath || model.tracingImage))
     ) {
       return
     }
@@ -647,7 +652,7 @@ registerVisualizationLayerDefinition({
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (isHandTool(model)) {
+    if (hidesPoints(model)) {
       return
     }
     const context = canvasController.context
@@ -697,7 +702,7 @@ registerVisualizationLayerDefinition({
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (isHandTool(model)) {
+    if (hidesPoints(model)) {
       return
     }
     const context = canvasController.context
@@ -840,7 +845,7 @@ registerVisualizationLayerDefinition({
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (isHandTool(model)) {
+    if (hidesPoints(model)) {
       return
     }
     const context = canvasController.context

@@ -29,6 +29,15 @@ Overview custom filters are intentionally excluded from `kumiko_ui_state`.
 They are app-level preferences backed by browser storage, because they describe
 the user's sidebar workflow rather than a specific font project.
 
+Pictures to trace are user state as well, so they never reach the font data,
+exports, Git sync or the undo history:
+
+- `tracingImage:<glyphId>`: the ink of one character as a PNG `Blob` and its box
+  in font units, shared by all masters. It is loaded when that glyph is opened.
+  Renaming a glyph copies it and deleting a glyph keeps it, because both can be
+  undone.
+- `tracingSheet`: the last picture with several characters, as a JPEG `Blob`.
+
 Recommended `kumiko_glyphs` indexes:
 
 - `byProject`: `projectId`
