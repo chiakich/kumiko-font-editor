@@ -29,6 +29,8 @@ export interface GlyphInkMetrics {
   /** 墨水視覺重心（counter 扣除後） */
   centroidX: number | null
   centroidY: number | null
+  outlineX?: number | null
+  outlineY?: number | null
   /** 墨水沿軸向的分布標準差：水平/垂直密度分布的代理值 */
   spreadX: number | null
   spreadY: number | null
@@ -112,6 +114,8 @@ export const computeInkFromPolygons = (
     inkToEmRatio: emArea > 0 ? Math.min(1, inkArea / emArea) : null,
     centroidX: moments?.centroidX ?? null,
     centroidY: moments?.centroidY ?? null,
+    outlineX: moments?.outlineX ?? null,
+    outlineY: moments?.outlineY ?? null,
     spreadX: moments?.spreadX ?? null,
     spreadY: moments?.spreadY ?? null,
     gapX: gaps?.gapX ?? null,

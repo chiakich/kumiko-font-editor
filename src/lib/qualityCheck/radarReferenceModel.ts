@@ -38,7 +38,7 @@ export const referenceFeatureKeyOf = (
 ): RadarReferenceFeatureKey | null => {
   const key = featureKey.startsWith('bearing:')
     ? featureKey.split(':').slice(0, 2).join(':')
-    : featureKey
+    : featureKey.replace('balance:outline', 'balance:centroid')
   return RADAR_REFERENCE_FEATURE_KEYS.has(key as RadarReferenceFeatureKey)
     ? (key as RadarReferenceFeatureKey)
     : null
@@ -120,6 +120,35 @@ export const referenceResidualRange = (
     ? (referenceStyleScales[residual.key] ?? residual.confidence)
     : 0
   return [residual.value * conservative, residual.value]
+}
+
+const OPPOSITE_SIDES: Record<string, string> = {
+  left: 'right',
+  right: 'left',
+  top: 'bottom',
+  bottom: 'top',
+}
+
+// Where the side of a narrow or flat glyph is when the glyph is centred.
+export const centredResidual = (
+  referenceData: RadarReferenceData | null | undefined,
+  character: string,
+  feature: RadarFeatureValue,
+  unitsPerEm: number
+): number | null => {
+  const [kind, side] = feature.key.split(':')
+  if (kind !== 'bearing' || !OPPOSITE_SIDES[side]) {
+    return null
+  }
+  const [own, opposite] = [side, OPPOSITE_SIDES[side]].map((name) =>
+    resolveReferenceResidual(
+      referenceData,
+      character,
+      { ...feature, key: `bearing:${name}` },
+      unitsPerEm
+    )
+  )
+  return own && opposite ? (own.value + opposite.value) / 2 : null
 }
 
 export const shiftStat = (

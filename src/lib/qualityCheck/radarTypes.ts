@@ -23,6 +23,8 @@ export interface RadarFeatureValue extends RadarFeatureDefinition {
    * 把毫無視覺意義的差異放大成極端 z 值。量偏離時尺度至少取此值。
    */
   scaleFloor?: number
+  // The same thing measured another way. Only what both find odd counts.
+  crossCheck?: RadarFeatureValue
 }
 
 export interface RadarRobustStat {

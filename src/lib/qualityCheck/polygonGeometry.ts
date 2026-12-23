@@ -19,6 +19,9 @@ export interface InkMoments {
   area: number
   centroidX: number
   centroidY: number
+  // The middle of the outline, where thin strokes count as much as thick ones.
+  outlineX: number
+  outlineY: number
   /** 墨水分布的軸向標準差 */
   spreadX: number
   spreadY: number
@@ -344,6 +347,8 @@ export const computeInkMoments = (
   let sumXX = 0
   let sumYY = 0
   let perimeter = 0
+  let outlineX = 0
+  let outlineY = 0
   let euler = 0
 
   for (const contour of classifyInkContours(polygons)) {
@@ -357,7 +362,10 @@ export const computeInkMoments = (
       const current = polygon[index]
       const next = polygon[(index + 1) % polygon.length]
       const cross = current.x * next.y - next.x * current.y
-      perimeter += Math.hypot(next.x - current.x, next.y - current.y)
+      const length = Math.hypot(next.x - current.x, next.y - current.y)
+      perimeter += length
+      outlineX += (length * (current.x + next.x)) / 2
+      outlineY += (length * (current.y + next.y)) / 2
       signedArea += cross
       momentX += (current.x + next.x) * cross
       momentY += (current.y + next.y) * cross
@@ -390,6 +398,8 @@ export const computeInkMoments = (
     area: totalArea,
     centroidX,
     centroidY,
+    outlineX: outlineX / perimeter,
+    outlineY: outlineY / perimeter,
     spreadX: Math.sqrt(Math.max(0, sumXX / totalArea - centroidX * centroidX)),
     spreadY: Math.sqrt(Math.max(0, sumYY / totalArea - centroidY * centroidY)),
     strokeWidth: solveStrokeWidth(totalArea, perimeter, euler),
