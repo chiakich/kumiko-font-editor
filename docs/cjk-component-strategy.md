@@ -41,6 +41,14 @@
 - 一樣只平移、不縮放，也不建立引用。
 - **限制**：GlyphWiki 沒有佔位資料的字不會出現這一區。Big5 常用字 5,401 個裡缺 992 個，其中 965 個可拆（如 林、想）。
 
+## 擴充區漢字的參考字（2026-12，issue #7）
+
+Noto 只涵蓋擴充區的一部分，其餘的空白字會看不到要畫什麼。`src/design/typography.ts` 的 `glyphStack` 因此在 Noto 之後列出[遍黑體](https://github.com/Fitzgerald-Porthmouth-Koenigsegg/Plangothic_Project)（黑體，P1、P2）和 [Jigmo](https://kamichikoichi.github.io/jigmo/)（明體，Jigmo、Jigmo2、Jigmo3）。
+
+- **只用電腦上已安裝的**：Jigmo 三個檔案壓縮後仍有約 34 MB，不適合放進網站。要裝齊同一套的所有檔案，因為每個檔案只含一部分字。
+- **顯示單字的地方只在第 2、3 平面的字才換用這組字型**：Jigmo 也有一般漢字，不分開的話，裝了它的人連「一」都會變成明體。
+- **限制**：Safari 不讓網頁使用自行安裝的字型，所以沒有效果。
+
 ## 拼整個字（2026-12）
 
 `src/lib/components/glyphAssembly.ts` 用字型裡現有的部件拼出缺字，目前由 AI 助理使用（見 [ai-assistant.md](ai-assistant.md)）。一樣是複製輪廓，不建立引用。

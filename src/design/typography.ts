@@ -2,8 +2,19 @@ export const monoStack =
   '"IBM Plex Mono", "SFMono-Regular", "Menlo", "Consolas", monospace'
 export const sansStack =
   '"SF Pro Display", "SF Pro Text","Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans HK", "Segoe UI", system-ui, sans-serif'
-export const glyphStack =
-  '"PingFang TC", "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans HK", "Noto Sans Symbols 2", "PUAExt", "Segoe UI Symbol", sans-serif'
+// Used only if installed: together they have the Han characters that Noto lacks.
+const installedHanStack =
+  '"Plangothic P1", "Plangothic P2", "Jigmo", "Jigmo2", "Jigmo3"'
+export const glyphStack = `"PingFang TC", "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans HK", "Noto Sans Symbols 2", "PUAExt", "Segoe UI Symbol", ${installedHanStack}, sans-serif`
+
+// Planes 2 and 3 hold the Han extensions from B on.
+export const isExtensionHan = (text: string) => {
+  const codePoint = text.codePointAt(0) ?? 0
+  return codePoint >= 0x20000 && codePoint <= 0x3ffff
+}
+
+export const getCharacterFont = (text: string) =>
+  isExtensionHan(text) ? 'glyph' : undefined
 
 export const fonts = {
   heading: { value: sansStack },

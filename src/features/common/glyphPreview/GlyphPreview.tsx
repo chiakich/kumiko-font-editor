@@ -6,6 +6,7 @@ import {
 } from '@/lib/glyph/glyphOverview'
 import type { GlyphPreviewData } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphData } from '@/domain'
+import { getCharacterFont } from '@/design/typography'
 import { useStore } from '@/store'
 
 interface GlyphPreviewProps {
@@ -34,7 +35,8 @@ export const GlyphPreviewArtwork = memo(function GlyphPreviewArtwork({
         <Text
           w="100%"
           textAlign="center"
-          fontSize={displayCharacter.length > 1 ? 'sm' : '6xl'}
+          fontFamily={getCharacterFont(displayCharacter)}
+          fontSize={[...displayCharacter].length > 1 ? 'sm' : '6xl'}
           fontWeight="900"
           color={inheritFallbackColor ? 'currentColor' : 'haze'}
           lineHeight={1}
