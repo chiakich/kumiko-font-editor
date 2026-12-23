@@ -41,7 +41,7 @@
 
 ## 四把尺
 
-品質建議體系有四把尺。前兩把只做**視覺參照**（畫布 guide），後兩把才進**離群評分**。這個分工是用優質商業字體校正後定下的（見「用優質字體校正」一節）。
+品質建議體系有四把尺，另有只比同一個部件的「相同部件比較」（見下文）。前兩把只做**視覺參照**（畫布 guide），後兩把才進**離群評分**。這個分工是用優質商業字體校正後定下的（見「用優質字體校正」一節）。
 
 ### 固定尺字組（僅供畫布 guide，不進評分）
 
@@ -221,6 +221,19 @@ proportion 也含**語意部件介面間距** `part-gap:x` / `part-gap:y`。`par
 - **批次檢查**：優先和相同左部件／上部件的字比較，樣本不足退回同軸結構。因單一參考字體沒有這項 residual，peer z 另做保守收縮，避免成熟字體的天然部件差異變成誤報。
 - **編輯即時檢查**：母體快照保留同一 glyph 的 `partSpacing`，目前字和編輯前快照直接比較。這條 `basis: 'baseline'` 的尺不必猜「語」天生應留多少空間，能對小幅部件移動保持敏感。整體調粗細時相向邊緣也會移動，所以比較前會先扣掉兩側筆寬的變化，避免把「調細」說成「部件拉開」。
 
+### 相同部件比較
+
+`samePart.ts` 把每個兩部件字拆開，拿「清」的氵去和「河」「湖」「海」的氵比三件事：**筆畫粗細**、**外側邊界**（左邊部件的左緣、右邊部件的右緣，上下亦同）、**位置**（左右結構看高低，上下結構看左右）。理由的 `basis` 是 `same-part`，key 形如 `same-part:stroke:horizontal:0`，參照字就是同部件裡最接近中位數的幾個字。
+
+直接比會有兩種誤報，所以：
+
+- 部件會隨另一半的繁簡變細、變窄，比較前先扣掉這個趨勢（斜率取最簡三分之一與最繁三分之一的中位數差）。沒扣時，誤報集中在灤、瀛、嶺這類字。
+- 部件大小明顯不同時（`|z| ≥ 2.5`），不是刻意換了寫法，就是分件分錯，這個部件整個不比。部件大小本身也因此不拿來提示。
+- 一個部件從旁邊包住另一個時（启、唇、起），兩者在排列方向上會重疊過半，被包住的部件本來就不在平常的位置，所以不比**位置**。
+- 最繁的一成字裡部件會比趨勢更細，最簡的一成則更粗，所以那兩端不提示這個方向的**粗細**。沒排除時，戇、憲、勵會排在清單最前面。
+
+另外，少於 12 個字使用、或在這套字裡本來就畫得很不一致的部件不比。`|z|` 先扣 0.5 再計分。以 11 套字型量測，成品字型的可疑字多 0.1–0.6 個百分點；單一部件粗細差 20% 時，抓到的比例從 14–79% 升到 51–94%（Akifont 原本就有九成）。
+
 挖空輪廓一律跟著它所屬的實心輪廓分到同一側，否則「貝」裡的空格會被分到上方部件，間距與粗細都會算錯。
 
 ### Raster mask 分件原型
@@ -353,7 +366,7 @@ Worker import graph 不能碰 store：
 
 - `resolvedGlyph.ts` 定義 `ResolvedGlyph` / `ResolvedFont`，並提供唯一使用 `getGlyphLayer` 的 store adapter：`resolveFontGlyphs`。它只在主執行緒使用。
 - `populationAnalysis.ts` 只保留已解析字形的純分析；`populationAnalysisAdapter.ts` 才提供 `analyzeFontPopulation(fontData)` 這條主執行緒同步 adapter。Worker 不可 import adapter。
-- 可進 worker 的純層包括 `polygonGeometry`、`glyphInk`、`partSpacingMetrics`、`rasterPartSpacingMetrics`、`radarFeatureCollection`、`radarStatistics`、`radarReferenceModel`、`referenceStyleModel`、`hanClassification`、`structureMetrics`、`structureRuler`、`glyphSampling`、`qualityRadar`、`populationAnalysis`，以及只用 `fetch` 載靜態資料的 `semanticStructure` / `radarReferenceData`。`openTypeSampling` 是給校正 harness、raster/contour A/B 與參考資料建置用的 opentype.js 轉接層，同樣是純函數。
+- 可進 worker 的純層包括 `polygonGeometry`、`glyphInk`、`partSpacingMetrics`、`samePart`、`rasterPartSpacingMetrics`、`radarFeatureCollection`、`radarStatistics`、`radarReferenceModel`、`referenceStyleModel`、`hanClassification`、`structureMetrics`、`structureRuler`、`glyphSampling`、`qualityRadar`、`populationAnalysis`，以及只用 `fetch` 載靜態資料的 `semanticStructure` / `radarReferenceData`。`openTypeSampling` 是給校正 harness、raster/contour A/B 與參考資料建置用的 opentype.js 轉接層，同樣是純函數。
 - `src/workers/qualityAnalysisWorker.ts` import `runPopulationAnalysis`、GlyphWiki enclosure loader 與 Noto residual loader。若 store 洩漏進 worker，build 後 chunk 會從十幾 KB 膨脹到數百 KB，可當回歸檢測。
 - `useQualityAnalysis.ts` 負責 worker hook；`isAnalyzing` 由「最後分析的 fontData 是否等於當前 fontData」衍生，不在 effect 裡同步 `setState`。
 - 字形幾何是 lazy-load 的（總覽頁瀏覽到才進 store，且有 LRU 驅逐），品質分析不能只拿「剛好已載入」的字：`useQualityAnalysis` 在解析階段直接從 IndexedDB 補齊缺幾何的字形（`resolveFontGlyphsComplete`），存模組層快取、不進 store，以 `glyphEditTimes` 判斷失效；已編輯的字以 store 版本為準。UI 端的輪廓預覽同理由 `usePreviewGlyphMap` 補齊。

@@ -38,6 +38,13 @@ import {
   radarZScore,
 } from '@/lib/qualityCheck/radarStatistics'
 import {
+  buildSamePartGroups,
+  findSamePartDeviations,
+  type SamePartDeviation,
+  type SamePartGroups,
+  type SamePartMeasure,
+} from '@/lib/qualityCheck/samePart'
+import {
   buildReferenceStyleScales,
   referenceFeatureKeyOf,
   referenceResidualRange,
@@ -82,6 +89,8 @@ export interface RadarReason {
   zScore: number
   /** 同比較組中最接近中位數的參照字，供 UI 對照「正常長怎樣」 */
   peerCharacters?: string[]
+  /** The part that differs from the same part in other glyphs */
+  part?: string
 }
 
 export interface RadarGlyphEvaluation {
@@ -93,7 +102,7 @@ export interface RadarGlyphEvaluation {
   reasons: RadarReason[]
 }
 
-export type RadarBasis = 'peers' | 'reference' | 'baseline'
+export type RadarBasis = 'peers' | 'reference' | 'baseline' | 'same-part'
 
 export interface RadarDimensionScore {
   dimension: RadarDimension
@@ -117,6 +126,7 @@ export interface RadarAnalysis {
   partLayoutsByCharacter: Map<string, SemanticPartLayout>
   /** 編輯中的字以母體快照內同一字的介面間距作為敏感基準。 */
   partSpacingBaselineByGlyphId: Map<string, PartSpacingMetrics>
+  samePartGroups: SamePartGroups
   dimensionScores: RadarDimensionScore[]
   overallScore: number
   /** 依風險分數排序的可疑字形（score ≥ RADAR_SUSPECT_SCORE） */
@@ -195,6 +205,28 @@ interface FeatureEvaluation {
   outlierDimensions: Set<RadarDimension>
 }
 
+const SAME_PART_LABELS: Record<SamePartMeasure, string> = {
+  stroke: '筆畫粗細',
+  edge: '外側邊界',
+  place: '位置',
+  size: '大小',
+}
+
+const samePartReason = (deviation: SamePartDeviation): RadarReason => ({
+  key: `same-part:${deviation.measure}:${deviation.axis}:${deviation.index}`,
+  label: `「${deviation.part}」的${SAME_PART_LABELS[deviation.measure]}`,
+  dimension: deviation.dimension,
+  format: 'units',
+  basis: 'same-part',
+  value: deviation.value,
+  median: deviation.median,
+  p10: deviation.p10,
+  p90: deviation.p90,
+  zScore: deviation.zScore,
+  peerCharacters: deviation.peerCharacters,
+  part: deviation.part,
+})
+
 const evaluateFeatures = (
   sample: GlyphGeometrySample,
   features: RadarFeatureValue[],
@@ -203,6 +235,7 @@ const evaluateFeatures = (
   referenceData: RadarReferenceData | null,
   referenceStyleScales: Partial<Record<RadarReferenceFeatureKey, number>>,
   referenceStyleErrors: Partial<Record<RadarReferenceFeatureKey, number>>,
+  samePartGroups: SamePartGroups,
   unitsPerEm: number
 ): FeatureEvaluation => {
   const reasons: RadarReason[] = []
@@ -325,6 +358,25 @@ const evaluateFeatures = (
     }
   }
 
+  for (const deviation of findSamePartDeviations(
+    sample,
+    samePartGroups,
+    unitsPerEm
+  )) {
+    const { dimension, zScore } = deviation
+    const excess = Math.min(Math.abs(zScore), RADAR_Z_CAP) - RADAR_REASON_Z
+    if (excess > 0) {
+      maxExcessByDimension.set(
+        dimension,
+        Math.max(excess, maxExcessByDimension.get(dimension) ?? 0)
+      )
+      reasons.push(samePartReason(deviation))
+    }
+    if (Math.abs(zScore) >= RADAR_OUTLIER_Z) {
+      outlierDimensions.add(dimension)
+    }
+  }
+
   let score = 0
   for (const excess of maxExcessByDimension.values()) {
     score += excess * excess
@@ -347,6 +399,7 @@ export const evaluateSampleAgainstRadar = (
     | 'referenceData'
     | 'referenceStyleScales'
     | 'referenceStyleErrors'
+    | 'samePartGroups'
   >,
   bodyBox: { top: number; bottom: number; unitsPerEm: number },
   partSpacingBaseline?: PartSpacingMetrics | null
@@ -366,6 +419,7 @@ export const evaluateSampleAgainstRadar = (
     radar.referenceData,
     radar.referenceStyleScales,
     radar.referenceStyleErrors,
+    radar.samePartGroups,
     unitsPerEm
   )
   let score = evaluation.score
@@ -501,6 +555,7 @@ export const computeRadarFromSamples = (
     unitsPerEm
   )
 
+  const samePartGroups = buildSamePartGroups(samples, unitsPerEm)
   const evaluationByGlyphId = new Map<string, RadarGlyphEvaluation>()
   const dimensionOutliers: Record<RadarDimension, number> = {
     boundary: 0,
@@ -518,6 +573,7 @@ export const computeRadarFromSamples = (
       referenceData ?? null,
       referenceStyleModel.scales,
       referenceStyleModel.errors,
+      samePartGroups,
       unitsPerEm
     )
     for (const dimension of outlierDimensions) {
@@ -556,6 +612,7 @@ export const computeRadarFromSamples = (
     enclosureCharacters,
     partLayoutsByCharacter,
     partSpacingBaselineByGlyphId,
+    samePartGroups,
     dimensionScores,
     overallScore,
     suspects,

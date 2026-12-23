@@ -28,6 +28,7 @@ export interface PartSpacingMetrics {
   overlapRatio: number
   /** Mean stroke width of the first and second part, in units */
   strokeWidths?: [number, number]
+  partBounds?: [GeometryBounds, GeometryBounds]
   /** raster 分件後兩側墨群質心距離，相對字面正規化。 */
   separationRatio?: number
   sampleCount: number
@@ -219,6 +220,7 @@ export const computePartSpacingMetrics = (
     splitRatio: layout.splitRatio,
     strokeWidths:
       firstStroke && secondStroke ? [firstStroke, secondStroke] : undefined,
+    partBounds: [firstBounds, secondBounds],
     gapRatio: median(gaps) / faceSize,
     overlapRatio: gaps.filter((gap) => gap < 0).length / gaps.length,
     sampleCount: gaps.length,

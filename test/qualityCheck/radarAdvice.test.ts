@@ -134,4 +134,32 @@ describe('buildRadarAdvice', () => {
     expect(advice.title).toContain('偏細')
     expect(advice.action).toContain('將左側部件加粗')
   })
+
+  it.each([
+    ['stroke:horizontal:0', 40, '偏細', '加粗約 50%'],
+    ['stroke:horizontal:0', 120, '偏粗', '調細約 50%'],
+    ['edge:horizontal:0', 120, '更靠右', '往左移約 40'],
+    ['edge:horizontal:1', 120, '更靠左', '往右移約 40'],
+    ['edge:vertical:0', 120, '更靠上', '往下移約 40'],
+    ['edge:vertical:1', 40, '更靠下', '往上移約 40'],
+    ['place:horizontal:1', 120, '更靠上', '往下移約 40'],
+    ['place:vertical:0', 40, '更靠左', '往右移約 40'],
+  ])(
+    'compares a part with the same part: %s %d',
+    (key, value, title, action) => {
+      const advice = buildRadarAdvice(
+        makeReason({
+          key: `same-part:${key}`,
+          basis: 'same-part',
+          part: '氵',
+          value,
+          zScore: value - 80,
+        })
+      )
+      expect(advice.title).toContain('「氵」')
+      expect(advice.title).toContain(title)
+      expect(advice.action).toContain(action)
+      expect(advice.detail).toContain('其他字裡的「氵」常見 60–100')
+    }
+  )
 })

@@ -73,6 +73,7 @@ it('shows a part again that drifts on after it was dismissed', () => {
   const isShown = (item: RadarReason) =>
     withoutDismissed(evaluation(item), marks).reasons.length > 0
   expect(isShown(drift(0.032, 0))).toBe(false)
+  expect(isShown(drift(0.02, 0))).toBe(false)
   expect(isShown(drift(0.045, 0.03))).toBe(true)
   expect(isShown({ ...reason('part-gap:x', 4), value: 0.03 })).toBe(true)
 })
