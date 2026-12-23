@@ -74,4 +74,13 @@ export const useCanvasTracingImage = ({
     }
   })
   useEffect(() => followAdjusting(isAdjusting), [followAdjusting, isAdjusting])
+
+  return {
+    settleTool: () => {
+      const tool = temporaryToolRef.current ?? activeToolId
+      temporaryToolRef.current = null
+      finishAdjusting()
+      return tool === 'tracing' ? previousToolRef.current : tool
+    },
+  }
 }

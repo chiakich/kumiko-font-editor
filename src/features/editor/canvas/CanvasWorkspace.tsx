@@ -564,6 +564,14 @@ export function CanvasWorkspace() {
     })
   }, [editorGlyphIds, hydrateGlyphGeometry, projectId])
 
+  const { settleTool } = useCanvasTracingImage({
+    projectId,
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    onSelectTool: handleToolSelect,
+    sceneControllerRef,
+    temporaryToolRef,
+  })
   const comments = useCanvasComments({
     glyphId: activeEditorGlyphId,
     activeToolId,
@@ -574,6 +582,7 @@ export function CanvasWorkspace() {
     sceneControllerRef,
     viewport,
     onSwitchTool: switchTool,
+    settleTool,
   })
   const { handlePress: pressComment, handleClick: clickComment } = comments
   useCanvasLongPress({
@@ -586,14 +595,6 @@ export function CanvasWorkspace() {
     activeToolId,
     onSelectTool: handleToolSelect,
     sceneControllerRef,
-  })
-  useCanvasTracingImage({
-    projectId,
-    glyphId: activeEditorGlyphId,
-    activeToolId,
-    onSelectTool: handleToolSelect,
-    sceneControllerRef,
-    temporaryToolRef,
   })
   useStrokeWorkspace(activeEditorGlyphId, activeToolId, sceneControllerRef)
   useCanvasSceneModelSync({
@@ -753,19 +754,12 @@ export function CanvasWorkspace() {
     }
 
     const closeContextMenu = () => setContextMenu(null)
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setContextMenu(null)
-      }
-    }
 
     canvas.addEventListener('contextmenu', handleCanvasContextMenu)
     window.addEventListener('click', closeContextMenu)
-    window.addEventListener('keydown', handleKeyDown)
     return () => {
       canvas.removeEventListener('contextmenu', handleCanvasContextMenu)
       window.removeEventListener('click', closeContextMenu)
-      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [activeEditorGlyphId, activeToolId, isReadOnlyPreview])
 
@@ -778,6 +772,8 @@ export function CanvasWorkspace() {
     deleteSelectedNodesPlainly: deleteSelectedNodes,
     fontData,
     getPreviousPenSelection,
+    isCommentInFrontRef: comments.isInFront,
+    onCloseMenu: contextMenu ? () => setContextMenu(null) : undefined,
     onCopySelection: copySelection,
     onCutSelection: cutSelection,
     onPasteSelection: pasteSelection,

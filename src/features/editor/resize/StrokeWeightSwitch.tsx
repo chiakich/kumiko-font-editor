@@ -78,6 +78,9 @@ export function CanvasResizeOptions({ glyph }: { glyph: GlyphData }) {
 
   return (
     <Box
+      // The bar is dark in both modes.
+      className="dark"
+      colorPalette="gray"
       position="absolute"
       left="50%"
       top={{ base: 14, md: 4 }}

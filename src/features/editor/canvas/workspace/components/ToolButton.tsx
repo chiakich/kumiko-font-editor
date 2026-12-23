@@ -52,6 +52,7 @@ export function ToolButton({
         }
         onClick={() => onSelect(toolId)}
         aria-label={label}
+        aria-pressed={isActive}
       >
         <ToolIcon width={18} height={18} strokeWidth={1.9} aria-hidden="true" />
       </Button>

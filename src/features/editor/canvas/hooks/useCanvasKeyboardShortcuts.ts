@@ -24,6 +24,8 @@ interface UseCanvasKeyboardShortcutsOptions {
   deleteSelectedNodesPlainly: (glyphId: string, nodeIds: string[]) => void
   fontData: FontData | null
   getPreviousPenSelection: () => string | null
+  isCommentInFrontRef?: RefObject<boolean>
+  onCloseMenu?: () => void
   onCopySelection: () => Promise<void>
   onCutSelection: () => Promise<void>
   onPasteSelection: (pasted: Promise<PastedContent | null>) => Promise<void>
@@ -163,6 +165,8 @@ export function useCanvasKeyboardShortcuts({
   deleteSelectedNodesPlainly,
   fontData,
   getPreviousPenSelection,
+  isCommentInFrontRef,
+  onCloseMenu,
   onCopySelection,
   onCutSelection,
   onPasteSelection,
@@ -262,6 +266,12 @@ export function useCanvasKeyboardShortcuts({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (onCloseMenu && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        onCloseMenu()
+        return
+      }
       if (
         shouldIgnoreGlobalShortcut(event.target, {
           ignoreKumikoHiddenTextInput: activeToolId !== 'text',
@@ -296,6 +306,13 @@ export function useCanvasKeyboardShortcuts({
       if (event.key === ' ') {
         event.preventDefault()
         event.stopPropagation()
+      }
+      if (
+        isCommentInFrontRef?.current &&
+        (event.key === 'Backspace' || event.key === 'Delete')
+      ) {
+        event.preventDefault()
+        return
       }
       // The hand tool hides the nodes these keys would change.
       if (
@@ -431,6 +448,8 @@ export function useCanvasKeyboardShortcuts({
     deleteSelectedNodesPlainly,
     fontData,
     getPreviousPenSelection,
+    isCommentInFrontRef,
+    onCloseMenu,
     onCopySelection,
     onCutSelection,
     onPasteSelection,

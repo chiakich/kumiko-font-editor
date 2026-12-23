@@ -25,7 +25,6 @@ export const useCanvasLongPress = ({
     const stop = () => window.clearTimeout(timer)
     const handleDown = (event: PointerEvent) => {
       stop()
-      isOpened = false
       if (event.pointerType !== 'touch') return
       touches.add(event.pointerId)
       if (touches.size > 1) return
@@ -51,10 +50,17 @@ export const useCanvasLongPress = ({
       isOpened = true
       sceneControllerRef.current?.endPress()
     }
-    // Lifting the finger would close the menu again.
+    // Lifting the finger would close the menu again, or use what is under it.
     const handleClick = (event: MouseEvent) => {
-      if (isOpened && event.target === canvas) event.stopPropagation()
+      if (isOpened) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
       isOpened = false
+    }
+    // Not every browser sends that click, and the next press is a new one.
+    const handleNextPress = (event: PointerEvent) => {
+      if (event.isPrimary) isOpened = false
     }
 
     canvas.addEventListener('pointerdown', handleDown)
@@ -62,6 +68,7 @@ export const useCanvasLongPress = ({
     canvas.addEventListener('pointerup', handleUp)
     canvas.addEventListener('pointercancel', handleUp)
     canvas.addEventListener('contextmenu', handleMenu)
+    window.addEventListener('pointerdown', handleNextPress, true)
     window.addEventListener('click', handleClick, true)
     return () => {
       stop()
@@ -70,6 +77,7 @@ export const useCanvasLongPress = ({
       canvas.removeEventListener('pointerup', handleUp)
       canvas.removeEventListener('pointercancel', handleUp)
       canvas.removeEventListener('contextmenu', handleMenu)
+      window.removeEventListener('pointerdown', handleNextPress, true)
       window.removeEventListener('click', handleClick, true)
     }
   }, [canvasRef, isEnabled, sceneControllerRef])

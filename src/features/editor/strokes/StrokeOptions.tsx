@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, StrokeCut } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
+import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
 import {
   copyToMasters,
@@ -254,6 +255,10 @@ export function StrokeOptions({
 
   return (
     <Flex
+      ref={keepNoteAbove}
+      // The bar is dark in both modes.
+      className="dark"
+      colorPalette="gray"
       position="absolute"
       left="50%"
       bottom="74px"

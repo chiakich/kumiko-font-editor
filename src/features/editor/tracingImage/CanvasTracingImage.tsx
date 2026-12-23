@@ -1,6 +1,7 @@
 import { Box, Button, Flex, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
+import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { findTracingPlaces } from '@/features/editor/tracingImage/tracingPlaces'
 import { TracingImagePicker } from '@/features/editor/tracingImage/TracingImagePicker'
 import {
@@ -56,6 +57,7 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
       ) : null}
       {isAdjusting ? (
         <Flex
+          ref={keepNoteAbove}
           data-tracing-bar=""
           role="toolbar"
           aria-label={t('editor.tracingAdjust')}

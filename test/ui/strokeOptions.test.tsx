@@ -7,7 +7,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 import { toaster } from '@/components/ui/toaster'
-import { activeLayer, type FontData, type GlyphLayerData } from '@/domain'
+import {
+  activeLayer,
+  type FontData,
+  type GlyphLayerData,
+  type PathData,
+} from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
 import {
@@ -298,6 +303,32 @@ it('says once that an edited outline has no weight to set any more', () => {
   expect(strokes()[0]).not.toBeNull()
   edit()
   expect(create).toHaveBeenCalledTimes(1)
+})
+
+it('tells when a merge took a stroke, until an undo brings it back', async () => {
+  const create = vi.spyOn(toaster, 'create')
+  const dismiss = vi.spyOn(toaster, 'dismiss')
+  const id = store().addStroke('A', LEVEL)!
+  renderWithProviders(<Workspace />)
+  for (const times of [1, 2]) {
+    act(() =>
+      useStore.setState((state) => {
+        const layer = activeLayer(state.fontData!.glyphs['A']!)
+        const [{ nodes }] = layer.paths as [PathData]
+        layer.paths = [{ id: `merged${times}`, closed: true, nodes }]
+      })
+    )
+    expect(create).toHaveBeenCalledTimes(times)
+    expect(create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: expect.stringMatching('變成一般輪廓') })
+    )
+    expect(dismiss).toHaveBeenCalledTimes(times - 1)
+    act(() => useStore.temporal.getState().undo())
+    expect(paths()[0]!.id).toBe(id)
+    expect(dismiss).toHaveBeenLastCalledWith(
+      create.mock.results[times - 1]!.value
+    )
+  }
 })
 
 it('names the masters that got a stroke and those where one was left out', async () => {
