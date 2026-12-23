@@ -51,6 +51,12 @@ export const getG2AxisNames = (
   )
   const isOwnOrder = positions.every((position, index) => position === index)
   const isKnown = positions.every((position) => position >= 0)
+  const isNamed = axes.every(
+    ({ name }, index) => G2_AXIS_FIELDS[positions[index]]?.name === name
+  )
+  if (!isNamed) {
+    return { names: axes.map(({ name }) => name), needsAxisList: true }
+  }
   if (isOwnOrder || (isFromG2 && isKnown)) {
     return {
       names: Array.from(
