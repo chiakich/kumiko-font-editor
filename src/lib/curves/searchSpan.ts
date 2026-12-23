@@ -30,6 +30,11 @@ const GOOD_ENOUGH = 3
 // Holds a handle that nothing else holds.
 const GUIDE_WEIGHT = 0.01
 const FAR_OFF = 10
+const DETOUR_COST = 0.25
+// How far to the side, for each unit, a way back may go. The tip of a stroke
+// turns less sharply.
+const BACK_SLOPE = 0.14
+const MAX_TRACED = 200
 // A corner of this many degrees counts as much as one unit off.
 const DEGREES_PER_UNIT = 4
 
@@ -48,7 +53,12 @@ interface Fit {
 }
 
 // One segment of the kind, which for quadratic handles is several curves.
-const toCurves = ({ kind, start, end }: Target, handles: Point[]): Curve[] => {
+export const toCurves = (
+  kind: Target['kind'],
+  start: Point,
+  handles: Point[],
+  end: Point
+): Curve[] => {
   if (kind === 'cubic') return [[start, ...handles, end]]
   let from = start
   return handles.map((handle, index) => {
@@ -59,18 +69,32 @@ const toCurves = ({ kind, start, end }: Target, handles: Point[]): Curve[] => {
   })
 }
 
-const measure = (target: Target, handles: Point[]): Fit => ({
-  handles,
-  error: deviationBetween(
-    target.outline,
-    toCurves(target, handles).flatMap((curve) =>
-      tracePoints(
-        curve,
-        target.kind === 'cubic' ? TRACE_STEPS * 2 : TRACE_STEPS
-      )
-    )
-  ),
-})
+// How far handles go straight back, which a curve hardly shows in its length.
+const measureBackSteps = (points: Point[]) =>
+  points.slice(2).reduce((sum, point, index) => {
+    const step = subtract(points[index + 1]!, points[index]!)
+    const next = subtract(point, points[index + 1]!)
+    const size = Math.hypot(step.x, step.y)
+    const nextSize = Math.hypot(next.x, next.y)
+    const aside = Math.abs(cross(step, next)) / (size || 1)
+    return dot(step, next) < 0 && aside <= Math.max(1, nextSize * BACK_SLOPE)
+      ? sum + Math.min(size, nextSize)
+      : sum
+  }, 0)
+
+const measure = (target: Target, handles: Point[]): Fit => {
+  const { kind, start, end, outline } = target
+  const steps = kind === 'cubic' ? TRACE_STEPS * 2 : TRACE_STEPS
+  const line = toCurves(kind, start, handles, end).flatMap((curve) =>
+    tracePoints(curve, steps)
+  )
+  const error = deviationBetween(outline, line)
+  if (kind === 'cubic') return { handles, error }
+  // A curve that runs back over itself stays near the outline, but is longer.
+  const detour = Math.max(0, lengthOf(line) - lengthOf(outline))
+  const back = measureBackSteps([start, ...handles, end])
+  return { handles, error: error + (detour + back) * DETOUR_COST }
+}
 
 const pickBest = (fits: Fit[]) =>
   fits.reduce((best, next) => (next.error < best.error ? next : best))
@@ -388,18 +412,20 @@ export const searchSpan = (
 ): Point[] | null => {
   const { start, end, out, into } = spanEnds(span)
   if (!out || !into) return null
-  const outline = span.flatMap((curve) => tracePoints(curve, TRACE_STEPS))
+  const steps = Math.max(
+    2,
+    Math.min(TRACE_STEPS, Math.ceil(MAX_TRACED / span.length))
+  )
+  const outline = span.flatMap((curve) => tracePoints(curve, steps))
   const samples = span.flatMap((curve) =>
-    Array.from({ length: TRACE_STEPS + 1 }, (_, step) =>
-      pointAt(curve, step / TRACE_STEPS)
-    )
+    Array.from({ length: steps + 1 }, (_, step) => pointAt(curve, step / steps))
   )
   const target = { kind, start, end, outline, samples }
   const fit = fitAlongEnds(target, span, count, out, into)
   if (fit.error <= FAR_OFF) return fit.handles
   // Where a tip was deleted, no curve can leave as its sides did.
   const costOf = ({ handles, error }: Fit) =>
-    error + turnOf(toCurves(target, handles)) / DEGREES_PER_UNIT
+    error + turnOf(toCurves(kind, start, handles, end)) / DEGREES_PER_UNIT
   const starts = [
     fit.handles,
     fitFreely(target, count)?.handles,
