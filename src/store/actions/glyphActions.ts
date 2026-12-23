@@ -197,6 +197,11 @@ export const buildGlyphActions = (set: ImmerSet) => ({
           Object.keys(fontData.glyphs)[0] ??
           null
         state.selectedGlyphId = fallbackGlyphId
+        // The canvas shows the selected layer, so edits must go there too.
+        setGlyphActiveLayer(
+          fontData.glyphs[fallbackGlyphId ?? ''],
+          state.selectedLayerId
+        )
         state.editorActiveGlyphIndex = Math.max(
           0,
           state.editorGlyphIds.indexOf(fallbackGlyphId ?? '')
@@ -319,6 +324,10 @@ export const buildGlyphActions = (set: ImmerSet) => ({
 
       syncFilteredGlyphList(state)
       state.selectedGlyphId = pastedGlyphIds[0] ?? state.selectedGlyphId
+      setGlyphActiveLayer(
+        state.fontData.glyphs[state.selectedGlyphId ?? ''],
+        state.selectedLayerId
+      )
     })
     return pastedGlyphIds
   },

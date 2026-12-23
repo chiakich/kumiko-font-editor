@@ -193,4 +193,37 @@ describe('updateFontSettings source CRUD consistency', () => {
       'Black'
     )
   })
+
+  const loadTwoGlyphs = () => {
+    const font = fontData()
+    font.glyphs.B = { ...twoMasterGlyph(), id: 'B', name: 'B' }
+    font.glyphOrder = ['A', 'B']
+    useStore.getState().loadProjectState('p', 'P', font)
+  }
+  const moveNode = (glyphId: string) => {
+    useStore.getState().updateNodePosition(glyphId, 'p', 'n', { x: 333, y: 0 })
+    const { layers } = useStore.getState().fontData!.glyphs[glyphId]!
+    return ['Light', 'Bold'].map((id) => layers![id]!.paths[0]!.nodes[0]!.x)
+  }
+
+  it('edits the shown master of the glyph that is left after a deletion', () => {
+    loadTwoGlyphs()
+    useStore.getState().setEditorTextState('AB', ['A', 'B'], 2, 1)
+    useStore.getState().setActiveMasterId('Bold')
+    useStore.getState().deleteGlyphs(['B'])
+
+    expect(useStore.getState().selectedGlyphId).toBe('A')
+    expect(moveNode('A')).toEqual([10, 333])
+  })
+
+  it('edits the shown master of a pasted glyph', () => {
+    loadTwoGlyphs()
+    useStore.getState().setSelectedGlyphId('B')
+    useStore.getState().setActiveMasterId('Bold')
+    const copy = useStore.getState().fontData!.glyphs.A!
+    const [pastedId] = useStore.getState().pasteGlyphCopies([copy])
+
+    expect(useStore.getState().selectedGlyphId).toBe(pastedId)
+    expect(moveNode(pastedId!)).toEqual([10, 333])
+  })
 })
