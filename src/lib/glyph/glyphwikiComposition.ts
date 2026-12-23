@@ -84,7 +84,7 @@ const loadOnce = (path: string) => {
 const getCompositionMap = loadOnce(COMPOSITION_DATA_PATH)
 
 // Written by scripts/build-estimated-composition.mjs for the characters that
-// GlyphWiki draws stroke by stroke. Good enough to start from, not to cut by.
+// GlyphWiki draws stroke by stroke. Too rough for the part form section.
 export const getEstimatedCompositionMap = loadOnce(ESTIMATED_DATA_PATH)
 
 export const getGlyphwikiComposition = async (character: string) => {

@@ -125,6 +125,8 @@ describe('cutting and placing a part', () => {
     const merged = rect('merged', 65, -50, 930, 805)
     expect(cutPartFromCharacter([merged], slot, frame)).toBeNull()
     expect(cutPartFromCharacter([], slot, frame)).toBeNull()
+    const unfinished = [rect('a', 60, 0, 180, 760), rect('b', 200, 0, 340, 760)]
+    expect(cutPartFromCharacter(unfinished, slot, frame)).toBeNull()
   })
 
   it('refuses an empty donor', () => {

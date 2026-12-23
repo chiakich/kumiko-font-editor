@@ -436,7 +436,12 @@ export const assembleGlyph = async (
             }
           : undefined,
     })
-    return { cut, isTrusted, fitted: { box, paths, scale, issues } }
+    return {
+      cut,
+      // Other sources of the same font tend to have as many points.
+      isGood: isTrusted || issues.every((issue) => issue === 'manyNodes'),
+      fitted: { box, paths, scale, issues },
+    }
   }
   const parts: AssembledPart[] = []
   const usedCuts: Cut[] = []
@@ -445,11 +450,11 @@ export const assembleGlyph = async (
     const box = layout.box ?? boxes[index]!
     let fit = fitCut(cuts[0]!, box)
     for (const cut of isChosen ? [] : cuts.slice(1, TRIED_FITS)) {
-      if (fit.isTrusted) {
+      if (fit.isGood) {
         break
       }
       const other = fitCut(cut, box)
-      fit = other.isTrusted ? other : fit
+      fit = other.isGood ? other : fit
     }
     const { cut, fitted } = fit
     if (
@@ -490,9 +495,10 @@ export const assembleGlyph = async (
       break
     }
     for (const [index, box] of moved) {
-      const { isTrusted, fitted } = fitCut(usedCuts[index]!, box)
-      if (isTrusted || parts[index]!.issues.length > 0) {
-        Object.assign(parts[index]!, fitted)
+      const part = parts[index]!
+      const { fitted } = fitCut(usedCuts[index]!, box)
+      if (fitted.issues.every((issue) => part.issues.includes(issue))) {
+        Object.assign(part, fitted)
       }
     }
   }

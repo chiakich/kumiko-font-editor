@@ -190,7 +190,13 @@ it('drafts a character next to its sources without changing the font', async () 
 it('changes only the parts that are named and remembers the others', async () => {
   const first = { xMin: 40, yMin: 100, xMax: 380, yMax: 700 }
   const second = { xMin: 500, yMin: 0, xMax: 900, yMax: 800 }
-  await draft({ character: '晴' })
+  const untouched = await draft({ character: '晴' })
+  const wide = { xMin: 40, yMin: 0, xMax: 480, yMax: 800 }
+  const beside = await draft({
+    character: '晴',
+    parts: [{ part: '日', box: wide }],
+  })
+  expect(beside.parts[1]).toEqual(untouched.parts[1])
   await draft({ character: '晴', parts: [{ part: '日', box: first }] })
 
   const { parts } = await draft({

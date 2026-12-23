@@ -306,3 +306,5 @@ const main = async () => {
 }
 
 await main()
+// Derived from what was just written.
+await import('./build-estimated-composition.mjs')

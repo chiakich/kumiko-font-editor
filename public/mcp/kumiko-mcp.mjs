@@ -103,7 +103,7 @@ const TOOLS = [
   {
     name: 'draft_glyphs',
     description:
-      'Builds Chinese characters from parts of characters that the font already has, keeping the weight of the strokes, and shows them as a picture. A draft changes nothing in the font. Look at each draft: a part may come from an unsuitable character, be too wide, or touch another. To adjust one, call again for that character with only the parts to change; the others stay as they were. Without parts it starts over.',
+      'Builds Chinese characters from parts of characters that the font already has, keeping the weight of the strokes, and shows them as a picture. A draft changes nothing in the font. Look at each draft: a part may come from an unsuitable character, lack a stroke, or have the wrong size. To adjust one, call again for that character with only the parts to change; the others stay as they were. Without parts it starts over.',
     properties: {
       glyphs: {
         type: 'array',
@@ -183,12 +183,13 @@ const TOOLS = [
 const INSTRUCTIONS = `Kumiko is a font editor for Chinese, Japanese and Korean fonts that runs in the browser. These tools work with the project that the user has open there. Only save_glyphs changes it.
 To add missing characters:
 1. Call draft_glyphs with only the characters. Kumiko puts each part where this font usually puts it, which is closer to the hand of its designer than a box chosen by eye.
-2. Look at the picture and keep a draft unless you can name its defect: strokes of two parts run into each other, a part has the wrong form, a part is clearly too small or too large next to similar characters of the font, or the weight differs. A warning alone is a reason to look, not to change.
+2. Look at the picture and keep a draft unless you can name its defect: a part has the wrong form, a stroke is missing or doubled, strokes that belong together are apart, two parts run through each other, a part is clearly too small or too large next to similar characters of the font, or the weight differs. A warning alone is a reason to look, not to change.
+   Parts that stand close are not a defect. The draft already has the spacing of this font, and designers let parts nearly touch or interlock, above all in dense characters. Moving or narrowing parts only to open a gap usually makes the character worse.
 3. For a defect, first try another source (otherSources) without a box. Then try a box: start from the box in the report and move only the side that is wrong, by a few percent of the em. If the new draft is not better, go back to the earlier boxes.
 4. If Kumiko does not know the parts, look for a character that differs from the missing one by a single part, and take its boxes from get_glyph. Do not make up round numbers.
 5. Call save_glyphs. Tell the user which ones you are unsure about.
 What professional fonts have in common, for judging a box. Similar characters of this font count for more:
-- The outlines of two parts come as close as 1.5-3% of the em and rarely touch. Their boxes may overlap a little, more so in Song styles.
+- Where two parts are closest, 1.5-3% of the em between them is normal. That looks tight in the picture. Their boxes may overlap, more so in Song styles.
 - Width of a left radical, of the whole character: 氵 28%, 口 日 30%, 亻 彳 33%, 忄 月 35%, 扌 土 犭 37%, 木 火 女 39%, 糸 言 石 40%, 虫 42%, 金 車 馬 44%. It gets 2-3% narrower for each further vertical stroke of the part beside it. On the right: 刂 31%, 阝 37%, 頁 攵 57%, 隹 64%.
 - Most left radicals have the full height, but 口 has 67% and starts 21% above the bottom, 日 82% and 12%, 土 84% and 15%.
 - Height of a top part: 艹 罒 24%, 竹 30%, 宀 34%, 穴 37%, 雨 41%. Of a bottom part: 灬 25%, 心 皿 35%, 口 39%, 木 50%, 貝 59%.

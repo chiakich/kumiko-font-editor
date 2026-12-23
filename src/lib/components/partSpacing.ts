@@ -72,6 +72,8 @@ export const measureGap = (left: PathData[], right: PathData[]) => {
 }
 
 const MIN_CENTER_DISTANCE = 0.6
+// A part as thin as 一 must not lose its stroke.
+const MAX_PULL_SHARE = 0.05
 
 // Null when one part encloses the other.
 const findFacingSides = (part: Rect, other: Rect): [Side, Side] | null => {
@@ -94,7 +96,8 @@ export const pullPartsApart = (parts: SpacedPart[], minGap: number) => {
   const boxes = new Map<number, Rect>()
   const pull = (index: number, side: Side, distance: number) => {
     const box = boxes.get(index) ?? { ...parts[index]!.box }
-    box[side] += side.endsWith('Max') ? -distance : distance
+    const pulled = Math.min(distance, MAX_PULL_SHARE * lengthOf(box, side))
+    box[side] += side.endsWith('Max') ? -pulled : pulled
     boxes.set(index, box)
   }
   parts.forEach((part, index) =>

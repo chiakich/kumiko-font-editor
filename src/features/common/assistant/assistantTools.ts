@@ -311,7 +311,8 @@ const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
     parts: await listParts(
       fontData,
       getGlyphUnicodeChar(glyph),
-      layer.paths,
+      // Components are not in the outlines, so their parts cannot be measured.
+      layer.componentRefs.length > 0 ? [] : layer.paths,
       layer.metrics.width
     ),
   })

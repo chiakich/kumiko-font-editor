@@ -196,4 +196,34 @@ describe('assembleGlyph', () => {
     expect(overlap).toBe(0)
     expect(bounds(parts[1]!).xMin - bounds(parts[0]!).xMax).toBeGreaterThan(40)
   })
+
+  it('leaves a thin part its stroke beside a box that was chosen', async () => {
+    const above = { x1: 10, y1: 10, x2: 190, y2: 100 }
+    const below = { x1: 10, y1: 104, x2: 190, y2: 112 }
+    const source = drawn([60, 420, 940, 780], [60, 330, 940, 380])
+    const { parts } = await assemble({
+      character: '旦',
+      layout: [
+        {
+          part: '日',
+          slot: above,
+          box: { xMin: 60, yMin: 345, xMax: 940, yMax: 780 },
+        },
+        { part: '一', slot: below },
+      ],
+      compositionMap: new Map([
+        [
+          '亘',
+          [
+            { char: '日', box: above, variant: null },
+            { char: '一', box: below, variant: null },
+          ],
+        ],
+      ]),
+      drawnCharacters: ['亘'],
+      loadCharacters: async () => new Map([['亘', source]]),
+    })
+    expect(parts[1]!.issues).not.toContain('invalidBox')
+    expect(parts[1]!.box.yMax - parts[1]!.box.yMin).toBeGreaterThan(40)
+  })
 })

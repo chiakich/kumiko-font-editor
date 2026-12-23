@@ -92,6 +92,8 @@ const UNUSABLE = new Set<PartScalingIssue>([
 
 interface Draft {
   layout: LayoutPart[]
+  // The same with the boxes and sources that the draft ended up with.
+  settled: LayoutPart[]
   paths: PathData[]
   width: number
   isComplete: boolean
@@ -360,7 +362,7 @@ const draftGlyph = async (
     unitsPerEm
   )
   const layout = planLayout(
-    earlier?.layout ??
+    (earlier && (earlier.width === width ? earlier.settled : earlier.layout)) ??
       (compositionMap.get(character) ?? []).map(({ char, box }) => ({
         part: char,
         slot: box,
@@ -395,6 +397,14 @@ const draftGlyph = async (
   requireSameProject(project)
   keepDraft(key, {
     layout: [...assembly.parts.map((part) => part.layout), ...assembly.missing],
+    settled: [
+      ...assembly.parts.map(({ layout, box, from }) => ({
+        ...layout,
+        box,
+        from,
+      })),
+      ...assembly.missing,
+    ],
     paths,
     width,
     isComplete,

@@ -22,6 +22,8 @@ export interface PartFrame {
 
 // Share of the em an outline may stray from its GlyphWiki box.
 const MAX_PART_DEVIATION = 0.12
+// Ink that is smaller by more than this lacks a part.
+const MAX_MISSING_INK = 0.15
 
 const partRectOf = (slot: PartSlot, frame: PartFrame) =>
   mapGlyphwikiBoxToFontUnits(slot.box, frame.advanceWidth, frame.verticalBox)
@@ -98,6 +100,14 @@ export const cutPartFromCharacter = (
   const toRect = (box: GlyphwikiPartBox) =>
     mapGlyphwikiBoxToFontUnits(box, frame.advanceWidth, frame.verticalBox)
   const whole = toRect(unionBoxes(boxes))
+  const emHeight = frame.verticalBox.top - frame.verticalBox.bottom
+  const missingInk = Math.max(
+    whole.xMax - whole.xMin - (ink.xMax - ink.xMin),
+    whole.yMax - whole.yMin - (ink.yMax - ink.yMin)
+  )
+  if (missingInk > emHeight * MAX_MISSING_INK) {
+    return cutPartFromDonor(paths, slot, frame)
+  }
   const rects = boxes.map((box) => stretchTo(toRect(box), whole, ink))
   const [part = [], ...others] = groupPathsByPartBoxes(
     paths,
@@ -105,7 +115,6 @@ export const cutPartFromCharacter = (
     true
   ).groups
   const bounds = getPathsBounds(part)
-  const emHeight = frame.verticalBox.top - frame.verticalBox.bottom
   return bounds &&
     others.every((group) => group.length > 0) &&
     deviationOf(bounds, rects[0]!) <= emHeight * MAX_PART_DEVIATION
