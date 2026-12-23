@@ -56,6 +56,9 @@ function Canvas({
       </div>
       <div role="menu" tabIndex={0} />
       <div role="slider" aria-valuenow={1} tabIndex={0} />
+      <input type="checkbox" />
+      <input type="radio" />
+      <input type="text" />
     </>
   )
 }
@@ -128,6 +131,28 @@ it('leaves only the arrow keys to a slider', () => {
   ;(slider as HTMLElement).focus()
   fireEvent.pointerDown(query('canvas'))
   expect(document.activeElement).toBe(document.body)
+})
+
+it('keeps working while a switch has the focus, except for its own key', () => {
+  render(<Canvas />)
+  const box = query('[type=checkbox]') as HTMLElement
+  press('z', box, { metaKey: true })
+  press('Backspace', box)
+  expect(press('ArrowLeft', box)).toBe(false)
+  expect(actions.onUndo).toHaveBeenCalledTimes(1)
+  expect(actions.deleteSelectedNodes).toHaveBeenCalledTimes(1)
+  expect(press(' ', box)).toBe(true)
+  expect(press('ArrowLeft', query('[type=radio]'))).toBe(true)
+  expect(actions.onSwitchTool).not.toHaveBeenCalled()
+
+  box.focus()
+  fireEvent.pointerDown(query('canvas'))
+  expect(document.activeElement).toBe(document.body)
+  expect(press(' ')).toBe(false)
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('hand')
+
+  press('Backspace', query('[type=text]'))
+  expect(actions.deleteSelectedNodes).toHaveBeenCalledTimes(1)
 })
 
 it('does nothing behind a dialog that lost the focus', () => {

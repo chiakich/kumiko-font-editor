@@ -15,6 +15,14 @@ export interface SelectedPart {
   hasWholeContour: boolean
 }
 
+// Handles follow their points, so only a contour without points needs them.
+export const isWholeContour = (path: PathData, selected: Set<string>) => {
+  const points = path.nodes.filter((node) => !isOffCurveNode(node))
+  return (points.length > 0 ? points : path.nodes).every((node) =>
+    selected.has(`${path.id}:${node.id}`)
+  )
+}
+
 export const findSelectedPart = (
   paths: PathData[],
   selectedNodeIds: Iterable<string>
@@ -23,13 +31,7 @@ export const findSelectedPart = (
   const touched = paths.filter((path) =>
     path.nodes.some((node) => selected.has(`${path.id}:${node.id}`))
   )
-  // Handles follow their points, so only a contour without points needs them.
-  const isWhole = (path: PathData) => {
-    const points = path.nodes.filter((node) => !isOffCurveNode(node))
-    return (points.length > 0 ? points : path.nodes).every((node) =>
-      selected.has(`${path.id}:${node.id}`)
-    )
-  }
+  const isWhole = (path: PathData) => isWholeContour(path, selected)
   return {
     paths: touched,
     blocker: touched.some((path) => !path.closed)
@@ -83,6 +85,17 @@ export const scalePaths = (
     })),
   }))
 
+const roundPaths = (paths: PathData[]): PathData[] =>
+  paths.map((path) => ({
+    ...path,
+    nodes: path.nodes.map((node) => ({
+      ...node,
+      // Adding zero turns -0 into 0.
+      x: Math.round(node.x) + 0,
+      y: Math.round(node.y) + 0,
+    })),
+  }))
+
 // A side that stays put must not be rounded away from a curve's edge.
 const settleSide = (before: number, after: number) =>
   Math.abs(after - before) < 0.01 ? before : Math.round(after)
@@ -96,22 +109,6 @@ const settleBox = (
   yMin: settleSide(before.yMin, before.yMin * scaleY + offsetY),
   yMax: settleSide(before.yMax, before.yMax * scaleY + offsetY),
 })
-
-// The nodes of whole contours all move, handles that were not selected too.
-export const moveWholePart = (
-  { paths, blocker }: Pick<SelectedPart, 'paths' | 'blocker'>,
-  before: Point[],
-  after: Point[],
-  keepsStrokes: boolean
-) => {
-  if (blocker || paths.length === 0) {
-    return null
-  }
-  const scaling = readScaling(before, after)
-  return keepsStrokes
-    ? resizePart(paths, scaling)
-    : { paths: scalePaths(paths, scaling), note: null }
-}
 
 const NO_ROOM: PartScalingIssue[] = [
   'tooSmall',
@@ -144,7 +141,7 @@ export const resizePart = (
   paths: PathData[],
   scaling: AlignTransform
 ): { paths: PathData[]; note: ResizeNote | null } => {
-  const plain = scalePaths(paths, scaling)
+  const plain = roundPaths(scalePaths(paths, scaling))
   const mirror = {
     scaleX: scaling.scaleX < 0 ? -1 : 1,
     scaleY: scaling.scaleY < 0 ? -1 : 1,

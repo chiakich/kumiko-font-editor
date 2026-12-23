@@ -1,5 +1,8 @@
 import { useEffect, type RefObject } from 'react'
-import { shouldIgnoreGlobalShortcut } from '@/features/common/keyboardShortcutTargets'
+import {
+  isControlInput,
+  shouldIgnoreGlobalShortcut,
+} from '@/features/common/keyboardShortcutTargets'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import type { GlyphLayerData, PathData } from '@/domain'
@@ -128,6 +131,12 @@ const EDITING_KEYS = new Set([
 const isInSlider = (target: EventTarget | null) =>
   target instanceof Element && Boolean(target.closest('[role="slider"]'))
 
+const isKeyOfControl = ({ key, target }: KeyboardEvent) =>
+  isControlInput(target)
+    ? key === ' ' ||
+      (['radio', 'range'].includes(target.type) && SLIDER_KEYS.has(key))
+    : SLIDER_KEYS.has(key) && isInSlider(target)
+
 export function useCanvasKeyboardShortcuts({
   activeEditorGlyphId,
   activeToolId,
@@ -153,7 +162,10 @@ export function useCanvasKeyboardShortcuts({
     // A press on the canvas does not move the focus by itself.
     const handlePointerDown = (event: PointerEvent) => {
       const focused = document.activeElement
-      if (event.target === canvasRef.current && isInSlider(focused)) {
+      if (
+        event.target === canvasRef.current &&
+        (isInSlider(focused) || isControlInput(focused))
+      ) {
         ;(focused as HTMLElement).blur()
       }
     }
@@ -234,7 +246,7 @@ export function useCanvasKeyboardShortcuts({
         shouldIgnoreGlobalShortcut(event.target, {
           ignoreKumikoHiddenTextInput: activeToolId !== 'text',
         }) ||
-        (SLIDER_KEYS.has(event.key) && isInSlider(event.target)) ||
+        isKeyOfControl(event) ||
         // Focus can fall back to the page while a dialog is open.
         canvasRef.current?.closest('[aria-hidden="true"]')
       ) {

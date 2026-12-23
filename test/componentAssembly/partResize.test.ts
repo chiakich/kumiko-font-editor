@@ -6,7 +6,6 @@ import {
 } from '@/lib/components/componentAssembly'
 import {
   findSelectedPart,
-  moveWholePart,
   readScaling,
   resizePart,
   scalePaths,
@@ -154,6 +153,18 @@ describe('resizePart', () => {
     expect(keysOf(paths)).toEqual(keysOf(sun()))
   })
 
+  it.each([
+    ['there is no room', 0.05],
+    ['the size stays', 1],
+  ])('returns whole units as well when %s', (_, scale) => {
+    const { paths } = resizePart(sun(), scaling(scale, scale, 0.3, 0.3))
+    expect(
+      paths
+        .flatMap(({ nodes }) => nodes.flatMap(({ x, y }) => [x, y]))
+        .filter((value) => !Number.isInteger(value))
+    ).toEqual([])
+  })
+
   it('mirrors when the box is pulled over itself', () => {
     const { paths } = resizePart(sun(), scaling(-0.7, 1, 600))
     expect(getPathsBounds(paths)).toMatchObject({ xMin: 250, xMax: 530 })
@@ -213,29 +224,5 @@ describe('resizePart', () => {
       bar(`tooth-${index}`, index * 40, 0, index * 40 + 20, 700)
     )
     expect(resizePart(comb, scaling(0.8)).note).toBe('tooLarge')
-  })
-})
-
-describe('moveWholePart', () => {
-  const curve = contour('curve', [
-    [0, 0],
-    [50, 80, 'off'],
-    [100, 0],
-  ])
-  const points = [curve.nodes[0]!, curve.nodes[2]!]
-  const wider = [
-    { x: 0, y: 0 },
-    { x: 200, y: 0 },
-  ]
-
-  it('takes along handles that are not selected', () => {
-    const part = findSelectedPart([curve], ['curve:n0', 'curve:n2'])
-    const moved = moveWholePart(part, points, wider, false)
-    expect(moved!.paths[0]!.nodes.map(({ x }) => x)).toEqual([0, 100, 200])
-  })
-
-  it('leaves a selection of single points alone', () => {
-    const part = findSelectedPart([curve], ['curve:n0'])
-    expect(moveWholePart(part, points, wider, true)).toBeNull()
   })
 })

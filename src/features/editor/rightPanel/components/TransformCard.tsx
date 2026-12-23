@@ -85,10 +85,9 @@ export function TransformCard({
     () => getSelectionBounds(selectedNodes),
     [selectedNodes]
   )
-  const { part, resizeSelection } = useSelectionResize(
+  const { part, movingNodes, resizeSelection } = useSelectionResize(
     glyph,
     selectedNodeIds,
-    selectedNodes,
     onMoveSelection
   )
   const selectedClosedPathIds = useMemo(() => {
@@ -138,7 +137,7 @@ export function TransformCard({
     const updates = buildFieldCommitUpdates(
       field,
       value,
-      selectedNodes,
+      movingNodes,
       bounds,
       origin
     )
@@ -173,7 +172,7 @@ export function TransformCard({
       return
     }
 
-    onMoveSelection(buildMirrorUpdates(selectedNodes, bounds, axis, origin))
+    onMoveSelection(buildMirrorUpdates(movingNodes, bounds, axis, origin))
   }
 
   const applyAlign = (target: AlignTarget) => {
@@ -195,7 +194,7 @@ export function TransformCard({
     }
 
     onMoveSelection(
-      buildRotatedUpdates(selectedNodes, bounds, amount * direction, origin)
+      buildRotatedUpdates(movingNodes, bounds, amount * direction, origin)
     )
   }
 
@@ -214,7 +213,7 @@ export function TransformCard({
     const scaleX = isScaleLocked || axis === 'x' ? factor : 1
     const scaleY = isScaleLocked || axis === 'y' ? factor : 1
     resizeSelection(
-      buildScaledUpdates(selectedNodes, bounds, scaleX, scaleY, origin)
+      buildScaledUpdates(movingNodes, bounds, scaleX, scaleY, origin)
     )
   }
 
@@ -231,7 +230,7 @@ export function TransformCard({
 
     onMoveSelection(
       buildSkewedUpdates(
-        selectedNodes,
+        movingNodes,
         bounds,
         axis === 'x' ? amount * direction : 0,
         axis === 'y' ? amount * direction : 0,
@@ -428,7 +427,7 @@ export function TransformCard({
                 onClick={() =>
                   onMoveSelection(
                     bounds
-                      ? buildRotatedUpdates(selectedNodes, bounds, 90, origin)
+                      ? buildRotatedUpdates(movingNodes, bounds, 90, origin)
                       : []
                   )
                 }

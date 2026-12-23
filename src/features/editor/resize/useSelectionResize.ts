@@ -3,45 +3,60 @@ import { activeLayer, type GlyphData } from '@/domain'
 import {
   getAllNodes,
   type NodePositionUpdate,
-  type SelectionNode,
 } from '@/features/common/transform/utils/transformGeometry'
 import { showResizeNote } from '@/features/editor/resize/showResizeNote'
-import { findSelectedPart, moveWholePart } from '@/lib/components/partResize'
+import {
+  findSelectedPart,
+  isWholeContour,
+  readScaling,
+  resizePart,
+} from '@/lib/components/partResize'
 import { getKeepsStrokeWeight } from '@/lib/preferences/strokeWeightPreference'
 
 export const useSelectionResize = (
   glyph: GlyphData | null,
   selectedNodeIds: string[],
-  selectedNodes: SelectionNode[],
   onMove: (updates: NodePositionUpdate[]) => void
 ) => {
-  const part = useMemo(
-    () =>
-      findSelectedPart(glyph ? activeLayer(glyph).paths : [], selectedNodeIds),
-    [glyph, selectedNodeIds]
-  )
+  const { part, movingNodes } = useMemo(() => {
+    const paths = glyph ? activeLayer(glyph).paths : []
+    const selected = new Set(selectedNodeIds)
+    return {
+      part: findSelectedPart(paths, selected),
+      // A double-click selects only the points of a contour.
+      movingNodes: paths.flatMap((path) => {
+        const nodes = getAllNodes([path])
+        return isWholeContour(path, selected)
+          ? nodes
+          : nodes.filter(({ pathId, nodeId }) =>
+              selected.has(`${pathId}:${nodeId}`)
+            )
+      }),
+    }
+  }, [glyph, selectedNodeIds])
 
-  // Takes the plain updates, one for each selected node.
+  // Takes the plain updates, one for each moving node.
   const resizeSelection = (updates: NodePositionUpdate[]) => {
-    const moved = moveWholePart(
-      part,
-      selectedNodes,
-      updates.map(({ newPos }) => newPos),
-      getKeepsStrokeWeight()
-    )
-    if (!moved) {
+    if (!getKeepsStrokeWeight() || part.blocker || part.paths.length === 0) {
       onMove(updates)
       return
     }
+    const { paths, note } = resizePart(
+      part.paths,
+      readScaling(
+        movingNodes,
+        updates.map(({ newPos }) => newPos)
+      )
+    )
     onMove(
-      getAllNodes(moved.paths).map(({ pathId, nodeId, x, y }) => ({
+      getAllNodes(paths).map(({ pathId, nodeId, x, y }) => ({
         pathId,
         nodeId,
         newPos: { x, y },
       }))
     )
-    showResizeNote(moved.note)
+    showResizeNote(note)
   }
 
-  return { part, resizeSelection }
+  return { part, movingNodes, resizeSelection }
 }

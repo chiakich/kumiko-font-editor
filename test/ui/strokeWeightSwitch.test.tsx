@@ -138,6 +138,71 @@ describe('the panel', () => {
     expect(screen.getByDisplayValue('300')).toBeVisible()
   })
 
+  it('moves the handles of a contour whose points are selected', async () => {
+    const user = userEvent.setup()
+    const leaf = (state: ReturnType<typeof useStore.getState>) =>
+      activeLayer(state.fontData!.glyphs['口']!).paths[0]!
+    useStore.setState((state) => {
+      leaf(state).nodes = (
+        [
+          [0, 0, 'line'],
+          [50, -80],
+          [250, -40],
+          [300, 0, 'cubic'],
+          [300, 200, 'line'],
+        ] as const
+      ).map(([x, y, segmentType], index) =>
+        segmentType
+          ? { id: `n${index}`, x, y, kind: 'oncurve', segmentType }
+          : { id: `n${index}`, x, y, kind: 'offcurve' }
+      )
+    })
+    const before = structuredClone(leaf(useStore.getState()).nodes)
+    renderWithProviders(<Card />)
+    select(['outer:n0', 'outer:n3', 'outer:n4'])
+    const expectMoved = (move: (x: number, y: number) => number[]) => {
+      expect(
+        leaf(useStore.getState()).nodes.map(({ x, y }) => [x + 0, y + 0])
+      ).toEqual(
+        before.map(({ x, y }) =>
+          move(x, y).map((value) => Math.round(value) + 0)
+        )
+      )
+      act(() => useStore.temporal.getState().undo())
+      expect(leaf(useStore.getState()).nodes).toEqual(before)
+    }
+    const press = (name: string) =>
+      user.click(screen.getByRole('button', { name }))
+
+    // The box of the points is 300 by 200, and its middle is at 150, 100.
+    await press('X')
+    expectMoved((x, y) => [300 - x, y])
+    await press('Rotate 90 degrees')
+    expectMoved((x, y) => [150 + (y - 100), 100 - (x - 150)])
+    await press('Skew X positive')
+    expectMoved((x, y) => [x + Math.tan(Math.PI / 18) * (y - 100), y])
+    const left = screen.getAllByDisplayValue('0')[0]!
+    await user.clear(left)
+    await user.type(left, '20')
+    await user.tab()
+    expectMoved((x, y) => [x + 20, y])
+  })
+
+  it('gives the keyboard back after a click, not after a key', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Card />)
+    select(WHOLE)
+    await user.click(findSwitch()!)
+    expect(getKeepsStrokeWeight()).toBe(true)
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.body))
+
+    findSwitch()!.focus()
+    await user.keyboard(' ')
+    expect(getKeepsStrokeWeight()).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(document.activeElement).toBe(findSwitch())
+  })
+
   it('says why part of a contour is scaled plainly', async () => {
     const user = userEvent.setup()
     setKeepsStrokeWeight(true)
