@@ -999,6 +999,28 @@
     "glyphPickerVariantFailed": "Unable to create this glyph",
     "featureOverview": "Overview"
   },
+  "assistant": {
+    "title": "AI assistant (beta)",
+    "intro": "Lets an AI assistant such as Claude Code read the project that is open, for example to find missing characters, look at glyphs and spot ones that stand out. It can only read, not change anything.",
+    "privacy": "Glyphs and pictures that the assistant reads are sent to the AI service that you use.",
+    "download": "Download the connector",
+    "setUp": "Needs Node.js 18 or later. After the download, run this once in a terminal and restart Claude Code:",
+    "copy": "Copy command",
+    "copied": "Copied",
+    "connect": "Connect",
+    "cancel": "Cancel",
+    "searching": "Looking for assistants on this computer… Your browser may ask for permission first.",
+    "nothingFound": "No running assistant was found. Make sure that Claude Code is open and set up as above. If the browser asked for permission, choose Allow.",
+    "choose": "Which assistant may read the projects that you open in this tab?",
+    "allow": "Allow reading",
+    "outdated": "The connector has a different version. Please download it again.",
+    "connecting": "Connecting…",
+    "connected": "Connected to {{client}} ({{folder}})",
+    "connectedTooltip": "Settings (AI assistant connected)",
+    "disconnect": "Disconnect",
+    "lost": "The AI assistant went offline",
+    "taken": "The AI assistant moved to another Kumiko tab"
+  },
   "settings": {
     "appearance": "Appearance",
     "appearanceDark": "Dark",

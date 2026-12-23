@@ -20,7 +20,7 @@ import {
   firstDefaultGlyphPackageGroupId,
   type DefaultGlyphPackage,
   type GlyphPackageGroup,
-} from '@/features/fontOverview/data/defaultGlyphPackages'
+} from '@/lib/glyph/defaultGlyphPackages'
 import {
   useGlyphPackageSelection,
   type GlyphPackageSelection,

@@ -276,7 +276,7 @@ const enqueueAnalysis = (
   return analysis
 }
 
-const requestAnalysis = (
+export const requestQualityAnalysis = (
   fontData: FontData,
   referenceData?: RadarReferenceData | null
 ): Promise<PopulationAnalysis> => {
@@ -337,7 +337,7 @@ export const useQualityAnalysis = (
 
     // effect 已被新一輪取代（fontData 變動）時丟棄過期結果
     let cancelled = false
-    requestAnalysis(fontData, referenceData).then(
+    requestQualityAnalysis(fontData, referenceData).then(
       (analysis) => {
         if (!cancelled) {
           setResult({ source: fontData, analysis, error: null })

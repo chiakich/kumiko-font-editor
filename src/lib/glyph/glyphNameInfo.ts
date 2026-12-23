@@ -30,6 +30,7 @@ export const parseGlyphDataLine = (
 
 export const buildGlyphNameInfoMap = (text: string) => {
   const map = new Map<string, GlyphNameInfo>()
+  const productionNames = new Map<string, GlyphNameInfo>()
   for (const line of text.split('\n')) {
     const parsed = parseGlyphDataLine(line)
     if (!parsed) {
@@ -40,6 +41,16 @@ export const buildGlyphNameInfoMap = (text: string) => {
       if (!map.has(name)) {
         map.set(name, parsed.info)
       }
+    }
+    const { production } = parsed.info
+    // uni4E00 already says its code point.
+    if (production && !/^u(ni)?[0-9A-F]{4,}/.test(production)) {
+      productionNames.set(production, parsed.info)
+    }
+  }
+  for (const [name, info] of productionNames) {
+    if (!map.has(name)) {
+      map.set(name, info)
     }
   }
   return map
