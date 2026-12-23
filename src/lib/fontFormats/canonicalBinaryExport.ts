@@ -1,4 +1,5 @@
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
+import { listMasterIdsNear } from '@/font/glyphInterpolation'
 import {
   hasKerningForOrientation,
   getMasterKerningPairs,
@@ -42,7 +43,6 @@ import {
 } from '@/lib/fontFormats/bracketAlternates'
 import {
   getDefaultMasterId,
-  getGlyphMasterLayerForSource,
   getOrderedGlyphLayers,
   locationKey,
   locationsMatch,
@@ -781,30 +781,47 @@ const getPartTag = (axes: FontAxis[], place: Record<string, number>) =>
     isItalicValue(axis, value) ? 'Italic' : axis.tag + value
   )
 
+const toItalicName = (styleName: string) =>
+  /(italic|oblique)$/i.test(styleName)
+    ? styleName
+    : styleName === 'Regular'
+      ? 'Italic'
+      : `${styleName} Italic`
+
 const makeUniqueNames = () => {
+  // File and PostScript names lose these characters.
+  const toKey = (name: string) =>
+    name.toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, '')
   const used = new Set<string>()
   return (name: string, tag: string) => {
-    const unique = used.has(name.toLowerCase()) ? `${name} ${tag}` : name
-    used.add(unique.toLowerCase())
+    const unique = used.has(toKey(name)) ? `${name} ${tag}` : name
+    used.add(toKey(unique))
     return unique
   }
 }
 
-// Without the bracket layers of other parts, unless the glyph is theirs too.
+// Without the bracket layers of masters that the glyph does not come from here.
 const withBracketsOfPart = (
   glyph: GlyphData,
-  masterIds: string[],
-  allMasterIds: string[]
+  fontData: FontData,
+  place: Record<string, number>
 ): GlyphData => {
-  if (!masterIds.some((id) => getGlyphMasterLayerForSource(glyph, id))) {
+  const layers = Object.entries(glyph.layers ?? {})
+  if (!layers.some(([, { type }]) => type === 'bracket')) {
     return glyph
   }
-  const otherIds = new Set(allMasterIds.filter((id) => !masterIds.includes(id)))
-  const layers = Object.entries(glyph.layers ?? {}).filter(
-    ([, { type, associatedMasterId }]) =>
-      type !== 'bracket' || !otherIds.has(associatedMasterId ?? '')
-  )
-  return { ...glyph, layers: Object.fromEntries(layers) }
+  const usedIds = new Set(listMasterIdsNear(glyph, fontData, place))
+  return {
+    ...glyph,
+    layers: Object.fromEntries(
+      layers.filter(
+        ([, { type, associatedMasterId }]) =>
+          type !== 'bracket' ||
+          !fontData.sources?.[associatedMasterId ?? ''] ||
+          usedIds.has(associatedMasterId!)
+      )
+    ),
+  }
 }
 
 export const exportCanonicalProjectAsVariableOtfs = async (
@@ -855,18 +872,20 @@ export const exportCanonicalProjectAsVariableOtfs = async (
       continue
     }
     const style = getDefaultStyle(part.fontData)
+    const isItalic = axes.some(
+      (axis) =>
+        axis.name in part.place &&
+        isItalicValue(axis, toUserValue(axis, part.place[axis.name]))
+    )
     const styleName = getExportStyleName(fontData.fontInfo, style)
-    const uniqueStyleName = toStyleName(styleName, tag)
+    const uniqueStyleName = toStyleName(
+      isItalic && !style.styleName ? toItalicName(styleName) : styleName,
+      tag
+    )
     const partStyle: ExportStyle = {
       ...style,
       ...(uniqueStyleName !== styleName && { styleName: uniqueStyleName }),
-      isItalic:
-        style.isItalic ??
-        axes.some(
-          (axis) =>
-            axis.name in part.place &&
-            isItalicValue(axis, toUserValue(axis, part.place[axis.name]))
-        ),
+      isItalic: style.isItalic ?? isItalic,
     }
     const blob = await buildVariableOtf({
       part,
@@ -913,13 +932,12 @@ const buildVariableOtf = async ({
     part
   )
   const masterIds = regularSources.map(({ id }) => id)
-  const allMasterIds = Object.keys(wholeFontData.sources ?? {})
   const usedAlternates = new Map<string, BracketAlternate>()
   const exportedGlyphIds = new Set(glyphs.map(({ id }) => id))
   const brackets = glyphs.map((glyph) => ({
     glyph,
     ...listBracketAlternates(
-      withBracketsOfPart(glyph, masterIds, allMasterIds),
+      withBracketsOfPart(glyph, wholeFontData, part.place),
       masterIds,
       {
         axes,

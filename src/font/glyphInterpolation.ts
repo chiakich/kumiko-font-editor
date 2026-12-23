@@ -114,10 +114,13 @@ const pickNearestPlace = (
   const discreteAxes = axes.filter((axis) => axis.values?.length)
   if (discreteAxes.length === 0) return entries
   const defaults = getDefaultLocation(discreteAxes)
+  const designAxes = toDesignAxes(discreteAxes)
   const distanceTo = ({ source }: SourceLayerEntry) =>
-    discreteAxes.reduce((sum, { name }) => {
+    designAxes.reduce((sum, { name, minValue, maxValue }) => {
       const here = location[name] ?? defaults[name]!
-      return sum + Math.abs((source.location[name] ?? defaults[name]!) - here)
+      const there = source.location[name] ?? defaults[name]!
+      // Axes have units of their own.
+      return sum + Math.abs(there - here) / (maxValue - minValue || 1)
     }, 0)
   const drawn = entries.filter(({ layer }) => layer)
   const nearestDistance = Math.min(...drawn.map(distanceTo))
@@ -128,6 +131,18 @@ const pickNearestPlace = (
       )
     : entries
 }
+
+// The masters that a glyph comes from at a location.
+export const listMasterIdsNear = (
+  glyph: GlyphData,
+  { axes, sources }: Partial<InterpolateGlyphLayerOptions>,
+  location: Record<string, number>
+) =>
+  pickNearestPlace(
+    getSourceLayerEntries(glyph, sources, location, false),
+    axes?.axes ?? [],
+    location
+  ).map(({ sourceId }) => sourceId)
 
 const chooseBaseLayer = (
   entries: SourceLayerEntry[],

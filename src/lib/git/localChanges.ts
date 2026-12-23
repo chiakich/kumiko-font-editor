@@ -230,7 +230,9 @@ const withDiscreteAxes = async <T extends KumikoProjectRecord | undefined>(
     axes: {
       ...project.axes,
       axes: project.axes.axes.map((axis) => {
-        const inHead = headAxes.find(({ tag }) => tag === axis.tag)
+        const inHead =
+          headAxes.find(({ tag }) => tag === axis.tag) ??
+          headAxes.find(({ name }) => name === axis.name)
         return isMisread(axis) && inHead?.values?.length
           ? {
               ...axis,

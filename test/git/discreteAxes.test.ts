@@ -78,3 +78,15 @@ it('gives an older project its values with any pull', async () => {
   const { axes } = (await loadKumikoProjectRecord('heal'))!
   expect(axes!.axes[1]).toMatchObject({ maxValue: 1, values: [0, 1] })
 })
+
+it('sends a new tag of the axis without deleting its values', async () => {
+  const { project, older } = await setupOlder('tag')
+  const [weight, italic] = older.axes.axes
+  await saveKumikoProjectRecord({
+    ...older,
+    syncDirty: 1,
+    axes: { ...older.axes, axes: [weight, { ...italic, tag: 'ITAL' }] },
+  })
+  const sent = await project.filesAt(await project.send())
+  expect(sent[PATH]).toMatch(/tag="ITAL"[^>]*values="0 1"/)
+})

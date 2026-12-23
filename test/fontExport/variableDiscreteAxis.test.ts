@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 
+import { listMasterIdsNear } from '@/font/glyphInterpolation'
 import { beforeAll, expect, it, vi } from 'vitest'
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 import { exportCanonicalProjectAsVariableOtfs } from '@/lib/fontFormats/canonicalBinaryExport'
@@ -353,6 +354,107 @@ it('keeps the bracket layers of the roman out of the italic', async () => {
     widths.push(await advanceAt(100))
   }
   expect(widths).toEqual([700, 610])
+})
+
+it('swaps a glyph from another style with the drawing of that style', async () => {
+  const fontData = makeFontData()
+  fontData.axes!.axes[1] = {
+    ...fontData.axes!.axes[1],
+    minValue: -1,
+    values: [-1, 0, 1],
+  }
+  fontData.sources = {
+    ...fontData.sources,
+    'Light Back': named('Light Back', at(0, -1)),
+    'Bold Back': named('Bold Back', at(100, -1)),
+  }
+  const { a } = fontData.glyphs
+  for (const [id, width] of [
+    ['Light', 700],
+    ['Bold', 700],
+    ['Light Italic', 720],
+    ['Bold Italic', 720],
+  ] as const) {
+    a.layers![`${id} bracket`] = makeLayer(
+      `${id} bracket`,
+      triangle(50),
+      width,
+      {
+        type: 'bracket',
+        associatedMasterId: id,
+        bracketAxisRules: { Weight: { min: 60 } },
+      }
+    )
+  }
+  const { fonts } = await exportFonts('nearest-bracket', fontData)
+  const widths = []
+  for (const { blob } of fonts) {
+    await describeFont(blob)
+    widths.push(await advanceAt(100))
+  }
+  expect(widths).toEqual([700, 720, 700])
+})
+
+it('compares discrete axes that have different units', () => {
+  const { glyphs, axes } = makeFontData()
+  const [, italic] = axes!.axes
+  const optical = { ...italic, name: 'Optical', tag: 'opsz' }
+  const layer = glyphs.a.layers!.Light
+  const source = (id: string, Italic: number, Optical: number) => ({
+    id,
+    name: id,
+    location: { Italic, Optical },
+  })
+  expect(
+    listMasterIdsNear(
+      {
+        ...glyphs.a,
+        layers: {
+          roman72: { ...layer, id: 'roman72', associatedMasterId: 'roman72' },
+          italic8: { ...layer, id: 'italic8', associatedMasterId: 'italic8' },
+        },
+      },
+      {
+        axes: {
+          axes: [
+            italic,
+            {
+              ...optical,
+              minValue: 8,
+              defaultValue: 8,
+              maxValue: 72,
+              values: [8, 72],
+            },
+          ],
+        },
+        sources: {
+          roman8: source('roman8', 0, 8),
+          roman72: source('roman72', 0, 72),
+          italic8: source('italic8', 1, 8),
+        },
+      },
+      { Italic: 0, Optical: 8 }
+    )
+  ).toEqual(['roman72'])
+})
+
+it('names an italic without a name', async () => {
+  const fontData = makeFontData()
+  const { fonts } = await exportFonts('italic-name', {
+    ...fontData,
+    sources: Object.fromEntries(
+      Object.values(fontData.sources!).map((source, index) => [
+        source.id,
+        { ...source, name: `Master ${index + 1}` },
+      ])
+    ),
+    exportInstances: [],
+  })
+  const names = []
+  for (const { blob } of fonts) {
+    names.push((await describeFont(blob)).fullName)
+  }
+  expect(names).toEqual(['Test Regular', 'Test Italic'])
 })
 
 it('makes fonts from masters without names and an axis with a map', async () => {
