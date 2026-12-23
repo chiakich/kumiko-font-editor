@@ -304,4 +304,21 @@ export const faceNormal = (edge: Edge, base: Point[]): Point => {
     : { x: -direction.y, y: direction.x }
 }
 
+// Zero where there is no ink.
+export const windingAt = (
+  edges: Array<{ from: Point; to: Point }>,
+  { x, y }: Point
+) => {
+  let winding = 0
+  for (const { from, to } of edges) {
+    if (
+      from.y > y !== to.y > y &&
+      from.x + ((y - from.y) * (to.x - from.x)) / (to.y - from.y) > x
+    ) {
+      winding += to.y > from.y ? 1 : -1
+    }
+  }
+  return winding
+}
+
 export const AXIS_ALIGNED = 0.9

@@ -97,11 +97,18 @@ export const solvePositions = (
   detailShapes: DetailShape[],
   anchorWeight: number,
   pins: BoxPin[],
-  held: ReadonlySet<number>
+  held: ReadonlySet<number>,
+  sharedColumns: Int32Array
 ): Point[] => {
   const { nodeCount, segments } = outline
   // Both axes of a node lie side by side, which leaves the solver more zeros.
-  const system = new LeastSquares(nodeCount * 2)
+  const unknowns = new Map<number, number>()
+  const unknownOf = Array.from(sharedColumns, (column) => {
+    const unknown = unknowns.get(column) ?? unknowns.size
+    unknowns.set(column, unknown)
+    return unknown
+  })
+  const system = new LeastSquares(unknowns.size)
 
   const addDifference = (
     from: Anchor,
@@ -118,11 +125,11 @@ export const solvePositions = (
         const share = anchor.weights[index]! * sign
         offset += share * (base[node]!.x * along.x + base[node]!.y * along.y)
         if (along.x !== 0) {
-          columns.push(node * 2)
+          columns.push(unknownOf[node * 2]!)
           factors.push(share * along.x)
         }
         if (along.y !== 0) {
-          columns.push(node * 2 + 1)
+          columns.push(unknownOf[node * 2 + 1]!)
           factors.push(share * along.y)
         }
       })
@@ -132,7 +139,12 @@ export const solvePositions = (
   }
 
   for (let index = 0; index < nodeCount * 2; index += 1) {
-    system.add([index], [1], 0, held.has(index) ? WEIGHTS.hold : anchorWeight)
+    system.add(
+      [unknownOf[index]!],
+      [1],
+      0,
+      held.has(index) ? WEIGHTS.hold : anchorWeight
+    )
   }
 
   for (const { edge, start, end, size } of stemSpans) {
@@ -224,7 +236,7 @@ export const solvePositions = (
     const axis = axisOf(side)
     const offset = axis === 'x' ? 0 : 1
     system.add(
-      anchor.nodes.map((node) => node * 2 + offset),
+      anchor.nodes.map((node) => unknownOf[node * 2 + offset]!),
       anchor.weights,
       targetBox[side] - placeAnchor(anchor, base)[axis],
       WEIGHTS.box
@@ -233,7 +245,7 @@ export const solvePositions = (
 
   const moves = system.solve()
   return base.map((point, index) => ({
-    x: point.x + moves[index * 2]!,
-    y: point.y + moves[index * 2 + 1]!,
+    x: point.x + moves[unknownOf[index * 2]!]!,
+    y: point.y + moves[unknownOf[index * 2 + 1]!]!,
   }))
 }
