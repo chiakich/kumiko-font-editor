@@ -55,7 +55,7 @@ const TOOLS = [
   {
     name: 'list_missing_characters',
     description:
-      'Without charset: lists the character sets that Kumiko knows and how complete the font is in each. With charset: lists the characters of that set that are missing or still empty.',
+      'Without charset: lists the character sets that Kumiko knows and how complete the font is in each. With charset: lists the characters of that set that are missing or still empty. A glyph counts as drawn if at least one master has it.',
     properties: {
       charset: {
         type: 'string',
@@ -133,7 +133,7 @@ const clearPoll = () => {
   tab.seenAt = Date.now()
   clearTimeout(lostTimer)
   lostTimer = setTimeout(() => {
-    if (isTabAlive()) return
+    if (tab?.poll) return
     if (tab) tab.queue = []
     failCalls(NOT_CONNECTED)
   }, LOST_TAB_MS)
@@ -297,24 +297,27 @@ const listen = (port) =>
     server.listen(port, '127.0.0.1', resolve)
   })
 
-let isListening = false
-const listenOnFreePort = async () => {
-  if (isListening) return
-  isListening = true
+const findFreePort = async () => {
   for (let port = FIRST_PORT; port < FIRST_PORT + PORT_COUNT; port += 1) {
     try {
       await listen(port)
       return
     } catch (error) {
-      if (error.code === 'EADDRINUSE') continue
-      isListening = false
-      throw error
+      if (error.code !== 'EADDRINUSE') throw error
     }
   }
-  isListening = false
   throw new Error(
     'Too many AI assistants are running on this computer, so this one cannot reach Kumiko. Ask the user to close some of them, then try again.'
   )
+}
+
+let listening = null
+const listenOnFreePort = () => {
+  listening ??= findFreePort().catch((error) => {
+    listening = null
+    throw error
+  })
+  return listening
 }
 
 // The assistant

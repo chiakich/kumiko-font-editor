@@ -1,3 +1,4 @@
+import { hasDrawableLayer } from '@/lib/glyph/glyphBlankness'
 import type {
   KumikoGlyphComponentRefRecord,
   KumikoGlyphLayerRecord,
@@ -282,13 +283,6 @@ const deriveComponentGlyphIds = (
   return [...ids].sort((left, right) => left.localeCompare(right))
 }
 
-const deriveHasDrawableContent = (
-  layers: Record<string, KumikoGlyphLayerRecord>
-) =>
-  Object.values(layers).some(
-    (layer) => layer.paths.length > 0 || layer.componentRefs.length > 0
-  )
-
 const toKumikoComponentRefRecord = (
   componentRef: GlyphComponentRef
 ): KumikoGlyphComponentRefRecord => {
@@ -502,7 +496,7 @@ export const glyphDataToKumikoGlyphRecord = (input: {
   const syncDirty = input.syncDirty ?? false
   const unicodes = getGlyphUnicodes(input.glyph)
   const componentGlyphIds = deriveComponentGlyphIds(layers)
-  const hasDrawableContent = deriveHasDrawableContent(layers)
+  const hasDrawableContent = hasDrawableLayer(layers)
   validateInterpolableLayerOutlineKind(input.glyph, input.glyph.layers)
   assertSourceDataHasNoGeometry(
     input.glyph.sourceData,

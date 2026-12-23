@@ -18,9 +18,14 @@ export const useAssistantConnection = () => {
     resume()
     window.addEventListener('pagehide', rememberAssistant)
     window.addEventListener('pageshow', resume)
+    // A tab that the browser discards is frozen first.
+    document.addEventListener('freeze', rememberAssistant)
+    document.addEventListener('resume', resume)
     return () => {
       window.removeEventListener('pagehide', rememberAssistant)
       window.removeEventListener('pageshow', resume)
+      document.removeEventListener('freeze', rememberAssistant)
+      document.removeEventListener('resume', resume)
     }
   }, [])
 

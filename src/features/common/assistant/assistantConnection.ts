@@ -179,10 +179,13 @@ export const disconnectAssistant = () => {
 }
 
 // Stored only while the page is away, since a duplicate of the tab gets a copy.
+let resuming: string | null = null
 export const rememberAssistant = () => {
   const state = useAssistantStore.getState()
-  if (state.status === 'on') {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(state.program))
+  const program =
+    state.status === 'off' ? resuming : JSON.stringify(state.program)
+  if (program) {
+    sessionStorage.setItem(SESSION_KEY, program)
   }
 }
 
@@ -193,13 +196,16 @@ export const resumeAssistant = async () => {
   if (!stored || current) {
     return
   }
+  resuming = stored
   try {
     const { port, id } = JSON.parse(stored) as AssistantProgram
     const program = await readProgram(port, AbortSignal.timeout(5000))
     if (program.id === id && isSupportedProgram(program) && !current) {
-      await connectAssistant(program)
+      void connectAssistant(program)
     }
   } catch {
     // The program has ended.
+  } finally {
+    resuming = null
   }
 }

@@ -92,6 +92,19 @@ it('goes on after a reload but not in a copy of the tab', async () => {
   expect(sessionStorage).toHaveLength(0)
 })
 
+it('goes on after two quick reloads', async () => {
+  const stored = JSON.stringify({ port: 47621, id: 'run' })
+  sessionStorage.setItem('kumiko.assistant', stored)
+
+  const resumed = resumeAssistant()
+  expect(sessionStorage).toHaveLength(0)
+  rememberAssistant()
+
+  expect(sessionStorage.getItem('kumiko.assistant')).toBe(stored)
+  await act(() => resumed)
+  sessionStorage.clear()
+})
+
 it('does not go on with an outdated program', async () => {
   sessionStorage.setItem(
     'kumiko.assistant',

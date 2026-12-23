@@ -1,4 +1,4 @@
-import type { GlyphData } from '@/domain'
+import type { GlyphData, GlyphLayerData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 
@@ -46,6 +46,21 @@ export const isKnownBlankGlyph = (glyph: GlyphData) => {
   return primaryUnicode ? knownBlankUnicodes.has(primaryUnicode) : false
 }
 
+// A backup of a glyph that was cleared does not make it drawn.
+export const hasDrawableLayer = (
+  layers: Record<
+    string,
+    Pick<GlyphLayerData, 'type'> & {
+      paths: unknown[]
+      componentRefs: unknown[]
+    }
+  >
+) =>
+  Object.values(layers).some(
+    ({ type, paths, componentRefs }) =>
+      type !== 'backup' && (paths.length > 0 || componentRefs.length > 0)
+  )
+
 export const hasDrawableGlyphContent = (glyph: GlyphData) => {
   if (!isGlyphGeometryLoaded(glyph)) {
     if (glyph.hasDrawableContent !== undefined) {
@@ -54,10 +69,7 @@ export const hasDrawableGlyphContent = (glyph: GlyphData) => {
     return true
   }
 
-  // As saved, so that it does not depend on what is in memory.
-  return Object.values(glyph.layers ?? {}).some(
-    (layer) => layer.paths.length > 0 || layer.componentRefs.length > 0
-  )
+  return hasDrawableLayer(glyph.layers ?? {})
 }
 
 export const isEmptyGlyphToEdit = (glyph: GlyphData) =>

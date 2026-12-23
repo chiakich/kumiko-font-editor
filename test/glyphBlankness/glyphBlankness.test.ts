@@ -75,6 +75,16 @@ describe('glyph blankness', () => {
     expect(isEmptyGlyphToEdit(makeGlyph({ id: 'A', drawn: true }))).toBe(false)
   })
 
+  it('ignores backups of a glyph that was cleared', () => {
+    const glyph = makeGlyph({ id: 'A', drawn: false })
+    const [layer] = Object.values(glyph.layers!)
+    const paths = [{ id: 'p1', nodes: [], closed: true }]
+    glyph.layers!.other = { ...layer!, id: 'other', type: 'backup', paths }
+    expect(isEmptyGlyphToEdit(glyph)).toBe(true)
+    glyph.layers!.other = { ...layer!, id: 'other', type: 'master', paths }
+    expect(isEmptyGlyphToEdit(glyph)).toBe(false)
+  })
+
   it('uses metadata drawable state for unloaded glyphs', () => {
     expect(
       isEmptyGlyphToEdit({
