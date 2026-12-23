@@ -283,6 +283,103 @@ describe('edits that all masters follow', () => {
   })
 })
 
+describe('TrueType curves with points left out', () => {
+  const bow = (width: number, rise: number) => [
+    on(0, 0),
+    off(0, rise),
+    off(width / 3, 2 * rise),
+    quad(width / 2, 2 * rise),
+    off((2 * width) / 3, 2 * rise),
+    off(width, rise),
+    quad(width, 0),
+    on(width / 2, -50),
+  ]
+
+  it.each(['deleteSelectedNodes', 'deleteSelectedNodesKeepingShape'] as const)(
+    '%s leaves as many handles in every master',
+    (name) => {
+      load([
+        makeLayer('light', [bow(300, 100)]),
+        makeLayer('medium', [bow(420, 30)]),
+        // In one weight a part may shrink to nothing.
+        makeLayer('bold', [bow(0, 0)]),
+      ])
+      store()[name]('A', ['p0:n3'])
+      expect(pathOf('light', 0).nodes.length).toBeLessThan(8)
+      expectAlike('medium', 'bold')
+      expect(store().masterEdit!.layers).toHaveLength(2)
+      store()[name]('A', ['p0:n6', 'p0:n7'])
+      expectAlike('medium', 'bold')
+      expect(undoSteps()).toBe(2)
+    }
+  )
+})
+
+describe('reconnecting', () => {
+  const alike = (...ids: string[]) => {
+    expectAlike(...ids)
+    expect(store().masterEdit!.layers.map(({ id }) => id)).toEqual(ids)
+    expect(undoSteps()).toBe(1)
+  }
+
+  it('splits one outline alike', () => {
+    const long = (y: number, height: number) => [
+      on(0, y),
+      on(200, y),
+      on(600, y),
+      on(600, y + height),
+      on(200, y + height),
+      on(0, y + height),
+    ]
+    load([
+      makeLayer('light', [long(0, 40)]),
+      makeLayer('bold', [long(-30, 120)]),
+    ])
+    const selection = store().reconnectSelectedNodes('A', ['p0:n1', 'p0:n4'])
+    expect(selection.length).toBeGreaterThan(0)
+    expect(layerOf('light').paths).toHaveLength(2)
+    alike('bold')
+    // The same end of the stroke in both.
+    expect(pointsOf('light', 0).every(([x]) => x! >= 190)).toBe(
+      pointsOf('bold', 0).every(([x]) => x! >= 190)
+    )
+    useStore.temporal.getState().undo()
+    expect(layerOf('bold').paths).toHaveLength(1)
+  })
+
+  it('joins two outlines alike', () => {
+    const pair = (width: number) => [
+      box(0, 0, width, 700),
+      box(500, 0, 500 + width, 700),
+    ]
+    load([makeLayer('light', pair(40)), makeLayer('bold', pair(140))])
+    store().reconnectSelectedNodes('A', ['p0:n1', 'p0:n2', 'p1:n0', 'p1:n3'])
+    expect(layerOf('light').paths.map(({ id }) => id)).not.toContain('p0')
+    alike('bold')
+  })
+
+  it('joins the ends of open paths alike', () => {
+    const line = (y: number, height: number) => [on(0, y), on(300, y + height)]
+    const makeLines = (gap: number) => (id: string) => {
+      const layer = makeLayer(id, [line(0, 10), line(400 + gap, 90)])
+      return {
+        ...layer,
+        paths: layer.paths.map((path) => ({ ...path, closed: false })),
+      }
+    }
+    load([makeLines(0)('light'), makeLines(60)('bold')])
+    store().reconnectSelectedNodes('A', ['p0:n1', 'p1:n0'])
+    expect(layerOf('light').paths).toHaveLength(1)
+    expect(pointsOf('bold', 0)).toEqual([
+      [0, 0],
+      [300, 10],
+      [0, 460],
+      [300, 550],
+    ])
+    alike('bold')
+  })
+})
+
 describe('edits that stay in one master', () => {
   const addPoint = () =>
     store().insertPoint('A', 'p1', { segment: 0, curve: 0, t: 0.5 })

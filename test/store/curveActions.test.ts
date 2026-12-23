@@ -39,6 +39,9 @@ const store = () => useStore.getState()
 const undoSteps = () => useStore.temporal.getState().pastStates.length
 const layerOf = (glyphId: string, layerId = 'light') =>
   store().fontData!.glyphs[glyphId]!.layers![layerId]!
+const boundsOf = ({ paths }: GlyphLayerData) => ({
+  xMax: Math.max(...paths.flatMap(({ nodes }) => nodes.map(({ x }) => x))),
+})
 const keyOf = (glyphId: string, index: number) =>
   `p:${layerOf(glyphId).paths[0]!.nodes[index]!.id}`
 
@@ -134,6 +137,24 @@ describe('curve actions', () => {
     expect(store().editCurves(['A'], 'extremes', gone).changed).toBe(1)
   })
 
+  it.each(['deleteSelectedNodes', 'deleteSelectedNodesKeepingShape'] as const)(
+    'changes nothing when %s gets only points that are gone',
+    (name) => {
+      store().editCurves(['A'], 'extremes')
+      useStore.temporal.getState().undo()
+      const before = store().fontData
+      const steps = undoSteps()
+      store()[name]('A', ['p:gone', 'gone:n1'])
+      expect(store().fontData).toBe(before)
+      expect(undoSteps()).toBe(steps)
+      expect(useStore.temporal.getState().futureStates).toHaveLength(1)
+
+      store()[name]('A', ['p:gone', keyOf('A', 4)])
+      expect(layerOf('A').paths[0]!.nodes).toHaveLength(4)
+      expect(undoSteps()).toBe(steps + 1)
+    }
+  )
+
   it('leaves the side bearings of a glyph with components', () => {
     const edit = (state: ReturnType<typeof store>) => {
       const layer = state.fontData!.glyphs.A!.layers!.light!
@@ -181,5 +202,11 @@ describe('curve actions', () => {
     expect(layerOf('A').paths[0]!.nodes[0]!.x).toBe(-5)
     expect(layerOf('A', 'old').paths[0]!.nodes).toHaveLength(5)
     expect(layerOf('A', 'old').paths[0]!.nodes[0]!.x).toBe(0)
+
+    const backup = layerOf('A', 'old')
+    const { xMax } = boundsOf(layerOf('A'))
+    store().applyBatchOutlineOffset(['A'], 10)
+    expect(boundsOf(layerOf('A')).xMax).toBeCloseTo(xMax + 10, 0)
+    expect(layerOf('A', 'old')).toBe(backup)
   })
 })

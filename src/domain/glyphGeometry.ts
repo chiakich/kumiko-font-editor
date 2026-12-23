@@ -176,21 +176,18 @@ export const recomputeGlyphSidebearings = (
   layer.metrics.rsb = Math.round(layer.metrics.width - bounds.xMax)
 }
 
-// Each point names the segment that ends in it, which now begins there.
+// A point tells the kind of the segment that ends at it, which is another one
+// when the path runs the other way.
 export const reverseNodes = (nodes: PathNode[], closed: boolean) => {
-  const knots = nodes.filter(isOnCurveNode)
-  const typeAfter = new Map(
-    knots.map((node, index) => {
-      const next = knots[index + 1] ?? (closed ? knots[0] : undefined)
-      return [node, next?.segmentType ?? 'line'] as const
-    })
-  )
+  let next = closed ? getNodeSegmentType(nodes.find(isOnCurveNode)) : undefined
   return nodes.toReversed().map((node) => {
-    const segmentType = isOnCurveNode(node) ? typeAfter.get(node) : undefined
-    return segmentType && segmentType !== getNodeSegmentType(node)
-      ? { ...node, segmentType }
-      : node
-  }) as PathNode[]
+    if (!isOnCurveNode(node)) {
+      return node
+    }
+    const segmentType = next ?? 'line'
+    next = getNodeSegmentType(node)
+    return { ...node, segmentType }
+  })
 }
 
 export const orientOpenPathNodesForConnection = (

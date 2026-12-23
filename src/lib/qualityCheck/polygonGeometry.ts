@@ -44,29 +44,29 @@ const toFlattenNodes = (
     type?: string
     segmentType?: 'line' | 'cubic' | 'quadratic'
   }>
-): FlattenNode[] =>
-  nodes.map((node, index) => {
-    const nextOnCurve = nodes
-      .slice(index + 1)
-      .find(
-        (candidate) =>
-          candidate.kind === 'oncurve' ||
-          candidate.type === 'corner' ||
-          candidate.type === 'smooth' ||
-          candidate.type === 'qcurve'
-      )
+): FlattenNode[] => {
+  const isOnCurve = (candidate: (typeof nodes)[number]) =>
+    candidate.kind === 'oncurve' ||
+    candidate.type === 'corner' ||
+    candidate.type === 'smooth' ||
+    candidate.type === 'qcurve'
+  const first = nodes.find(isOnCurve)
+  return nodes.map((node, index) => {
+    const nextOnCurve = nodes.slice(index + 1).find(isOnCurve) ?? first
     return {
       x: node.x,
       y: node.y,
       kind:
         node.kind === 'offcurve' || node.type === 'offcurve'
-          ? nextOnCurve?.segmentType === 'quadratic' ||
-            nextOnCurve?.type === 'qcurve'
+          ? !nextOnCurve ||
+            nextOnCurve.segmentType === 'quadratic' ||
+            nextOnCurve.type === 'qcurve'
             ? 'quad'
             : 'cubic'
           : 'on',
     }
   })
+}
 
 const lerp = (
   a: GeometryPoint,

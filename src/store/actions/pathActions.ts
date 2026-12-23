@@ -114,16 +114,20 @@ const withoutNodes = (path: PathData, nodeIds: Set<string>) => {
   return nodes.length < path.nodes.length ? { ...path, nodes } : path
 }
 
-const groupByPath = (selectedNodeIds: string[]) => {
+// Only points that the layer still has.
+const groupByPath = (
+  state: GlobalState,
+  glyphId: string,
+  selectedNodeIds: string[]
+) => {
+  const layer = getGlyphLayer(state.fontData?.glyphs[glyphId], null)
+  const selected = new Set(selectedNodeIds)
   const selectedByPath = new Map<string, Set<string>>()
-  for (const selectedNodeId of selectedNodeIds) {
-    const [pathId, nodeId] = selectedNodeId.split(':')
-    if (!pathId || !nodeId) {
-      continue
-    }
-    const ids = selectedByPath.get(pathId) ?? new Set<string>()
-    ids.add(nodeId)
-    selectedByPath.set(pathId, ids)
+  for (const { id: pathId, nodes } of layer?.paths ?? []) {
+    const nodeIds = nodes.flatMap(({ id }) =>
+      selected.has(`${pathId}:${id}`) ? [id] : []
+    )
+    if (nodeIds.length > 0) selectedByPath.set(pathId, new Set(nodeIds))
   }
   return selectedByPath
 }
@@ -608,10 +612,10 @@ export const buildPathActions = (set: ImmerSet) => ({
     isOnlyHere = false
   ) =>
     set((state) => {
-      if (selectedNodeIds.length === 0) {
+      const selectedByPath = groupByPath(state, glyphId, selectedNodeIds)
+      if (selectedByPath.size === 0) {
         return
       }
-      const selectedByPath = groupByPath(selectedNodeIds)
       editPaths(
         state,
         glyphId,
@@ -633,10 +637,10 @@ export const buildPathActions = (set: ImmerSet) => ({
     selectedNodeIds: string[]
   ) =>
     set((state) => {
-      if (selectedNodeIds.length === 0) {
+      const selectedByPath = groupByPath(state, glyphId, selectedNodeIds)
+      if (selectedByPath.size === 0) {
         return
       }
-      const selectedByPath = groupByPath(selectedNodeIds)
       const layer = editPaths(state, glyphId, (paths) =>
         paths
           .flatMap((path) => {

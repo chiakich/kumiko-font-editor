@@ -1,5 +1,5 @@
 import type { GlyphLayerData, PathData, PathNode } from '@/domain/types'
-import { isOffCurveNode } from '@/domain/glyphGeometry'
+import { isOffCurveNode, reverseNodes } from '@/domain/glyphGeometry'
 import { generateId } from '@/domain/glyphGeometry'
 
 /** Fixed nudge distance (font units) to avoid overlapping closing segments. */
@@ -491,7 +491,7 @@ export const performReconnect = (
         tracedNodes.push(
           ...(movingForward
             ? currentChain.nodes
-            : [...currentChain.nodes].reverse())
+            : reverseNodes(currentChain.nodes, false))
         )
 
         const exitSide = movingForward ? 'end' : 'start'

@@ -1,5 +1,5 @@
 import type { PathData } from '@/domain'
-import { generateId } from '@/domain/glyphGeometry'
+import { turnAt, type Curve } from '@/lib/curves/bezier'
 import {
   listCurves,
   moveHandle,
@@ -7,58 +7,69 @@ import {
   type Contour,
   type Segment,
 } from '@/lib/curves/contour'
-import { fitQuadraticsToSpan, searchCubicForSpan } from '@/lib/curves/fitSpan'
+import { searchSpan } from '@/lib/curves/searchSpan'
 
 const LINE: Segment = { kind: 'line', handles: [], isChanged: true }
+const CORNER = 20
+const SMOOTH = 5
 
-// The points and segments that take the place of a run of segments. How many
+// The segment that takes the place of a run of segments. How many handles it has
 // goes by the kinds and never by the shape, so that the same deletion in every
 // master gives outlines that still fit each other.
-const joinSpan = (contour: Contour, indices: number[]) => {
+const joinSpan = (
+  contour: Contour,
+  indices: number[],
+  turnOf: (curves: Curve[]) => number
+): Segment => {
   const old = indices.map((index) => contour.segments[index]!)
   const handles = old.flatMap((segment) => segment.handles)
-  if (handles.length === 0) return { knots: [], segments: [LINE] }
+  if (handles.length === 0) return LINE
   const span = indices.flatMap((index) => listCurves(contour, index))
-  if (old.some(({ kind }) => kind === 'cubic' || kind === 'other')) {
-    const fit = searchCubicForSpan(span)
-    const segment = fit && {
-      kind: 'cubic' as const,
-      handles: fit.curve
-        .slice(1, -1)
-        .map((point, index) =>
-          moveHandle(index === 0 ? handles[0] : handles.at(-1), point)
-        ),
-      isChanged: true,
-    }
-    return { knots: [], segments: [segment ?? LINE] }
-  }
-  // One quadratic curve cannot follow a long run, and several need real points
-  // between them: the binary export drops all handles but the first.
-  const count = Math.max(
-    span.length - indices.length + 1,
-    Math.ceil(span.length / 2)
-  )
-  const curves = fitQuadraticsToSpan(span, count)
+  const isCubic = old.some(({ kind }) => kind === 'cubic' || kind === 'other')
+  const kind = isCubic ? 'cubic' : 'quadratic'
+  const count = isCubic
+    ? 2
+    : Math.max(span.length - indices.length + 2, Math.ceil(span.length / 2) + 1)
+  const start = span[0]![0]!
+  // In one master the span may have no length at all.
+  const places =
+    searchSpan(span, { kind, count, turnOf }) ??
+    Array.from({ length: count }, () => ({ x: start.x, y: start.y }))
   return {
-    knots: curves.slice(0, -1).map((curve) => {
-      const { x, y } = curve.at(-1)!
-      return {
-        id: generateId('node'),
-        kind: 'oncurve' as const,
-        x,
-        y,
-        segmentType: 'quadratic' as const,
-        smooth: true,
-      }
-    }),
-    segments: curves.map(
-      ([, handle], index): Segment => ({
-        kind: 'quadratic',
-        handles: [moveHandle(handles[index], handle!)],
-        isChanged: true,
-      })
+    kind,
+    handles: places.map((place, index) =>
+      moveHandle(
+        index === count - 1 && handles.length > count
+          ? handles.at(-1)
+          : handles[index],
+        place
+      )
     ),
+    isChanged: true,
   }
+}
+
+type TurnReader = (curves: Curve[]) => [number, number]
+
+// How much sharper than before a new segment meets its neighbours. A corner may
+// turn as it likes.
+const makeTurnReader = (contour: Contour, indices: number[]): TurnReader => {
+  const { path, knots, segments } = contour
+  const first = indices[0]!
+  const last = indices.at(-1)!
+  const count = knots.length
+  const before = path.closed ? (first + count - 1) % count : first - 1
+  const after = path.closed ? (last + 1) % count : last + 1
+  const into = segments[before] && listCurves(contour, before).at(-1)
+  const out = segments[after] && listCurves(contour, after)[0]
+  const readChange = (old: number, turn: number) =>
+    old > CORNER ? 0 : Math.max(0, turn - old)
+  const oldStart = into && turnAt(into, listCurves(contour, first)[0]!)
+  const oldEnd = out && turnAt(listCurves(contour, last).at(-1)!, out)
+  return (curves) => [
+    into ? readChange(oldStart!, turnAt(into, curves[0]!)) : 0,
+    out ? readChange(oldEnd!, turnAt(curves.at(-1)!, out)) : 0,
+  ]
 }
 
 const withoutHandles = (segment: Segment, nodeIds: Set<string>): Segment => {
@@ -84,6 +95,7 @@ export const deleteNodesKeepingShape = (
     return { ...path, nodes: [knots[kept[0]!]!] }
   }
   const result: Contour = { path, knots: [], segments: [] }
+  const changed: [number, number, Segment, TurnReader][] = []
   kept.forEach((from, index) => {
     result.knots.push(knots[from]!)
     if (!path.closed && index === kept.length - 1) return
@@ -92,15 +104,33 @@ export const deleteNodesKeepingShape = (
       result.segments.push(withoutHandles(contour.segments[from]!, nodeIds))
       return
     }
-    const joined = joinSpan(
-      contour,
-      Array.from(
-        { length: to - from },
-        (_, step) => (from + step) % knots.length
-      )
+    const indices = Array.from(
+      { length: to - from },
+      (_, step) => (from + step) % knots.length
     )
-    result.knots.push(...joined.knots)
-    result.segments.push(...joined.segments)
+    const listTurns = makeTurnReader(contour, indices)
+    const segment = joinSpan(contour, indices, (curves) => {
+      const [atStart, atEnd] = listTurns(curves)
+      return atStart + atEnd
+    })
+    result.segments.push(segment)
+    changed.push([from, to % knots.length, segment, listTurns])
   })
+  for (const [from, to, segment, listTurns] of changed) {
+    if (segment.kind === 'line') continue
+    const start = knots[from]!
+    const end = knots[to]!
+    const curves = listCurves(
+      { path, knots: [start, end], segments: [segment] },
+      0
+    )
+    const turns = listTurns(curves)
+    ;[start, end].forEach(({ id }, index) => {
+      if (turns[index]! <= SMOOTH) return
+      result.knots = result.knots.map((knot) =>
+        knot.id === id && knot.smooth ? { ...knot, smooth: false } : knot
+      )
+    })
+  }
   return writeContour(result)
 }
