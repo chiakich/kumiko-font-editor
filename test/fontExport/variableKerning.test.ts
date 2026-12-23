@@ -309,6 +309,11 @@ json.dumps({
   "weight": font["OS/2"].usWeightClass,
   "win": [font["OS/2"].usWinAscent, font["OS/2"].usWinDescent],
   "mvar": "MVAR" in font,
+  "values": [
+    [name(v.ValueNameID), v.Value, v.Flags]
+    for v in font["STAT"].table.AxisValueArray.AxisValue
+  ],
+  "unnamed": name(font["STAT"].table.ElidedFallbackNameID),
 })
 `) as string
   )
@@ -327,6 +332,12 @@ json.dumps({
     weight: 300,
     win: [1200, 200],
     mvar: false,
+    values: [
+      ['Light', 300, 0],
+      ['Regular', 400, 2],
+      ['Bold', 700, 0],
+    ],
+    unnamed: 'Regular',
   })
 })
 
@@ -595,3 +606,32 @@ axis = TTFont("/tmp/vf.otf")["fvar"].axes[0]
     ).toBe(`${minValue} ${defaultValue} ${maxValue}`)
   }
 )
+
+it('keeps the axis value names of the feature file', async () => {
+  const fontData = makeFontData()
+  fontData.openTypeFeatures = importFea(
+    'table STAT { ElidedFallbackName { name "Regular"; }; DesignAxis wght 0 { name "Weight"; }; AxisValue { location wght 0; name "Mine"; }; } STAT;'
+  )
+  fontData.kerningPairs = pairs('a x -10')
+  fontData.kerningPairsByMaster = { Bold: pairs('a x -90') }
+  fontData.exportInstances = [
+    {
+      id: 'i',
+      name: 'Light',
+      styleName: 'Light',
+      location: { Weight: 0 },
+      export: true,
+    },
+  ]
+  await exportFont('own-stat', fontData)
+  const { pyodide } = await getFontToolsRuntime()
+  expect(
+    pyodide.runPython(`
+font = TTFont("/tmp/vf.otf")
+" ".join(
+  font["name"].getDebugName(value.ValueNameID)
+  for value in font["STAT"].table.AxisValueArray.AxisValue
+)
+`)
+  ).toBe('Mine')
+})
