@@ -10,6 +10,7 @@ import {
   readOffer,
   readSourceCorners,
   roundSource,
+  switchInner,
   toOutlineEdit,
   type CornerResult,
   type CornerSource,
@@ -31,6 +32,13 @@ const isSameSelection = (one: CurveSelection, nodeIds: string[]) =>
   one.segment === null &&
   one.nodeIds.length === nodeIds.length &&
   one.nodeIds.every((id) => nodeIds.includes(id))
+
+const readPathsNow = (glyphId: string) =>
+  Object.fromEntries(
+    Object.values(
+      useStore.getState().fontData?.glyphs[glyphId]?.layers ?? {}
+    ).map(({ id, paths }) => [id, paths])
+  )
 
 // For the glyph in the editor. A value is shown on the canvas while it changes
 // and becomes one step to undo when it is set.
@@ -55,7 +63,7 @@ export const useCornerRounding = (
     layer && masterKeyOf(layer),
     unitsPerEm
   )
-  const { limit, roundsInner } = offer
+  const { limit } = offer
 
   // As long as nothing else changed, the next radius starts from the outline
   // that the last one started from.
@@ -64,10 +72,10 @@ export const useCornerRounding = (
     layer !== null &&
     done.source.glyph.id === glyph.id &&
     done.source.layer.id === layer.id &&
-    Object.keys(done.source.glyph.layers ?? {}).join() ===
-      Object.keys(glyph.layers ?? {}).join() &&
-    Object.entries(done.paths).every(
-      ([id, paths]) => glyph.layers?.[id]?.paths === paths
+    // Another master that changed may fit now, or no longer.
+    Object.entries(glyph.layers ?? {}).every(
+      ([id, { paths }]) =>
+        paths === (done.paths[id] ?? done.source.glyph.layers?.[id]?.paths)
     ) &&
     isSameSelection(selection, done.nodeIds)
   const source = useMemo<CornerSource | null>(
@@ -76,10 +84,13 @@ export const useCornerRounding = (
     [done, glyph, isDoneHere, layer, selection]
   )
   const corners = useMemo(
-    () => source && readSourceCorners(source, limit),
-    [limit, source]
+    () => source && readSourceCorners(source, limit, unitsPerEm),
+    [limit, source, unitsPerEm]
   )
-  const active = pending && pending.result.source === source ? pending : null
+  // Undo takes the preview away and nothing else.
+  const isShown = useStore((state) => state.outlinePreview !== null)
+  const active =
+    isShown && pending && pending.result.source === source ? pending : null
 
   const cancel = useStableCallback(() => {
     setPending(null)
@@ -89,7 +100,7 @@ export const useCornerRounding = (
   // Another glyph, master or selection ends what was shown.
   useEffect(() => () => setOutlinePreview(null), [setOutlinePreview, source])
 
-  const round = (radius: number, inner = roundsInner) =>
+  const round = (radius: number, inner = settings.roundsInner) =>
     source &&
     corners &&
     roundSource(source, corners, {
@@ -126,11 +137,12 @@ export const useCornerRounding = (
       )
       setDone({
         ...result,
+        paths: readPathsNow(glyph.id),
         nodeIds,
         edit: { ...result.edit, corners: cornerCount },
       })
     } else if (!isDoneHere) {
-      setDone(result)
+      setDone({ ...result, paths: readPathsNow(glyph.id) })
     }
     setOutlinePreview(null)
   }
@@ -152,7 +164,8 @@ export const useCornerRounding = (
     apply(active?.radius === radius ? active.result : round(radius))
   })
   const sharpen = useStableCallback(() => apply(round(0)))
-  const setRoundsInner = useStableCallback((value: boolean) => {
+  const setRoundsInner = useStableCallback((isOn: boolean) => {
+    const value = switchInner(offer.measure, isOn)
     changeCornerSettings(projectId, { roundsInner: value })
     if (isDoneHere && !done.isSharp && done.edit.corners > 0) {
       apply(round(active?.radius ?? offer.radius, value))

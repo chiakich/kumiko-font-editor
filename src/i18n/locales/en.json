@@ -41,6 +41,7 @@
     "unknownFont": "Too few glyphs are drawn to tell this font's usual radius.",
     "inner": "Round inner corners too",
     "innerRadius": "Round inner corners too ({{radius}})",
+    "bendRadius": "Also round the inside of bends ({{radius}}), not crossings",
     "innerHint": "Inner corners are where strokes cross or on the inside of a bend. While this is off, they stay as they are.",
     "round": "Round corners",
     "roundHint": "Gives the corners an arc of this radius. Corners that are round already get the new radius.",
@@ -48,6 +49,8 @@
     "sharpenHint": "Turns rounded corners back into sharp ones. Large arcs count as the shape of a stroke; to undo one, select it on the canvas first.",
     "rounded": "{{count}} corner(s) rounded.",
     "sharpened": "{{count}} corner(s) made sharp.",
+    "willRound": "Preview: {{count}} corner(s) will be round.",
+    "willSharpen": "Preview: {{count}} corner(s) will be sharp.",
     "nothingToRound": "There is nothing to round.",
     "nothingToSharpen": "There are no rounded corners to undo.",
     "joined": "{{count}} of them meet in half circles.",
@@ -56,6 +59,7 @@
     "otherLayers": "{{count}} other layer(s) got the same change, so they still interpolate.",
     "glyphCount": "{{count}} glyph(s) changed.",
     "changedMeanwhile": "{{count}} glyph(s) changed in the meantime and were left alone.",
+    "failedGlyphs": "{{count}} glyph(s) could not be handled and were skipped.",
     "failed": "Could not change the corners"
   },
   "editor": {

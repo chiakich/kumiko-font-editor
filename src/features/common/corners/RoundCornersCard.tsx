@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
 import { CornerControls } from '@/features/common/corners/CornerControls'
 import { describeCorners } from '@/features/common/corners/cornerMessages'
-import { readInnerRadius } from '@/features/common/corners/cornerRounding'
+import { describeInner } from '@/features/common/corners/cornerRounding'
 import { useCornerRounding } from '@/features/common/corners/useCornerRounding'
 import type { CurveSelection } from '@/lib/curves/editGlyphCurves'
 import { useStore } from '@/store'
+
+const isPreviewShown = () => useStore.getState().outlinePreview !== null
 
 interface RoundCornersCardProps {
   glyph: GlyphData
@@ -23,7 +25,7 @@ export function RoundCornersCard({
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm) ?? 1000
   const cardRef = useRef<HTMLDivElement>(null)
   const model = useCornerRounding(glyph, selection, isReadOnly)
-  const { corners, layer, offer, outcome, radius, isPending, settle } = model
+  const { corners, offer, outcome, radius, isPending, settle } = model
 
   // The canvas reads the outline before the field loses the focus.
   useEffect(() => {
@@ -38,10 +40,12 @@ export function RoundCornersCard({
       document.removeEventListener('pointerdown', settleOutside, true)
   }, [isPending, settle])
 
-  const outer = corners?.outer ?? 0
-  const inner = corners?.inner ?? 0
-  const hasBoth = outer > 0 && inner > 0
-  const count = hasBoth && !offer.roundsInner ? outer : outer + inner
+  const { outer = 0, inner = 0, bend = 0 } = corners ?? {}
+  const { includes } = offer
+  const count =
+    outer > 0
+      ? outer + (includes.inner ? inner : 0) + (includes.bend ? bend : 0)
+      : inner + bend
 
   return (
     <div ref={cardRef}>
@@ -60,12 +64,17 @@ export function RoundCornersCard({
         offer={offer}
         unitsPerEm={unitsPerEm}
         isMeasuring={model.fonts === null}
-        innerRadius={
-          hasBoth && layer ? readInnerRadius(model.fonts, layer, radius) : null
-        }
+        inner={outer > 0 ? describeInner(offer, { inner, bend }, radius) : null}
         isDisabled={isReadOnly || count === 0}
-        status={outcome && describeCorners(t, outcome.edit, outcome.isSharp)}
+        status={
+          outcome &&
+          describeCorners(t, outcome.edit, {
+            isSharp: outcome.isSharp,
+            isPreview: isPending,
+          })
+        }
         onShow={model.show}
+        isShown={isPreviewShown}
         onSettle={settle}
         onSet={model.set}
         onCancel={model.cancel}

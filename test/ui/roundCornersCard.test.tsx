@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphData, PathData } from '@/domain'
 import { Toaster } from '@/components/ui/toaster'
 import { BatchRoundCornersCard } from '@/features/common/corners/BatchRoundCornersCard'
+import { stepHistory } from '@/features/editor/canvas/stepHistory'
+import { roundGlyphs } from '@/features/common/corners/roundGlyphs'
 import { RoundCornersCard } from '@/features/common/corners/RoundCornersCard'
 import { readContour, writeContour } from '@/lib/curves/contour'
 import { listPoints, makePath, on } from '@/lib/curves/testOutlines'
@@ -178,4 +180,173 @@ it('rounds many glyphs in one step', async () => {
   expect(pointsOf('B')).toContainEqual([40, 0])
   expect(undoSteps()).toBe(1)
   await waitFor(() => expect(button('做成圓角')).toBeEnabled())
+})
+
+it('adds no step when the outline has that radius already', async () => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  type('30')
+  fireEvent.keyDown(field(), { key: 'Enter' })
+  const { fontData } = useStore.getState()
+  fireEvent.click(button('做成圓角'))
+  fireEvent.click(button('做成圓角'))
+  expect(undoSteps()).toBe(1)
+  expect(useStore.getState().fontData).toBe(fontData)
+})
+
+it('takes only the preview away with undo in the field', async () => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  type('30')
+  expect(screen.getByRole('status')).toHaveTextContent(
+    '預覽：4 個角會變成圓角。'
+  )
+  fireEvent.keyDown(field(), { key: 'z', metaKey: true })
+  fireEvent.blur(field())
+  expect(preview()).toBeNull()
+  expect(undoSteps()).toBe(0)
+})
+
+it('lets a preview that was taken away stay away', async () => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  type('30')
+  act(() => useStore.getState().setOutlinePreview(null))
+  expect(field().value).toBe('30')
+  fireEvent.blur(field())
+  expect(pointsOf('A')).toHaveLength(4)
+})
+
+it('takes along a master that was made to fit in between', async () => {
+  const boldOf = () =>
+    useStore.getState().fontData!.glyphs.A!.layers!.bold!.paths
+  act(() => {
+    const { fontData, loadProjectState } = useStore.getState()
+    const { light } = fontData!.glyphs.A!.layers!
+    const triangle = makePath([on(0, 0), on(300, 0), on(0, 200)], true, 'p')
+    loadProjectState('masters', 'A', {
+      ...fontData!,
+      glyphs: {
+        ...fontData!.glyphs,
+        A: {
+          ...fontData!.glyphs.A!,
+          layers: {
+            light: light!,
+            bold: {
+              ...light!,
+              id: 'bold',
+              associatedMasterId: 'bold',
+              paths: [triangle],
+            },
+          },
+        },
+      },
+    })
+  })
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  fireEvent.click(button('做成圓角'))
+  expect(boldOf()[0]!.nodes).toHaveLength(3)
+  act(() => {
+    useStore.getState().applyOutlineEdits([
+      {
+        glyphId: 'A',
+        layers: { bold: { from: boldOf(), to: [rounded(24)] } },
+      },
+    ])
+  })
+  type('40')
+  fireEvent.keyDown(field(), { key: 'Enter' })
+  expect(pointsOf('A')).toContainEqual([40, 0])
+  expect(listPoints(boldOf()[0]!)).toContainEqual([40, 0])
+})
+
+it('skips a glyph that cannot be handled and says so', async () => {
+  const broken = makeGlyph('B', box())
+  Object.defineProperty(broken.layers!.light!.paths[0], 'nodes', {
+    get: () => {
+      throw new Error('broken')
+    },
+  })
+  const glyphs = { A: makeGlyph('A', box()), B: broken }
+  const result = await roundGlyphs({ glyphs }, ['B', 'A'], {
+    masterId: 'light',
+    limit: 60,
+    radius: 20,
+    roundsInner: null,
+    fonts: null,
+  })
+  expect(result.failed).toBe(1)
+  expect(result.edits.map(({ glyphId }) => glyphId)).toEqual(['A'])
+})
+
+const startDrag = () => {
+  const thumb = screen.getByRole('slider')
+  const control = thumb.closest<HTMLElement>('[data-part="control"]')!
+  control.getBoundingClientRect = () => new DOMRect(0, 0, 200, 20)
+  const at = (clientX: number) => ({ clientX, clientY: 10, button: 0 })
+  fireEvent.pointerDown(control, at(50))
+  return {
+    thumb,
+    move: async (x: number) => {
+      fireEvent.pointerMove(document, { ...at(x), buttons: 1 })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    },
+    end: async () => {
+      fireEvent.pointerUp(document, at(100))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    },
+  }
+}
+
+it('saves a drag when it ends', async () => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  const { move, end } = startDrag()
+  await move(60)
+  await move(70)
+  expect(preview()).not.toBeNull()
+  await end()
+  expect(preview()).toBeNull()
+  expect(undoSteps()).toBe(1)
+})
+
+it.each(['Escape', 'undo'])('ends the drag with %s', async (way) => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  const { thumb, move, end } = startDrag()
+  await move(60)
+  expect(preview()).not.toBeNull()
+  if (way === 'undo') act(() => stepHistory('undo'))
+  else fireEvent.keyDown(thumb, { key: 'Escape' })
+  expect(preview()).toBeNull()
+  await move(80)
+  expect(preview()).toBeNull()
+  await end()
+  expect(undoSteps()).toBe(0)
+  expect(pointsOf('A')).toHaveLength(4)
+})
+
+it('undoes the preview first and the last step only then', async () => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  fireEvent.click(button('做成圓角'))
+  const rounded = pointsOf('A')
+  type('40')
+  expect(preview()).not.toBeNull()
+  act(() => stepHistory('undo'))
+  expect(preview()).toBeNull()
+  expect(pointsOf('A')).toEqual(rounded)
+  expect(undoSteps()).toBe(1)
+  act(() => stepHistory('undo'))
+  expect(pointsOf('A')).toHaveLength(4)
+})
+
+it('selects the number again after Enter', async () => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  type('30')
+  const select = vi.spyOn(field(), 'select')
+  fireEvent.keyDown(field(), { key: 'Enter' })
+  await waitFor(() => expect(select).toHaveBeenCalled())
 })

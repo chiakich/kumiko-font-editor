@@ -12,7 +12,10 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip } from '@/components/ui/tooltip'
-import type { CornerOffer } from '@/features/common/corners/cornerRounding'
+import type {
+  CornerOffer,
+  InnerCorners,
+} from '@/features/common/corners/cornerRounding'
 
 const LARGEST_SHARE = 0.12
 
@@ -23,11 +26,13 @@ interface CornerControlsProps {
   unitsPerEm: number
   isMeasuring: boolean
   // Null hides the switch.
-  innerRadius: number | null
+  inner: InnerCorners | null
   isDisabled: boolean
   status: ReactNode
   busy?: 'round' | 'sharpen' | null
   onShow: (radius: number) => void
+  // Undo can take the preview away in the middle of a drag.
+  isShown?: () => boolean
   // The value that is shown is final.
   onSettle: () => void
   onSet: (radius: number) => void
@@ -43,11 +48,12 @@ export function CornerControls({
   offer,
   unitsPerEm,
   isMeasuring,
-  innerRadius,
+  inner,
   isDisabled,
   status,
   busy = null,
   onShow,
+  isShown = () => true,
   onSettle,
   onSet,
   onCancel,
@@ -57,7 +63,7 @@ export function CornerControls({
 }: CornerControlsProps) {
   const { t } = useTranslation()
   const [typed, setTyped] = useState<string | null>(null)
-  const isDraggingRef = useRef(false)
+  const dragRef = useRef<'none' | 'begun' | 'shown' | 'ended'>('none')
   const { usual, measure } = offer
   const largest = Math.round(
     Math.max(unitsPerEm * LARGEST_SHARE, (usual ?? 0) * 1.5, offer.radius)
@@ -95,29 +101,35 @@ export function CornerControls({
               disabled={isDisabled}
               aria-label={[t('corners.radius')]}
               onPointerDownCapture={() => {
-                isDraggingRef.current = true
+                dragRef.current = 'begun'
               }}
               onPointerCancel={() => {
-                isDraggingRef.current = false
+                dragRef.current = 'none'
                 cancel()
               }}
               onValueChange={({ value }) => {
+                if (dragRef.current === 'shown' && !isShown()) {
+                  dragRef.current = 'ended'
+                }
+                if (dragRef.current === 'ended') return
+                if (dragRef.current === 'begun') dragRef.current = 'shown'
                 setTyped(null)
                 onShow(value[0] ?? radius)
               }}
               onValueChangeEnd={() => {
                 // With the keys, it is final when the focus leaves.
-                if (isDraggingRef.current) {
-                  isDraggingRef.current = false
-                  onSettle()
-                }
+                if (dragRef.current === 'shown') onSettle()
+                dragRef.current = 'none'
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') onSettle()
-                if (event.key === 'Escape') cancel()
+                if (event.key === 'Escape') {
+                  if (dragRef.current !== 'none') dragRef.current = 'ended'
+                  cancel()
+                }
               }}
               onBlur={() => {
-                if (!isDraggingRef.current) onSettle()
+                if (dragRef.current === 'none') onSettle()
               }}
             >
               <Slider.Control>
@@ -163,10 +175,16 @@ export function CornerControls({
                   onShow(clamp(radius + step * (event.shiftKey ? 10 : 1)))
                 }
                 if (event.key === 'Enter') {
+                  const input = event.currentTarget
                   setTyped(null)
                   onSettle()
+                  requestAnimationFrame(() => input.select())
                 }
-                if (event.key === 'Escape') cancel()
+                const isUndo =
+                  (event.metaKey || event.ctrlKey) &&
+                  event.key.toLowerCase() === 'z'
+                if (isUndo) event.preventDefault()
+                if (event.key === 'Escape' || isUndo) cancel()
               }}
               onBlur={() => {
                 setTyped(null)
@@ -210,22 +228,26 @@ export function CornerControls({
             </Text>
           )}
         </Box>
-        {innerRadius !== null ? (
+        {inner ? (
           <Tooltip
             content={t('corners.innerHint')}
             positioning={{ placement: 'left' }}
           >
             <HStack justify="space-between" gap={3}>
               <Text fontSize="xs">
-                {Math.round(innerRadius) === Math.round(radius)
-                  ? t('corners.inner')
-                  : t('corners.innerRadius', {
-                      radius: Math.round(innerRadius),
-                    })}
+                {inner.isBendOnly
+                  ? t('corners.bendRadius', {
+                      radius: Math.round(inner.radius),
+                    })
+                  : Math.round(inner.radius) === Math.round(radius)
+                    ? t('corners.inner')
+                    : t('corners.innerRadius', {
+                        radius: Math.round(inner.radius),
+                      })}
               </Text>
               <Switch
                 size="sm"
-                checked={offer.roundsInner}
+                checked={inner.isOn}
                 disabled={isDisabled}
                 onCheckedChange={({ checked }) => onRoundsInnerChange(checked)}
                 aria-label={t('corners.inner')}

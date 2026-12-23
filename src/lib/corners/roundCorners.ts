@@ -9,6 +9,7 @@ import {
   type Point,
 } from '@/lib/curves/bezier'
 import { makeHandle, type Contour, type Segment } from '@/lib/curves/contour'
+import { listCrossedKnots } from '@/lib/corners/crossings'
 import { readCurveEnd } from '@/lib/corners/curveMeet'
 import {
   curveOf,
@@ -22,6 +23,7 @@ import {
   rotate,
   signedTurn,
 } from '@/lib/corners/outline'
+import { mergeNearPoints } from '@/lib/corners/nearPoints'
 import { takeRange } from '@/lib/corners/restoreCorners'
 import {
   solveRadii,
@@ -53,6 +55,12 @@ type CurveKind = 'cubic' | 'quadratic'
 const LEAST_REACH = 2
 const NEARLY_MET = 4
 const LEAST_RADIUS = 1.5
+// Smaller than wanted and smaller than this, it is only a dent.
+const LEAST_CUT_RADIUS = 3
+const LEAST_TURN = 5 * RADIANS
+const MOST_TURN = 175 * RADIANS
+const ATTEMPTS = 6
+const SMALLER = 0.7
 const QUADRATIC_TURN = 46 * RADIANS
 const NEARBY = [-1, 0, 1]
 
@@ -268,12 +276,28 @@ const rebuild = (
   return { contour: { path, knots: newKnots, segments: newSegments }, arcIds }
 }
 
-// Takes the same contour of every master.
-export const roundCorners = (
+export const turnAt = (contour: Contour, knot: number) => {
+  const tangents = readTangents(contour, knot)
+  return tangents ? signedTurn(tangents.into, tangents.out) : 0
+}
+
+interface Wanted extends CornerTarget {
+  // In the first contour, before anything was cut down.
+  whole: number
+}
+
+interface Attempt extends Omit<RoundedContours, 'arcs'> {
+  // What is left of the targets, with the radii that they got.
+  rounded: Wanted[]
+  // By master, then by corner.
+  arcIds: string[][][]
+}
+
+const roundOnce = (
   contours: Contour[],
-  targets: CornerTarget[],
+  targets: Wanted[],
   kind: CurveKind
-): RoundedContours => {
+): Attempt => {
   const [first] = contours
   const smooth = new Set(
     first!.knots.flatMap((_, knot) =>
@@ -284,7 +308,16 @@ export const roundCorners = (
   )
   const indexOf = new Map(first!.knots.map(({ id }, index) => [id, index]))
   const open = new Set<number>()
-  let active = targets.filter(({ knotId }) => indexOf.has(knotId))
+  let active = targets.filter(({ knotId }) => {
+    const knot = indexOf.get(knotId)
+    return (
+      knot !== undefined &&
+      contours.every((contour) => {
+        const turn = Math.abs(turnAt(contour, knot))
+        return turn >= LEAST_TURN && turn <= MOST_TURN
+      })
+    )
+  })
   let solutions: Solution[] = []
   while (active.length > 0) {
     const knots = active.map(({ knotId }) => indexOf.get(knotId)!)
@@ -296,7 +329,7 @@ export const roundCorners = (
         smooth,
       })
     )
-    const hasRoom = (_: CornerTarget, index: number) =>
+    const hasRoom = (target: Wanted, index: number) =>
       contours.every((contour, master) => {
         const fillet = solutions[master]!.fillets[index]
         const knot = knots[index]!
@@ -304,6 +337,7 @@ export const roundCorners = (
         return (
           fillet &&
           fillet.radius >= LEAST_RADIUS &&
+          fillet.radius >= Math.min(LEAST_CUT_RADIUS, target.whole * 0.9) &&
           (1 - fillet.before) * lengthOf(contour, before) >= LEAST_REACH &&
           fillet.after * lengthOf(contour, knot) >= LEAST_REACH
         )
@@ -330,7 +364,14 @@ export const roundCorners = (
     activeIds.has(knotId) ? [] : knotId
   )
   if (active.length === 0)
-    return { contours, arcs: [], joined: 0, tight: 0, dropped }
+    return {
+      contours,
+      rounded: [],
+      arcIds: contours.map(() => []),
+      joined: 0,
+      tight: 0,
+      dropped,
+    }
 
   const knots = active.map(({ knotId }) => indexOf.get(knotId)!)
   const places = contours.map((contour, master) =>
@@ -353,7 +394,7 @@ export const roundCorners = (
   )
   const cut = knots.filter((_, index) => {
     const { radius } = solutions[0]!.fillets[index]!
-    return radius < active[index]!.radii[0]! * 0.97 - 0.5
+    return radius < active[index]!.whole * 0.97 - 0.5
   })
   // Where another master has more room, a short line stays in between.
   const meets = (segment: number) => {
@@ -369,14 +410,75 @@ export const roundCorners = (
   ).length
   return {
     contours: results.map(({ contour }) => contour),
-    arcs: results[0]!.arcIds,
+    rounded: active.map((target, index) => ({
+      ...target,
+      radii: solutions.map(({ fillets }) => fillets[index]!.radius),
+    })),
+    arcIds: results.map(({ arcIds }) => arcIds),
     joined,
     tight: cut.length - joined,
     dropped,
   }
 }
 
-export const turnAt = (contour: Contour, knot: number) => {
-  const tangents = readTangents(contour, knot)
-  return tangents ? signedTurn(tangents.into, tangents.out) : 0
+// Takes the same contour of every master.
+export const roundCorners = (
+  originals: Contour[],
+  targets: CornerTarget[],
+  kind: CurveKind
+): RoundedContours => {
+  let active = targets.map((target) => ({ ...target, whole: target.radii[0]! }))
+  const given: string[] = []
+  const unmerged = new Set<string>()
+  for (let attempt = 1; ; attempt += 1) {
+    const { contours, merged } = mergeNearPoints(
+      originals,
+      active.flatMap(({ knotId }) => (unmerged.has(knotId) ? [] : knotId)),
+      (knotId) => {
+        const { whole } = active.find((target) => target.knotId === knotId)!
+        const knot = originals[0]!.knots.findIndex(({ id }) => id === knotId)
+        return whole * Math.tan(Math.abs(turnAt(originals[0]!, knot)) / 2)
+      }
+    )
+    const result = roundOnce(contours, active, kind)
+    const lost = result.dropped.filter((knotId) => merged.has(knotId))
+    if (lost.length > 0) {
+      lost.forEach((knotId) => unmerged.add(knotId))
+      continue
+    }
+    const { rounded, arcIds, joined, tight } = result
+    const crossed = result.contours.map((contour, master) =>
+      listCrossedKnots(contours[master]!, contour)
+    )
+    const tooLarge = new Set(
+      rounded.flatMap(({ knotId }, index) =>
+        crossed.some((knots, master) =>
+          arcIds[master]![index]!.some((id) => knots.has(id))
+        )
+          ? knotId
+          : []
+      )
+    )
+    if (tooLarge.size === 0) {
+      return {
+        contours: result.contours,
+        arcs: arcIds[0]!,
+        joined,
+        tight,
+        dropped: [...given, ...result.dropped],
+      }
+    }
+    // Arcs on both sides of a narrow place would cut through each other.
+    if (attempt < ATTEMPTS) {
+      active = active.map((target) => {
+        const got = rounded.find(({ knotId }) => knotId === target.knotId)
+        return got && tooLarge.has(target.knotId)
+          ? { ...target, radii: got.radii.map((radius) => radius * SMALLER) }
+          : target
+      })
+    } else {
+      given.push(...tooLarge)
+      active = active.filter(({ knotId }) => !tooLarge.has(knotId))
+    }
+  }
 }

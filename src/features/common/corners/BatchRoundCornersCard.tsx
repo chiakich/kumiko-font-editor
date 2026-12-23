@@ -1,29 +1,22 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toaster } from '@/components/ui/toaster'
-import { getBatchLayer } from '@/font/designspaceLocation'
 import { CornerControls } from '@/features/common/corners/CornerControls'
 import {
   changeCornerSettings,
   useCornerSettings,
 } from '@/features/common/corners/cornerSettings'
+import { describeCorners } from '@/features/common/corners/cornerMessages'
 import {
-  describeCorners,
-  type CornerCounts,
-} from '@/features/common/corners/cornerMessages'
-import {
+  describeInner,
   LEAST_RADIUS,
   readOffer,
-  readSourceCorners,
-  roundSource,
-  toOutlineEdit,
+  switchInner,
 } from '@/features/common/corners/cornerRounding'
+import { roundGlyphs } from '@/features/common/corners/roundGlyphs'
 import { useFontCorners } from '@/features/common/corners/fontCorners'
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
-import type { OutlineEdit } from '@/store/types'
-
-const SLICE_MS = 40
 
 interface BatchRoundCornersCardProps {
   glyphIds: string[]
@@ -60,53 +53,25 @@ export function BatchRoundCornersCard({
       await onLoadGlyphs(glyphIds)
       await yieldToPage()
       const { fontData } = useStore.getState()
-      const counts: CornerCounts = {
-        corners: 0,
-        joined: 0,
-        tight: 0,
-        skipped: 0,
-        otherLayers: 0,
-      }
-      const edits: OutlineEdit[] = []
-      let since = performance.now()
-      for (const glyphId of new Set(glyphIds)) {
-        const glyph = fontData?.glyphs[glyphId]
-        const layer = getBatchLayer(glyph, activeMasterId)
-        if (!glyph || !layer) continue
-        const source = { glyph, layer, selection: null }
-        const result = roundSource(
-          source,
-          readSourceCorners(source, offer.limit),
-          {
-            radius: command === 'round' ? offer.radius : 0,
-            roundsInner: offer.roundsInner,
-            fonts,
-            outlineType: fontData?.settings?.outlineType,
-          }
-        )
-        const edit = toOutlineEdit(result, glyph)
-        counts.corners += result.edit.corners
-        counts.joined += result.edit.joined
-        counts.tight += result.edit.tight
-        counts.skipped += result.edit.skipped
-        if (edit) {
-          counts.otherLayers += result.edit.otherLayers
-          edits.push(edit)
-        }
-        if (performance.now() - since > SLICE_MS) {
-          await yieldToPage()
-          since = performance.now()
-        }
-      }
+      if (!fontData) return
+      const { counts, edits, failed } = await roundGlyphs(fontData, glyphIds, {
+        masterId: activeMasterId,
+        limit: offer.limit,
+        radius: command === 'round' ? offer.radius : 0,
+        roundsInner: settings.roundsInner,
+        fonts,
+      })
       if (useStore.getState().projectId !== projectId) return
       const changed = applyOutlineEdits(edits).length
       const missed = edits.length - changed
       toaster.create({
-        type: missed > 0 ? 'warning' : changed > 0 ? 'success' : 'info',
+        type:
+          missed + failed > 0 ? 'warning' : changed > 0 ? 'success' : 'info',
         title: t('corners.glyphCount', { count: changed }),
         description: [
-          describeCorners(t, counts, command === 'sharpen'),
+          describeCorners(t, counts, { isSharp: command === 'sharpen' }),
           missed > 0 && t('corners.changedMeanwhile', { count: missed }),
+          failed > 0 && t('corners.failedGlyphs', { count: failed }),
         ]
           .filter(Boolean)
           .join(' '),
@@ -138,11 +103,7 @@ export function BatchRoundCornersCard({
       offer={offer}
       unitsPerEm={unitsPerEm}
       isMeasuring={fonts === null}
-      innerRadius={
-        offer.measure?.outer && offer.measure.inner
-          ? (offer.radius * offer.measure.inner) / offer.measure.outer
-          : offer.radius
-      }
+      inner={describeInner(offer, { inner: 1, bend: 1 }, offer.radius)}
       isDisabled={busy !== null}
       status={null}
       busy={busy}
@@ -151,7 +112,9 @@ export function BatchRoundCornersCard({
       onSet={remember}
       onCancel={() => undefined}
       onRoundsInnerChange={(value) =>
-        changeCornerSettings(projectId, { roundsInner: value })
+        changeCornerSettings(projectId, {
+          roundsInner: switchInner(offer.measure, value),
+        })
       }
       onRound={() => void run('round')}
       onSharpen={() => void run('sharpen')}

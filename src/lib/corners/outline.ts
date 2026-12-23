@@ -69,6 +69,26 @@ export const curveOf = (contour: Contour, segment: number): Curve => [
 export const lengthOf = (contour: Contour, segment: number) =>
   distance(contour.knots[segment]!, nextKnot(contour, segment))
 
+// A curve next to a corner is much flatter than the corner.
+export const FLATTER = 0.5
+
+// How far a segment bends where it touches a knot, as one over the radius.
+export const bendAt = (contour: Contour, segment: number, isEnd: boolean) => {
+  if (!isCurved(contour.segments[segment]!)) return 0
+  const curve = curveOf(contour, segment)
+  const [a, b, c] = isEnd ? curve.toReversed() : curve
+  const first = { x: b!.x - a!.x, y: b!.y - a!.y }
+  const second = { x: c!.x - b!.x, y: c!.y - b!.y }
+  const length = Math.hypot(first.x, first.y)
+  if (length === 0) return Infinity
+  const degree = curve.length - 1
+  return (
+    (((degree - 1) / degree) *
+      Math.abs(first.x * second.y - first.y * second.x)) /
+    length ** 3
+  )
+}
+
 interface Side {
   direction: Point
   // Rounding the points turns a short piece more than a long one.
@@ -181,4 +201,21 @@ export const collapseQuadratics = (
     if (segment) segments.push(segment)
   })
   return { path: contour.path, knots, segments }
+}
+
+export interface Outline {
+  contour: Contour
+  tangents: Array<Tangents | null>
+}
+
+// A run of curves that lies on one circle and stands in for a corner, or for
+// both corners of a stroke end where no point tells them apart.
+export interface Rounding {
+  first: number
+  count: number
+  corners: 1 | 2
+  radius: number
+  turn: number
+  // Both corners of a stroke end are gone: it is a half circle.
+  isHalfCircle: boolean
 }

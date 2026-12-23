@@ -8,6 +8,7 @@ import {
 } from '@/lib/corners/editGlyphCorners'
 import { directionOf, pointAt } from '@/lib/curves/bezier'
 import { listCurves, readContour } from '@/lib/curves/contour'
+import { listCrossings } from '@/lib/corners/crossings'
 import type { CurveSelection } from '@/lib/curves/editGlyphCurves'
 import {
   curve,
@@ -34,6 +35,7 @@ const makeLayer = (id: string, paths: PathData[]): GlyphLayerData => ({
 interface Wish {
   radius: number | null
   inner?: boolean
+  bend?: boolean
   masters?: PathData[][]
   selection?: CurveSelection | null
   radiiOf?: (layer: GlyphLayerData) => CornerRadii
@@ -42,7 +44,7 @@ interface Wish {
 
 const edit = (
   paths: PathData[],
-  { radius, inner = false, masters = [], ...rest }: Wish
+  { radius, inner = false, bend = inner, masters = [], ...rest }: Wish
 ) => {
   const layers = [paths, ...masters].map((own, index) =>
     makeLayer(`m${index}`, own)
@@ -62,8 +64,10 @@ const edit = (
   const result = editGlyphCorners(corners, {
     radiiOf:
       rest.radiiOf ??
-      (radius === null ? null : () => ({ outer: radius, inner: radius })),
-    includesInner: inner,
+      (radius === null
+        ? null
+        : () => ({ outer: radius, inner: radius, bend: radius })),
+    includes: { inner, bend },
     fallbackKind: 'cubic',
   })
   const outlines = layers.map((layer) => ({
@@ -153,13 +157,13 @@ describe('rounding', () => {
 
   it('leaves inner corners alone unless they are wanted', () => {
     const outerOnly = edit([angle()], { radius: 20 })
-    expect(outerOnly.count).toMatchObject({ outer: 5, inner: 1 })
+    expect(outerOnly.count).toMatchObject({ outer: 5, bend: 1 })
     expect(outerOnly.corners).toBe(5)
     expect(listPoints(outerOnly.first[0]!)).toContainEqual([60, 60])
     const both = edit([angle()], {
       radius: null,
       inner: true,
-      radiiOf: () => ({ outer: 20, inner: 10 }),
+      radiiOf: () => ({ outer: 20, inner: 10, bend: 10 }),
     })
     expect(both.corners).toBe(6)
     const points = listPoints(both.first[0]!)
@@ -181,6 +185,31 @@ describe('rounding', () => {
     expect(listPoints(flush.first[1]!)).toContainEqual([170, 60])
   })
 
+  it('tells the inside of a bend from a crossing', () => {
+    // The left half of 日: the frame bends above and below, the bar meets it.
+    const shape = makePath([
+      on(0, 0),
+      on(300, 0),
+      on(300, 60),
+      on(60, 60),
+      on(60, 170),
+      on(300, 170),
+      on(300, 230),
+      on(60, 230),
+      on(60, 340),
+      on(300, 340),
+      on(300, 400),
+      on(0, 400),
+    ])
+    const { count, first } = edit([shape], { radius: 20, bend: true })
+    expect(count).toMatchObject({ outer: 8, inner: 2, bend: 2 })
+    const points = listPoints(first[0]!)
+    expect(points).not.toContainEqual([60, 60])
+    expect(points).not.toContainEqual([60, 340])
+    expect(points).toContainEqual([60, 170])
+    expect(points).toContainEqual([60, 230])
+  })
+
   it('tells the inside of a counter from the outside', () => {
     const counter = makePath([
       on(60, 60),
@@ -191,8 +220,13 @@ describe('rounding', () => {
     const { count, first } = edit([box(0, 0, 300, 300), counter], {
       radius: 20,
     })
-    expect(count).toMatchObject({ outer: 4, inner: 4 })
+    expect(count).toMatchObject({ outer: 4, inner: 0, bend: 4 })
     expect(first[1]).toBe(counter)
+    const followed = edit([box(0, 0, 300, 300), counter], {
+      radius: 20,
+      bend: true,
+    })
+    expect(followed.corners).toBe(8)
   })
 
   it('cuts curves instead of drawing them again', () => {
@@ -301,6 +335,148 @@ describe('way back', () => {
   })
 })
 
+// As a TrueType font has them: two unequal quadratic arcs, both longer one way.
+const roundEnded = () =>
+  makePath(
+    [
+      on(300, 300),
+      off(300, 341),
+      quad(262, 341),
+      on(100, 341),
+      off(60, 341),
+      quad(60, 304),
+      off(60, 268),
+      quad(100, 268),
+      on(262, 268),
+      off(300, 268),
+      quad(300, 300),
+    ].slice(1)
+  )
+
+// A slanted stroke whose end begins with short curves on one side.
+const slanted = () =>
+  makePath([
+    on(866, 131),
+    off(806, 360),
+    quad(717, 557),
+    off(702, 592),
+    quad(702, 602),
+    off(702, 636),
+    quad(741, 636),
+    off(753, 636),
+    off(777, 615),
+    quad(787, 596),
+    off(843, 485),
+    quad(900, 327),
+    on(960, 131),
+  ])
+
+describe('round stroke ends', () => {
+  it('get both corners back', () => {
+    const { first, corners } = edit([roundEnded()], { radius: null })
+    expect(corners).toBe(4)
+    expect(listPoints(first[0]!).toSorted()).toEqual(
+      [
+        [60, 268],
+        [60, 341],
+        [300, 268],
+        [300, 341],
+      ].toSorted()
+    )
+  })
+
+  it.each([null, 12])('never keep half of the end (radius %s)', (radius) => {
+    const { first, corners } = edit([slanted()], { radius })
+    expect(corners).toBe(radius ? 4 : 2)
+    const ys = listPoints(first[0]!).map(([, y]) => y!)
+    // The flat end is at a right angle to the stroke, so it stands out a bit.
+    expect(Math.max(...ys)).toBeLessThan(670)
+    const near = first[0]!.nodes.filter(
+      ({ kind, y }) => kind === 'oncurve' && y > 600
+    )
+    // A quadratic arc has a point halfway.
+    expect(near).toHaveLength(radius ? 6 : 2)
+  })
+
+  it('are left alone when they are not round enough to tell', () => {
+    const bowl = makePath([
+      on(0, 0),
+      on(100, 0),
+      off(100, 260),
+      off(0, 260),
+      curve(0, 100),
+    ])
+    expect(edit([bowl], { radius: null }).first[0]).toBe(bowl)
+  })
+})
+
+describe('odd outlines', () => {
+  it('leaves an arc that ends in the corner it stands for', () => {
+    // Its tangents meet within a unit of the end of the arc.
+    const { first } = edit(
+      [
+        makePath([
+          on(0, 0),
+          on(200, 0),
+          off(210, 0),
+          quad(211, 1),
+          on(211, 200),
+          on(0, 200),
+        ]),
+      ],
+      { radius: 30 }
+    )
+    const points = listPoints(first[0]!)
+    points.forEach(([x, y], index) => {
+      const [nextX, nextY] = points[(index + 1) % points.length]!
+      expect([x, y]).not.toEqual([nextX, nextY])
+    })
+  })
+
+  it('takes doubled points without failing', () => {
+    const shape = makePath([
+      on(0, 0),
+      on(300, 0),
+      on(300, 0),
+      on(300, 200),
+      on(0, 200),
+    ])
+    expect(edit([shape], { radius: 30 }).corners).toBeGreaterThanOrEqual(2)
+  })
+
+  it('does not let arcs cut through a narrow place', () => {
+    const narrow = makePath([
+      on(0, 0),
+      on(400, 0),
+      on(400, 300),
+      on(210, 12),
+      on(190, 12),
+      on(0, 300),
+    ])
+    const { first } = edit([narrow], { radius: 200, inner: true })
+    expect(listCrossings(readContour(first[0]!)!)).toEqual([])
+  })
+
+  it('rounds both corners of a stroke end alike', () => {
+    const stroke = makePath(
+      [
+        on(0, 0),
+        on(60, 0),
+        on(62, 10),
+        off(70, 100),
+        off(75, 250),
+        curve(75, 400),
+        on(-15, 400),
+        off(-10, 250),
+        off(-5, 100),
+        curve(0, 0),
+      ].slice(0, -1)
+    )
+    const { tight } = edit([stroke], { radius: 25 })
+    expect(tight).toBe(0)
+  })
+})
+
 describe('masters', () => {
   it('stay compatible where only one of them has room', () => {
     const { outlines, corners, joined, otherLayers } = edit(
@@ -327,7 +503,9 @@ describe('masters', () => {
     const { outlines } = edit([box(0, 0, 400, 300)], {
       radius: null,
       radiiOf: ({ id }) =>
-        id === 'm0' ? { outer: 20, inner: 20 } : { outer: 45, inner: 45 },
+        id === 'm0'
+          ? { outer: 20, inner: 20, bend: 20 }
+          : { outer: 45, inner: 45, bend: 45 },
       masters: [[box(0, 0, 400, 300)]],
     })
     expect(listPoints(outlines[0]!.paths[0]!)).toContainEqual([20, 0])

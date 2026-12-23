@@ -41,6 +41,7 @@
     "unknownFont": "字體裡畫好的字還不夠，看不出常用多大的圓角。",
     "inner": "凹角也做圓角",
     "innerRadius": "凹角也做圓角（{{radius}}）",
+    "bendRadius": "轉折內側也做圓角（{{radius}}），交叉處除外",
     "innerHint": "凹角是筆畫交叉或轉彎內側的角。關閉時，凹角會保持原樣。",
     "round": "做成圓角",
     "roundHint": "把角做成這個半徑的圓弧。已經是圓角的會換成新的半徑。",
@@ -48,6 +49,8 @@
     "sharpenHint": "把圓角變回直角。很大的弧線會當成筆畫的形狀，要還原它，請先在畫布上選取。",
     "rounded": "{{count}} 個角是圓角了。",
     "sharpened": "{{count}} 個角變回直角了。",
+    "willRound": "預覽：{{count}} 個角會變成圓角。",
+    "willSharpen": "預覽：{{count}} 個角會變回直角。",
     "nothingToRound": "沒有可以做圓角的地方。",
     "nothingToSharpen": "沒有可以還原的圓角。",
     "joined": "其中 {{count}} 個兩兩相接，成為半圓。",
@@ -56,6 +59,7 @@
     "otherLayers": "另外 {{count}} 個圖層也一起改了，維持內插相容。",
     "glyphCount": "共修改 {{count}} 個字。",
     "changedMeanwhile": "{{count}} 個字在處理時有變動，沒有修改。",
+    "failedGlyphs": "{{count}} 個字無法處理，已略過。",
     "failed": "無法修改圓角"
   },
   "editor": {

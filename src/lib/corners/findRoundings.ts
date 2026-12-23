@@ -1,8 +1,12 @@
 import { distance, pointAt, type Point } from '@/lib/curves/bezier'
 import type { Contour } from '@/lib/curves/contour'
+import { findCaps } from '@/lib/corners/findCaps'
 import {
+  bendAt,
   curveOf,
+  FLATTER,
   isCurved,
+  lengthOf,
   meetLines,
   move,
   nextSegment,
@@ -11,20 +15,9 @@ import {
   RADIANS,
   readTangents,
   signedTurn,
-  type Tangents,
+  type Outline,
+  type Rounding,
 } from '@/lib/corners/outline'
-
-// A run of curves that lies on one circle and stands in for a corner, or for
-// both corners of a stroke end where no point tells them apart.
-export interface Rounding {
-  first: number
-  count: number
-  corners: 1 | 2
-  radius: number
-  turn: number
-  // Both corners of a stroke end are gone: it is a half circle.
-  isHalfCircle: boolean
-}
 
 // The turn of each curve on one circle, in order.
 interface Run {
@@ -41,13 +34,9 @@ const LEVEL = 2 * RADIANS
 const LONGEST_RUN = 8
 const MAX_OVAL = 1.5
 const OVAL_SLANT = 25 * RADIANS
-// A curve next to a corner is much flatter than the corner.
-export const FLATTER = 0.5
-
-export interface Outline {
-  contour: Contour
-  tangents: Array<Tangents | null>
-}
+// More than that next to it and it is part of something larger.
+const MOST_BEND_BESIDE = 60 * RADIANS
+const NEAR = 4
 
 export const readOutline = (contour: Contour): Outline => ({
   contour,
@@ -138,23 +127,6 @@ const fitOvals = (
   return radii.length === segments.length && Math.min(...radii) > radius * 0.8
     ? { segments, turns, radius }
     : null
-}
-
-// How far a segment bends where it touches a knot, as one over the radius.
-export const bendAt = (contour: Contour, segment: number, isEnd: boolean) => {
-  if (!isCurved(contour.segments[segment]!)) return 0
-  const curve = curveOf(contour, segment)
-  const [a, b, c] = isEnd ? curve.toReversed() : curve
-  const first = { x: b!.x - a!.x, y: b!.y - a!.y }
-  const second = { x: c!.x - b!.x, y: c!.y - b!.y }
-  const length = Math.hypot(first.x, first.y)
-  if (length === 0) return Infinity
-  const degree = curve.length - 1
-  return (
-    (((degree - 1) / degree) *
-      Math.abs(first.x * second.y - first.y * second.x)) /
-    length ** 3
-  )
 }
 
 const isLevel = ({ x, y }: Point) =>
@@ -264,6 +236,8 @@ export const listSegmentsOf = ({ segments }: Contour, rounding: Rounding) =>
 interface FindOptions {
   // Bigger arcs are part of the design, such as the bowl of a letter.
   maxRadius: number
+  // How far the sharp corner may stand out from the arc.
+  maxTip?: number
   // Whether the user pointed at a segment, which then need not look like a
   // rounded corner in every way.
   isChosen?: (segment: number) => boolean
@@ -271,19 +245,31 @@ interface FindOptions {
 
 export const findRoundings = (
   outline: Outline,
-  { maxRadius, isChosen }: FindOptions
+  { maxRadius, maxTip = Infinity, isChosen }: FindOptions
 ): Rounding[] => {
   const { contour, tangents } = outline
   const { runs, taken } = listRuns(outline)
+  const caps = findCaps(
+    outline,
+    contour.segments.map((_, segment) => turnOf(outline, segment)),
+    maxRadius
+  ).filter(
+    (cap) =>
+      !isChosen || listSegmentsOf(contour, cap).every((one) => isChosen(one))
+  )
+  const inCaps = new Set(caps.flatMap((cap) => listSegmentsOf(contour, cap)))
   const isCornerLike = ({ segments, radius }: Run) => {
+    if (segments.some((segment) => inCaps.has(segment))) return false
     const isOpenTo = (knot: number, segment: number | null, isEnd: boolean) => {
       if (segment === null || !tangents[knot]?.isSmooth) return false
       const other = taken.get(segment)
-      const ratio = other ? other.radius / radius : 1
-      // More of the same circle makes it a dot or a bowl.
-      return other
-        ? ratio > 1.4 || ratio < 0.7 || other.turns[0]! * runTurn(segments) < 0
-        : bendAt(contour, segment, isEnd) <= FLATTER / radius
+      const beside = turnOf(outline, segment)
+      if (other && beside * runTurn(segments) < 0) return true
+      // Half of a stroke end or of a bowl is no corner of its own.
+      const isLarger =
+        Math.abs(beside) > MOST_BEND_BESIDE &&
+        lengthOf(contour, segment) < radius * NEAR
+      return !isLarger && bendAt(contour, segment, isEnd) <= FLATTER / radius
     }
     const runTurn = (list: number[]) => turnOf(outline, list[0]!)
     const first = segments[0]!
@@ -296,7 +282,12 @@ export const findRoundings = (
   const found = runs
     .filter(isCornerLike)
     .flatMap((run) => toRoundings(outline, run))
-    .filter(({ radius }) => radius <= maxRadius)
+    .filter(
+      ({ corners, radius, turn }) =>
+        radius <= maxRadius &&
+        (corners === 2 || radius / Math.cos(turn / 2) - radius <= maxTip)
+    )
+    .concat(caps)
   if (isChosen) {
     const known = new Set(
       found.flatMap((rounding) => listSegmentsOf(contour, rounding))

@@ -16,30 +16,35 @@ import {
   type Contour,
   type Segment,
 } from '@/lib/curves/contour'
+import { listCrossedKnots } from '@/lib/corners/crossings'
 import { meetCurves } from '@/lib/corners/curveMeet'
+import { readAxis, readFarthest, readOwnRadius } from '@/lib/corners/findCaps'
 import {
-  bendAt,
   endKnotOf,
-  FLATTER,
+  listSegmentsOf,
   readOutline,
-  type Outline,
-  type Rounding,
 } from '@/lib/corners/findRoundings'
 import {
+  bendAt,
   curveOf,
+  FLATTER,
   meetLines,
   move,
   nextSegment,
   normalOf,
   previousSegment,
-  rotate,
-  signedTurn,
+  type Outline,
+  type Rounding,
 } from '@/lib/corners/outline'
 
 const LINE: Segment = { kind: 'line', handles: [], isChanged: true }
 // A line this short is turned a lot by rounding its ends.
 const TRUSTED_LENGTH = 8
-const MAX_REACH = 12
+const STRETCH = 1.5
+const SLACK = 3
+const CAP_REACH = 2.4
+// Closer than this, two points are one.
+const APART = 1.5
 
 export interface Range {
   from: number
@@ -167,7 +172,7 @@ const restoreOne = (
 ): Attempt => {
   const { contour } = outline
   const endKnot = endKnotOf(contour, rounding)
-  const { radius } = rounding
+  const radius = readOwnRadius(contour, rounding)
   const start = readSide(outline, rounding.first, true, shared, radius)
   const end = readSide(outline, endKnot, false, shared, radius)
   if (!start || !end) return { drop: true }
@@ -184,8 +189,11 @@ const restoreOne = (
     }
   }
   const curveKeys = [start, end].flatMap(({ curve, key }) => (curve ? key : []))
-  const isPossible = (length: number) =>
-    length > 0 && length < rounding.radius * MAX_REACH + 2
+  const reach =
+    rounding.corners === 2
+      ? radius * CAP_REACH
+      : radius * Math.tan(Math.abs(rounding.turn) / 2) * STRETCH + SLACK
+  const isPossible = (length: number) => length > 0 && length < reach
   const cross = (one: Pick<Side, 'point' | 'direction'>, other: typeof one) => {
     const meet = meetLines(
       one.point,
@@ -199,23 +207,12 @@ const restoreOne = (
   }
   const plain = { start, end, startAt: 1, endAt: 0 }
   if (rounding.corners === 2) {
-    const turn = signedTurn(start.direction, end.direction)
-    const half =
-      (turn * rounding.turn > 0
-        ? turn
-        : turn + Math.sign(rounding.turn) * 2 * Math.PI) / 2
-    const side = Math.sign(half)
-    const centers = [start, end].map(({ point, direction }) =>
-      move(point, normalOf(direction, side), rounding.radius)
-    )
-    const center = {
-      x: (centers[0]!.x + centers[1]!.x) / 2,
-      y: (centers[0]!.y + centers[1]!.y) / 2,
-    }
-    const direction = rotate(start.direction, half)
+    const axis = readAxis(start.direction, end.direction)
+    if (!axis) return { drop: true }
+    const side = Math.sign(rounding.turn)
     const middle = {
-      point: move(center, normalOf(direction, side), -rounding.radius),
-      direction,
+      point: readFarthest(contour, listSegmentsOf(contour, rounding), axis),
+      direction: normalOf(axis, side),
     }
     const [one, other] = [cross(start, middle), cross(middle, end)]
     if (!one || !other) return { drop: true }
@@ -359,6 +356,14 @@ const rebuild = (
   }
 }
 
+const hasTwin = ({ knots, path }: Contour, id: string) => {
+  const at = knots.findIndex((knot) => knot.id === id)
+  return [at - 1, at + 1].some((index) => {
+    const near = path.closed ? knots.at(index % knots.length) : knots[index]
+    return near && near.id !== id && distance(near, knots[at]!) < APART
+  })
+}
+
 export interface RestoredContours {
   contours: Contour[]
   // For each rounding, the corners in its place, or null if it stays.
@@ -373,6 +378,20 @@ export const restoreCorners = (
   const outlines = contours.map(readOutline)
   const dropped = new Set<Rounding>()
   const kept = new Set<string>()
+  // One corner of a stroke end without the other would be a spike.
+  const dropOtherHalf = (active: Rounding[]) =>
+    active.forEach((rounding, index) => {
+      const next = active[(index + 1) % active.length]!
+      if (
+        rounding !== next &&
+        rounding.isHalfCircle &&
+        next.isHalfCircle &&
+        endKnotOf(contours[0]!, rounding) === next.first &&
+        dropped.has(rounding) !== dropped.has(next)
+      ) {
+        dropped.add(rounding).add(next)
+      }
+    })
   for (;;) {
     const active = roundings.filter((rounding) => !dropped.has(rounding))
     if (active.length === 0) {
@@ -393,6 +412,7 @@ export const restoreCorners = (
         return attempt
       })
     )
+    dropOtherHalf(active)
     if (dropped.size + kept.size > before) continue
     const results = outlines.map((outline, layer) =>
       rebuild(
@@ -403,6 +423,19 @@ export const restoreCorners = (
         )
       )
     )
+    const crossed = results.map(({ contour }, layer) =>
+      listCrossedKnots(contours[layer]!, contour)
+    )
+    active.forEach((rounding, index) => {
+      const isWrong = results.some(({ contour, cornerIds }, layer) =>
+        cornerIds[index]!.some(
+          (id) => crossed[layer]!.has(id) || hasTwin(contour, id)
+        )
+      )
+      if (isWrong) dropped.add(rounding)
+    })
+    dropOtherHalf(active)
+    if (dropped.size + kept.size > before) continue
     return {
       contours: results.map(({ contour }) => contour),
       corners: roundings.map((rounding) => {

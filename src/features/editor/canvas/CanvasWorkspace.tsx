@@ -17,6 +17,7 @@ import {
 import { getGlyphLayer, isOnCurveNode } from '@/domain'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
+import { stepHistory } from '@/features/editor/canvas/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
@@ -175,13 +176,7 @@ export function CanvasWorkspace() {
     if (sceneControllerRef.current?.isDragging) {
       return
     }
-    const glyphIdsOf = () =>
-      Object.keys(useStore.getState().fontData?.glyphs ?? {}).join('\0')
-    const before = glyphIdsOf()
-    useStore.temporal.getState()[step]()
-    if (glyphIdsOf() !== before) {
-      useStore.getState().refreshFilteredGlyphList()
-    }
+    stepHistory(step)
   }, [])
   const handleUndo = useCallback(() => applyHistory('undo'), [applyHistory])
   const handleRedo = useCallback(() => applyHistory('redo'), [applyHistory])

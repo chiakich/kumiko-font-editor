@@ -5,6 +5,7 @@ import {
   curveOf,
   lengthOf,
   previousSegment,
+  RADIANS,
   readTangents,
   signedTurn,
 } from '@/lib/corners/outline'
@@ -25,6 +26,8 @@ const HALVINGS = 26
 // A stroke end that is a little wider than two radii becomes a half circle.
 const STRETCH = 1.1
 const NEARLY = 0.12
+const END_SLANT = 50 * RADIANS
+const LEAST_ALIKE = 2
 
 interface Corner {
   knot: number
@@ -215,6 +218,19 @@ export const solveRadii = (
       if (ends.includes(near.start) || ends.includes(near.end)) {
         levels.set(near, readLevel(near))
       }
+    }
+  }
+  // Both corners of a stroke end look alike, even if one has less room.
+  for (const { start, end, length } of edges) {
+    if (start < 0 || end < 0) continue
+    const [one, other] = [corners[start]!.turn, corners[end]!.turn]
+    const isStrokeEnd =
+      one * other > 0 &&
+      Math.abs(Math.abs(one + other) - Math.PI) <= END_SLANT &&
+      length <= 2.5 * Math.max(radii[start]!, radii[end]!)
+    const least = Math.min(fitted[start]!, fitted[end]!)
+    if (isStrokeEnd && least >= LEAST_ALIKE) {
+      fitted[start] = fitted[end] = least
     }
   }
   const short = new Set<number>()

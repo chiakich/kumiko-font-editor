@@ -9,11 +9,20 @@ export type CornerCounts = Pick<
 export const describeCorners = (
   t: TFunction,
   { corners, joined, tight, skipped, otherLayers }: CornerCounts,
-  isSharp: boolean
+  { isSharp, isPreview = false }: { isSharp: boolean; isPreview?: boolean }
 ) =>
   [
     corners > 0 &&
-      t(isSharp ? 'corners.sharpened' : 'corners.rounded', { count: corners }),
+      t(
+        isPreview
+          ? isSharp
+            ? 'corners.willSharpen'
+            : 'corners.willRound'
+          : isSharp
+            ? 'corners.sharpened'
+            : 'corners.rounded',
+        { count: corners }
+      ),
     corners === 0 &&
       skipped === 0 &&
       t(isSharp ? 'corners.nothingToSharpen' : 'corners.nothingToRound'),
