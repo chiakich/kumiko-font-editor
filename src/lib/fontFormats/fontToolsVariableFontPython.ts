@@ -7,6 +7,9 @@ from fontTools.varLib.stat import buildVFStatTable
 
 
 def kumiko_name_axis_values(font, designspace_path):
+    # A feature file can hold its own.
+    if getattr(font["STAT"].table, "AxisValueArray", None):
+        return
     doc = DesignSpaceDocument.fromfile(designspace_path)
     labels = [label for axis in doc.axes for label in axis.axisLabels]
     if not labels:

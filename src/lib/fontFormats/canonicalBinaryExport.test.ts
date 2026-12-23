@@ -157,6 +157,54 @@ describe('deriveStatAxisLabels', () => {
     }
   )
 
+  it('leaves out one name of an axis at most', () => {
+    const labels = deriveStatAxisLabels(
+      [weight],
+      [
+        instance('Normal', { Weight: 350 }),
+        instance('Regular', { Weight: 400 }),
+        instance('Bold', { Weight: 700 }),
+      ]
+    )
+    expect(
+      labels.Weight.filter(({ elidable }) => elidable).map(({ name }) => name)
+    ).toEqual(['Regular'])
+  })
+
+  it('keeps "Extra" with the word that it belongs to', () => {
+    const labels = deriveStatAxisLabels(
+      [weight, { ...width, minValue: 62, defaultValue: 62 }],
+      [
+        instance('Extra Condensed', { Weight: 400, Width: 62 }),
+        instance('Extra Condensed Bold', { Weight: 700, Width: 62 }),
+        instance('Regular', { Weight: 400, Width: 100 }),
+      ]
+    )
+    expect(labels.Weight.map(({ name }) => name)).toEqual(['Regular', 'Bold'])
+    expect(labels.Width.map(({ name }) => name)).toEqual([
+      'Extra Condensed',
+      'Regular',
+    ])
+  })
+
+  it.each([
+    [['細體', '粗體', '圓細體', '圓粗體']],
+    [['Condensed Light', 'Condensed Bold', 'Light', 'Heavy']],
+  ])('names nothing when the names would not add up: %s', (names) => {
+    const places = [
+      { Weight: 400, Width: 100 },
+      { Weight: 700, Width: 100 },
+      { Weight: 400, Width: 75 },
+      { Weight: 700, Width: 75 },
+    ]
+    expect(
+      deriveStatAxisLabels(
+        [weight, width],
+        names.map((name, index) => instance(name, places[index]))
+      )
+    ).toEqual({})
+  })
+
   it('labels the values that the user sees', () => {
     const mapped: FontAxis = {
       ...axis('Weight', 'wght', 300, 300, 700),

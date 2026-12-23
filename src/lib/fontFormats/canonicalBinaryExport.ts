@@ -423,20 +423,33 @@ const readInstanceStatTag = (
   return typeof value === 'string' ? value : undefined
 }
 
-const WEIGHT_PREFIX = /^(extra|ultra|semi|demi)$/i
-const isWeightWord = (word: string) =>
-  WEIGHT_PREFIX.test(word) || getWeightClassByName(word) !== undefined
+// "Extra" and the like belong to the word after them.
+const splitStyleName = (name: string): string[] =>
+  name
+    .trim()
+    .replace(/\s+/g, ' ')
+    .match(/(?:(?:extra|ultra|semi|demi) )?\S+/gi) ?? []
+
+const isPlainName = (name: string) =>
+  isRegularName(name) || /^normal$/i.test(name)
 
 // "Light" and "Light Condensed" are "Regular" and "Condensed" as widths.
 const nameAxisValues = (styleNames: string[], axis: FontAxis) => {
-  const words = styleNames.map((name) => name.split(/\s+/).filter(Boolean))
+  const words = styleNames.map(splitStyleName)
   const isOfOtherAxis = (word: string) =>
     words.every((others) => others.includes(word)) &&
-    !(axis.tag === 'wght' && isWeightWord(word))
+    !(axis.tag === 'wght' && getWeightClassByName(word) !== undefined)
   return words.map(
     (own) => own.filter((word) => !isOfOtherAxis(word)).join(' ') || 'Regular'
   )
 }
+
+const listTellingWords = (names: string[]) =>
+  names
+    .flatMap(splitStyleName)
+    .filter((word) => !isPlainName(word) && !/^(italic|oblique)$/i.test(word))
+    .sort()
+    .join(' ')
 
 // As in Glyphs, an instance names the value of the only axis on which it is not
 // at the default. Its custom parameters can say otherwise.
@@ -473,15 +486,44 @@ export const deriveStatAxisLabels = (
       if ((index < 0 && !isTagged(instance)) || labels.has(value)) continue
       const name = index < 0 ? getStyleName(instance) : valueNames[index]
       const isElidable =
-        isRegularName(name) ||
         readInstanceStatTag(instance, STAT_ELIDABLE_PARAM) === axis.tag
       labels.set(value, { name, value, elidable: isElidable || undefined })
     }
     if (labels.size > 0) {
-      result[axis.name] = [...labels.values()].sort((a, b) => a.value - b.value)
+      const values = [...labels.values()].sort((a, b) => a.value - b.value)
+      // Two of them, such as Normal and Regular, would end up with one name.
+      const plain =
+        values.find(({ name }) => isRegularName(name)) ??
+        values.find(({ name }) => isPlainName(name))
+      if (plain && !values.some(({ elidable }) => elidable)) {
+        plain.elidable = true
+      }
+      result[axis.name] = values
     }
   }
-  return result
+
+  const isNamedByHand = instances.some(
+    (instance) =>
+      readInstanceStatTag(instance, STAT_ENTRY_PARAM) ||
+      readInstanceStatTag(instance, STAT_ELIDABLE_PARAM)
+  )
+  // Apps join these names, so wrong ones are worse than none.
+  const placesSeen = new Set<string>()
+  const isMisnamed = (instance: FontExportInstance) => {
+    const values = axes.map((axis) => axisValue(instance, axis))
+    const place = values.join()
+    if (placesSeen.has(place)) return false
+    placesSeen.add(place)
+    const joined = axes.flatMap(
+      (axis, index) =>
+        result[axis.name]?.find(({ value }) => value === values[index])?.name ??
+        []
+    )
+    return (
+      listTellingWords(joined) !== listTellingWords([getStyleName(instance)])
+    )
+  }
+  return !isNamedByHand && instances.some(isMisnamed) ? {} : result
 }
 
 const isLocationValueWithinAxisRange = (
