@@ -219,11 +219,11 @@ export const createKumikoGlyphDigest = (record: KumikoGlyphRecord) => {
   return hashString(deterministicStringify(content))
 }
 
-// null when the layer has no curve segments at all (empty, components only, or
-// straight lines): such a layer is compatible with either outline type.
 const isContourOfHandles = ({ closed, nodes }: PathData) =>
   closed && nodes.length > 0 && nodes.every(({ kind }) => kind === 'offcurve')
 
+// null when the layer has no curve segments at all (empty, components only, or
+// straight lines): such a layer is compatible with either outline type.
 const deriveLayerCurveKind = (
   layer: Pick<GlyphLayerData, 'paths'>
 ): 'cubic' | 'quadratic' | null => {
@@ -235,16 +235,13 @@ const deriveLayerCurveKind = (
       }
     }
   }
-  if (segmentTypes.has('quadratic') && segmentTypes.has('cubic')) {
-    throw new Error('Kumiko glyph layer mixes cubic and quadratic segments')
+  // Tools draw cubic curves in quadratic glyphs too, and all of it must be saved.
+  if (segmentTypes.has('cubic')) {
+    return 'cubic'
   }
-  return segmentTypes.has('quadratic')
+  return segmentTypes.has('quadratic') || layer.paths.some(isContourOfHandles)
     ? 'quadratic'
-    : segmentTypes.has('cubic')
-      ? 'cubic'
-      : layer.paths.some(isContourOfHandles)
-        ? 'quadratic'
-        : null
+    : null
 }
 
 const deriveLayerOutlineKind = (
@@ -252,25 +249,6 @@ const deriveLayerOutlineKind = (
   projectOutlineType?: 'cubic' | 'quadratic'
 ): 'cubic' | 'quadratic' =>
   deriveLayerCurveKind(layer) ?? projectOutlineType ?? 'cubic'
-
-// Only masters of the same glyph have to agree: interpolating a cubic layer
-// against a quadratic one is undefined. A single glyph deviating from the
-// project's outlineType is legal source data (real UFOs mix kinds), so it is
-// recorded per layer instead of rejected.
-const validateInterpolableLayerOutlineKind = (
-  glyph: GlyphData,
-  layers: Record<string, Pick<GlyphLayerData, 'id' | 'type' | 'paths'>>
-) => {
-  const masterCurveKinds = Object.values(layers)
-    .filter((layer) => (layer.type ?? 'master') === 'master')
-    .map((layer) => deriveLayerCurveKind(layer))
-    .filter((curveKind) => curveKind !== null)
-  if (masterCurveKinds.some((kind) => kind !== masterCurveKinds[0])) {
-    throw new Error(
-      `Glyph ${glyph.id} has interpolable master layers with mixed outline kinds`
-    )
-  }
-}
 
 const deriveComponentGlyphIds = (
   layers: Record<string, KumikoGlyphLayerRecord>
@@ -502,7 +480,6 @@ export const glyphDataToKumikoGlyphRecord = (input: {
   const unicodes = getGlyphUnicodes(input.glyph)
   const componentGlyphIds = deriveComponentGlyphIds(layers)
   const hasDrawableContent = hasDrawableLayer(layers)
-  validateInterpolableLayerOutlineKind(input.glyph, input.glyph.layers)
   assertSourceDataHasNoGeometry(
     input.glyph.sourceData,
     `glyph(${input.glyph.id}).sourceData`

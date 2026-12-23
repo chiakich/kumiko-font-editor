@@ -337,4 +337,65 @@ describe('deleteNodesKeepingShape', () => {
     )
     expect(measureChange(path, remove(path, 3)!)).toBeLessThan(8)
   })
+
+  it.each([
+    [200, 40],
+    [100, 60],
+  ])('does not run back where a side of %i meets a corner', (side, radius) => {
+    const [near, far] = [Math.round(radius * 0.6), Math.round(radius * 0.3)]
+    const right = side + radius
+    const path = makePath([
+      on(0, 0),
+      on(side, 0),
+      off(side + near, 0),
+      quad(right - far + 2, far - 2),
+      off(right, radius - near),
+      quad(right, radius),
+      on(right, 400),
+      on(0, 400),
+    ])
+    const result = remove(path, 1, 3)!
+    const places = result.nodes.slice(0, 5)
+    expect(places.map(({ kind }) => kind[1]).join('')).toBe('nfffn')
+    places.slice(1).forEach(({ x, y }, index) => {
+      expect(x).toBeGreaterThanOrEqual(places[index]!.x)
+      expect(y).toBeGreaterThanOrEqual(places[index]!.y)
+    })
+    expect(measureChange(path, result)).toBeLessThan(3)
+  })
+
+  it('puts points into a long quadratic run, the same way in all masters', () => {
+    const ring = (width: number, height: number) => {
+      const half = Math.PI / 16
+      return makePath(
+        Array.from({ length: 16 }, (_, index) => {
+          const at = (angle: number, size: number) =>
+            [
+              Math.round(400 + Math.cos(angle) * width * size),
+              Math.round(400 + Math.sin(angle) * height * size),
+            ] as const
+          const angle = 2 * half * index
+          return [
+            off(...at(angle - half, 1 / Math.cos(half))),
+            quad(...at(angle, 1)),
+          ]
+        }).flat()
+      )
+    }
+    const removeRun = (path: PathData) =>
+      remove(path, ...Array.from({ length: 12 }, (_, index) => 2 * index + 5))!
+    const kindsOf = ({ nodes }: PathData) =>
+      nodes.map(({ kind }) => kind[1]).join('')
+    const [light, bold] = [ring(300, 350), ring(380, 200)]
+    const result = removeRun(light)
+    const run = result.nodes.slice(4, -4)
+    expect(kindsOf({ ...result, nodes: run })).toMatch(/^(f{2,4}n)+f{2,4}$/)
+    expect(kindsOf(removeRun(bold))).toBe(kindsOf(result))
+    expect(measureChange(light, result)).toBeLessThan(3)
+    for (const node of run) {
+      if (node.kind === 'oncurve') {
+        expect(node).toMatchObject({ segmentType: 'quadratic', smooth: true })
+      }
+    }
+  })
 })
