@@ -14,6 +14,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   canEdit: boolean
   canvasRef: RefObject<HTMLCanvasElement | null>
   deleteSelectedNodes: (glyphId: string, nodeIds: string[]) => void
+  deleteSelectedNodesPlainly: (glyphId: string, nodeIds: string[]) => void
   fontData: FontData | null
   getPreviousPenSelection: () => string | null
   onCopySelection: () => Promise<void>
@@ -152,6 +153,7 @@ export function useCanvasKeyboardShortcuts({
   canEdit,
   canvasRef,
   deleteSelectedNodes,
+  deleteSelectedNodesPlainly,
   fontData,
   getPreviousPenSelection,
   onCopySelection,
@@ -316,7 +318,10 @@ export function useCanvasKeyboardShortcuts({
       ) {
         event.preventDefault()
         const nextPenSelection = getPreviousPenSelection()
-        deleteSelectedNodes(activeEditorGlyphId, selectedNodeIds)
+        const remove = event.altKey
+          ? deleteSelectedNodesPlainly
+          : deleteSelectedNodes
+        remove(activeEditorGlyphId, selectedNodeIds)
         if (nextPenSelection) {
           setSelectedNodeIds([nextPenSelection])
         }
@@ -403,6 +408,7 @@ export function useCanvasKeyboardShortcuts({
     canEdit,
     canvasRef,
     deleteSelectedNodes,
+    deleteSelectedNodesPlainly,
     fontData,
     getPreviousPenSelection,
     onCopySelection,

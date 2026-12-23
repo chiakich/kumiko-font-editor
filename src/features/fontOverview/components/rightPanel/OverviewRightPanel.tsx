@@ -1,6 +1,7 @@
 import { Box, Stack, Text, useDisclosure } from '@chakra-ui/react'
 import { useState } from 'react'
 import { BatchTransformCard } from '@/features/fontOverview/components/rightPanel/BatchTransformCard'
+import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
 import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
 import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
 import { useFontExport } from '@/features/common/fontExport/useFontExport'
@@ -8,6 +9,7 @@ import { GitHubCommitModal } from '@/features/common/glyphInspector/components/G
 import { GlyphSummaryCard } from '@/features/common/glyphInspector/components/GlyphSummaryCard'
 import { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import { SelectedGlyphsCard } from '@/features/fontOverview/components/rightPanel/SelectedGlyphsCard'
+import { useGlyphGeometryLoader } from '@/features/fontOverview/hooks/useGlyphGeometryLoader'
 import { saveFontSettings } from '@/features/common/projectControl/fontSettings/utils/saveFontSettings'
 import { FontSettingsModal } from '@/features/common/projectControl/FontSettingsModal'
 import { ProjectControlActions } from '@/features/common/projectControl/ProjectControlActions'
@@ -33,6 +35,7 @@ export function OverviewRightPanel({
   const { t } = useTranslation()
 
   const panel = useRightPanelModel()
+  const loadGlyphGeometry = useGlyphGeometryLoader()
   const exportModal = useDisclosure()
   const fontSettingsModal = useDisclosure()
   const qualityCheckModal = useDisclosure()
@@ -103,6 +106,10 @@ export function OverviewRightPanel({
               onOpenQualityCheck={handleOpenSelectedQualityCheck}
             />
             <BatchTransformCard selectedGlyphIds={selectedGlyphIds} />
+            <CurveToolsCard
+              glyphIds={selectedGlyphIds}
+              onLoadGlyphs={loadGlyphGeometry}
+            />
           </>
         ) : !panel.glyph ? (
           <Text fontSize="sm" color="mutedForeground" fontFamily="mono">
