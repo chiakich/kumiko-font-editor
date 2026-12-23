@@ -76,14 +76,14 @@ const pathsNow = () =>
 const MOUTH = [0, 1, 2, 3, 4, 5, 6, 7]
 
 const setUp = (selected: number[], magnification = 1) => {
-  const positionGlyph = () =>
+  const positionGlyph = (layerId: string | null = null) =>
     buildPositionedGlyphs({
       activeToolId: 'pointer',
       editLocation: {},
       editorActiveGlyphIndex: 0,
       editorGlyphIds: ['口'],
       fontData: useStore.getState().fontData,
-      selectedLayerId: null,
+      selectedLayerId: layerId,
       layerGeometryCache: new Map(),
     })[0]
   const glyph = positionGlyph()
@@ -135,9 +135,10 @@ const setUp = (selected: number[], magnification = 1) => {
         ({ x, y }) => [x, y]
       ),
     // As the canvas does after an edit.
-    rebuild: () => {
-      model.glyph = positionGlyph()
+    rebuild: (layerId?: string) => {
+      model.glyph = positionGlyph(layerId)
     },
+    positioned: () => model.glyph,
     start: (x: number, y: number) => {
       const done = tool.handleDrag(
         {
@@ -416,6 +417,28 @@ describe('dragging the selection box with the stroke weight kept', () => {
       expect(useStore.temporal.getState().pastStates).toHaveLength(steps)
     }
   )
+
+  it('changes nothing in a master that is opened during the drag', async () => {
+    const other = structuredClone(
+      useStore.getState().fontData!.glyphs['口']!.layers!.m!
+    )
+    useStore.setState((state) => {
+      state.fontData!.glyphs['口']!.layers!.b = { ...other, id: 'b' }
+    })
+    const before = structuredClone(
+      useStore.getState().fontData!.glyphs['口']!.layers
+    )
+    const session = setUp(MOUTH)
+    void session.start(500, 350)
+    await session.move(380, 350)
+    const first = session.positioned()!
+    expect(first.glyph.path.getPoint!(1).x).toBe(380)
+    session.rebuild('b')
+    await session.move(300, 350)
+    await session.end()
+    expect(useStore.getState().fontData!.glyphs['口']!.layers).toEqual(before)
+    expect(first.glyph.path.getPoint!(1).x).toBe(500)
+  })
 
   it('keeps the resize when an edit comes in between', async () => {
     const session = setUp(MOUTH)

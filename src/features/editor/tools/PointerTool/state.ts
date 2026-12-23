@@ -76,6 +76,7 @@ export const hasSamePoints = (
   const others = right?.pointRefs ?? []
   return (
     left.glyphId === right?.glyphId &&
+    left.layerId === right?.layerId &&
     refs.length === others.length &&
     refs.every(
       ({ pathId, nodeId }, index) =>
@@ -85,12 +86,12 @@ export const hasSamePoints = (
 }
 
 export const capturePointSnapshot = (
-  path: { getPoint?(index: number): Point },
+  path: { getPoint?(index: number): Point } | undefined,
   pointIndices: number[]
 ) => {
   const snapshot = new Map<number, Point>()
   for (const index of pointIndices) {
-    const point = path.getPoint?.(index)
+    const point = path?.getPoint?.(index)
     if (point) {
       snapshot.set(index, { ...point })
     }

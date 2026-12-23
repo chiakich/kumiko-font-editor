@@ -71,6 +71,7 @@ export class PointerTool extends BaseTool {
   private dragState: PointerDragState = createInitialPointerDragState()
   private strokeKeeping: StrokeKeepingDrag | null = null
   private draggedGlyph: PositionedGlyph | undefined
+  private pointsAtStart = new Map<number, Point>()
   private doubleClickSelectionBase:
     | {
         selection: Set<string>
@@ -267,6 +268,9 @@ export class PointerTool extends BaseTool {
     }
 
     this.draggedGlyph = this.sceneModel.glyph
+    this.pointsAtStart = capturePointSnapshot(this.draggedGlyph?.glyph.path, [
+      ...(this.draggedGlyph?.pointRefs ?? []).keys(),
+    ])
     let lastEvent: ToolEvent | undefined
     const applyModifiers = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
       // A held key repeats, which is no movement.
@@ -382,6 +386,18 @@ export class PointerTool extends BaseTool {
       : undefined
   }
 
+  // The outline is kept to be shown again when the user comes back to it.
+  private takeBackDrag() {
+    const glyph = this.draggedGlyph?.glyph
+    if (!glyph) {
+      return
+    }
+    this.pointsAtStart.forEach(({ x, y }, index) =>
+      updatePointPosition(glyph.path, { index, x, y })
+    )
+    invalidateGlyphPathCache(glyph)
+  }
+
   private showMovedPoints(path: PositionedGlyph['glyph']['path']) {
     this.updateSelectionTransformBounds()
     this.updatePreviewGlyphMetrics(path)
@@ -426,6 +442,9 @@ export class PointerTool extends BaseTool {
       return
     }
 
+    if (!this.getDraggedPath()) {
+      this.takeBackDrag()
+    }
     if (!this.sceneModel.glyph?.glyph.path) {
       return
     }

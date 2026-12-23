@@ -5,7 +5,11 @@ export type SwitchProps = ChakraSwitch.RootProps
 
 // The canvas needs the space bar back after a click, which focuses late.
 const releaseFocus = ({ currentTarget, detail }: MouseEvent<HTMLElement>) => {
-  if (detail === 0) {
+  // In a dialog the focus has to stay, as it keeps the shortcuts of the page off.
+  const isInDialog = currentTarget.closest(
+    '[role="dialog"], [role="alertdialog"]'
+  )
+  if (detail === 0 || isInDialog) {
     return
   }
   setTimeout(() => {

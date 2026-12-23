@@ -117,6 +117,7 @@ export interface PathHitInfo {
 export interface PositionedGlyph {
   glyph: GlyphData
   glyphId?: string
+  layerId?: string
   displayCharacter?: string | null
   x: number
   y: number
