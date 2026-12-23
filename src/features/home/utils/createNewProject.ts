@@ -3,7 +3,7 @@ import {
   saveProjectDraft,
 } from '@/lib/project/projectRepository'
 import type { KumikoProjectSummary } from '@/lib/project/projectTypes'
-import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
+import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
 
 export interface CreatedKumikoProject {
   id: string
@@ -18,16 +18,48 @@ export interface CreatedKumikoProject {
 const DEFAULT_LAYER_ID = 'public.default'
 const DEFAULT_UNITS_PER_EM = 1000
 
-const createEmptyLayer = (width = DEFAULT_UNITS_PER_EM): GlyphLayerData => ({
+// The em box that most CJK fonts have.
+const DEFAULT_ASCENDER = 880
+const DEFAULT_DESCENDER = -120
+
+const makeRectangle = (
+  id: string,
+  [left, bottom, right, top]: number[],
+  isHole = false
+): PathData => {
+  const corners = [
+    [left, bottom],
+    [right, bottom],
+    [right, top],
+    [left, top],
+  ]
+  return {
+    id,
+    closed: true,
+    nodes: (isHole ? corners.toReversed() : corners).map(([x, y], index) => ({
+      id: `${id}-${index}`,
+      kind: 'oncurve',
+      segmentType: 'line',
+      x,
+      y,
+    })),
+  }
+}
+
+// Apps show this box for characters that the font does not have.
+const createNotdefLayer = (): GlyphLayerData => ({
   id: DEFAULT_LAYER_ID,
   name: DEFAULT_LAYER_ID,
   type: 'master',
   associatedMasterId: DEFAULT_LAYER_ID,
-  paths: [],
+  paths: [
+    makeRectangle('outer', [100, -20, 900, 780]),
+    makeRectangle('inner', [150, 30, 850, 730], true),
+  ],
   componentRefs: [],
   anchors: [],
   guidelines: [],
-  metrics: { width, lsb: 0, rsb: width },
+  metrics: { width: DEFAULT_UNITS_PER_EM, lsb: 100, rsb: 100 },
 })
 
 const createNotdefGlyph = (): GlyphData => ({
@@ -38,7 +70,7 @@ const createNotdefGlyph = (): GlyphData => ({
   activeLayerId: DEFAULT_LAYER_ID,
   layerOrder: [DEFAULT_LAYER_ID],
   layers: {
-    [DEFAULT_LAYER_ID]: createEmptyLayer(),
+    [DEFAULT_LAYER_ID]: createNotdefLayer(),
   },
 })
 
@@ -54,6 +86,10 @@ const createBlankFontData = (familyName: string): FontData => ({
     customData: {},
   },
   unitsPerEm: DEFAULT_UNITS_PER_EM,
+  lineMetricsHorizontalLayout: {
+    ascender: { value: DEFAULT_ASCENDER },
+    descender: { value: DEFAULT_DESCENDER },
+  },
   settings: {
     fontType: 'static',
     outlineType: 'cubic',

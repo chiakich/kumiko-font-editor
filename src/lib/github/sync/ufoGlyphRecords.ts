@@ -1,4 +1,5 @@
 import { hashString } from '@/lib/hash'
+import { withUfoVerticalOrigin } from '@/lib/fontFormats/verticalMetrics'
 import type {
   KumikoGlyphLayerRecord,
   KumikoGlyphRecord,
@@ -16,10 +17,31 @@ import {
   getKumikoComponentRefMatrix,
   kumikoGlyphRecordToGlyphData,
 } from '@/lib/project/kumikoFontDataAdapter'
-import type { GlyphData, GlyphLayerData } from '@/domain'
+import {
+  findSourceIdAtLocation,
+  getOrderedGlyphLayers,
+  locationKey,
+} from '@/font/designspaceLocation'
+import {
+  isIncompleteBracketLayer,
+  listBracketAlternates,
+  readSubstituteName,
+  sortRulesAsLayers,
+  toAxisRules,
+  toGlyphName,
+} from '@/lib/fontFormats/bracketAlternates'
+import type { DesignspaceRule } from '@/lib/fontFormats/designspace'
+import {
+  getBracketLayerId,
+  uniqueLayerId,
+} from '@/lib/fontFormats/ufoMultiMaster'
+import type { FontAxis, GlyphData, GlyphLayerData } from '@/domain'
 import {
   getCanonicalLayerIdForUfo,
   getUfoSource,
+  isBraceUfo,
+  listDesignspaceMasters,
+  listProjectUfoSources,
   resolvePulledLayerId,
   readGlyphUfoSource,
   readLayerUfoSource,
@@ -82,6 +104,11 @@ export const toUfoGlyphRecord = (input: {
   }
   const glyphSource = readGlyphUfoSource(input.glyph)
   const layerSource = readLayerUfoSource(layer)
+  const isOwnFile =
+    isPrimaryDefaultGlyph ||
+    (layer.type !== 'master' &&
+      layerSource.ufoId === source.ufoId &&
+      targetLayer.layerId === defaultLayer.layerId)
 
   return {
     projectId: input.project.projectId,
@@ -98,9 +125,7 @@ export const toUfoGlyphRecord = (input: {
     unicodes: isPrimaryDefaultGlyph ? input.glyph.unicodes : [],
     advance: {
       width: content.metrics.width,
-      height: isPrimaryDefaultGlyph
-        ? (layer.verticalMetrics?.height ?? null)
-        : null,
+      height: isOwnFile ? (layer.verticalMetrics?.height ?? null) : null,
     },
     anchors: content.anchors.map((anchor) => ({
       x: anchor.x,
@@ -137,15 +162,22 @@ export const toUfoGlyphRecord = (input: {
     }),
     note: isPrimaryDefaultGlyph
       ? (layerSource.note ?? input.glyph.note ?? null)
-      : null,
+      : isOwnFile
+        ? (layerSource.note ?? null)
+        : null,
     image:
-      isPrimaryDefaultGlyph && layer.image
+      isOwnFile && layer.image
         ? {
             ...layer.image,
             color: serializeUfoColor(layer.image.color),
           }
         : null,
-    lib: isPrimaryDefaultGlyph ? (layerSource.lib ?? null) : null,
+    lib: isOwnFile
+      ? withUfoVerticalOrigin(
+          layerSource.lib ?? null,
+          layer.verticalMetrics?.origin
+        )
+      : null,
     glifStyle: layerSource.glifStyle ?? null,
     dirty: input.glyph.syncDirty === 1,
     dirtyIndex: input.glyph.syncDirty,
@@ -169,6 +201,170 @@ const omitLegacyLayerComponents = (content: UfoLayerContent) => {
   return layerContent
 }
 
+// Bracket layers with the substitute they are filed as.
+const listNamedBracketLayers = (
+  input: {
+    project: KumikoProjectRecord
+    glyph: GlyphData
+    formerRules: DesignspaceRule[]
+    axes: FontAxis[]
+  },
+  masters: { source: KumikoProjectUfoSource; id: string }[]
+) => {
+  const contentsByUfoId = new Map(
+    masters.map(({ source }) => [source.ufoId, source.contents])
+  )
+  const filedNames = new Set(
+    input.formerRules.flatMap(({ substitutions }) =>
+      substitutions.map((item) => item.with)
+    )
+  )
+  const { alternates } = listBracketAlternates(
+    input.glyph,
+    masters.map(({ id }) => id),
+    { axes: input.axes }
+  )
+  return getOrderedGlyphLayers(input.glyph).flatMap((layer) => {
+    if (layer.type !== 'bracket') return []
+    const ufo = layer.sourceData?.ufo as
+      | { ufoId?: string; fileName?: string }
+      | undefined
+    const contents = contentsByUfoId.get(ufo?.ufoId ?? '') ?? {}
+    const name =
+      readSubstituteName(layer) ??
+      (ufo &&
+        Object.keys(contents).find((key) => contents[key] === ufo.fileName)) ??
+      alternates.find(
+        (item) =>
+          filedNames.has(item.name) &&
+          item.layerByMasterId.get(layer.associatedMasterId ?? '') === layer
+      )?.name
+    return name ? [{ layer, name }] : []
+  })
+}
+
+// Bracket layers as an import of the pulled files would give them. A file that
+// did not change is not among those, so its layer stays.
+export const rebuildBracketLayers = (input: {
+  project: KumikoProjectRecord
+  glyph: GlyphData
+  isEdited: boolean
+  formerRules: DesignspaceRule[]
+  rules: DesignspaceRule[]
+  axes: FontAxis[]
+  // By UFO and glyph name, null where the file is gone.
+  pulled: ReadonlyMap<string, { record: UfoGlyphRecord; text: string } | null>
+}): GlyphData => {
+  const { project, glyph, pulled } = input
+  const defaultMasterId = findSourceIdAtLocation(project, {})
+  const masters = listProjectUfoSources(project)
+    .filter((source) => !isBraceUfo(source))
+    .map((source) => ({
+      source,
+      id: getCanonicalLayerIdForUfo(project, source),
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.id === defaultMasterId) - Number(a.id === defaultMasterId)
+    )
+  const former = listNamedBracketLayers(input, masters)
+  const isIncomplete = former.some(({ layer }) =>
+    isIncompleteBracketLayer(layer)
+  )
+  const layers = { ...glyph.layers }
+  for (const { layer } of former) {
+    delete layers[layer.id]
+  }
+  const layerOrder = getOrderedGlyphLayers(glyph)
+    .map(({ id }) => id)
+    .filter((id) => layers[id])
+  const substitutions = sortRulesAsLayers(
+    input.rules.flatMap((rule) =>
+      rule.substitutions
+        .filter(({ name }) => name === glyph.id)
+        .map((substitution) => ({ rule, substitution }))
+    ),
+    ({ rule }) => toAxisRules(rule.conditions),
+    input.axes
+  )
+  for (const { rule, substitution } of substitutions) {
+    const name = substitution.with
+    let isFirst = true
+    for (const { id: masterId, source } of masters) {
+      const index = former.findIndex(
+        (item) =>
+          item.name === name && item.layer.associatedMasterId === masterId
+      )
+      const file = pulled.get(`${source.ufoId}/${name}`)
+      const [known] = index < 0 ? [] : former.splice(index, 1)
+      if (file === null || (!file && !known)) continue
+      const bracketId = getBracketLayerId(rule, substitution)
+      const id = uniqueLayerId(
+        layers,
+        known?.layer.id ??
+          (isFirst ? bracketId : toGlyphName(`${bracketId}.${masterId}`))
+      )
+      const { defaultLayer } = getUfoSource(project, source.ufoId, source)
+      layers[id] = {
+        ...known?.layer,
+        ...(file && {
+          ...omitLegacyLayerComponents(
+            glyphRecordToLayerContent(
+              file.record,
+              buildBoundsResolver([file.record])
+            )
+          ),
+          sourceData: {
+            ufo: {
+              ufoId: source.ufoId,
+              layerId: defaultLayer.layerId,
+              glyphDir: defaultLayer.glyphDir,
+              fileName: file.record.fileName,
+              sourceHash: hashString(file.text),
+              note: file.record.note,
+              lib: file.record.lib,
+              glifStyle: file.record.glifStyle ?? null,
+              ...(isIncomplete ? {} : { glyphName: name }),
+            },
+          },
+        }),
+        id,
+        name: known?.layer.name ?? id,
+        type: 'bracket',
+        associatedMasterId: masterId,
+        bracketAxisRules: toAxisRules(rule.conditions),
+      } as GlyphLayerData
+      layerOrder.push(id)
+      isFirst = false
+    }
+  }
+  // Those that no rule names any more, unless there are edits to lose.
+  for (const { layer, name } of input.isEdited ? former : []) {
+    const master = masters.find(({ id }) => id === layer.associatedMasterId)
+    if (pulled.get(`${master?.source.ufoId}/${name}`) !== null) {
+      layers[layer.id] = layer
+      layerOrder.push(layer.id)
+    }
+  }
+  return { ...glyph, layers, layerOrder }
+}
+
+// One drawn in Kumiko has a layer id of its own.
+const findOwnBraceLayerId = (
+  project: KumikoProjectRecord,
+  glyph: GlyphData | null,
+  location: Record<string, number>
+) => {
+  const axes = project.axes?.axes ?? []
+  const key = locationKey(location, axes)
+  return Object.values(glyph?.layers ?? {}).find(
+    ({ type, braceLocation }) =>
+      type === 'brace' &&
+      braceLocation &&
+      locationKey(braceLocation, axes) === key
+  )?.id
+}
+
 export const ufoGlyphToGlyphData = (input: {
   project: KumikoProjectRecord
   activeUfoId: string
@@ -188,19 +384,34 @@ export const ufoGlyphToGlyphData = (input: {
   const existingGlyph = input.existing
     ? kumikoGlyphRecordToGlyphData(input.existing)
     : null
-  const layerId = resolvePulledLayerId(
+  const sourceHash = hashString(input.text)
+  const braceLocation = isBraceUfo(source)
+    ? listDesignspaceMasters(input.project).find(
+        ({ ufo }) => ufo.ufoId === source.ufoId
+      )?.location
+    : undefined
+  const pulledLayerId = resolvePulledLayerId(
     input.project,
     source,
     existingGlyph?.layers
   )
+  const layerId =
+    (!existingGlyph?.layers?.[pulledLayerId] &&
+      braceLocation &&
+      findOwnBraceLayerId(input.project, existingGlyph, braceLocation)) ||
+    pulledLayerId
   const existingLayer = existingGlyph?.layers?.[layerId]
-  const sourceHash = hashString(input.text)
   const layer: GlyphLayerData = {
     id: layerId,
     name:
       existingLayer?.name ?? input.project.sources?.[layerId]?.name ?? layerId,
-    type: 'master',
-    associatedMasterId: layerId,
+    ...(braceLocation
+      ? {
+          type: 'brace',
+          associatedMasterId: findSourceIdAtLocation(input.project, {}),
+          braceLocation,
+        }
+      : { type: 'master', associatedMasterId: layerId }),
     background: existingLayer?.background ?? null,
     ...content,
     sourceData: {
@@ -223,6 +434,15 @@ export const ufoGlyphToGlyphData = (input: {
           color: parseUfoColor(input.record.image.color),
         }
       : null,
+  }
+
+  // Such a file has the outlines of one layer and nothing else of the glyph.
+  if (braceLocation && existingGlyph) {
+    return {
+      ...existingGlyph,
+      layerOrder: [...new Set([...(existingGlyph.layerOrder ?? []), layerId])],
+      layers: { ...existingGlyph.layers, [layerId]: layer },
+    }
   }
 
   return {

@@ -22,10 +22,12 @@ describe('new blank project creation', () => {
       selectedLayerId: 'public.default',
       overviewSectionId: 'all',
     })
-    expect(notdefGeometry?.layers?.['public.default']?.metrics).toEqual({
-      width: 1000,
-      lsb: 0,
-      rsb: 1000,
+    expect(draft?.fontData?.lineMetricsHorizontalLayout).toEqual({
+      ascender: { value: 880 },
+      descender: { value: -120 },
     })
+    const notdef = notdefGeometry?.layers?.['public.default']
+    expect(notdef?.paths).toHaveLength(2)
+    expect(notdef?.metrics).toEqual({ width: 1000, lsb: 100, rsb: 100 })
   })
 })

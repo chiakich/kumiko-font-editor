@@ -6,6 +6,7 @@ import { listGlyphLayers } from '@/domain/glyphLayerOps'
 import {
   getEffectiveNodeType,
   getGlyphLayer,
+  getLayerMetrics,
   isPathEndpointNode,
   type KumikoColor,
   type NodeType,
@@ -162,10 +163,13 @@ export function useRightPanelModel() {
       isInterpolatedLocation,
     ])
   const activeLayer = getGlyphLayer(glyph ?? undefined, selectedLayerId)
-  const displayedMetrics =
-    glyph && previewGlyphMetrics?.glyphId === glyph.id
-      ? previewGlyphMetrics.metrics
-      : activeLayer?.metrics
+  const displayedMetrics = useMemo(
+    () =>
+      glyph && previewGlyphMetrics?.glyphId === glyph.id
+        ? previewGlyphMetrics.metrics
+        : activeLayer && getLayerMetrics(activeLayer),
+    [activeLayer, glyph, previewGlyphMetrics]
+  )
   const availableLayers = glyph ? listGlyphLayers(glyph) : []
   const nodeRef = parseSelectedNode(selectedNodeIds[0])
   const selectedPath =

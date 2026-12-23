@@ -183,45 +183,49 @@ const checksum = (bytes: Uint8Array) => {
   return sum
 }
 
+const HEADER_SIZE = 12
 const RECORD_SIZE = 16
 
-export const replaceFontTable = (
-  font: ArrayBuffer,
-  tag: string,
-  data: Uint8Array
-): ArrayBuffer => {
-  const source = new DataView(font)
-  const count = source.getUint16(4)
-  const records = Array.from({ length: count }, (_, index) => {
-    const at = 12 + index * RECORD_SIZE
-    const name = String.fromCharCode(...new Uint8Array(font, at, 4))
-    return {
-      at,
-      name,
-      bytes:
-        name === tag
-          ? data
-          : new Uint8Array(
-              font,
-              source.getUint32(at + 8),
-              source.getUint32(at + 12)
-            ),
-    }
-  })
-  const padded = (length: number) => (length + 3) & ~3
-  const header = 12 + count * RECORD_SIZE
-  const output = new Uint8Array(
-    records.reduce((size, { bytes }) => size + padded(bytes.length), header)
+export const readFontTables = (font: ArrayBuffer): Map<string, Uint8Array> => {
+  const view = new DataView(font)
+  return new Map(
+    Array.from({ length: view.getUint16(4) }, (_, index) => {
+      const at = HEADER_SIZE + index * RECORD_SIZE
+      return [
+        String.fromCharCode(...new Uint8Array(font, at, 4)),
+        new Uint8Array(font, view.getUint32(at + 8), view.getUint32(at + 12)),
+      ] as const
+    })
   )
-  output.set(new Uint8Array(font, 0, header))
+}
+
+const makeFont = (signature: Uint8Array, unsorted: Map<string, Uint8Array>) => {
+  const tables = [...unsorted]
+    .map(([tag, bytes]) => ({ tag, bytes }))
+    .sort((left, right) => (left.tag < right.tag ? -1 : 1))
+  const padded = (length: number) => (length + 3) & ~3
+  const header = HEADER_SIZE + tables.length * RECORD_SIZE
+  const output = new Uint8Array(
+    tables.reduce((size, { bytes }) => size + padded(bytes.length), header)
+  )
+  output.set(signature)
   const view = new DataView(output.buffer)
+  const selector = Math.floor(Math.log2(tables.length))
+  view.setUint16(4, tables.length)
+  view.setUint16(6, 2 ** selector * RECORD_SIZE)
+  view.setUint16(8, selector)
+  view.setUint16(10, (tables.length - 2 ** selector) * RECORD_SIZE)
   let offset = header
   let head = 0
-  for (const { at, name, bytes } of records) {
+  tables.forEach(({ tag, bytes }, index) => {
+    const at = HEADER_SIZE + index * RECORD_SIZE
     output.set(bytes, offset)
-    if (name === 'head') {
+    if (tag === 'head') {
       head = offset
       view.setUint32(head + 8, 0)
+    }
+    for (let letter = 0; letter < 4; letter += 1) {
+      view.setUint8(at + letter, tag.charCodeAt(letter))
     }
     view.setUint32(
       at + 4,
@@ -230,7 +234,61 @@ export const replaceFontTable = (
     view.setUint32(at + 8, offset)
     view.setUint32(at + 12, bytes.length)
     offset += padded(bytes.length)
-  }
+  })
   view.setUint32(head + 8, (0xb1b0afba - checksum(output)) >>> 0)
   return output.buffer
+}
+
+// Tables without data are left out.
+export const withFontTables = (
+  signature: Uint8Array,
+  font: ArrayBuffer,
+  changes: Record<string, Uint8Array | undefined>
+): ArrayBuffer => {
+  const tables = readFontTables(font)
+  for (const [tag, bytes] of Object.entries(changes)) {
+    if (bytes) tables.set(tag, bytes)
+    else tables.delete(tag)
+  }
+  return makeFont(signature, tables)
+}
+
+export const replaceFontTables = (
+  font: ArrayBuffer,
+  changes: Record<string, Uint8Array | undefined>
+) => withFontTables(new Uint8Array(font, 0, 4), font, changes)
+
+const inflate = async (woff: ArrayBuffer, offset: number, length: number) =>
+  new Uint8Array(
+    await new Response(
+      new Blob([new Uint8Array(woff, offset, length)])
+        .stream()
+        .pipeThrough(new DecompressionStream('deflate'))
+    ).arrayBuffer()
+  )
+
+const WOFF_HEADER_SIZE = 44
+const WOFF_RECORD_SIZE = 20
+
+export const unpackWoff = async (woff: ArrayBuffer) => {
+  const view = new DataView(woff)
+  const tables = await Promise.all(
+    Array.from({ length: view.getUint16(12) }, async (_, index) => {
+      const at = WOFF_HEADER_SIZE + index * WOFF_RECORD_SIZE
+      const offset = view.getUint32(at + 4)
+      const length = view.getUint32(at + 8)
+      return [
+        String.fromCharCode(...new Uint8Array(woff, at, 4)),
+        length < view.getUint32(at + 12)
+          ? await inflate(woff, offset, length)
+          : new Uint8Array(woff, offset, length),
+      ] as const
+    })
+  )
+  const byTag = new Map(tables)
+  // Our own files said TrueType whatever they had.
+  const signature = byTag.has('CFF ')
+    ? new TextEncoder().encode('OTTO')
+    : new Uint8Array(woff, 4, 4)
+  return makeFont(signature, byTag)
 }

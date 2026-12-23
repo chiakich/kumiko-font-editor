@@ -9,7 +9,11 @@ import {
 } from '@chakra-ui/react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
+import {
+  isInterpolatedGlyphLocation,
+  toDesignAxes,
+  toUserValue,
+} from '@/font/designspaceLocation'
 import { useStore } from '@/store'
 import {
   formatAxisDisplayValue,
@@ -34,7 +38,7 @@ export function DesignspaceLocationControl() {
     (state) => state.setDesignspaceScrubbing
   )
 
-  const axisList = useMemo(() => axes ?? [], [axes])
+  const axisList = useMemo(() => toDesignAxes(axes ?? []), [axes])
   const sourceCount = Object.keys(sources ?? {}).length
 
   if (axisList.length === 0 || sourceCount <= 1) {
@@ -70,11 +74,12 @@ export function DesignspaceLocationControl() {
             </Badge>
           ) : null}
         </HStack>
-        {axisList.map((axis) => {
+        {axisList.map((axis, index) => {
           const sourceMarkers = getAxisSourceMarkers(axis, sources)
           const value = getAxisValue(axis, editLocation)
-          const formattedValue = formatAxisDisplayValue(axis, value)
-          const preciseValue = String(value)
+          const userValue = toUserValue(axes![index], value)
+          const formattedValue = formatAxisDisplayValue(axes![index], userValue)
+          const preciseValue = String(userValue)
           const hasActiveMarker = sourceMarkers.some((marker) =>
             isAxisMarkerActive(axis, marker.value, value)
           )

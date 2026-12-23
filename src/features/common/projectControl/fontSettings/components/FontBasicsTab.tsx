@@ -18,9 +18,12 @@ import type { FontAxis } from '@/domain'
 import { NumberField } from '@/features/common/projectControl/fontSettings/components/fields'
 import { LocalizedNamesEditor } from '@/features/common/projectControl/fontSettings/components/LocalizedNamesEditor'
 import {
+  getNextAxis,
+  makeId,
   parseNumber,
   toArrayDraftValue,
   toDraftValue,
+  type AxisDraft,
   type FontInfoDraft,
   type OpenTypeDraft,
 } from '@/features/common/projectControl/fontSettings/utils/model'
@@ -42,14 +45,14 @@ const parseAxisValues = (value: string) => {
 }
 
 interface FontBasicsTabProps {
-  axes: FontAxis[]
+  axes: AxisDraft[]
   customParametersText: string
   generalDraft: FontInfoDraft
   mappingsText: string
   openTypeDraft: OpenTypeDraft
   unitsPerEm: string
   localizedNames: Record<string, Record<string, string>>
-  onAxesChange: (axes: FontAxis[]) => void
+  onAxesChange: (axes: AxisDraft[]) => void
   onCustomParametersTextChange: (value: string) => void
   onGeneralDraftChange: (draft: FontInfoDraft) => void
   onMappingsTextChange: (value: string) => void
@@ -145,14 +148,7 @@ export function FontBasicsTab({
             onClick={() =>
               onAxesChange([
                 ...axes,
-                {
-                  name: 'weight',
-                  label: t('projectControl.weight'),
-                  tag: 'wght',
-                  minValue: 100,
-                  defaultValue: 400,
-                  maxValue: 900,
-                },
+                { ...getNextAxis(axes), draftId: makeId('axis') },
               ])
             }
           >
@@ -161,7 +157,7 @@ export function FontBasicsTab({
         </HStack>
         <Stack gap={3}>
           {axes.map((axis, index) => (
-            <Box key={`${axis.name}-${index}`} borderWidth="1px" p={3}>
+            <Box key={axis.draftId} borderWidth="1px" p={3}>
               <SimpleGrid columns={{ base: 1, lg: 7 }} gap={3}>
                 <Field.Root>
                   <Field.Label textStyle="label">

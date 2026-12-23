@@ -17,8 +17,9 @@ import type {
 } from '@/lib/github/sync/types'
 import {
   deleteKumikoGlyphRecordBatch,
-  listKumikoGlyphExportScanForProject,
+  listKumikoGlyphIds,
   loadKumikoProjectRecord,
+  listKumikoGlyphExportScanForProject,
   loadKumikoGlyphRecords,
   makeKumikoGlyphKey,
   saveKumikoGlyphRecordBatch,
@@ -43,8 +44,29 @@ import {
   designspaceToFontAxes,
   parseDesignspace,
 } from '@/lib/fontFormats/designspace'
+import {
+  readProjectDesignspace,
+  withAxisNames,
+} from '@/lib/fontFormats/designspaceAxisNames'
+import {
+  describeAxes,
+  findRenamedAxes,
+  renameLayerAxes,
+  type RenamedAxes,
+} from '@/font/renameAxes'
+import { describeSubstitutions } from '@/lib/fontFormats/bracketAlternates'
+import {
+  findProjectSubstitutes,
+  findSubstitutes,
+} from '@/lib/fontFormats/designspaceSubstitutes'
+import type { UfoGlyphRecord } from '@/lib/fontFormats/ufoTypes'
 import { buildKerningGroupMaps } from '@/lib/kerning/resolveKerning'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
+import {
+  pullFontInfos,
+  pullKerningGroups,
+  type PulledFile,
+} from '@/lib/github/sync/pulledMasters'
 import { changeDraftsForProject, sameGitTarget } from '@/lib/git/collaboration'
 import type { GlyphLayerData, KerningPair } from '@/domain'
 import {
@@ -52,16 +74,22 @@ import {
   kumikoGlyphRecordToGlyphData,
 } from '@/lib/project/kumikoFontDataAdapter'
 import {
+  buildMergedUfoFontInfo,
+  getDefaultUfoSource,
   getSourceUfoId,
   getUfoSource,
+  isBraceUfo,
+  type KumikoProjectUfoSource,
   listDesignspaceMasters,
   listProjectUfoSources,
   resolvePulledLayerId,
-  type KumikoProjectUfoSource,
 } from '@/lib/github/sync/ufoExportSources'
 import { refreshCompositeMetrics } from '@/lib/github/sync/compositeMetrics'
 import { buildMetadata } from '@/lib/github/sync/ufoExportManifest'
-import { ufoGlyphToGlyphData } from '@/lib/github/sync/ufoGlyphRecords'
+import {
+  rebuildBracketLayers,
+  ufoGlyphToGlyphData,
+} from '@/lib/github/sync/ufoGlyphRecords'
 
 export interface ApplyRemoteResult {
   appliedCount: number
@@ -81,6 +109,8 @@ const isOtherDraftActive = (
     )
   )
 }
+
+type Plist = Record<string, unknown>
 
 // Each file only speaks for the fields it stores. Taking them all because one
 // file moved would overwrite unsent local edits to the others.
@@ -134,10 +164,9 @@ const pickPulledFontFields = (input: {
 // only one of the two files has to keep the other side's references resolving.
 const makeKerningLinker = (
   project: KumikoProjectRecord,
-  groupsExtra: Record<string, unknown> | null | undefined,
+  keyById: Map<string, string>,
   tookGroups: boolean
 ) => {
-  const keyById = ufoKerningGroupKeys(project.kerningGroups, groupsExtra)
   const idByKey = new Map([...keyById].map(([id, key]) => [key, id]))
   const { groupByReference } = buildKerningGroupMaps(project.kerningGroups)
   return {
@@ -160,6 +189,19 @@ const REMOVABLE_FONT_FILES = new Set([
   'groups.plist',
   'kerning.plist',
 ])
+
+const loadGlyphsNamingAxes = async (
+  projectId: string,
+  renamedAxes: RenamedAxes
+) => {
+  if (Object.keys(renamedAxes).length === 0) return []
+  const { specialLayers } = await listKumikoGlyphExportScanForProject(projectId)
+  return loadKumikoGlyphRecords(
+    [...new Set(specialLayers.map(({ glyphId }) => glyphId))].map((glyphId) =>
+      makeKumikoGlyphKey(projectId, glyphId)
+    )
+  )
+}
 
 const pickPulledDesignspaceFields = (
   project: KumikoProjectRecord,
@@ -191,8 +233,9 @@ const pickPulledDesignspaceFields = (
   const locationById = new Map(
     listDesignspaceMasters({
       ...project,
+      axes: designspaceToFontAxes(next),
       sourceData: { ...project.sourceData, ufo: { ...ufo, designspace: next } },
-    }).map(({ sourceId, source }) => [sourceId, source.location])
+    }).map(({ sourceId, location }) => [sourceId, location])
   )
   return {
     project: {
@@ -264,6 +307,8 @@ export const applyKumikoRemoteSnapshot = async (input: {
   completeProject?: (
     project: KumikoProjectRecord
   ) => Promise<KumikoProjectRecord>
+  // Both sides before the pull. Left out where the remote replaces everything.
+  formerUfos?: { base: ParsedUfoFolder[]; head: ParsedUfoFolder[] }
   // Runs once everything has parsed, right before canonical records change.
   beforeWrite?: () => Promise<unknown>
 }): Promise<ApplyRemoteResult> => {
@@ -275,7 +320,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   const project =
     (await input.completeProject?.(storedProject)) ?? storedProject
   const ufoSources = listProjectUfoSources(project)
-  const primarySource = ufoSources[0]
+  const primarySource = getDefaultUfoSource(project, ufoSources)
   if (!primarySource) {
     throw new Error('專案沒有可同步的 UFO 來源')
   }
@@ -383,6 +428,13 @@ export const applyKumikoRemoteSnapshot = async (input: {
     )
   }
 
+  const projectGlyphIds = await listKumikoGlyphIds(input.projectId)
+  const substitutes = findProjectSubstitutes(
+    project,
+    projectGlyphIds,
+    input.remoteDesignspace ?? null
+  )
+
   // Null clears the background: deleting that file does not delete the glyph.
   const setBackground = (
     source: KumikoProjectUfoSource,
@@ -470,7 +522,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   const hasDropped = (glyphName: string, source: KumikoProjectUfoSource) =>
     droppedBy.get(glyphName)?.has(source.ufoId) ||
     // Upstream may not have an added master yet, nor all glyphs in it.
-    (source.isAddedMaster &&
+    ((source.isAddedMaster || isBraceUfo(source)) &&
       (!(glyphName in source.contents) || !isUpstream(source)))
   const countRemoteDeleted = (
     glyphName: string,
@@ -508,6 +560,11 @@ export const applyKumikoRemoteSnapshot = async (input: {
     })
   )
 
+  const pulledSubstitutes = new Map<
+    string,
+    { record: UfoGlyphRecord; text: string } | null
+  >()
+
   const takeRemoteEntry = async (
     source: KumikoProjectUfoSource,
     fileName: string
@@ -531,6 +588,23 @@ export const applyKumikoRemoteSnapshot = async (input: {
         deletedIds.add(name)
       }
     }
+    if (substitutes.isSubstitute(parsedGlyph.glyphName)) {
+      const record = {
+        ...parsedGlyph,
+        projectId: input.projectId,
+        ufoId: source.ufoId,
+        layerId: defaultLayer.layerId,
+        dirty: false,
+        dirtyIndex: 0 as const,
+        updatedAt: timestamp,
+      }
+      pulledSubstitutes.set(`${source.ufoId}/${parsedGlyph.glyphName}`, {
+        record,
+        text,
+      })
+      nextContentsByUfoId.get(source.ufoId)![parsedGlyph.glyphName] = fileName
+      return true
+    }
     const sourceHash = hashString(text)
     const remoteBlobSha = await gitBlobShaFromText(text)
     const existing =
@@ -538,7 +612,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
       existingById.get(parsedGlyph.glyphName)
     const names = productionNamesByUfoId.get(source.ufoId)
     const glyphData = ufoGlyphToGlyphData({
-      project,
+      project: pulledProject,
       activeUfoId: source.ufoId,
       record: {
         ...parsedGlyph,
@@ -603,6 +677,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
     )
   }
   const takenFontPaths = new Set<string>()
+  const keptFontPaths = new Set<string>()
 
   const fontLevelEntries = input.report.entries.filter(
     (entry) => entry.kind === 'font'
@@ -622,6 +697,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
           (resolutions[entry.path] === 'keepLocal' &&
             entry.fileName === 'lib.plist')))
     if (entry.status === 'conflict' && resolutions[entry.path] === undefined) {
+      keptFontPaths.add(entry.path)
       remainingConflicts += 1
       continue
     }
@@ -631,6 +707,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
       resolutions[entry.path] === 'keepLocal'
     ) {
       // Re-baseline so the next report compares against what the remote holds.
+      keptFontPaths.add(entry.path)
       if (entry.remoteSha) {
         appliedFontLevelShas[entry.path] = entry.remoteSha
       }
@@ -665,6 +742,36 @@ export const applyKumikoRemoteSnapshot = async (input: {
     takenFontPaths.has(project.sourceData?.ufo?.designspacePath ?? '')
       ? pickPulledDesignspaceFields(project, input.remoteDesignspace)
       : null
+  const pulledProject: KumikoProjectRecord = designspaceFields
+    ? {
+        ...project,
+        ...designspaceFields.project,
+        sourceData: {
+          ...project.sourceData,
+          ufo: { ...project.sourceData?.ufo, ...designspaceFields.ufo },
+        },
+      }
+    : project
+  const renamedAxes = findRenamedAxes(
+    describeAxes(project.axes),
+    describeAxes(pulledProject.axes)
+  )
+  const formerRules =
+    withAxisNames(
+      readProjectDesignspace(project) ?? { axes: [], sources: [] },
+      describeAxes(pulledProject.axes)
+    ).rules ?? []
+  for (const record of await loadGlyphsNamingAxes(
+    input.projectId,
+    renamedAxes
+  )) {
+    const renamed = {
+      ...record,
+      layers: renameLayerAxes(record.layers, renamedAxes),
+      updatedAt: timestamp,
+    }
+    recordsToSave.set(record.glyphId, renamed)
+  }
 
   // Backgrounds attach to their glyph, so the glyph itself has to land first.
   const glyphEntries = input.report.entries
@@ -691,7 +798,31 @@ export const applyKumikoRemoteSnapshot = async (input: {
   const takenBackgrounds: Array<
     Pick<(typeof glyphEntries)[number], 'entry' | 'source'>
   > = []
+  const removeSubstitute = (
+    source: KumikoProjectUfoSource,
+    fileName: string
+  ) => {
+    for (const name of namesByUfoId.get(source.ufoId)?.get(fileName) ?? []) {
+      const contents = nextContentsByUfoId.get(source.ufoId)
+      // It may already have arrived in another file.
+      if (substitutes.isSubstitute(name) && contents?.[name] === fileName) {
+        pulledSubstitutes.set(`${source.ufoId}/${name}`, null)
+        delete contents[name]
+      }
+    }
+  }
   for (const { entry, source, isBackground } of glyphEntries) {
+    if (
+      entry.substitute &&
+      entry.remoteSha === null &&
+      (entry.status === 'remoteDeleted' ||
+        (entry.status === 'conflict' &&
+          resolutions[entry.path] === 'takeRemote'))
+    ) {
+      removeSubstitute(source, entry.fileName)
+      appliedCount += 1
+      continue
+    }
     if (isBackground) {
       const isConflict = entry.status === 'conflict'
       const resolution = resolutions[entry.path]
@@ -790,6 +921,86 @@ export const applyKumikoRemoteSnapshot = async (input: {
   for (const glyphId of arrivedIds) {
     deletedIds.delete(glyphId)
   }
+  // Rules and substitutes only show in the bracket layers of their glyph.
+  const nextDesignspace = designspaceFields?.ufo.designspace
+  const nextRules = nextDesignspace
+    ? (nextDesignspace.rules ?? [])
+    : formerRules
+  const axes = (designspaceFields?.project.axes ?? project.axes)?.axes ?? []
+  const describeOwnRules = (rules: typeof nextRules, glyphId: string) =>
+    describeSubstitutions(
+      rules.map((rule) => ({
+        ...rule,
+        substitutions: rule.substitutions.filter(
+          ({ name }) => name === glyphId
+        ),
+      })),
+      axes
+    )
+  const rebuiltIds = [
+    ...new Set(
+      substitutes.names.flatMap((name) => {
+        const isPulled = ufoSources.some(({ ufoId }) =>
+          pulledSubstitutes.has(`${ufoId}/${name}`)
+        )
+        return substitutes
+          .ownersOf(name)
+          .filter(
+            (glyphId) =>
+              (projectGlyphIds.has(glyphId) || arrivedIds.has(glyphId)) &&
+              !deletedIds.has(glyphId) &&
+              (isPulled ||
+                describeOwnRules(formerRules, glyphId) !==
+                  describeOwnRules(nextRules, glyphId))
+          )
+      })
+    ),
+  ]
+  const storedOwners = await loadKumikoGlyphRecords(
+    rebuiltIds.map((glyphId) => makeKumikoGlyphKey(input.projectId, glyphId))
+  )
+  const storedOwnerById = new Map(
+    storedOwners.map((record) => [record.glyphId, record])
+  )
+  for (const glyphId of rebuiltIds) {
+    const existing = recordsToSave.get(glyphId) ?? storedOwnerById.get(glyphId)
+    if (!existing) continue
+    const isEdited =
+      existing.syncDirty === 1 || glyphsWithLocalEdits.has(glyphId)
+    const record = glyphDataToKumikoGlyphRecord({
+      projectId: input.projectId,
+      glyph: rebuildBracketLayers({
+        project,
+        glyph: kumikoGlyphRecordToGlyphData(existing),
+        isEdited,
+        formerRules,
+        rules: nextRules,
+        axes,
+        pulled: pulledSubstitutes,
+      }),
+      updatedAt: timestamp,
+      exportDirty: existing.exportDirty === 1,
+      syncDirty: isEdited,
+      projectOutlineType: project.settings?.outlineType,
+    })
+    recordsToSave.set(glyphId, {
+      ...record,
+      exportedDigest: existing.exportedDigest,
+      syncedDigest: existing.syncedDigest,
+      sourceData: existing.sourceData,
+    })
+  }
+  // A glyph that no rule substitutes in any more is not one of ours to remove.
+  if (nextDesignspace) {
+    const kept = findSubstitutes(nextRules, (name) => projectGlyphIds.has(name))
+    for (const name of substitutes.names) {
+      if (kept.isSubstitute(name)) continue
+      for (const contents of nextContentsByUfoId.values()) {
+        delete contents[name]
+      }
+    }
+  }
+
   // An added master that upstream does not have still has to drop its file.
   const ownUfoIds = new Set(
     ufoSources.flatMap((source) =>
@@ -898,12 +1109,59 @@ export const applyKumikoRemoteSnapshot = async (input: {
 
   // Remote kerning.plist changes on non-default UFOs land in the per-master
   // pair sets, so the next push round-trips them instead of clobbering.
-  const tookGroups = takenFontFiles.has('groups.plist')
-  const links = makeKerningLinker(
-    project,
-    primarySource.groupsExtra,
-    tookGroups
+  const masters = [
+    primarySource,
+    ...ufoSources.filter((source) => source !== primarySource),
+  ]
+  const tookAny = (fileName: string) =>
+    ufoSources.some(({ ufoId }) => tookFile(ufoId, fileName))
+  const describePulledFile = (
+    { ufoId, relativePath }: KumikoProjectUfoSource,
+    fileName: 'fontinfo.plist' | 'groups.plist'
+  ): PulledFile => {
+    const textIn = (ufos: ParsedUfoFolder[]) =>
+      ufos.find((ufo) => ufo.relativePath === relativePath)?.files[fileName]
+    const parse = (text: string | undefined) =>
+      text ? (parseXmlPlist(text) as Plist) : {}
+    const isTaken = tookFile(ufoId, fileName)
+    const remote = textIn(parsedUfos)
+    if (!input.formerUfos) {
+      return { isTaken, base: null, head: {}, next: parse(remote) }
+    }
+    const base = textIn(input.formerUfos.base)
+    const head = textIn(input.formerUfos.head)
+    // What was sent from here and is not merged yet stays in the file.
+    const isOurs =
+      !isTaken &&
+      (remote === base || keptFontPaths.has(`${relativePath}/${fileName}`))
+    return {
+      isTaken,
+      base: parse(base),
+      head: parse(head),
+      next: parse(isOurs ? head : remote),
+    }
+  }
+  const tookGroups = tookAny('groups.plist')
+  const keyById = ufoKerningGroupKeys(
+    project.kerningGroups,
+    primarySource.groupsExtra
   )
+  const links = makeKerningLinker(project, keyById, tookGroups)
+  const nextFontInfos = tookAny('fontinfo.plist')
+    ? pullFontInfos(
+        masters.map((source) => ({
+          ...describePulledFile(source, 'fontinfo.plist'),
+          ufoId: source.ufoId,
+          former: source.fontinfoExtra ?? {},
+          isAddedMaster: source.isAddedMaster,
+        })),
+        buildMergedUfoFontInfo(
+          project,
+          primarySource,
+          project.title || project.projectId
+        )
+      )
+    : null
   const keptByMaster = (
     pairsByMaster: Record<string, KerningPair[]> | null | undefined
   ) =>
@@ -964,8 +1222,16 @@ export const applyKumikoRemoteSnapshot = async (input: {
           takenFiles: takenFontFiles,
         })
       : {}),
-    ...(remoteFontData && tookGroups
-      ? { kerningGroups: remoteFontData.kerningGroups }
+    ...(tookGroups
+      ? {
+          kerningGroups: pullKerningGroups(
+            masters.map((source) => describePulledFile(source, 'groups.plist')),
+            (project.kerningGroups ?? []).map((group) => ({
+              ...group,
+              id: keyById.get(group.id)!,
+            }))
+          ),
+        }
       : {}),
     kerningPairs:
       remoteFontData && takenFontFiles.has('kerning.plist')
@@ -1004,13 +1270,13 @@ export const applyKumikoRemoteSnapshot = async (input: {
                     ? nextBackgroundsByUfoId.get(ufo.ufoId)
                     : undefined,
                 glyphOrder: nextGlyphOrder,
+                ...(nextFontInfos && {
+                  fontinfoExtra: nextFontInfos.get(ufo.ufoId),
+                }),
                 ...(remoteMetadata
                   ? {
                       ...(tookFile(ufo.ufoId, 'metainfo.plist')
                         ? { metainfo: remoteMetadata.metainfo }
-                        : {}),
-                      ...(tookFile(ufo.ufoId, 'fontinfo.plist')
-                        ? { fontinfoExtra: remoteMetadata.fontinfo }
                         : {}),
                       ...(tookFile(ufo.ufoId, 'lib.plist')
                         ? { libExtra: remoteMetadata.lib }

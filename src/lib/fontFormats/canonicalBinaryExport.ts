@@ -17,16 +17,30 @@ import {
   exportGlyphListAsBinary,
   type BinaryFontExportFormat,
 } from '@/lib/fontFormats/fontBinaryFormat'
+import {
+  copyStyleClasses,
+  getWeightClassByName,
+  getWeightName,
+  type ExportStyle,
+} from '@/lib/fontFormats/fontInfoTables'
+import { isSetVertically } from '@/lib/fontFormats/verticalMetrics'
 import { buildVariableFontWithFontTools } from '@/lib/fontFormats/variableFontExportWorkerClient'
 import {
   serializeDesignspace,
   type DesignspaceAxisLabelOut,
-  type DesignspaceRule,
 } from '@/lib/fontFormats/designspace'
+import {
+  listBracketAlternates,
+  type BracketAlternate,
+} from '@/lib/fontFormats/bracketAlternates'
 import {
   getDefaultMasterId,
   getOrderedGlyphLayers,
+  locationKey,
   locationsMatch,
+  toDesignAxes,
+  toUserValue,
+  withMapEnds,
   withFirstMasterLayer,
 } from '@/font/designspaceLocation'
 import {
@@ -126,6 +140,87 @@ const loadExportFontData = (
     : fontData
 }
 
+const getWeightAtLocation = (
+  axes: FontAxes | undefined,
+  location: Record<string, number>
+) => {
+  const axis = axes?.axes.find(({ tag }) => tag === 'wght')
+  const weight =
+    axis &&
+    (axis.name in location
+      ? toUserValue(axis, location[axis.name])
+      : axis.defaultValue)
+  // Some fonts measure this axis in units of their own.
+  return weight && weight >= 100 && weight <= 1000
+    ? Math.round(weight)
+    : undefined
+}
+
+const getInstanceStyle = (
+  { axes }: Pick<FontData, 'axes'>,
+  instance: FontExportInstance
+): ExportStyle => {
+  const styleName = instance.styleName || instance.name
+  return {
+    familyName: instance.familyName,
+    styleName,
+    weightClass:
+      instance.weightClass ??
+      getWeightClassByName(styleName) ??
+      getWeightAtLocation(axes, instance.location),
+    widthClass: instance.widthClass,
+    italicAngle: instance.italicAngle,
+    isBold: instance.isBold,
+    isItalic: instance.isItalic,
+  }
+}
+
+const STYLE_WORD =
+  /^(?:(?:extra|ultra|semi|demi|thin|light|normal|regular|medium|bold|black|heavy|condensed|narrow|expanded|extended|italic|oblique)+|w[1-9]|標準體?|标准体?|粗體|粗体)$/i
+
+const getSourceStyle = (
+  { axes, fontInfo }: Pick<FontData, 'axes' | 'fontInfo'>,
+  source: FontSource
+): ExportStyle => {
+  const { familyName = '', localizedNames, customData } = fontInfo ?? {}
+  if (localizedNames?.preferredSubfamily ?? localizedNames?.fontSubfamily) {
+    return {}
+  }
+  const words = (
+    source.name.startsWith(familyName)
+      ? source.name.slice(familyName.length)
+      : source.name
+  )
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+  // "NotoSansTC-Light" has a style at the end; "Default" and "Master 1" do not.
+  const name = words
+    .slice(words.findLastIndex((word) => !STYLE_WORD.test(word)) + 1)
+    .join(' ')
+  const weightClass =
+    (customData?.openTypeOS2WeightClass as number | undefined) ??
+    getWeightClassByName(name) ??
+    getWeightAtLocation(axes, source.location) ??
+    name.split(' ').map(getWeightClassByName).find(Boolean)
+  return {
+    styleName: name || (weightClass && getWeightName(weightClass)) || undefined,
+    weightClass,
+  }
+}
+
+const getDefaultStyle = (
+  fontData: Pick<FontData, 'axes' | 'exportInstances' | 'fontInfo' | 'sources'>
+): ExportStyle => {
+  const axes = fontData.axes?.axes ?? []
+  const isAtDefault = ({ location }: { location: Record<string, number> }) =>
+    locationsMatch(location, {}, axes)
+  const instance =
+    axes.length > 0 && fontData.exportInstances?.find(isAtDefault)
+  if (instance) return getInstanceStyle(fontData, instance)
+  const source = Object.values(fontData.sources ?? {}).find(isAtDefault)
+  return source ? getSourceStyle(fontData, source) : {}
+}
+
 export const exportCanonicalProjectAsBinary = async (
   input: {
     projectId: string
@@ -152,6 +247,7 @@ export const exportCanonicalProjectAsBinary = async (
   const defaultMasterId = getDefaultMasterId(fontData, glyphs)
 
   return exportGlyphListAsBinary({
+    ...getDefaultStyle(fontData),
     fontData: {
       ...fontData,
       kerningPairs: getMasterKerningPairs(fontData, defaultMasterId),
@@ -228,40 +324,25 @@ export const exportCanonicalProjectInstanceAsBinary = async (
     },
     glyphs: baked.glyphs,
     format: input.format,
-    familyName: instance.familyName,
-    styleName: instance.styleName || instance.name,
-    weightClass: instance.weightClass,
-    widthClass: instance.widthClass,
-    italicAngle: instance.italicAngle,
-    fsSelection: styleLinkingFsSelection(instance),
+    ...getInstanceStyle(fontData, instance),
   })
 }
 
 const blobToArrayBuffer = (blob: Blob) => blob.arrayBuffer()
 
-// OS/2.fsSelection bits. Returns undefined when no style linking is set so the
-// binary exporter falls back to deriving bits from weightClass/italicAngle.
-const FS_SELECTION_ITALIC = 0x01
-const FS_SELECTION_BOLD = 0x20
-const FS_SELECTION_REGULAR = 0x40
-const styleLinkingFsSelection = (
-  instance: Pick<FontExportInstance, 'isBold' | 'isItalic'>
-): number | undefined => {
-  if (!instance.isBold && !instance.isItalic) {
-    return undefined
-  }
-  let selection = 0
-  if (instance.isBold) selection |= FS_SELECTION_BOLD
-  if (instance.isItalic) selection |= FS_SELECTION_ITALIC
-  return selection === 0 ? FS_SELECTION_REGULAR : selection
-}
+// varLib wants a map that begins and ends with the axis.
+const fitMapToAxis = (axis: FontAxis): FontAxis =>
+  axis.values?.length
+    ? axis
+    : {
+        ...axis,
+        mapping: withMapEnds(axis).mapping?.filter(
+          ([user]) => user >= axis.minValue && user <= axis.maxValue
+        ),
+      }
 
-// Pass axes through unchanged: discrete `values` are now serialized as a
-// designspaceLib-compatible `values` attribute so varLib treats the axis as
-// discrete instead of interpolating undesigned in-between locations.
-const getVariableBuildAxes = (
-  axes: ReturnType<typeof kumikoRecordsToFontData>['axes']
-) => axes
+const getVariableBuildAxes = (axes: FontAxes | undefined) =>
+  axes && { ...axes, axes: axes.axes.map(fitMapToAxis) }
 
 interface VariableMasterSource {
   id: string
@@ -350,8 +431,11 @@ export const deriveStatAxisLabels = (
   instances: FontExportInstance[]
 ): Record<string, DesignspaceAxisLabelOut[]> => {
   const result: Record<string, DesignspaceAxisLabelOut[]> = {}
+  // Labels are for the user, unlike locations.
   const axisValue = (instance: FontExportInstance, axis: FontAxis) =>
-    instance.location[axis.name] ?? axis.defaultValue
+    axis.name in instance.location
+      ? toUserValue(axis, instance.location[axis.name])
+      : axis.defaultValue
   const isDefaultOn = (instance: FontExportInstance, axis: FontAxis) =>
     Math.abs(axisValue(instance, axis) - axis.defaultValue) <=
     STAT_LOCATION_TOLERANCE
@@ -404,7 +488,7 @@ export const getVariableBuildExportInstances = (
   axes: FontAxes | undefined,
   instances: FontExportInstance[] = []
 ) => {
-  const axisEntries = axes?.axes ?? []
+  const axisEntries = toDesignAxes(axes?.axes ?? [])
   return instances.filter(
     (instance) =>
       instance.export !== false &&
@@ -429,108 +513,38 @@ const formatVariableMasterBakeError = (
 ) =>
   `無法匯出 Variable OTF：source「${source.name}」${formatBakeProblemPreview(errors)}`
 
-interface BracketLayerSource {
-  glyph: GlyphData
-  layer: GlyphLayerData
-  substituteName: string
-}
-
-const locationKey = (
-  location: Record<string, number>,
-  axes: FontAxis[]
-): string =>
-  axes
-    .map((axis) => `${axis.name}:${location[axis.name] ?? axis.defaultValue}`)
-    .join('|')
-
-const sanitizeGlyphNamePart = (value: string) =>
-  Array.from(value.trim() || 'layer', (char) =>
-    char.charCodeAt(0) < 32 || /[\s<>:"/\\|?*]/.test(char) ? '_' : char
-  ).join('')
-
-const makeBracketSubstituteGlyphName = (glyphId: string, layerId: string) =>
-  `${glyphId}.bracket.${sanitizeGlyphNamePart(layerId)}`
-
-const getBracketLayerSources = (glyphs: GlyphData[]): BracketLayerSource[] =>
-  glyphs.flatMap((glyph) =>
-    getOrderedGlyphLayers(glyph)
-      .filter(
-        (layer) =>
-          layer.type === 'bracket' &&
-          layer.bracketAxisRules &&
-          Object.keys(layer.bracketAxisRules).length > 0
-      )
-      .map((layer) => ({
-        glyph,
-        layer,
-        substituteName: makeBracketSubstituteGlyphName(glyph.id, layer.id),
-      }))
-  )
-
-const makeBracketRules = (
-  bracketLayers: BracketLayerSource[]
-): DesignspaceRule[] =>
-  bracketLayers.map(({ glyph, layer, substituteName }) => ({
-    name: `${glyph.id}.${layer.id}`,
-    conditions: Object.fromEntries(
-      Object.entries(layer.bracketAxisRules ?? {}).map(([axis, rule]) => [
-        axis,
-        {
-          ...(rule.min !== undefined ? { minimum: rule.min } : {}),
-          ...(rule.max !== undefined ? { maximum: rule.max } : {}),
-        },
-      ])
-    ),
-    substitutions: [
-      {
-        name: glyph.id,
-        with: substituteName,
-      },
-    ],
-  }))
-
-const cloneBracketLayerAsMaster = (
-  layer: GlyphLayerData,
-  layerId: string
-): GlyphLayerData => ({
-  ...structuredClone(layer),
-  id: layerId,
-  name: layer.name || layerId,
-  type: 'master',
-  associatedMasterId: layerId,
-})
-
-const makeBracketAlternateGlyphs = (
-  bracketLayers: BracketLayerSource[]
-): GlyphData[] =>
-  bracketLayers.map(({ glyph, layer, substituteName }) => {
-    const layerId = 'public.default'
-    return {
-      ...structuredClone(glyph),
-      id: substituteName,
-      name: substituteName,
-      displayName: substituteName,
-      unicodes: [],
-      activeLayerId: layerId,
-      layerOrder: [layerId],
-      layers: {
-        [layerId]: cloneBracketLayerAsMaster(layer, layerId),
-      },
+const makeBracketAlternateGlyph = (
+  glyph: GlyphData,
+  { name, layerByMasterId }: BracketAlternate
+): GlyphData => {
+  const layers: Record<string, GlyphLayerData> = {}
+  for (const [id, layer] of layerByMasterId) {
+    if (layer) {
+      layers[id] = { ...layer, id, type: 'master', associatedMasterId: id }
     }
-  })
+  }
+  const layerOrder = Object.keys(layers)
+  return {
+    ...glyph,
+    id: name,
+    name,
+    displayName: name,
+    unicodes: [],
+    activeLayerId: layerOrder[0],
+    layerOrder,
+    layers,
+  }
+}
 
 // Every master gets the same pairs, which is what varLib can merge.
 const listMasterKerning = (
   fontData: FontData,
   sources: VariableMasterSource[],
-  bracketLayers: BracketLayerSource[]
+  bracketAlternates: BracketAlternate[]
 ) => {
   const alternates = new Map<string, string[]>()
-  for (const { glyph, substituteName } of bracketLayers) {
-    alternates.set(glyph.id, [
-      ...(alternates.get(glyph.id) ?? []),
-      substituteName,
-    ])
+  for (const { glyphId, name } of bracketAlternates) {
+    alternates.set(glyphId, [...(alternates.get(glyphId) ?? []), name])
   }
   const listPairs = (orientation: KerningOrientation) => {
     const { kerningPairs = [] } = orientedKerning(fontData, orientation)
@@ -669,30 +683,41 @@ export const exportCanonicalProjectAsVariableOtf = async (
     glyphIds,
     input.batchSize
   )
-  const bracketLayerSources = getBracketLayerSources(glyphs)
-  const defaultLocation = Object.fromEntries(
-    axes.map((axis) => [axis.name, axis.defaultValue])
-  )
-  if (
-    !regularSources.some((source) =>
-      locationsMatch(source.location, defaultLocation, axes)
-    )
-  ) {
+  const isDefaultSource = (source: FontSource) =>
+    locationsMatch(source.location, {}, axes)
+  if (!regularSources.some(isDefaultSource)) {
     throw new Error('Variable OTF 匯出需要一個位於軸預設值的 default source。')
   }
   const variableSources = getVariableMasterSources(regularSources, glyphs, axes)
-  const bracketAlternateGlyphs = makeBracketAlternateGlyphs(bracketLayerSources)
-  const bracketRules = makeBracketRules(bracketLayerSources)
+  const masterIds = regularSources.map(({ id }) => id)
+  const usedAlternates = new Map<string, BracketAlternate>()
+  const exportedGlyphIds = new Set(glyphs.map(({ id }) => id))
+  const brackets = glyphs.map((glyph) => ({
+    glyph,
+    ...listBracketAlternates(glyph, masterIds, {
+      axes,
+      isGlyph: (name) => exportedGlyphIds.has(name),
+      usedAlternates,
+      isBuild: true,
+    }),
+  }))
+  const bracketAlternates = brackets.flatMap(({ alternates }) => alternates)
+  const glyphsWithAlternates = [
+    ...glyphs,
+    ...brackets.flatMap(({ glyph, alternates }) =>
+      alternates.map((alternate) => makeBracketAlternateGlyph(glyph, alternate))
+    ),
+  ]
   const masterKerning = listMasterKerning(
     fontData,
     variableSources,
-    bracketLayerSources
+    bracketAlternates
   )
   // Kerning can only vary when the masters have it, and the bracket rules of the
   // merged font would not survive another compile.
   const shouldCompileFeaturesBeforeVariableBuild =
     masterKerning.isVarying ||
-    (bracketLayerSources.length > 0 &&
+    (bracketAlternates.length > 0 &&
       (masterKerning.hasPairs ||
         Boolean(
           fontData.openTypeFeatures &&
@@ -701,6 +726,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
           )
         )))
   const familyName = fontData.fontInfo?.familyName || project.title || 'Kumiko'
+  const style = getDefaultStyle(fontData)
   const variableBuildMasterNames = makeVariableBuildMasterNames(
     familyName,
     variableSources
@@ -720,7 +746,7 @@ export const exportCanonicalProjectAsVariableOtf = async (
     const buildNames = variableBuildMasterNames[index]
     const baked = bakeStaticInstanceGlyphs({
       fontData,
-      glyphs,
+      glyphs: glyphsWithAlternates,
       instance: {
         id: `source-${source.id}`,
         name: source.name,
@@ -749,11 +775,17 @@ export const exportCanonicalProjectAsVariableOtf = async (
     }
   })
 
-  const incompatibleGlyphs = findIncompatibleMasterGlyphs(glyphs, bakedMasters)
+  const incompatibleGlyphs = findIncompatibleMasterGlyphs(
+    glyphsWithAlternates,
+    bakedMasters
+  )
   if (incompatibleGlyphs.length > 0) {
     throw new Error(formatIncompatibleMasterError(incompatibleGlyphs))
   }
 
+  const hasVerticalMetrics = bakedMasters.some((master) =>
+    isSetVertically(master.glyphs)
+  )
   const masters = await Promise.all(
     bakedMasters.map(async (master, index) => {
       const blob = await exportGlyphListAsBinary({
@@ -764,10 +796,11 @@ export const exportCanonicalProjectAsVariableOtf = async (
           ...(shouldCompileFeaturesBeforeVariableBuild &&
             masterKerning.pairs[index]),
         },
-        glyphs: [...master.glyphs, ...bracketAlternateGlyphs],
+        glyphs: master.glyphs,
         format: 'otf',
-        familyName: master.buildNames.familyName,
-        styleName: master.buildNames.styleName,
+        ...style,
+        familyName,
+        isSetVertically: hasVerticalMetrics,
       })
       return {
         fileName: master.fileName,
@@ -784,10 +817,13 @@ export const exportCanonicalProjectAsVariableOtf = async (
   const designspaceText = serializeDesignspace(
     getVariableBuildAxes(fontData.axes),
     masters.map((master) => master.source),
-    bracketRules,
+    brackets.flatMap(({ rules }) => rules),
     variableExportInstances,
     deriveStatAxisLabels(axes, variableExportInstances)
   )
+  const defaultIndex = regularSources.findIndex(isDefaultSource)
+  // The worker takes the buffers of the masters away.
+  const defaultMasterBuffer = masters[defaultIndex].fontBuffer.slice(0)
   const variableBuffer = await buildVariableFontWithFontTools(
     designspaceText,
     masters.map((master) => ({
@@ -800,10 +836,11 @@ export const exportCanonicalProjectAsVariableOtf = async (
       `無法建立 Variable OTF（fontTools varLib 合併失敗）：${detail}`
     )
   })
+  const styledBuffer = copyStyleClasses(defaultMasterBuffer, variableBuffer)
   const compiledBuffer = shouldCompileFeaturesBeforeVariableBuild
-    ? variableBuffer
+    ? styledBuffer
     : await compileManagedFontFeatures(
-        variableBuffer,
+        styledBuffer,
         fontData.openTypeFeatures,
         {
           kerningGroups: fontData.kerningGroups,

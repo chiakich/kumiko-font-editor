@@ -1,3 +1,5 @@
+// A path that does not exist fails the build.
+import woff2WasmUrl from '../../../node_modules/fonteditor-core/woff2/woff2.wasm?url'
 import opentype from 'opentype.js'
 import {
   compileManagedFontFeatures,
@@ -27,13 +29,35 @@ import {
 } from '@/domain/componentTransform'
 import type { ProjectSourceFormat } from '@/lib/project/projectFormats'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
-import { makeCmapTable, replaceFontTable } from '@/lib/fontFormats/cmapTable'
+import {
+  makeCmapTable,
+  replaceFontTables,
+  unpackWoff,
+} from '@/lib/fontFormats/cmapTable'
+import {
+  getDefaultVerticalOrigin,
+  getVerticalPlace,
+  isSetVertically,
+  makeVerticalTables,
+  readVerticalMetrics,
+} from '@/lib/fontFormats/verticalMetrics'
+import {
+  MAX_FONT_GLYPHS,
+  needsCidKeys,
+  toCidKeyedFont,
+  withoutGlyphNames,
+} from '@/lib/fontFormats/cidKeyedFont'
+import {
+  getExportStyleName,
+  getPostScriptStyleName,
+  makeInfoTables,
+  type ExportStyle,
+} from '@/lib/fontFormats/fontInfoTables'
+import {
+  makeTrueTypeOutline,
+  toTrueTypeFont,
+} from '@/lib/fontFormats/trueTypeOutlines'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
-
-const WOFF2_WASM_URL = new URL(
-  '../../node_modules/fonteditor-core/woff2/woff2.wasm',
-  import.meta.url
-).href
 
 export type BinaryFontExportFormat = 'ttf' | 'otf' | 'woff' | 'woff2'
 
@@ -52,7 +76,19 @@ const toExactArrayBuffer = (buffer: ArrayBuffer | Uint8Array) => {
 const ensureWoff2Ready = async () => {
   const fonteditorCore = await loadFontEditorCore()
   if (!fonteditorCore.woff2.isInited()) {
-    await fonteditorCore.woff2.init(WOFF2_WASM_URL)
+    // init() never settles without a real wasm file, and the host answers with
+    // its start page for a file that is missing.
+    const wasm = await fetch(woff2WasmUrl)
+      .then((response) => response.arrayBuffer())
+      .catch(() => null)
+    if (!wasm || !WebAssembly.validate(wasm)) {
+      throw new Error('無法載入 WOFF2 轉換程式，請確認網路連線後再試一次。')
+    }
+    const url = URL.createObjectURL(
+      new Blob([wasm], { type: 'application/wasm' })
+    )
+    await fonteditorCore.woff2.init(url)
+    URL.revokeObjectURL(url)
   }
   return fonteditorCore
 }
@@ -206,6 +242,61 @@ const mergeLocalizedNames = (nameRecords: OpenTypeNameTable) => {
   return merged
 }
 
+const readVendorId = (font: opentype.Font) => {
+  const { achVendID } = getOpenTypeOs2Table(font) ?? {}
+  return typeof achVendID === 'string'
+    ? achVendID.replace(/\0/g, '').trim() || undefined
+    : undefined
+}
+
+const listBits = (value: number) =>
+  Array.from({ length: 16 }, (_, bit) => bit).filter(
+    (bit) => value & (1 << bit)
+  )
+
+const readFontInfoNumbers = (font: opentype.Font): FontInfo['customData'] => {
+  const tables = font.tables as unknown as Record<
+    string,
+    Record<string, number | undefined> | undefined
+  >
+  const { hhea = {}, post = {}, os2 } = tables
+  if (!os2) return {}
+  const panose = os2.panose as unknown as number[] | undefined
+  const familyClass = (os2.sFamilyClass ?? 0) & 0xffff
+  // Bold, italic and regular follow from the style.
+  const selection = listBits(os2.fsSelection ?? 0).filter(
+    (bit) => ![0, 5, 6].includes(bit)
+  )
+  const isOwnLine =
+    hhea.ascender !== os2.sTypoAscender || hhea.descender !== os2.sTypoDescender
+  const numbers = {
+    openTypeOS2WeightClass: os2.usWeightClass || undefined,
+    openTypeOS2WidthClass: os2.usWidthClass || undefined,
+    openTypeOS2Type: listBits(os2.fsType ?? 0),
+    openTypeOS2Selection: selection.length > 0 ? selection : undefined,
+    openTypeOS2FamilyClass: familyClass
+      ? [familyClass >> 8, familyClass & 0xff]
+      : undefined,
+    openTypeOS2Panose: panose?.some(Boolean) ? panose : undefined,
+    openTypeOS2TypoLineGap: os2.sTypoLineGap || undefined,
+    openTypeOS2WinAscent: os2.usWinAscent || undefined,
+    openTypeOS2WinDescent: os2.usWinAscent ? os2.usWinDescent : undefined,
+    openTypeHheaAscender: isOwnLine ? hhea.ascender : undefined,
+    openTypeHheaDescender: isOwnLine ? hhea.descender : undefined,
+    openTypeHheaLineGap: hhea.lineGap || undefined,
+    postscriptUnderlinePosition: post.underlineThickness
+      ? post.underlinePosition
+      : undefined,
+    postscriptUnderlineThickness: post.underlineThickness || undefined,
+    italicAngle: post.italicAngle || undefined,
+  }
+  return Object.fromEntries(
+    Object.entries(numbers).filter(
+      (entry): entry is [string, number | number[]] => entry[1] !== undefined
+    )
+  )
+}
+
 const buildFontInfoFromOpenTypeFont = (font: opentype.Font): FontInfo => {
   const openTypeNameRecords = cloneNameRecords(font)
   const versionText = getLocalizedName(font, 'version')
@@ -229,9 +320,12 @@ const buildFontInfoFromOpenTypeFont = (font: opentype.Font): FontInfo => {
     versionMinor: versionMatch?.[2]
       ? Number.parseInt(versionMatch[2], 10)
       : undefined,
+    sampleText: getLocalizedName(font, 'sampleText'),
+    vendorID: readVendorId(font),
     localizedNames: mergeLocalizedNames(openTypeNameRecords),
     openTypeNameRecords,
     customData: {
+      ...readFontInfoNumbers(font),
       ...(versionText ? { openTypeNameVersion: versionText } : {}),
       ...(fullName ? { openTypeNameCompatibleFullName: fullName } : {}),
     },
@@ -257,6 +351,13 @@ const getGlyphXBounds = (glyph: opentype.Glyph) => {
     xMin: bounds.x1,
     xMax: bounds.x2,
   }
+}
+
+const getInkTop = (glyph: opentype.Glyph) => {
+  const { commands } = glyph.path as opentype.Path
+  return commands.length > 0
+    ? (glyph.yMax ?? glyph.getBoundingBox().y2)
+    : undefined
 }
 
 const buildGlyphMetrics = (glyph: opentype.Glyph, width: number) => {
@@ -465,20 +566,31 @@ const listImportedUnicodes = (glyph: opentype.Glyph) => {
     .flatMap((codePoint) => toUnicodeString(codePoint) ?? [])
 }
 
+// Files do not always have the extension of their format.
+const unpackFont = async (buffer: ArrayBuffer) => {
+  const signature = String.fromCharCode(...new Uint8Array(buffer.slice(0, 4)))
+  if (signature === 'wOF2') {
+    const fonteditorCore = await ensureWoff2Ready()
+    return toExactArrayBuffer(fonteditorCore.woff2tottf(buffer))
+  }
+  // opentype.js reads some files that the browser cannot unpack.
+  return signature === 'wOFF' ? unpackWoff(buffer).catch(() => buffer) : buffer
+}
+
 export const importBinaryFontFile = async (file: File) => {
   const ext = file.name.split('.').pop()?.toLowerCase()
   const rawBuffer = await file.arrayBuffer()
-  const buffer =
-    ext === 'woff2'
-      ? await (async () => {
-          const fonteditorCore = await ensureWoff2Ready()
-          return toExactArrayBuffer(fonteditorCore.woff2tottf(rawBuffer))
-        })()
-      : rawBuffer
+  const buffer = await unpackFont(rawBuffer)
   const font = opentype.parse(buffer)
   const glyphs: Record<string, GlyphData> = {}
   const glyphOrder: string[] = []
   const glyphIds = listGlyphIds(font)
+  const lineMetrics = buildLineMetricsFromOpenTypeFont(font)
+  const getVerticalMetrics = readVerticalMetrics(
+    buffer,
+    lineMetrics,
+    font.unitsPerEm
+  )
 
   for (let idx = 0; idx < font.glyphs.length; idx += 1) {
     const glyph = font.glyphs.get(idx)
@@ -486,6 +598,7 @@ export const importBinaryFontFile = async (file: File) => {
 
     const width = glyph.advanceWidth ?? font.unitsPerEm
     const metrics = buildGlyphMetrics(glyph, width)
+    const verticalMetrics = getVerticalMetrics(idx, getInkTop(glyph))
     const glyphId = glyphIds[idx]
     glyphOrder.push(glyphId)
     glyphs[glyphId] = {
@@ -506,6 +619,7 @@ export const importBinaryFontFile = async (file: File) => {
           anchors: [],
           guidelines: [],
           metrics,
+          ...(verticalMetrics && { verticalMetrics }),
         },
       },
     }
@@ -525,7 +639,7 @@ export const importBinaryFontFile = async (file: File) => {
     glyphOrder,
     fontInfo: buildFontInfoFromOpenTypeFont(font),
     unitsPerEm: font.unitsPerEm,
-    lineMetricsHorizontalLayout: buildLineMetricsFromOpenTypeFont(font),
+    lineMetricsHorizontalLayout: lineMetrics,
   } as FontData
 
   fontData.openTypeFeatures = extractBinaryFeatures(
@@ -761,7 +875,10 @@ export const toPostScriptFontName = (familyName: string, styleName: string) => {
   return (name || 'KumikoExport').slice(0, 63)
 }
 
-interface ExportGlyphListInput {
+interface ExportGlyphListInput extends ExportStyle {
+  // Masters that will be merged need the same tables.
+  isSetVertically?: boolean
+  hasTrueTypeOutlines?: boolean
   fontData: Pick<
     FontData,
     | 'fontInfo'
@@ -773,16 +890,6 @@ interface ExportGlyphListInput {
     | 'verticalKerningPairs'
   >
   glyphs: GlyphData[]
-  familyName?: string
-  styleName?: string
-  // OS/2 classification for exported instances (e.g. a SemiBold static instance
-  // must report usWeightClass 600, not the default 400).
-  weightClass?: number
-  widthClass?: number
-  italicAngle?: number
-  // Explicit OS/2.fsSelection bits for style linking; when omitted opentype.js
-  // derives them from weightClass/italicAngle.
-  fsSelection?: number
 }
 
 const makeNotdefGlyph = (unitsPerEm: number) => {
@@ -830,11 +937,54 @@ const mapCodePoints = (glyphs: GlyphData[], names: string[]) => {
   return glyphByCodePoint
 }
 
+const getInkRange = (glyph: opentype.Glyph) => {
+  const bounds = glyph.getBoundingBox()
+  return bounds.isEmpty()
+    ? { yMin: 0, yMax: 0 }
+    : { yMin: Math.round(bounds.y1), yMax: Math.round(bounds.y2) }
+}
+
+const buildVerticalTables = (
+  { fontData, glyphs }: Pick<ExportGlyphListInput, 'fontData' | 'glyphs'>,
+  names: string[],
+  inkRanges: { yMin: number; yMax: number }[]
+) => {
+  const unitsPerEm = fontData.unitsPerEm ?? 1000
+  const defaultOrigin = getDefaultVerticalOrigin(
+    fontData.lineMetricsHorizontalLayout,
+    unitsPerEm
+  )
+  const glyphsById = new Map(glyphs.map((glyph) => [glyph.id, glyph]))
+  return makeVerticalTables(
+    inkRanges.map(({ yMin, yMax }, index) => {
+      const glyph = glyphsById.get(names[index])
+      return {
+        ...(glyph
+          ? getVerticalPlace(glyph, defaultOrigin, unitsPerEm)
+          : { advance: unitsPerEm, origin: defaultOrigin }),
+        yMin,
+        yMax,
+      }
+    }),
+    defaultOrigin,
+    unitsPerEm
+  )
+}
+
 // The pre-feature sfnt exactly as the binary export builds it, exposed so the
 // compile-runtime regression tests can feed fontTools the real thing.
 export const buildExportSfntBuffer = (
   input: Omit<ExportGlyphListInput, 'format'>
 ): ArrayBuffer => {
+  const hasNotdef = input.glyphs.some(
+    ({ id }) => id === NOTDEF || id === UNNAMED_NOTDEF
+  )
+  const glyphCount = input.glyphs.length + (hasNotdef ? 0 : 1)
+  if (glyphCount > MAX_FONT_GLYPHS) {
+    throw new Error(
+      `一個字型檔最多容納 ${MAX_FONT_GLYPHS.toLocaleString('en')} 個字符，這個專案有 ${glyphCount.toLocaleString('en')} 個。請先刪除用不到的字符再匯出。`
+    )
+  }
   const glyphsById = new Map(input.glyphs.map((glyph) => [glyph.id, glyph]))
   const glyphs = input.glyphs.map((glyph) => {
     const path = new opentype.Path()
@@ -866,30 +1016,30 @@ export const buildExportSfntBuffer = (
       ? makeNotdefGlyph(input.fontData.unitsPerEm ?? 1000)
       : glyphs.splice(notdefIndex, 1)[0]
   )
+  const names = glyphs.map(({ name }) => name ?? '')
+  const isCidKeyed = needsCidKeys(glyphs.length)
+  if (isCidKeyed) {
+    // opentype.js leaves glyphs called .notdef out of the font's bounds.
+    glyphs.slice(1).forEach((glyph) => {
+      glyph.name = 'space'
+    })
+  }
 
   const familyName =
     input.familyName || input.fontData.fontInfo?.familyName || 'KumikoExport'
-  const styleName = input.styleName || 'Regular'
+  const styleName = getExportStyleName(input.fontData.fontInfo, input)
+  const postScriptName = toPostScriptFontName(
+    familyName,
+    getPostScriptStyleName(input.fontData.fontInfo, input)
+  )
   const font = new opentype.Font({
     familyName,
     styleName,
-    postScriptName: toPostScriptFontName(familyName, styleName),
+    postScriptName,
     unitsPerEm: input.fontData.unitsPerEm ?? 1000,
     ascender: 800,
     descender: -200,
     glyphs,
-    // @types/opentype.js types these OS/2 fields as strings, but the runtime
-    // (and the sfnt it writes) expects numbers; cast to satisfy the checker.
-    ...(input.weightClass
-      ? { weightClass: input.weightClass as unknown as string }
-      : {}),
-    ...(input.widthClass
-      ? { widthClass: input.widthClass as unknown as string }
-      : {}),
-    ...(input.italicAngle ? { italicAngle: input.italicAngle } : {}),
-    ...(input.fsSelection !== undefined
-      ? { fsSelection: input.fsSelection as unknown as string }
-      : {}),
   })
   // The constructor refuses an ascender or descender of 0. A descender above 0
   // comes from fonts that leave out the minus sign.
@@ -897,24 +1047,29 @@ export const buildExportSfntBuffer = (
     input.fontData.lineMetricsHorizontalLayout ?? {}
   font.ascender = ascender?.value ?? font.ascender
   font.descender = -Math.abs(descender?.value ?? font.descender)
-  return replaceFontTable(
-    font.toArrayBuffer(),
-    'cmap',
-    makeCmapTable(
-      mapCodePoints(
-        input.glyphs,
-        glyphs.map(({ name }) => name ?? '')
-      )
-    )
-  )
+  const outlines = input.hasTrueTypeOutlines
+    ? glyphs.map((glyph) => makeTrueTypeOutline(glyph, font.unitsPerEm))
+    : null
+  const plain = font.toArrayBuffer()
+  const buffer = replaceFontTables(plain, {
+    ...makeInfoTables(plain, { ...input, postScriptName }),
+    cmap: makeCmapTable(mapCodePoints(input.glyphs, names)),
+    ...((input.isSetVertically ?? isSetVertically(input.glyphs)) &&
+      buildVerticalTables(input, names, outlines ?? glyphs.map(getInkRange))),
+    // Only for CFF outlines.
+    ...(outlines && { VORG: undefined }),
+  })
+  if (outlines) return toTrueTypeFont(buffer, outlines, names)
+  return isCidKeyed ? toCidKeyedFont(buffer, names) : buffer
 }
 
 export const exportGlyphListAsBinary = (
   input: ExportGlyphListInput & { format: BinaryFontExportFormat }
 ) => {
-  const sfntBuffer = buildExportSfntBuffer(input)
+  const hasTrueTypeOutlines = input.format === 'ttf'
+  const sfntBuffer = buildExportSfntBuffer({ ...input, hasTrueTypeOutlines })
   const getOutputBuffer = async () => {
-    const compiledBuffer = await compileManagedFontFeatures(
+    const compiled = await compileManagedFontFeatures(
       sfntBuffer,
       input.fontData.openTypeFeatures,
       // Kerning rides along so kerning.plist data reaches the binary.
@@ -926,9 +1081,17 @@ export const exportGlyphListAsBinary = (
       }
     )
 
+    const compiledBuffer =
+      hasTrueTypeOutlines || needsCidKeys(input.glyphs.length + 1)
+        ? withoutGlyphNames(compiled)
+        : compiled
+
     if (input.format === 'woff') {
       const fonteditorCore = await loadFontEditorCore()
-      return fonteditorCore.ttf2woff(compiledBuffer)
+      const woff = fonteditorCore.ttf2woff(compiledBuffer)
+      // It says TrueType for every font.
+      new Uint8Array(woff).set(new Uint8Array(compiledBuffer, 0, 4), 4)
+      return woff
     }
     if (input.format === 'woff2') {
       const fonteditorCore = await ensureWoff2Ready()

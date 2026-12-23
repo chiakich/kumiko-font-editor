@@ -7,14 +7,14 @@ interface HarfBuzzBlob {
   destroy(): void
 }
 
-interface HarfBuzzFace {
+export interface HarfBuzzFace {
   destroy(): void
   upem: number
   // Raw bytes of one OpenType table, or undefined when the face lacks it.
   reference_table(table: string): Uint8Array | undefined
 }
 
-interface HarfBuzzFont {
+export interface HarfBuzzFont {
   destroy(): void
   // Post-table glyph name, or "gidN" when the font has none.
   glyphName(glyphId: number): string

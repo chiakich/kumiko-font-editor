@@ -1,7 +1,51 @@
 import type { FontAxis, FontData, GlyphData, GlyphLayerData } from '@/domain'
+import {
+  mapAxesFromUserSpaceToSourceSpace,
+  mapBackward,
+} from '@/font/fontra-ported/var-model'
+
+// Axes are in units for the user, all locations in those of the design.
+export const toDesignAxes = (axes: FontAxis[]): FontAxis[] =>
+  axes.some(({ mapping }) => mapping?.length)
+    ? (mapAxesFromUserSpaceToSourceSpace(axes) as FontAxis[]).map((axis) => {
+        const ends = axis.values?.length
+          ? axis.values
+          : [axis.minValue, axis.maxValue]
+        // A map may run backwards.
+        return {
+          ...axis,
+          minValue: Math.min(...ends),
+          maxValue: Math.max(...ends),
+        }
+      })
+    : axes
+
+// fontTools wants an entry in the map for the ends and the default of an axis.
+export const withMapEnds = (axis: FontAxis): FontAxis => {
+  if (!axis.mapping?.length || axis.values?.length) return axis
+  const designAxis = mapAxesFromUserSpaceToSourceSpace([axis])[0]
+  const mapping = new Map([
+    ...(['minValue', 'defaultValue', 'maxValue'] as const).map(
+      (key): [number, number] => [axis[key], designAxis[key]]
+    ),
+    ...axis.mapping,
+  ])
+  return { ...axis, mapping: [...mapping].sort(([a], [b]) => a - b) }
+}
+
+export const getDefaultLocation = (axes: FontAxis[]): Record<string, number> =>
+  Object.fromEntries(
+    toDesignAxes(axes).map(({ name, defaultValue }) => [name, defaultValue])
+  )
+
+export const toUserValue = (axis: FontAxis, value: number): number =>
+  !axis.mapping?.length
+    ? value
+    : Math.round(mapBackward({ [axis.name]: value }, [axis])[axis.name] * 1e4) /
+      1e4
 
 const axisValue = (location: Record<string, number>, axis: FontAxis) =>
-  location[axis.name] ?? axis.defaultValue
+  location[axis.name] ?? toDesignAxes([axis])[0].defaultValue
 
 export const locationsMatch = (
   a: Record<string, number>,
@@ -13,8 +57,14 @@ export const locationsMatch = (
     (axis) => Math.abs(axisValue(a, axis) - axisValue(b, axis)) <= tolerance
   )
 
+// The same for every way to write a location, with axes left out or not.
+export const locationKey = (
+  location: Record<string, number>,
+  axes: FontAxis[]
+) => axes.map((axis) => `${axis.name}:${axisValue(location, axis)}`).join('|')
+
 export const findSourceIdAtLocation = (
-  fontData: FontData | null | undefined,
+  fontData: Pick<FontData, 'axes' | 'sources'> | null | undefined,
   location: Record<string, number>
 ): string | null => {
   const axes = fontData?.axes?.axes ?? []

@@ -91,6 +91,34 @@ const glyph = (boldLayer = layer('Bold', 700, 200, 700)): GlyphData => ({
 })
 
 describe('interpolateGlyphLayer', () => {
+  it('takes locations in the units of the masters', () => {
+    const result = interpolateGlyphLayer({
+      glyph: glyph(),
+      axes: {
+        axes: [
+          {
+            ...axes.axes[0],
+            minValue: 300,
+            defaultValue: 700,
+            maxValue: 700,
+            mapping: [
+              [300, 0],
+              [500, 20],
+              [700, 100],
+            ],
+          },
+        ],
+        mappings: [],
+      },
+      sources,
+      location: { Weight: 50 },
+    })
+
+    expect(result.modelErrors).toEqual([])
+    expect(result.baseLayer?.id).toBe('Bold')
+    expect(result.layer?.metrics.width).toBeCloseTo(600)
+  })
+
   it('builds a layer-like instance at an intermediate location', () => {
     const result = interpolateGlyphLayer({
       glyph: glyph(),

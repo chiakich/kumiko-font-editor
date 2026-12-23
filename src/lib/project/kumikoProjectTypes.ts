@@ -37,6 +37,8 @@ export interface KumikoProjectSourceData {
     formatVersion?: 2 | 3
     packageName?: string | null
     repoPath?: string | null
+    // Older projects did not read the axes, copyright, designer and so on.
+    isFullyRead?: boolean
     documentFields?: Record<string, unknown>
     fontMasterFields?: Record<string, Record<string, unknown>>
   }
@@ -132,6 +134,8 @@ export interface KumikoLayerSourceData {
     // Producers disagree within one UFO (a font can carry glyphs written by
     // both Glyphs and fontTools), so this is remembered per file.
     glifStyle?: GlifFileStyle | null
+    // The substitute glyph a bracket layer was read from.
+    glyphName?: string
   }
 }
 

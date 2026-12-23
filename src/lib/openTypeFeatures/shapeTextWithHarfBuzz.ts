@@ -1,4 +1,5 @@
 import { createHarfBuzzRuntimeStatus } from '@/lib/openTypeFeatures/harfbuzzRuntimeCapabilities'
+import { makeGlyphNamer } from '@/lib/openTypeFeatures/glyphNamesTable'
 import { getGlyphCatalog } from '@/lib/openTypeFeatures/harfbuzzGlyphCatalog'
 import type { HarfBuzzBufferGlyph } from '@/lib/openTypeFeatures/harfbuzzRuntime'
 import type {
@@ -86,12 +87,13 @@ export const shapeTextWithHarfBuzz = async (
               number,
               { glyphName: string; svgPath: string }
             >()
+            const nameOf = makeGlyphNamer(face, font)
             const readShape = options.includeGlyphShapes
               ? (glyphId: number) => {
                   let shape = shapeCache.get(glyphId)
                   if (!shape) {
                     shape = {
-                      glyphName: font.glyphName(glyphId),
+                      glyphName: nameOf(glyphId),
                       svgPath: font.glyphToPath(glyphId),
                     }
                     shapeCache.set(glyphId, shape)

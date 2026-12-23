@@ -1,3 +1,4 @@
+import { copyVerticalMetrics } from '@/lib/fontFormats/verticalMetrics'
 import { activeLayer } from '@/domain/glyphLayer'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 import type { FontData, FontSource, GlyphData, GlyphLayerData } from '@/domain'
@@ -28,6 +29,7 @@ export const buildImportedMasterLayer = (
     anchors: structuredClone(layer.anchors ?? []),
     guidelines: [],
     metrics: { ...layer.metrics },
+    ...copyVerticalMetrics(layer),
   }
 }
 

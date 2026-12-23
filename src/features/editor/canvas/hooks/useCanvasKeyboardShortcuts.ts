@@ -17,6 +17,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   onPasteSelection: () => Promise<void>
   onRedo: () => void
   onSelectTool: (toolId: ToolId) => void
+  onSwitchTool: (toolId: ToolId) => void
   onUndo: () => void
   selectedLayerId: string | null
   selectedNodeIds: string[]
@@ -109,6 +110,15 @@ const SLIDER_KEYS = new Set([
   'PageDown',
 ])
 
+const EDITING_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Backspace',
+  'Delete',
+])
+
 const isInSlider = (target: EventTarget | null) =>
   target instanceof Element && Boolean(target.closest('[role="slider"]'))
 
@@ -125,6 +135,7 @@ export function useCanvasKeyboardShortcuts({
   onPasteSelection,
   onRedo,
   onSelectTool,
+  onSwitchTool,
   onUndo,
   selectedLayerId,
   selectedNodeIds,
@@ -212,7 +223,6 @@ export function useCanvasKeyboardShortcuts({
 
     const selectToolByKey = (event: KeyboardEvent, toolId: ToolId) => {
       event.preventDefault()
-      temporaryToolRef.current = null
       onSelectTool(toolId)
     }
 
@@ -247,6 +257,14 @@ export function useCanvasKeyboardShortcuts({
       if (event.key === ' ') {
         event.preventDefault()
         event.stopPropagation()
+      }
+      // The hand tool hides the nodes these keys would change.
+      if (
+        temporaryToolRef.current &&
+        (isCommand ? 'acvx'.includes(key) : EDITING_KEYS.has(event.key))
+      ) {
+        event.preventDefault()
+        return
       }
 
       if (isCommand) {
@@ -314,8 +332,16 @@ export function useCanvasKeyboardShortcuts({
         event.preventDefault()
         if (!temporaryToolRef.current) {
           temporaryToolRef.current = activeToolId
-          onSelectTool('hand')
+          onSwitchTool('hand')
         }
+      }
+    }
+
+    const leaveTemporaryTool = () => {
+      const previousTool = temporaryToolRef.current
+      if (previousTool) {
+        temporaryToolRef.current = null
+        onSwitchTool(previousTool)
       }
     }
 
@@ -326,16 +352,17 @@ export function useCanvasKeyboardShortcuts({
 
       event.preventDefault()
       event.stopPropagation()
-      const previousTool = temporaryToolRef.current
-      temporaryToolRef.current = null
-      onSelectTool(previousTool)
+      leaveTemporaryTool()
     }
 
     window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('keyup', handleKeyUp, true)
+    // Another window gets the key up then.
+    window.addEventListener('blur', leaveTemporaryTool)
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('keyup', handleKeyUp, true)
+      window.removeEventListener('blur', leaveTemporaryTool)
     }
   }, [
     activeEditorGlyphId,
@@ -350,6 +377,7 @@ export function useCanvasKeyboardShortcuts({
     onPasteSelection,
     onRedo,
     onSelectTool,
+    onSwitchTool,
     onUndo,
     selectedLayerId,
     selectedNodeIds,

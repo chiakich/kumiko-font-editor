@@ -8,7 +8,7 @@ import {
   visualizationLayerDefinitions,
   type SceneModel,
 } from '@/sceneView'
-import { SceneController } from '@/features/editor/tools'
+import { getClickSlop, SceneController } from '@/features/editor/tools'
 import {
   DEFAULT_BRUSH_SETTINGS,
   normalizeBrushSettings,
@@ -44,6 +44,11 @@ export function CanvasWorkspace() {
   const sceneControllerRef = useRef<SceneController | null>(null)
   const sceneViewRef = useRef<SceneView | null>(null)
   const temporaryToolRef = useRef<ToolId | null>(null)
+  const pressPointRef = useRef<{
+    x: number
+    y: number
+    slop: number
+  } | null>(null)
   const hiddenTextInputRef = useRef<HTMLTextAreaElement | null>(null)
   const didCenterInitialGlyphRef = useRef(false)
   const editorGeometryLoadRef = useRef(new Map<string, Promise<GlyphData[]>>())
@@ -181,17 +186,23 @@ export function CanvasWorkspace() {
     canvasControllerRef.current?.requestUpdate()
   }, [])
 
+  // Keeps the selection, which is also where the pen goes on drawing.
+  const switchTool = useCallback((toolId: ToolId) => {
+    if (toolId !== 'text') {
+      hiddenTextInputRef.current?.blur()
+    }
+    sceneControllerRef.current?.setActiveTool(toolId)
+    setActiveToolId(toolId)
+  }, [])
+
   const handleToolSelect = useCallback(
     (toolId: ToolId) => {
-      if (toolId !== 'text') {
-        hiddenTextInputRef.current?.blur()
-      }
-      sceneControllerRef.current?.setActiveTool(toolId)
-      setActiveToolId(toolId)
+      temporaryToolRef.current = null
+      switchTool(toolId)
       setSelectedNodeIds([])
       setSelectedSegment(null)
     },
-    [setSelectedNodeIds, setSelectedSegment]
+    [setSelectedNodeIds, setSelectedSegment, switchTool]
   )
 
   const handleBrushSettingsChange = useCallback(
@@ -542,7 +553,25 @@ export function CanvasWorkspace() {
       return
     }
 
+    const handlePointerDown = (event: PointerEvent) => {
+      pressPointRef.current = {
+        x: event.pageX,
+        y: event.pageY,
+        // Placing the text cursor is no drag, however the hand moves.
+        slop: activeToolId === 'text' ? Infinity : getClickSlop(event),
+      }
+    }
+
     const handleCanvasClick = (event: MouseEvent) => {
+      const press = pressPointRef.current
+      pressPointRef.current = null
+      // Browsers send a click after a drag as well.
+      if (
+        press &&
+        Math.hypot(event.pageX - press.x, event.pageY - press.y) > press.slop
+      ) {
+        return
+      }
       const localPoint = controller.localPoint({
         x: event.pageX,
         y: event.pageY,
@@ -595,9 +624,11 @@ export function CanvasWorkspace() {
       }
     }
 
+    canvas.addEventListener('pointerdown', handlePointerDown, true)
     canvas.addEventListener('click', handleCanvasClick)
     canvas.addEventListener('dblclick', handleCanvasDoubleClick)
     return () => {
+      canvas.removeEventListener('pointerdown', handlePointerDown, true)
       canvas.removeEventListener('click', handleCanvasClick)
       canvas.removeEventListener('dblclick', handleCanvasDoubleClick)
     }
@@ -668,6 +699,7 @@ export function CanvasWorkspace() {
     onPasteSelection: pasteSelection,
     onRedo: handleRedo,
     onSelectTool: handleToolSelect,
+    onSwitchTool: switchTool,
     onUndo: handleUndo,
     selectedLayerId,
     selectedNodeIds,

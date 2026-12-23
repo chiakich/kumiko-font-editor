@@ -51,6 +51,40 @@ describe('interpolateKerningPairsAtLocation', () => {
     expect(findPair(pairs, 'A', 'V')?.value).toBeCloseTo(-40)
   })
 
+  it('takes locations in the units of the masters', () => {
+    const fontData = baseFontData()
+    Object.assign(fontData.axes!.axes[0], {
+      minValue: 300,
+      defaultValue: 300,
+      maxValue: 700,
+      mapping: [
+        [300, 0],
+        [700, 100],
+      ],
+    })
+    const pairs = interpolateKerningPairsAtLocation(fontData, { Weight: 50 })
+    expect(findPair(pairs, 'A', 'V')?.value).toBeCloseTo(-40)
+  })
+
+  it('uses the only kerning of a UFO whose other masters are layers', () => {
+    const fontData = baseFontData()
+    fontData.sources = {
+      Light: { ...fontData.sources!.Light, ufoId: 'Fam.ufo' },
+      'Bold · Bold': {
+        id: 'Bold · Bold',
+        name: 'Bold',
+        location: { Weight: 100 },
+        ufoId: 'Fam.ufo',
+      },
+    }
+    fontData.kerningPairs = [pair('A', 'V', -20)]
+    fontData.kerningPairsByMaster = { Light: [pair('A', 'V', -50)] }
+    for (const Weight of [0, 50, 100]) {
+      const pairs = interpolateKerningPairsAtLocation(fontData, { Weight })
+      expect(findPair(pairs, 'A', 'V')?.value).toBe(-50)
+    }
+  })
+
   it("returns a master's own pairs at its exact location", () => {
     const fontData = baseFontData()
     expect(

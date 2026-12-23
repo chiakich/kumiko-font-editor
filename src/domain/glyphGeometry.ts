@@ -1,4 +1,5 @@
 import type {
+  GlyphMetrics,
   GlyphData,
   GlyphLayerData,
   NodeType,
@@ -142,6 +143,20 @@ export const translateGlyphHorizontally = (
   for (const guideline of layer.guidelines ?? []) {
     guideline.x = Math.round(guideline.x + deltaX)
   }
+}
+
+// The stored side bearings are from the last edit that moved nodes, but only
+// they count components.
+export const getLayerMetrics = (layer: GlyphLayerData): GlyphMetrics => {
+  const { metrics } = layer
+  const bounds = layer.componentRefs?.length ? null : getGlyphXBounds(layer)
+  return bounds
+    ? {
+        ...metrics,
+        lsb: Math.round(bounds.xMin),
+        rsb: Math.round(metrics.width - bounds.xMax),
+      }
+    : metrics
 }
 
 export const recomputeGlyphSidebearings = (

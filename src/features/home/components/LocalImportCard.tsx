@@ -63,7 +63,7 @@ export function LocalImportCard({
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".ufo,.designspace,.glyphs,.ttf,.otf,.woff,.woff2"
+        accept=".ufo,.designspace,.glyphs,.ttf,.otf,.woff,.woff2,.zip"
         onChange={onFileUpload}
         style={{ display: 'none' }}
         id="package-file-upload"

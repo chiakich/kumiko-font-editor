@@ -6,8 +6,13 @@ import type {
   KumikoGlyphRecord,
   KumikoProjectRecord,
 } from '@/lib/project/kumikoProjectTypes'
-import type { DesignspaceSourceOut } from '@/lib/fontFormats/designspace'
+import {
+  isAtDesignspaceDefault,
+  type DesignspaceSourceOut,
+} from '@/lib/fontFormats/designspace'
+import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { isAddedSourceId } from '@/font/firstMaster'
+import { listSourcesWithKerning } from '@/font/layerSources'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
@@ -83,10 +88,36 @@ const buildUfoFontInfoFromProject = (
     : {}),
 })
 
-// `fontinfoExtra` preserves fields Kumiko does not edit, but it must not mask
-// fields the user *does* edit. Keep the source's style name (Kumiko has no UI
-// for it) while letting the canonical project settings replace their matching
-// UFO fields.
+// The UFO that the font info, kerning and features of the project are from.
+export const getDefaultUfoSource = (
+  project: KumikoProjectRecord,
+  ufos: KumikoProjectUfoSource[]
+): KumikoProjectUfoSource | undefined => {
+  const { designspace } = project.sourceData?.ufo ?? {}
+  if (!designspace) return ufos[0]
+  const all = listDesignspaceMasters(project).filter(
+    ({ ufo }) => !isBraceUfo(ufo)
+  )
+  // Import gives each of the others its own pairs. That stays true when the
+  // axis gets another default.
+  const unlisted = all.filter(
+    ({ sourceId }) => !project.kerningPairsByMaster?.[sourceId]
+  )
+  const masters = unlisted.length > 0 ? unlisted : all
+  const { ufo } =
+    masters.find(({ source }) =>
+      isAtDesignspaceDefault(designspace, source.location)
+    ) ??
+    masters[0] ??
+    {}
+  return ufos.find(({ ufoId }) => ufoId === ufo?.ufoId) ?? ufos[0]
+}
+
+const isSameValue = (left: unknown, right: unknown) =>
+  JSON.stringify(left) === JSON.stringify(right)
+
+// The project has the font info of one master. The others follow it where they
+// said the same, and keep what is their own.
 export const buildMergedUfoFontInfo = (
   project: KumikoProjectRecord,
   source: KumikoProjectUfoSource,
@@ -96,31 +127,49 @@ export const buildMergedUfoFontInfo = (
   if (!source.fontinfoExtra) {
     return generated
   }
-  const { styleName, ...generatedWithoutStyleName } = generated
+  const own = source.fontinfoExtra
+  const { styleName, ...shared } = generated
+  const first = getDefaultUfoSource(
+    project,
+    project.sourceData?.ufo?.ufos ?? []
+  )
+  const former = first?.fontinfoExtra ?? {}
+  const isOwn = (key: string) =>
+    first?.ufoId !== source.ufoId &&
+    !isSameValue(own[key], former[key]) &&
+    !(source.isAddedMaster && own[key] === undefined)
   return {
-    ...source.fontinfoExtra,
-    ...generatedWithoutStyleName,
-    styleName: source.fontinfoExtra.styleName ?? styleName,
+    ...own,
+    ...Object.fromEntries(
+      Object.entries(shared).filter(([key]) => !isOwn(key))
+    ),
+    styleName: own.styleName ?? styleName,
   }
 }
 
 export const makeUniqueUfoDir = (
   name: string,
   usedNames: Set<string>,
-  fallback = 'font'
+  extension = '.ufo'
 ) => {
-  const fileBase = Array.from((name || fallback).trim() || fallback, (char) =>
+  const fileBase = Array.from(name.trim() || 'font', (char) =>
     char.charCodeAt(0) < 32 || /[<>:"/\\|?*]/.test(char) ? '_' : char
   ).join('')
-  let fileName = `${fileBase}.ufo`
+  let fileName = `${fileBase}${extension}`
   let suffix = 2
   while (usedNames.has(fileName.toLowerCase())) {
-    fileName = `${fileBase}-${suffix}.ufo`
+    fileName = `${fileBase}-${suffix}${extension}`
     suffix += 1
   }
   usedNames.add(fileName.toLowerCase())
   return fileName
 }
+
+// Its outlines are layers of the glyphs that have one there, not a master.
+export const isBraceUfo = ({
+  relativePath,
+}: Pick<KumikoProjectUfoSource, 'relativePath'>) =>
+  /\.brace\.ufo$/i.test(relativePath)
 
 // Projects that did not start as UFOs write one per source, named after it.
 export const getSourceUfoId = (source: FontSource) => source.ufoId ?? source.id
@@ -195,10 +244,11 @@ export const getGenericExportSources = (
 
 // The masters of an imported designspace with the UFO each one is written to.
 export const listDesignspaceMasters = (
-  project: Pick<KumikoProjectRecord, 'sources' | 'sourceData'>
+  project: Pick<KumikoProjectRecord, 'axes' | 'sources' | 'sourceData'>
 ) => {
   const { designspace, designspacePath, ufos } = project.sourceData?.ufo ?? {}
   if (!designspace || !ufos?.length) return []
+  const named = readProjectDesignspace(project)!.sources
   return matchDesignspaceSources(designspace, ufos, designspacePath).map(
     (match) => {
       const master =
@@ -211,6 +261,8 @@ export const listDesignspaceMasters = (
           : undefined)
       return {
         ...match,
+        // The source itself may still have the names axes had when it was read.
+        location: named[designspace.sources.indexOf(match.source)].location,
         sourceId: master?.id ?? match.sourceId,
         master,
         // Older versions could import another folder of the same name.
@@ -352,14 +404,15 @@ export const withAddedMastersRecorded = (
   if (deleted.size === 0 && !isAdded) {
     return record({})
   }
+  const named = readProjectDesignspace(project)
   return record({
     designspacePath,
     designspace: {
       axes: [],
-      ...ufo.designspace,
+      ...named,
       sources: [
-        ...(ufo.designspace?.sources ?? []).filter(
-          (source) => !deleted.has(source)
+        ...(named?.sources ?? []).filter(
+          (_, index) => !deleted.has(ufo.designspace!.sources[index])
         ),
         ...(isAdded ? added : []),
       ],
@@ -488,8 +541,7 @@ export const listProjectUfoSources = (
     listDesignspaceMasters(project)
       .filter(
         ({ isDefaultLayer, master, ufo }) =>
-          // Its outlines are layers of the glyphs, not a master.
-          isDefaultLayer && (master || /\.brace\.ufo$/i.test(ufo.relativePath))
+          isDefaultLayer && (master || isBraceUfo(ufo))
       )
       .map(({ ufo }) => ufo.ufoId)
   )
@@ -554,7 +606,7 @@ const resolveUfoPairsForOrientation = (
     orientation === 'vertical'
       ? project.verticalKerningPairsByMaster
       : project.kerningPairsByMaster
-  const sources = Object.values(project.sources ?? {})
+  const sources = listSourcesWithKerning(project.sources ?? undefined)
   const ownEntry = sources.find(
     (fontSource) =>
       getSourceUfoId(fontSource) === ufoId && byMaster?.[fontSource.id]

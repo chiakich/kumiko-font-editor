@@ -105,23 +105,33 @@ registerVisualizationLayerDefinition({
       isHandTool(model) ||
       (model.activeToolIdentifier !== 'text' && !positionedGlyph.isEditing) ||
       !positionedGlyph.isEmpty ||
-      !positionedGlyph.displayCharacter
+      !positionedGlyph.displayCharacter ||
+      (positionedGlyph.isEditing && model.referencePath)
     ) {
       return
     }
 
     const context = canvasController.context
+    const { displayCharacter: text } = positionedGlyph
+    const width = positionedGlyph.glyph.xAdvance
+    const setSize = (size: number) => {
+      context.font = `${size}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
+    }
     context.save()
     context.scale(1, -1)
     context.fillStyle = parameters.fillColor as string
-    context.font = `${screenLength(canvasController, 250)}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
     context.textAlign = 'center'
-    context.textBaseline = 'middle'
-    context.fillText(
-      positionedGlyph.displayCharacter,
-      positionedGlyph.glyph.xAdvance / 2,
-      -280
-    )
+    context.textBaseline = 'alphabetic'
+    // As large as the glyph will be, to draw over it.
+    const size = model.unitsPerEm ?? 1000
+    setSize(size)
+    // Glyphs without a character show their name.
+    if ([...text].length > 1) {
+      setSize(
+        size * Math.min(1, (width || size) / context.measureText(text).width)
+      )
+    }
+    context.fillText(text, width / 2, 0)
     context.restore()
   },
 })

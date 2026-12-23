@@ -30,11 +30,11 @@ import {
   findNode,
   findPath,
   generateId,
-  getGlyphXBounds,
   isOffCurveNode,
   isPathEndpointNode,
   setNodeType,
   translateGlyphHorizontally,
+  getLayerMetrics,
   recomputeGlyphSidebearings,
   wouldCreateComponentCycle,
 } from '@/domain/glyphGeometry'
@@ -628,6 +628,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         return
       }
 
+      Object.assign(layer.metrics, getLayerMetrics(layer))
       if (typeof metrics.lsb === 'number') {
         const nextLsb = Math.round(metrics.lsb)
         const deltaX = nextLsb - layer.metrics.lsb
@@ -640,19 +641,16 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       }
 
       if (typeof metrics.width === 'number') {
-        layer.metrics.width = Math.max(0, Math.round(metrics.width))
-        const bounds = getGlyphXBounds(layer)
-        layer.metrics.rsb = Math.round(
-          layer.metrics.width - (bounds?.xMax ?? 0)
-        )
+        const nextWidth = Math.max(0, Math.round(metrics.width))
+        layer.metrics.rsb += nextWidth - layer.metrics.width
+        layer.metrics.width = nextWidth
       }
 
       if (typeof metrics.rsb === 'number') {
         const nextRsb = Math.round(metrics.rsb)
-        const bounds = getGlyphXBounds(layer)
         layer.metrics.width = Math.max(
           0,
-          Math.round((bounds?.xMax ?? 0) + nextRsb)
+          Math.round(layer.metrics.width + nextRsb - layer.metrics.rsb)
         )
         layer.metrics.rsb = nextRsb
       }

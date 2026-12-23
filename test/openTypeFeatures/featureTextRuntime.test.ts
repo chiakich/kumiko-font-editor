@@ -193,7 +193,7 @@ it.each([
 ])('keeps the file of a project saved by version 2: %#', (text) => {
   const read = classifyRawFeatureTextSource(
     setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
-    { acceptsMisread: true }
+    { asVersion: 2 }
   )
   const upgraded = upgradeRawFeatureRules({
     ...read,
@@ -318,7 +318,7 @@ it.each(Object.entries(KEPT_AS_CODE))(
   (_, text) => {
     const read = classifyRawFeatureTextSource(
       setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
-      { acceptsMisread: true }
+      { asVersion: 2 }
     )
     expect(isRawFeatureTextClassified(read)).toBe(true)
     const [section] = read.sourceSections
@@ -369,7 +369,7 @@ it('keeps rules made by hand that use what the text defines', () => {
       `lookup Q { sub f i by f_i; } Q;
       feature ccmp { sub a by b; sub b by c c; } ccmp;`
     ),
-    { acceptsMisread: true }
+    { asVersion: 2 }
   )
   const byHand = withoutVersion({
     ...read,
@@ -665,4 +665,195 @@ it.each([
   expect(
     await place(generateFea(appendRawFeatureText(state, file, 'file')).text)
   ).toEqual(await place(file))
+})
+
+const withRepeat = (
+  first: string,
+  second: string,
+  origin: 'imported' | 'manual' = 'imported'
+) => {
+  const read = (rule: string) => importFea(`feature salt { ${rule} } salt;`)
+  const state = read(first)
+  const [lookup] = state.lookups
+  const [{ rules }] = read(second).lookups
+  return {
+    ...state,
+    lookups: [
+      {
+        ...lookup,
+        rules: [
+          ...lookup.rules,
+          ...rules.map((rule) => ({
+            ...rule,
+            id: `${rule.id}-2`,
+            meta: {
+              ...rule.meta,
+              origin,
+              provenance: { table: lookup.table, subtableIndex: 1 },
+            },
+          })),
+        ],
+      },
+    ],
+  }
+}
+
+const shapeAlternates = async (state: OpenTypeFeaturesState) =>
+  (await run(generateFea(state).text, 'afi', { features: ['+salt'] })).map(
+    ({ name, xAdvance }) => `${name}:${xAdvance}`
+  )
+
+it.each([
+  ['single', 'sub a by a.alt;', 'sub a by b.alt;'],
+  ['multiple', 'sub a by a.alt b;', 'sub a by b.alt b;'],
+  ['alternate', 'sub a from [a.alt b];', 'sub a from [b.alt b];'],
+  ['ligature', 'sub f i by f_i;', 'sub f i by f_l;'],
+  ['positioning', 'pos a <0 0 50 0>;', 'pos a <0 0 90 0>;'],
+])(
+  'leaves out a %s rule that a font repeats in a later subtable',
+  async (_, first, second) => {
+    expect(await shapeAlternates(withRepeat(first, second))).toEqual(
+      await shapeAlternates(importFea(`feature salt { ${first} } salt;`))
+    )
+    // A rule the user adds is not dropped without a word.
+    expect(generateFea(withRepeat(first, second, 'manual')).text).not.toBe(
+      generateFea(withRepeat(first, second)).text
+    )
+  }
+)
+
+it('writes the later rule when the first one is unfinished', async () => {
+  const state = withRepeat('sub a by a.alt;', 'sub a by b.alt;')
+  const [lookup] = state.lookups
+  const [first, ...rest] = lookup.rules
+  const unfinished = { ...first, replacement: '' } as SingleSubstitutionRule
+  const shaped = await shapeAlternates({
+    ...state,
+    lookups: [{ ...lookup, rules: [unfinished, ...rest] }],
+  })
+  expect(shaped[0]).toMatch(/^b\.alt:/)
+})
+
+it.each([
+  'sub a by a.alt; sub a by a.alt;',
+  'sub f i by f_i; sub f i by f_l;',
+  'sub f i by f_i; subtable; sub f i by f_l;',
+])('keeps the text of a features.fea with a repeated rule: %s', (rules) => {
+  const text = `# mine\nfeature salt { ${rules} } salt;`
+  const options = { origin: 'ufo-import' } as const
+  const openTypeFeatures = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text, options),
+    options
+  )
+  expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures })).toBe(text)
+})
+
+it('keeps classes apart whose names or glyphs begin the same', async () => {
+  const long = Array.from({ length: 30 }, (_, index) => `cid${20000 + index}`)
+  const list = (glyph: string) => `[${[...long, glyph].join(' ')}]`
+  const { glyphClasses } = importFea(`
+lookup A { sub a by a.alt; } A;
+lookup B { sub b by b.alt; } B;
+feature salt { sub ${list('a')}' lookup A x; sub ${list('b')}' lookup B x; } salt;`)
+  expect(new Set(glyphClasses.map(({ id }) => id)).size).toBe(2)
+
+  const { markClasses } = importFea(`
+markClass [a] <anchor 1 1> @M.a;
+markClass [b] <anchor 2 2> @M_a;
+feature mark { pos base x <anchor 1 1> mark @M.a; pos base c <anchor 1 1> mark @M_a; } mark;`)
+  expect(markClasses.map(({ marks }) => marks.length)).toEqual([1, 1])
+
+  const state = importFea(`
+@x.a = [a]; @x_a = [b];
+lookup A { sub a by a.alt; } A;
+lookup B { sub b by b.alt; } B;
+feature salt { sub @x.a' lookup A x; sub @x_a' lookup B x; } salt;`)
+  const shaped = await run(generateFea(state).text, 'axbx', {
+    features: ['+salt'],
+  })
+  expect(shaped.map(({ name }) => name)).toEqual(['a.alt', 'x', 'b.alt', 'x'])
+})
+
+it.each([
+  '@x.a = [a]; @x_a = [b]; # mine\nfeature kern { pos @x.a x -80; pos @x_a x -20; } kern;',
+  '# mine\nmarkClass [a] <anchor 1 1> @M.a; markClass [b] <anchor 2 2> @M_a; feature mark { pos base x <anchor 1 1> mark @M.a; pos base c <anchor 1 1> mark @M_a; } mark;',
+  '@x.a = [a]; @x_a = [b]; # mine\nfeature vkrn { pos @x.a x -80; pos @x_a x -20; } vkrn;',
+])('repairs a project of version 3 whose classes shared an id: %#', (text) => {
+  const read = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
+    { asVersion: 3 }
+  )
+  expect(isRawFeatureTextClassified(read)).toBe(true)
+  expect(generateFea(read).text).not.toBe(generateFea(importFea(text)).text)
+  const upgraded = upgradeRawFeatureRules({
+    ...read,
+    sourceSections: read.sourceSections.map((section) => ({
+      ...section,
+      meta: { ...section.meta, classifierVersion: 3 },
+    })),
+  })
+  expect(generateFea(upgraded).text).toBe(generateFea(importFea(text)).text)
+  expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures: upgraded })).toBe(
+    text
+  )
+})
+
+it('reads thousands of classes that begin the same without delay', () => {
+  const start = Array.from({ length: 12 }, (_, index) => `cid1000${index}`)
+  const lines = Array.from(
+    { length: 5000 },
+    (_, index) => `sub [${start.join(' ')} g${index}]' lookup A x;`
+  )
+  const startedAt = performance.now()
+  const { glyphClasses } = importFea(
+    `lookup A { sub a by a.alt; } A; feature salt { ${lines.join('\n')} } salt;`
+  )
+  expect(new Set(glyphClasses.map(({ id }) => id)).size).toBe(5000)
+  expect(performance.now() - startedAt).toBeLessThan(3000)
+})
+
+it.each([
+  ['nothing shares an id', 'feature ss01 { sub a by b; } ss01;'],
+  [
+    'classes share an id',
+    '@x.a = [f]; @x_a = [i]; feature ss01 { sub a by b; } ss01; feature kern { pos @x.a x 5; pos @x_a x 9; } kern;',
+  ],
+])('keeps the order of lookups of a project when %s', async (_, text) => {
+  const read = classifyRawFeatureTextSource(
+    setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), text),
+    { asVersion: 3 }
+  )
+  const own = importFea('feature ss02 { sub b by c; } ss02;')
+  const [section] = read.sourceSections
+  const saved: OpenTypeFeaturesState = {
+    ...read,
+    lookups: [...read.lookups, { ...own.lookups[0], id: 'own' }],
+    features: [
+      ...read.features,
+      {
+        ...own.features[0],
+        id: 'own_feature',
+        entries: own.features[0].entries.map((entry) => ({
+          ...entry,
+          lookupIds: ['own'],
+        })),
+      },
+    ],
+    sourceSections: [
+      { ...section, meta: { ...section.meta, classifierVersion: 3 } },
+    ],
+  }
+  const shaped = await run(
+    generateFea(upgradeRawFeatureRules(saved)).text,
+    'a',
+    { features: ['+ss01', '+ss02'] }
+  )
+  expect(shaped.map(({ name }) => name)).toEqual(['c'])
+})
+
+it('knows inline classes that Kumiko named in the file', () => {
+  const { glyphClasses } = importFea(
+    '@KumikoRawInline_x_c = [x c]; feature kern { pos a [x c] -80; } kern;'
+  )
+  expect(glyphClasses).toHaveLength(1)
 })

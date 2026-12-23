@@ -1,3 +1,5 @@
+import { makeGlyphNamer } from '@/lib/openTypeFeatures/glyphNamesTable'
+
 // Name → glyph id/advance catalog read straight out of a font buffer via
 // HarfBuzz: maxp for the glyph count, hhea/hmtx for advances, the post table
 // (through hb's glyph naming) for names. Built once per buffer and cached —
@@ -45,9 +47,10 @@ const buildCatalog = async (fontBuffer: ArrayBuffer): Promise<GlyphCatalog> => {
           return hmtx.length >= offset + 2 ? readUint16(hmtx, offset) : 0
         }
 
+        const nameOf = makeGlyphNamer(face, font)
         const catalog: GlyphCatalog = new Map()
         for (let glyphId = 0; glyphId < glyphCount; glyphId += 1) {
-          const name = font.glyphName(glyphId)
+          const name = nameOf(glyphId)
           if (name && !catalog.has(name)) {
             catalog.set(name, { glyphId, advanceWidth: advanceFor(glyphId) })
           }

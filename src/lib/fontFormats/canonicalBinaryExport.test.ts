@@ -122,6 +122,25 @@ describe('deriveStatAxisLabels', () => {
     ])
   })
 
+  it('labels the values that the user sees', () => {
+    const mapped: FontAxis = {
+      ...axis('Weight', 'wght', 300, 300, 700),
+      mapping: [
+        [300, 60],
+        [500, 100],
+        [700, 180],
+      ],
+    }
+    const labels = deriveStatAxisLabels(
+      [mapped],
+      [instance('Light', { Weight: 60 }), instance('Medium', { Weight: 100 })]
+    )
+    expect(labels.Weight).toEqual([
+      { name: 'Light', value: 300, elidable: true },
+      { name: 'Medium', value: 500, elidable: undefined },
+    ])
+  })
+
   it('honors the "Style Name as STAT entry" override for mixed-axis instances', () => {
     const labels = deriveStatAxisLabels(
       [weight, width],

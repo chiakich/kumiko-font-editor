@@ -3,6 +3,11 @@ import type { TemporalState } from 'zundo'
 import type { FontData, GlyphData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
+  describeAxes,
+  findRenamedAxes,
+  renameAxisKeys,
+} from '@/font/renameAxes'
+import {
   markGlyphsAdded,
   markGlyphsDeleted,
   markGlyphsDirty,
@@ -143,6 +148,19 @@ const applyStep = (
   markGlyphsDirty(state, changed)
   if (project.size > 0) {
     markProjectDirty(state)
+  }
+  // The canvas must not stay at a place that axes of other names describe.
+  if (project.has('axes')) {
+    const master = state.fontData.sources?.[state.activeMasterId ?? '']
+    state.editLocation = master
+      ? { ...master.location }
+      : renameAxisKeys(
+          state.editLocation,
+          findRenamedAxes(
+            describeAxes(current.axes),
+            describeAxes(state.fontData.axes)
+          )
+        )
   }
 }
 
