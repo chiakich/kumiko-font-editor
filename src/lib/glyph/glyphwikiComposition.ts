@@ -3,6 +3,7 @@
 // design canvas (y grows downward, baseline-agnostic).
 
 const COMPOSITION_DATA_PATH = '/glyphwiki/composition.txt'
+const ESTIMATED_DATA_PATH = '/glyphwiki/estimated.txt'
 
 export interface GlyphwikiPartBox {
   x1: number
@@ -49,18 +50,16 @@ export const parseCompositionLine = (
   return parts.length >= 2 ? { target, parts } : null
 }
 
-let compositionMapPromise: Promise<
-  Map<string, GlyphwikiPartPlacement[]>
-> | null = null
+type CompositionMap = Map<string, GlyphwikiPartPlacement[]>
 
-const loadCompositionMap = async () => {
-  const response = await fetch(COMPOSITION_DATA_PATH)
+const loadCompositionMap = async (path: string) => {
+  const response = await fetch(path)
   if (!response.ok) {
     throw new Error(`無法載入 GlyphWiki 組字資料：${response.status}`)
   }
 
   const text = await response.text()
-  const map = new Map<string, GlyphwikiPartPlacement[]>()
+  const map: CompositionMap = new Map()
   for (const line of text.split('\n')) {
     const parsed = parseCompositionLine(line)
     if (parsed) {
@@ -70,16 +69,23 @@ const loadCompositionMap = async () => {
   return map
 }
 
-const getCompositionMap = () => {
-  if (!compositionMapPromise) {
-    compositionMapPromise = loadCompositionMap().catch((error) => {
+const loadOnce = (path: string) => {
+  let promise: Promise<CompositionMap> | null = null
+  return () => {
+    promise ??= loadCompositionMap(path).catch((error) => {
       // Allow a retry on the next call instead of caching the failure.
-      compositionMapPromise = null
+      promise = null
       throw error
     })
+    return promise
   }
-  return compositionMapPromise
 }
+
+const getCompositionMap = loadOnce(COMPOSITION_DATA_PATH)
+
+// Written by scripts/build-estimated-composition.mjs for the characters that
+// GlyphWiki draws stroke by stroke. Good enough to start from, not to cut by.
+export const getEstimatedCompositionMap = loadOnce(ESTIMATED_DATA_PATH)
 
 export const getGlyphwikiComposition = async (character: string) => {
   const map = await getCompositionMap()

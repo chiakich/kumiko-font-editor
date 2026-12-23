@@ -21,25 +21,31 @@ vi.mock(import('@/lib/glyph/glyphwikiVariants'), async (load) => ({
   getGlyphwikiVariantMap: async () => new Map<string, string>(),
 }))
 vi.mock(import('@/lib/glyph/glyphwikiComposition'), async (load) => {
+  const original = await load()
   const split = (first: string, second: string) => [
     { char: first, box: { x1: 10, y1: 0, x2: 80, y2: 200 }, variant: null },
     { char: second, box: { x1: 90, y1: 0, x2: 190, y2: 200 }, variant: null },
   ]
+  const known = new Map([
+    ['明', split('日', '月')],
+    ['請', split('言', '青')],
+    ['晴', split('日', '青')],
+    ['胡', split('古', '月')],
+  ])
   return {
-    ...(await load()),
-    getGlyphwikiCompositionMap: async () =>
-      new Map([
-        ['明', split('日', '月')],
-        ['請', split('言', '青')],
-        ['晴', split('日', '青')],
-        ['胡', split('古', '月')],
-      ]),
+    ...original,
+    getGlyphwikiComposition: async (character: string) =>
+      known.get(character) ?? null,
+    getGlyphwikiCompositionMap: async () => known,
+    getEstimatedCompositionMap: async () =>
+      new Map([['朋', split('月', '月')]]),
   }
 })
 
 import { allowAssistantWriting } from '@/features/common/assistant/assistantPermission'
 import { runAssistantTool } from '@/features/common/assistant/assistantTools'
 import { withDraftSavesHeld } from '@/lib/project/flushPendingDraft'
+import { getPathsBounds } from '@/lib/components/componentAssembly'
 import { useStore } from '@/store'
 
 type Bar = [number, number, number, number]
@@ -468,4 +474,26 @@ it('warns when another master has a different structure', async () => {
   const report = await draft({ character: '晴' })
   expect(report.warning).toContain('interpolated')
   expect(report.canBeSaved).toBe(true)
+})
+
+it('says when it only guessed where the parts go', async () => {
+  const guessed = await draft({ character: '朋' })
+  expect(guessed.canBeSaved).toBe(true)
+  expect(guessed.warning).toContain('rough guess')
+  expect((await draft({ character: '晴' })).warning).toBeUndefined()
+})
+
+it('measures where the parts of a drawn character are', async () => {
+  const partsOf = async (character: string) => {
+    const { content } = await runAssistantTool('get_glyph', {
+      glyph: character,
+    })
+    return JSON.parse((content.at(-1) as { text: string }).text).parts
+  }
+  const bounds = getPathsBounds(pathsOf('明')!)!
+  const [left, right] = await partsOf('明')
+  expect(left).toMatchObject({ part: '日', box: { xMin: bounds.xMin } })
+  expect(right).toMatchObject({ part: '月', box: { xMax: bounds.xMax } })
+  expect(left.isGuess).toBeUndefined()
+  expect((await partsOf('晴'))[0].isGuess).toBe(true)
 })

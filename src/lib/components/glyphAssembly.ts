@@ -9,7 +9,7 @@ import {
 } from '@/lib/components/componentAssembly'
 import {
   canShareLayer,
-  cutPartFromDonor,
+  cutPartFromCharacter,
   keepConsistentCuts,
 } from '@/lib/components/partReplacement'
 import { fitPart, type PartScalingIssue } from '@/lib/components/partScaling'
@@ -163,7 +163,7 @@ const cutSource = (
   const isWhole = slot.siblings.length === 0
   const paths = isWhole
     ? drawn.paths
-    : cutPartFromDonor(drawn.paths, slot, frame)
+    : cutPartFromCharacter(drawn.paths, slot, frame)
   const bounds = paths && getPathsBounds(paths)
   return bounds
     ? {

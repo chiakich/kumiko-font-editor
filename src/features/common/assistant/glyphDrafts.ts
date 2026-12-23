@@ -41,6 +41,7 @@ import { buildPathSvg } from '@/lib/glyph/glyphPreviewData'
 import { isUnchangedSinceDraft, needsReview } from '@/lib/glyph/glyphReview'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
 import {
+  getEstimatedCompositionMap,
   getGlyphwikiCompositionMap,
   type GlyphwikiPartPlacement,
 } from '@/lib/glyph/glyphwikiComposition'
@@ -276,6 +277,7 @@ const hasFiniteNodes = (paths: PathData[]) =>
 interface DraftContext {
   project: ReturnType<typeof getProject>
   compositionMap: Map<string, GlyphwikiPartPlacement[]>
+  isEstimated: (character: string) => boolean
   toForm: (part: string) => string
   drawnCharacters: string[]
   loadCharacters: (
@@ -286,15 +288,17 @@ interface DraftContext {
 const createContext = async (): Promise<DraftContext> => {
   const project = getProject()
   requireMaster(project)
-  const [compositionMap, variantMap] = await Promise.all([
+  const [knownMap, estimatedMap, variantMap] = await Promise.all([
     getGlyphwikiCompositionMap(),
+    getEstimatedCompositionMap(),
     getGlyphwikiVariantMap(),
   ])
   const { fontData, activeMasterId } = project
   const known = new Map<string, DrawnCharacter>()
   return {
     project,
-    compositionMap,
+    compositionMap: new Map([...estimatedMap, ...knownMap]),
+    isEstimated: (character) => !knownMap.has(character),
     toForm: (part) => canonicalizeComponent(variantMap, part),
     drawnCharacters: listDrawnCharacters(fontData),
     loadCharacters: async (characters) => {
@@ -420,6 +424,11 @@ const draftGlyph = async (
             : assembly.overlap > SLIGHT_OVERLAP
               ? ['Parts touch each other. Check whether they should.']
               : [],
+          !requests && context.isEstimated(character)
+            ? [
+                'Where the parts go is only a rough guess here. Compare it with similar characters of the font.',
+              ]
+            : [],
           isComplete && !canInterpolate(project, loaded, paths)
             ? [
                 'The contours or points do not match the other masters of this glyph, so it cannot be interpolated between them. Taking the parts from the same characters as there may help.',

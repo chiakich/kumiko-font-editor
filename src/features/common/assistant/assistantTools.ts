@@ -1,4 +1,9 @@
-import { getGlyphLayer, type FontData, type GlyphData } from '@/domain'
+import {
+  getGlyphLayer,
+  type FontData,
+  type GlyphData,
+  type PathData,
+} from '@/domain'
 import {
   asText,
   findCharacter,
@@ -38,6 +43,7 @@ import {
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { needsReview } from '@/lib/glyph/glyphReview'
 import { getGlyphNameInfoMap } from '@/lib/glyph/glyphNameInfo'
+import { cutPartFromCharacter } from '@/lib/components/partReplacement'
 import { getGlyphwikiComposition } from '@/lib/glyph/glyphwikiComposition'
 import { unicodeHexToCharacter } from '@/lib/project/unicode'
 import { isHanGlyph } from '@/lib/qualityCheck/hanClassification'
@@ -206,34 +212,49 @@ const listMissingCharacters = async ({ charset, offset, limit }: Arguments) => {
   })
 }
 
+// Measured where the outlines of the parts can be told apart.
 const listParts = async (
   fontData: FontData,
   character: string | null,
-  advanceWidth: number
+  paths: PathData[] = [],
+  width = 0
 ) => {
   // The outlines are worth reading even if this extra data does not load.
   const parts = character
     ? await getGlyphwikiComposition(character).catch(() => null)
     : null
-  return parts?.map(({ char, box }) => ({
-    part: char,
-    box: Object.fromEntries(
-      Object.entries(
-        mapGlyphwikiBoxToFontUnits(
-          box,
-          advanceWidth || (fontData.unitsPerEm ?? 1000),
-          getFontVerticalBox(fontData)
-        )
-      ).map(([side, value]) => [side, Math.round(value)])
-    ),
-  }))
+  const frame = {
+    advanceWidth: width || (fontData.unitsPerEm ?? 1000),
+    verticalBox: getFontVerticalBox(fontData),
+  }
+  return parts?.map(({ char, box }, index) => {
+    const siblings = parts
+      .filter((_, other) => other !== index)
+      .map((other) => other.box)
+    const cut = cutPartFromCharacter(
+      paths,
+      { form: char, box, siblings },
+      frame
+    )
+    const measured = cut && getPathsBounds(cut)
+    const rect =
+      measured ??
+      mapGlyphwikiBoxToFontUnits(box, frame.advanceWidth, frame.verticalBox)
+    return {
+      part: char,
+      box: Object.fromEntries(
+        Object.entries(rect).map(([side, value]) => [side, Math.round(value)])
+      ),
+      isGuess: measured ? undefined : true,
+    }
+  })
 }
 
 const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
   const { fontData, activeMasterId } = getProject()
   const character = String(name)
   if (!findGlyph(fontData, character)) {
-    const parts = await listParts(fontData, character, 0)
+    const parts = await listParts(fontData, character)
     return asText({
       character,
       status: 'missing',
@@ -290,6 +311,7 @@ const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
     parts: await listParts(
       fontData,
       getGlyphUnicodeChar(glyph),
+      layer.paths,
       layer.metrics.width
     ),
   })
