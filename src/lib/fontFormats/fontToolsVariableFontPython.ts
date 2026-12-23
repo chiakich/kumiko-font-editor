@@ -1,7 +1,21 @@
 export const FONTTOOLS_VARIABLE_FONT_PYTHON = `
 import gc
 import traceback
+from fontTools.designspaceLib import DesignSpaceDocument
 from fontTools.varLib import build
+from fontTools.varLib.stat import buildVFStatTable
+
+
+def kumiko_name_axis_values(font, designspace_path):
+    doc = DesignSpaceDocument.fromfile(designspace_path)
+    labels = [label for axis in doc.axes for label in axis.axisLabels]
+    if not labels:
+        return
+    # What a style is called when each of its names is left out.
+    doc.elidedFallbackName = next(
+        (label.name for label in labels if label.elidable), "Regular"
+    )
+    buildVFStatTable(font, doc, doc.getVariableFonts()[0].name)
 
 
 def kumiko_build_variable_font(designspace_path, output_path):
@@ -9,6 +23,7 @@ def kumiko_build_variable_font(designspace_path, output_path):
     gc.disable()
     try:
         font, _, _ = build(designspace_path)
+        kumiko_name_axis_values(font, designspace_path)
         font.save(output_path)
 
         return {

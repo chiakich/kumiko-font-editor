@@ -309,6 +309,11 @@ json.dumps({
   "weight": font["OS/2"].usWeightClass,
   "win": [font["OS/2"].usWinAscent, font["OS/2"].usWinDescent],
   "mvar": "MVAR" in font,
+  "values": [
+    [name(v.ValueNameID), v.Value, v.Flags]
+    for v in font["STAT"].table.AxisValueArray.AxisValue
+  ],
+  "unnamed": name(font["STAT"].table.ElidedFallbackNameID),
 })
 `) as string
   )
@@ -327,6 +332,12 @@ json.dumps({
     weight: 300,
     win: [1200, 200],
     mvar: false,
+    values: [
+      ['Light', 300, 0],
+      ['Regular', 400, 2],
+      ['Bold', 700, 0],
+    ],
+    unnamed: 'Regular',
   })
 })
 

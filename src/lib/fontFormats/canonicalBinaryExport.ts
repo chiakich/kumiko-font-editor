@@ -21,6 +21,7 @@ import {
   copyStyleClasses,
   getWeightClassByName,
   getWeightName,
+  isRegularName,
   type ExportStyle,
 } from '@/lib/fontFormats/fontInfoTables'
 import { isSetVertically } from '@/lib/fontFormats/verticalMetrics'
@@ -422,10 +423,23 @@ const readInstanceStatTag = (
   return typeof value === 'string' ? value : undefined
 }
 
-// Derive per-axis STAT value labels from export instances, mirroring Glyphs:
-// an instance that differs from the origin on only one axis names that axis's
-// value; the value at the axis default is elidable. "Style Name as STAT entry"
-// and "Elidable STAT Axis Value Name" custom parameters override the defaults.
+const WEIGHT_PREFIX = /^(extra|ultra|semi|demi)$/i
+const isWeightWord = (word: string) =>
+  WEIGHT_PREFIX.test(word) || getWeightClassByName(word) !== undefined
+
+// "Light" and "Light Condensed" are "Regular" and "Condensed" as widths.
+const nameAxisValues = (styleNames: string[], axis: FontAxis) => {
+  const words = styleNames.map((name) => name.split(/\s+/).filter(Boolean))
+  const isOfOtherAxis = (word: string) =>
+    words.every((others) => others.includes(word)) &&
+    !(axis.tag === 'wght' && isWeightWord(word))
+  return words.map(
+    (own) => own.filter((word) => !isOfOtherAxis(word)).join(' ') || 'Regular'
+  )
+}
+
+// As in Glyphs, an instance names the value of the only axis on which it is not
+// at the default. Its custom parameters can say otherwise.
 export const deriveStatAxisLabels = (
   axes: FontAxis[],
   instances: FontExportInstance[]
@@ -439,33 +453,32 @@ export const deriveStatAxisLabels = (
   const isDefaultOn = (instance: FontExportInstance, axis: FontAxis) =>
     Math.abs(axisValue(instance, axis) - axis.defaultValue) <=
     STAT_LOCATION_TOLERANCE
+  const getStyleName = (instance: FontExportInstance) =>
+    instance.styleName || instance.name
 
   for (const axis of axes) {
-    const labels: DesignspaceAxisLabelOut[] = []
-    const seenValues = new Set<number>()
+    const isTagged = (instance: FontExportInstance) =>
+      readInstanceStatTag(instance, STAT_ENTRY_PARAM) === axis.tag
+    const untagged = instances.filter(
+      (instance) =>
+        !isTagged(instance) &&
+        axes.every((other) => other === axis || isDefaultOn(instance, other))
+    )
+    const names = untagged.map(getStyleName)
+    const valueNames = axes.length > 1 ? nameAxisValues(names, axis) : names
+    const labels = new Map<number, DesignspaceAxisLabelOut>()
     for (const instance of instances) {
-      const taggedAxis = readInstanceStatTag(instance, STAT_ENTRY_PARAM)
-      const differsOnlyHere = axes.every(
-        (other) => other.name === axis.name || isDefaultOn(instance, other)
-      )
-      if (taggedAxis !== axis.tag && !differsOnlyHere) {
-        continue
-      }
+      const index = untagged.indexOf(instance)
       const value = axisValue(instance, axis)
-      if (seenValues.has(value)) {
-        continue
-      }
-      seenValues.add(value)
-      const elidableTag = readInstanceStatTag(instance, STAT_ELIDABLE_PARAM)
-      labels.push({
-        name: instance.styleName || instance.name,
-        value,
-        elidable:
-          isDefaultOn(instance, axis) || elidableTag === axis.tag || undefined,
-      })
+      if ((index < 0 && !isTagged(instance)) || labels.has(value)) continue
+      const name = index < 0 ? getStyleName(instance) : valueNames[index]
+      const isElidable =
+        isRegularName(name) ||
+        readInstanceStatTag(instance, STAT_ELIDABLE_PARAM) === axis.tag
+      labels.set(value, { name, value, elidable: isElidable || undefined })
     }
-    if (labels.length > 0) {
-      result[axis.name] = labels.sort((a, b) => a.value - b.value)
+    if (labels.size > 0) {
+      result[axis.name] = [...labels.values()].sort((a, b) => a.value - b.value)
     }
   }
   return result

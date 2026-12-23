@@ -94,7 +94,10 @@ export const getWeightName = (weightClass: number) =>
   WEIGHT_NAMES[weightClass / 100 - 1]
 
 const BOLD_NAME = /^(粗體|粗体|ボールド)$/
-const REGULAR_NAME = /^(regular|標準體?|标准体?|常規體?|常规体?|レギュラー)$/i
+const REGULAR_NAME =
+  /^(regular|normal|標準體?|标准体?|常規體?|常规体?|レギュラー)$/i
+
+export const isRegularName = (name: string) => REGULAR_NAME.test(name)
 
 export const getWeightClassByName = (styleName: string) => {
   const name = styleName.replace(/[\s-]|italic|oblique/gi, '').toLowerCase()

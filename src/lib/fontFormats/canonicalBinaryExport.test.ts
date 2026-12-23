@@ -122,6 +122,41 @@ describe('deriveStatAxisLabels', () => {
     ])
   })
 
+  it.each([
+    [
+      ['Light', 'Bold', 'Light Condensed'],
+      ['Light', 'Bold'],
+      ['Condensed', 'Regular'],
+    ],
+    [
+      ['Semi Bold Wide', 'Extra Bold Wide', 'Semi Bold'],
+      ['Semi Bold', 'Extra Bold'],
+      ['Regular', 'Wide'],
+    ],
+    [
+      ['Condensed', 'Bold Condensed', 'Regular'],
+      ['Regular', 'Bold'],
+      ['Regular', 'Condensed'],
+    ],
+  ])(
+    'names the values of each axis without the words of the other: %s',
+    ([normal, bold, narrow], weights, widths) => {
+      const labels = deriveStatAxisLabels(
+        [weight, width],
+        [
+          instance(normal, { Weight: 400, Width: 100 }),
+          instance(bold, { Weight: 700, Width: 100 }),
+          instance(narrow, { Weight: 400, Width: 75 }),
+        ]
+      )
+      expect(labels.Weight.map(({ name }) => name)).toEqual(weights)
+      expect(labels.Width.map(({ name }) => name)).toEqual(widths)
+      for (const { name, elidable } of [...labels.Weight, ...labels.Width]) {
+        expect(Boolean(elidable)).toBe(name === 'Regular')
+      }
+    }
+  )
+
   it('labels the values that the user sees', () => {
     const mapped: FontAxis = {
       ...axis('Weight', 'wght', 300, 300, 700),
@@ -136,7 +171,7 @@ describe('deriveStatAxisLabels', () => {
       [instance('Light', { Weight: 60 }), instance('Medium', { Weight: 100 })]
     )
     expect(labels.Weight).toEqual([
-      { name: 'Light', value: 300, elidable: true },
+      { name: 'Light', value: 300, elidable: undefined },
       { name: 'Medium', value: 500, elidable: undefined },
     ])
   })
