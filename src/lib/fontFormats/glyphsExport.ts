@@ -12,6 +12,7 @@ import {
 } from '@/lib/fontFormats/glyphsImport'
 import { reuseUnchangedGuides } from '@/lib/fontFormats/guidelineRecords'
 import { withoutReviewMark } from '@/lib/glyph/glyphReview'
+import { withStrokes } from '@/lib/strokes/strokeRecords'
 import {
   writeGlyphsLayerPlace,
   type GlyphsPlaceContext,
@@ -102,7 +103,7 @@ const sourceGlyphsNodeTupleExtra = (
   return Array.isArray(extra) ? extra : []
 }
 
-const hasRecordEntries = (value: Record<string, unknown> | undefined) =>
+const hasRecordEntries = (value: Record<string, unknown> | null | undefined) =>
   Boolean(value && Object.keys(value).length > 0)
 
 const assignOptional = (
@@ -509,8 +510,9 @@ export const applyLayerEdits = (
     'visible',
     layer.visible === undefined ? undefined : layer.visible ? 1 : 0
   )
-  if (hasRecordEntries(layer.customData)) {
-    targetLayer.userData = layer.customData
+  const customData = withStrokes(layer.customData, layer.paths)
+  if (hasRecordEntries(customData)) {
+    targetLayer.userData = customData
   } else {
     delete targetLayer.userData
   }

@@ -39,6 +39,7 @@ import type {
 } from '@/domain'
 import { parseGlyphsLabelColor } from '@/lib/color/kumikoColor'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
+import { STROKES_KEY, attachStrokes } from '@/lib/strokes/strokeRecords'
 
 // Build a multi-master FontData from a parsed .glyphs / .glyphspackage document
 // (the OpenStep structure produced by parseOpenStep / readGlyphsPackageFromFiles).
@@ -941,7 +942,10 @@ const parseLayerContent = (layer: Raw): ParsedLayerContent => {
   }
 
   return {
-    paths: normalizeMixedOutlinePaths(paths),
+    paths: attachStrokes(
+      normalizeMixedOutlinePaths(paths),
+      asRecord(layer.userData)[STROKES_KEY]
+    ),
     componentRefs,
     anchors: parseAnchors(layer),
     guidelines: parseGlyphsGuides(layer),

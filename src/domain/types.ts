@@ -37,6 +37,29 @@ export interface OffCurvePathNode extends BasePathNode {
 
 export type PathNode = OnCurvePathNode | OffCurvePathNode
 
+export interface StrokeNode {
+  x: number
+  y: number
+  kind: PathNodeKind
+  smooth?: boolean
+}
+
+export type StrokeCut = 'square' | 'level' | 'round'
+
+// The centre line that a contour was made from. The contour is what counts:
+// once it is no longer the one described by `outline`, this is ignored.
+export interface PathStroke {
+  // Seen from the first point of the contour, so that it moves along.
+  line: StrokeNode[]
+  // Thickness of vertical parts, measured along x, and of horizontal ones.
+  weight: { x: number; y: number }
+  cut: StrokeCut
+  // Percent of the weight that is left at either end.
+  startWeight: number
+  endWeight: number
+  outline: string
+}
+
 export interface PathData {
   id: string
   nodes: PathNode[]
@@ -44,6 +67,7 @@ export interface PathData {
   identifier?: string | null
   name?: string | null
   color?: KumikoColor | null
+  stroke?: PathStroke
   customData?: GlyphCustomData
   sourceData?: GlyphSourceData
 }
