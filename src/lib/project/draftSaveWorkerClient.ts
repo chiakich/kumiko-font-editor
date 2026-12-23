@@ -1,4 +1,5 @@
 import type { SaveDraftSnapshotInput } from '@/lib/project/draftSave'
+import { GlyphSaveError } from '@/lib/project/glyphSaveError'
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import { createWorkerRpcClient } from '@/lib/workers/createWorkerRpcClient'
 
@@ -14,10 +15,19 @@ interface WorkerErrorResponse {
   payload: {
     requestId: string
     message: string
+    failedGlyphIds?: string[]
   }
 }
 
 type WorkerResponse = WorkerSuccessResponse | WorkerErrorResponse
+
+const toSaveError = ({
+  message,
+  failedGlyphIds,
+}: WorkerErrorResponse['payload']) =>
+  failedGlyphIds
+    ? new GlyphSaveError(failedGlyphIds, message)
+    : new Error(message)
 
 const client = createWorkerRpcClient<WorkerResponse, string>({
   createWorker: () =>
@@ -29,7 +39,7 @@ const client = createWorkerRpcClient<WorkerResponse, string>({
   toOutcome: (response) =>
     response.type === 'draft-save-success'
       ? { status: 'success', value: undefined }
-      : { status: 'error', error: new Error(response.payload.message) },
+      : { status: 'error', error: toSaveError(response.payload) },
   workerErrorMessage: 'Draft save worker failed.',
 })
 
