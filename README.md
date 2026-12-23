@@ -24,7 +24,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 
 ### Completing CJK characters
 
-- **Coverage lists**: see which characters of a set, such as JF7000, are missing or still empty, and add them in one step.
+- **Coverage lists**: see which characters of a set, such as JF7000, are missing and how many are still empty, and add the missing ones in one step.
 - **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
@@ -37,32 +37,34 @@ Connect an assistant such as Claude Code over [MCP](https://modelcontextprotocol
 - find missing characters, look at glyphs and run the quality checks;
 - build missing characters from parts of your own font, keeping the weight of the strokes, and repair single strokes.
 
-To set it up, open **Settings → AI assistant** in Kumiko, download the connector and follow the steps there. You need Node.js 18 or later, and the Kumiko tab has to stay open.
+To set it up, open a project in Chrome, go to **Settings → AI assistant**, download the connector and follow the steps there. You need Node.js 18 or later, and the Kumiko tab has to stay open.
 
 Reading and adding glyphs are separate permissions, and adding is off by default. The assistant cannot replace what you have drawn, and everything it adds is marked "To review". The connector runs on your computer, but glyphs and pictures that the assistant reads are sent to the AI service you use. How it works: [docs/ai-assistant.md](docs/ai-assistant.md) (Chinese).
 
 ### Drawing and type design
 
 - **Drawing tools**: pen, brush, knife, shapes and measuring, plus boolean operations and outline offset. Works on phones and tablets too.
-- **Several masters and variable fonts**: edit axes and masters, preview any position between them, and find glyphs that cannot be interpolated.
+- **Several masters and variable fonts**: edit axes and masters, preview any position between them, and see why a glyph cannot be interpolated.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.
-- **OpenType features**: edit rules, glyph classes and `.fea` text in a workspace of its own, with a live preview shaped by HarfBuzz.
+- **OpenType features**: edit rules and glyph classes in a workspace of its own, with a live preview shaped by HarfBuzz. `.fea` files can be added there, and `.fea` text is edited in the font settings.
 
 ### Working together on GitHub
 
-- **Open a repository**: load a UFO or designspace project after signing in with GitHub.
+- **Open a repository**: load a UFO or designspace project from a public repository. You sign in with GitHub when you send changes.
 - **Send and pull changes**: only what changed is committed. Conflicts are resolved glyph by glyph.
 - **Branches and forks**: switch versions in the app, and go on to GitHub to open the pull request.
 
 ### Files
 
-|                    | Formats                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Open               | `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, `.ttf`, `.otf`, `.woff`, `.woff2`, or a `.zip` of these |
-| Export for editing | UFO (ZIP), Glyphs 2 and 3. Projects opened from a `.glyphspackage` can also be saved as one                  |
-| Export fonts       | TTF, OTF, WOFF, WOFF2, variable OTF                                                                          |
+|                    | Formats                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Open               | `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, `.ttf`, `.otf`, `.woff`, `.woff2`, or a `.zip` with one project or font |
+| Export for editing | UFO (ZIP), Glyphs 2 and 3. Projects opened from a `.glyphspackage` can also be saved as one                                  |
+| Export fonts       | TTF, OTF, WOFF, WOFF2, variable OTF                                                                                          |
 
-Projects are saved in your browser, so you can close the tab and go on later. The interface is available in English and Traditional Chinese.
+For `.ufo`, `.glyphspackage` and `.designspace` projects, choose or drop the whole folder.
+
+Projects are saved in your browser, so you can close the tab and go on later. The interface is available in Traditional Chinese and English, but some parts, such as quality advice and the export dialog, are still only in Chinese.
 
 ## Roadmap
 
