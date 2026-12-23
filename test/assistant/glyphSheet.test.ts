@@ -34,3 +34,27 @@ it('draws all glyphs at one scale and drops characters that XML forbids', () => 
   expect(new Set(scales).size).toBe(1)
   expect(svg).not.toContain('\u0001')
 })
+
+it('numbers the pieces and shows an area enlarged', () => {
+  const area = { xMin: 400, xMax: 500, yMin: 300, yMax: 400 }
+  const { svg } = buildGlyphSheetSvg(
+    [
+      glyph('A'),
+      {
+        ...glyph('A'),
+        isPale: true,
+        view: area,
+        marks: [{ x: 450, y: 350, text: '7', kind: 'point' }],
+      },
+    ],
+    options
+  )
+  const [usual, enlarged] = [...svg.matchAll(/matrix\(([\d.]+)/g)].map(
+    ([, scale]) => Number(scale)
+  )
+
+  expect(enlarged).toBeGreaterThan(usual! * 5)
+  // The middle of the area is in the middle of its cell.
+  expect(svg).toMatch(/<circle cx="160" cy="160"/)
+  expect(svg).toContain('>7</text>')
+})

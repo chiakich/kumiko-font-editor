@@ -13,7 +13,7 @@ import { canAssistantWrite } from '@/features/common/assistant/assistantPermissi
 import { renderWithProviders } from './renderWithProviders'
 
 const requests: string[] = []
-let version = 2
+let version = 3
 let nextStatus: number | null = null
 
 const answer = (status: number, body?: unknown) =>
@@ -47,7 +47,7 @@ const fakeFetch = (input: RequestInfo | URL, init?: RequestInit) => {
 
 beforeEach(() => {
   requests.length = 0
-  version = 2
+  version = 3
   nextStatus = null
   vi.stubGlobal('fetch', vi.fn(fakeFetch))
 })
@@ -132,7 +132,7 @@ it('notices that another tab took over', async () => {
 })
 
 it('does not connect to another version of the program', async () => {
-  version = 1
+  version = 2
   await search()
 
   expect(screen.queryByRole('button', { name: '允許讀取' })).toBeNull()

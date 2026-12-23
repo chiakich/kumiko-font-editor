@@ -17,6 +17,7 @@ import {
   unionRects,
   type PlacementSample,
 } from '@/lib/components/partPlacement'
+import { listPieces } from '@/lib/components/outlinePieces'
 import { fitPart, type PartScalingIssue } from '@/lib/components/partScaling'
 import {
   measureStemWidths,
@@ -43,6 +44,10 @@ export interface LayoutPart {
   from?: string
   // Where its outline ends up, instead of where the font would put it.
   box?: Rect
+  // Outlines of `from` that make up the part, instead of cutting by the boxes.
+  pieces?: number[]
+  // How much heavier the strokes get than those of the font.
+  weight?: number
 }
 
 export interface AssembledPart {
@@ -85,6 +90,8 @@ const WHOLE_BOX: GlyphwikiPartBox = { x1: 0, y1: 0, x2: 200, y2: 200 }
 const MAX_SPACING_ROUNDS = 3
 // Share of the usual distance between two parts that is still fine.
 const CLOSE_SHARE = 0.6
+// Of a character that is not known to have the part.
+const UNRELATED_COST = 10
 
 interface Source {
   character: string
@@ -98,6 +105,7 @@ interface Cut {
   host: PathData[]
   paths: PathData[]
   sample: PlacementSample
+  isPicked: boolean
 }
 
 const sizeOf = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) => ({
@@ -157,10 +165,18 @@ const listSources = (
   return sources
 }
 
+const pickPieces = (paths: PathData[], numbers: number[]) => {
+  const pieces = listPieces(paths)
+  return numbers.length > 0 && numbers.every((number) => pieces[number])
+    ? [...new Set(numbers)].flatMap((number) => pieces[number]!)
+    : null
+}
+
 const cutSource = (
   { character, slot, cost }: Source,
   drawn: DrawnCharacter | undefined,
-  verticalBox: FontVerticalBox
+  verticalBox: FontVerticalBox,
+  pieces?: number[]
 ): Cut | null => {
   if (!drawn) {
     return null
@@ -169,25 +185,32 @@ const cutSource = (
   const toRect = (box: GlyphwikiPartBox) =>
     mapGlyphwikiBoxToFontUnits(box, drawn.advanceWidth, verticalBox)
   const isWhole = slot.siblings.length === 0
-  const paths = isWhole
-    ? drawn.paths
-    : cutPartFromCharacter(drawn.paths, slot, frame)
+  const paths = pieces
+    ? pickPieces(drawn.paths, pieces)
+    : isWhole
+      ? drawn.paths
+      : cutPartFromCharacter(drawn.paths, slot, frame)
   const bounds = paths && getPathsBounds(paths)
   const rest =
-    paths && getPathsBounds(drawn.paths.filter((path) => !paths.includes(path)))
+    paths &&
+    !isWhole &&
+    getPathsBounds(drawn.paths.filter((path) => !paths.includes(path)))
   return bounds
     ? {
         character,
         cost,
         host: drawn.paths,
         paths,
+        isPicked: pieces !== undefined,
         sample: {
           slot: toRect(slot.box),
           bounds,
-          rest: rest && {
-            slot: unionRects(slot.siblings.map(toRect)),
-            bounds: rest,
-          },
+          rest: rest
+            ? {
+                slot: unionRects(slot.siblings.map(toRect)),
+                bounds: rest,
+              }
+            : null,
           cost,
         },
       }
@@ -358,6 +381,14 @@ export const assembleGlyph = async (
           best.set(character, { character, slot, cost })
         }
       }
+      const { from, pieces } = planned
+      if (from && pieces && !best.has(from) && drawn.includes(from)) {
+        best.set(from, {
+          character: from,
+          slot: { form: planned.part, box: planned.slot, siblings: [] },
+          cost: UNRELATED_COST,
+        })
+      }
       return {
         planned,
         sources: [...best.values()]
@@ -377,10 +408,15 @@ export const assembleGlyph = async (
     ])
     const placed: PlacedPart[] = []
     for (const { planned, sources } of plans) {
-      const { part, slot, from } = planned
+      const { part, slot, from, pieces } = planned
       const all = sources.flatMap(
         (source) =>
-          cutSource(source, loaded.get(source.character), verticalBox) ?? []
+          cutSource(
+            source,
+            loaded.get(source.character),
+            verticalBox,
+            source.character === from ? pieces : undefined
+          ) ?? []
       )
       const chosen = all.find(({ character }) => character === from)
       const ranked = rankCuts(keepConsistentCuts(all, null))
@@ -418,23 +454,25 @@ export const assembleGlyph = async (
   const boxes = predictPartBoxes(
     placed.map(({ layout, cuts }) => ({
       slot: mapGlyphwikiBoxToFontUnits(layout.slot, advanceWidth, verticalBox),
-      samples: cuts.map(({ sample }) => sample),
+      samples: cuts
+        // Named pieces need not stand where the source should have the part.
+        .filter(({ isPicked }) => !isPicked)
+        .map(({ sample }) => sample),
     })),
     emHeight
   )
   const targetStems = findTargetStems(
     placed.flatMap(({ cuts }) => cuts.slice(0, STEM_SOURCES))
   )
-  const fitCut = (cut: Cut, box: Rect) => {
+  const fitCut = (cut: Cut, box: Rect, weight = 1) => {
     const stems = measureStemWidths(cut.paths)
     const { paths, scale, issues, isTrusted } = fitPart(cut.paths, box, {
-      targetStems:
-        stems && targetStems
-          ? {
-              x: limitWeightChange(targetStems.x, stems.x),
-              y: limitWeightChange(targetStems.y, stems.y),
-            }
-          : undefined,
+      targetStems: stems
+        ? {
+            x: weight * limitWeightChange(targetStems?.x ?? stems.x, stems.x),
+            y: weight * limitWeightChange(targetStems?.y ?? stems.y, stems.y),
+          }
+        : undefined,
     })
     return {
       cut,
@@ -448,12 +486,12 @@ export const assembleGlyph = async (
   const otherCurves: LayoutPart[] = []
   for (const [index, { layout, cuts, isChosen }] of placed.entries()) {
     const box = layout.box ?? boxes[index]!
-    let fit = fitCut(cuts[0]!, box)
+    let fit = fitCut(cuts[0]!, box, layout.weight)
     for (const cut of isChosen ? [] : cuts.slice(1, TRIED_FITS)) {
       if (fit.isGood) {
         break
       }
-      const other = fitCut(cut, box)
+      const other = fitCut(cut, box, layout.weight)
       fit = other.isGood ? other : fit
     }
     const { cut, fitted } = fit
@@ -496,7 +534,7 @@ export const assembleGlyph = async (
     }
     for (const [index, box] of moved) {
       const part = parts[index]!
-      const { fitted } = fitCut(usedCuts[index]!, box)
+      const { fitted } = fitCut(usedCuts[index]!, box, part.layout.weight)
       if (fitted.issues.every((issue) => part.issues.includes(issue))) {
         Object.assign(part, fitted)
       }

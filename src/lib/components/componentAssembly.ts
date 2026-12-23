@@ -149,7 +149,7 @@ const containsRect = (outer: Rect, inner: Rect) =>
   outer.yMax >= inner.yMax
 
 // Maps each hole to the outline it is cut from.
-const findHoleOwners = (paths: PathData[]) => {
+export const findHoleOwners = (paths: PathData[]) => {
   const shapes = paths.flatMap((path) => {
     const bounds = getPathsBounds([path])
     return bounds ? [{ path, bounds, area: signedAreaOf(path) }] : []

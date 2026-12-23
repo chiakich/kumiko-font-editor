@@ -3,8 +3,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { FontData, GlyphData } from '@/domain'
 
 const drawGlyphSheet = vi.hoisted(() => vi.fn(async () => 'cGljdHVyZQ=='))
-vi.mock('@/features/common/assistant/drawGlyphSheet', () => ({
-  drawGlyphSheet,
+vi.mock(import('@/features/common/assistant/drawGlyphSheet'), async (load) => ({
+  ...(await load()),
+  drawGlyphSheet: drawGlyphSheet as never,
 }))
 
 import { runAssistantTool } from '@/features/common/assistant/assistantTools'
@@ -133,6 +134,20 @@ it('shows the glyphs that exist and names the others', async () => {
   })
   expect(content[1]).toMatchObject({ text: 'Not in the font: 海' })
   expect(drawGlyphSheet).toHaveBeenCalledOnce()
+})
+
+it('numbers the pieces of a glyph when asked', async () => {
+  await ask('view_glyphs', { glyphs: ['山'] })
+  await ask('view_glyphs', { glyphs: ['山'], pieces: true })
+
+  const marksOf = (call: number) =>
+    (
+      drawGlyphSheet.mock.calls as unknown as [
+        [{ marks?: Array<{ text: string }> }[]],
+      ]
+    )[call]![0][0]!.marks
+  expect(marksOf(0)).toBeUndefined()
+  expect(marksOf(1)).toMatchObject([{ text: '1', kind: 'piece' }])
 })
 
 it('fails for a glyph, layer or tool that does not exist', async () => {

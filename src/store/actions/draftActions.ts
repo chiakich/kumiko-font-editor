@@ -62,7 +62,12 @@ export const buildDraftActions = (set: ImmerSet) => ({
         ) {
           continue
         }
-        layer.paths = withNewIds(paths)
+        // Copied outlines would bring the identifiers of their own glyph.
+        layer.paths = withNewIds(paths).map((path) => ({
+          ...path,
+          identifier: undefined,
+          nodes: path.nodes.map((node) => ({ ...node, identifier: undefined })),
+        }))
         layer.metrics.width = width
         recomputeGlyphSidebearings(layer)
         glyph.customData = withReviewMark(glyph, layer)
