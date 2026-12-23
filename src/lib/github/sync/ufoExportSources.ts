@@ -13,6 +13,7 @@ import {
 import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { isAddedSourceId } from '@/font/firstMaster'
 import { listSourcesWithKerning } from '@/font/layerSources'
+import { writeUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
@@ -116,13 +117,19 @@ export const getDefaultUfoSource = (
 const isSameValue = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right)
 
+// Guides and kerning of a UFO belong to this one, not to sources in its layers.
+const findUfoMaster = (project: KumikoProjectRecord, ufoId: string) =>
+  listSourcesWithKerning(project.sources ?? undefined).find(
+    (source) => getSourceUfoId(source) === ufoId
+  )
+
 // The project has the font info of one master. The others follow it where they
 // said the same, and keep what is their own.
-export const buildMergedUfoFontInfo = (
+const mergeUfoFontInfo = (
   project: KumikoProjectRecord,
   source: KumikoProjectUfoSource,
   fontInfoName: string
-) => {
+): Record<string, unknown> => {
   const generated = buildUfoFontInfoFromProject(project, fontInfoName)
   if (!source.fontinfoExtra) {
     return generated
@@ -146,6 +153,17 @@ export const buildMergedUfoFontInfo = (
     styleName: own.styleName ?? styleName,
   }
 }
+
+export const buildMergedUfoFontInfo = (
+  project: KumikoProjectRecord,
+  source: KumikoProjectUfoSource,
+  fontInfoName: string
+) =>
+  writeUfoFontGuidelines(
+    mergeUfoFontInfo(project, source, fontInfoName),
+    findUfoMaster(project, source.ufoId)?.guidelines,
+    source.fontinfoExtra
+  )
 
 export const makeUniqueUfoDir = (
   name: string,

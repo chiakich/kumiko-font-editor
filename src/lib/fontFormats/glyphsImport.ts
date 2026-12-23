@@ -25,6 +25,7 @@ import type {
   FontSource,
   GlyphComponentRef,
   GlyphData,
+  GlyphGuideline,
   GlyphImage,
   GlyphLayerData,
   GlyphLayerContent,
@@ -740,7 +741,7 @@ const parseAnchors = (layer: Raw): GlyphLayerData['anchors'] =>
     }
   })
 
-const parseGuidelines = (layer: Raw): GlyphLayerData['guidelines'] =>
+export const parseGlyphsGuides = (layer: Raw): GlyphGuideline[] =>
   asArray(layer.guides ?? layer.guideLines).map((entry, index) => {
     const guide = asRecord(entry)
     const point = parsePoint(guide.pos ?? guide.position)
@@ -917,7 +918,7 @@ const parseLayerContent = (layer: Raw): ParsedLayerContent => {
     paths: normalizeMixedOutlinePaths(paths),
     componentRefs,
     anchors: parseAnchors(layer),
-    guidelines: parseGuidelines(layer),
+    guidelines: parseGlyphsGuides(layer),
     width: asNumber(layer.width, 0),
   }
 }
@@ -1158,10 +1159,12 @@ export const buildFontDataFromGlyphsDocument = (
 
   const sources: Record<string, FontSource> = {}
   for (const entry of masterEntries) {
+    const guidelines = parseGlyphsGuides(entry.master)
     sources[entry.id] = {
       id: entry.id,
       name: entry.name,
       location: entry.location,
+      ...(guidelines.length > 0 ? { guidelines } : {}),
     }
   }
 

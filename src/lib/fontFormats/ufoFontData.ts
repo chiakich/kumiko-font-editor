@@ -17,6 +17,7 @@ import {
 } from '@/lib/fontFormats/ufoKerning'
 import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
 import { setRawFeatureTextSource } from '@/lib/openTypeFeatures/featureSourceSections'
+import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import {
   buildBoundsResolver,
   glyphRecordToLayerContent,
@@ -142,6 +143,21 @@ export const buildFontDataFromUfoGlyphs = (
       ? metadata.fontinfo.styleName
       : 'Regular'
   const masterId = metadata.ufoId
+  const sources = nameOnlySource(
+    fontSourcesFromLib(metadata.lib),
+    metadata.ufoId
+  ) ?? {
+    [metadata.ufoId]: defaultFontSource(
+      metadata.ufoId,
+      typeof metadata.fontinfo?.styleName === 'string'
+        ? metadata.fontinfo.styleName
+        : 'Regular',
+      { lineMetricsHorizontalLayout: buildLineMetrics(metadata.fontinfo) }
+    ),
+  }
+  if (sources[masterId]) {
+    Object.assign(sources[masterId], readUfoFontGuidelines(metadata.fontinfo))
+  }
   const ufoKerning = parseUfoKerning(metadata.groups, metadata.kerning)
   const verticalKerningPairs = parseVerticalKerningLib(
     metadata.lib?.[KUMIKO_VERTICAL_KERNING_LIB_KEY]
@@ -206,18 +222,7 @@ export const buildFontDataFromUfoGlyphs = (
     ),
     fontInfo,
     axes,
-    sources: nameOnlySource(
-      fontSourcesFromLib(metadata.lib),
-      metadata.ufoId
-    ) ?? {
-      [metadata.ufoId]: defaultFontSource(
-        metadata.ufoId,
-        typeof metadata.fontinfo?.styleName === 'string'
-          ? metadata.fontinfo.styleName
-          : 'Regular',
-        { lineMetricsHorizontalLayout: buildLineMetrics(metadata.fontinfo) }
-      ),
-    },
+    sources,
     exportInstances: exportInstancesFromLib(metadata.lib) ?? [],
     statusDefinitions: statusDefinitionsFromLib(metadata.lib) ?? [],
     settings: settingsFromLib(

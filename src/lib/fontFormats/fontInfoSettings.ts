@@ -602,6 +602,17 @@ export const settingsFromLib = (
   }
 }
 
+// UFO has them in fontinfo.plist.
+const omitSourceGuidelines = (sources: Record<string, FontSource>) =>
+  Object.fromEntries(
+    Object.entries(sources).map(([id, source]) => [
+      id,
+      Object.fromEntries(
+        Object.entries(source).filter(([key]) => key !== 'guidelines')
+      ),
+    ])
+  )
+
 export const buildUfoLibFromFontData = (
   fontData: FontData,
   baseLib: Record<string, unknown> | null | undefined = {},
@@ -632,7 +643,11 @@ export const buildUfoLibFromFontData = (
   const lib: Record<string, unknown> = {
     ...(baseLib ?? {}),
     ...(fontData.axes ? { [KUMIKO_AXES_LIB_KEY]: fontData.axes } : {}),
-    ...(fontData.sources ? { [KUMIKO_SOURCES_LIB_KEY]: fontData.sources } : {}),
+    ...(fontData.sources
+      ? {
+          [KUMIKO_SOURCES_LIB_KEY]: omitSourceGuidelines(fontData.sources),
+        }
+      : {}),
     ...(fontData.exportInstances
       ? { [KUMIKO_EXPORT_INSTANCES_LIB_KEY]: fontData.exportInstances }
       : {}),

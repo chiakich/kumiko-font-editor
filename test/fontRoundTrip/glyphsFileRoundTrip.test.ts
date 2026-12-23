@@ -1643,3 +1643,64 @@ it.each([2, 3] as const)(
     ).toEqual([{ weight: 20 }, { weight: 100 }])
   }
 )
+
+const MASTER_GUIDES = {
+  2: 'guideLines = ( { locked = 1; position = "{0, 380}"; }, { angle = 82.5; name = stem; position = "{10.5, 0}"; } );',
+  3: 'guides = ( { locked = 1; lockAngle = 1; pos = (0,380); }, { angle = 82.5; name = stem; pos = (10.5,0); } );',
+}
+const withMasterGuides = (version: 2 | 3) =>
+  FILES[version].replace('id = "m-1";', `${MASTER_GUIDES[version]} id = "m-1";`)
+const masterOf = async (id: string, version: 2 | 3) =>
+  parse(await exportAs(id, version)).fontMaster as Record<string, unknown>[]
+
+it.each([2, 3] as const)(
+  'keeps the guides of a master in a Glyphs %i file',
+  async (version) => {
+    const text = withMasterGuides(version)
+    const key = version === 3 ? 'guides' : 'guideLines'
+    const { fontData } = await read(text)
+    expect(fontData.sources!['m-1'].guidelines).toMatchObject([
+      { x: 0, y: 380, angle: 0, locked: true },
+      { x: 10.5, y: 0, angle: 82.5, locked: false, name: 'stem' },
+    ])
+    expect(fontData.sources!['m-2']).not.toHaveProperty('guidelines')
+
+    await save(text, `guides-${version}`)
+    expect(await masterOf(`guides-${version}`, version)).toEqual(
+      parse(text).fontMaster
+    )
+
+    const [own] = parse(text).fontMaster as Record<string, unknown>[]
+    await save(text, `guides-edit-${version}`, (before) => {
+      const next = structuredClone(before)
+      next.sources!['m-1'].guidelines![1].x = 12.25
+      return next
+    })
+    const [edited, other] = await masterOf(`guides-edit-${version}`, version)
+    expect((edited[key] as unknown[])[0]).toEqual((own[key] as unknown[])[0])
+    expect((edited[key] as unknown[])[1]).toMatchObject({
+      angle: 82.5,
+      name: 'stem',
+      ...(version === 3 ? { pos: [12.25, 0] } : { position: '{12.25, 0}' }),
+    })
+    expect(other).not.toHaveProperty(key)
+
+    await save(text, `guides-gone-${version}`, (before) => {
+      const next = structuredClone(before)
+      next.sources!['m-1'].guidelines = []
+      return next
+    })
+    const [cleared] = await masterOf(`guides-gone-${version}`, version)
+    expect(cleared).not.toHaveProperty(key)
+  }
+)
+
+it('writes the guides of a master for the other version', async () => {
+  await save(withMasterGuides(2), 'guides-convert')
+  const [master] = await masterOf('guides-convert', 3)
+  expect(master).not.toHaveProperty('guideLines')
+  expect(master.guides).toEqual([
+    { locked: 1, pos: [0, 380] },
+    { angle: 82.5, name: 'stem', pos: [10.5, 0] },
+  ])
+})

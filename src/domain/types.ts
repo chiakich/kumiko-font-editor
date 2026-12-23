@@ -299,6 +299,8 @@ export interface FontSource {
   italicAngle?: number
   lineMetricsHorizontalLayout?: Record<string, { value: number; zone?: number }>
   lineMetricsVerticalLayout?: Record<string, { value: number; zone?: number }>
+  // Shown in every glyph of this master.
+  guidelines?: GlyphGuideline[]
   customData?: Record<string, unknown>
 }
 
