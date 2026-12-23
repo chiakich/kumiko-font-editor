@@ -6,6 +6,24 @@ const isKumikoHiddenTextInput = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement &&
   target.dataset.kumikoHiddenTextInput === 'true'
 
+const CONTROL_INPUT_TYPES = new Set([
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+])
+
+// An input that is operated with a few keys but takes no text.
+export const isControlInput = (
+  target: EventTarget | null
+): target is HTMLInputElement =>
+  target instanceof HTMLInputElement && CONTROL_INPUT_TYPES.has(target.type)
+
 export const isTextShortcutTarget = (
   target: EventTarget | null,
   options: ShortcutTargetOptions = {}
@@ -15,7 +33,7 @@ export const isTextShortcutTarget = (
   }
 
   return (
-    target instanceof HTMLInputElement ||
+    (target instanceof HTMLInputElement && !isControlInput(target)) ||
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement ||
     (target instanceof HTMLElement && target.isContentEditable)

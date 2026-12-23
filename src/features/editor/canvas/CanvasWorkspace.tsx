@@ -19,6 +19,7 @@ import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
+import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
 import { HiddenTextInput } from '@/features/editor/canvas/workspace/components/HiddenTextInput'
 import {
   buildPositionedGlyphs,
@@ -786,6 +787,10 @@ export function CanvasWorkspace() {
         onCompositionUpdate={handleTextInputCompositionUpdate}
         onSelect={handleTextInputSelect}
       />
+
+      {activeToolId === 'pointer' && activeEditorGlyph && !isReadOnlyPreview ? (
+        <CanvasResizeOptions glyph={activeEditorGlyph} />
+      ) : null}
 
       <CanvasWorkspaceOverlay
         activeToolId={activeToolId}
