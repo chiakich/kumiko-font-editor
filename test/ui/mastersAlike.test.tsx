@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { FontData, GlyphLayerData, PathData } from '@/domain'
 import { Toaster } from '@/components/ui/toaster'
 import { MastersAlikeSwitch } from '@/features/editor/masters/MastersAlikeSwitch'
-import { useMasterEditNote } from '@/features/editor/masters/useMasterEditNote'
+import { MasterEditNote } from '@/features/editor/masters/MasterEditNote'
 import { InterpolationDiagnosticsCard } from '@/features/editor/rightPanel/components/InterpolationDiagnosticsCard'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import { makePath, on } from '@/lib/curves/testOutlines'
@@ -101,10 +101,6 @@ const Card = () => {
     />
   )
 }
-const Note = () => {
-  useMasterEditNote()
-  return <Toaster />
-}
 
 beforeEach(() => setKeepsMastersAlike(true))
 afterEach(() => {
@@ -114,7 +110,12 @@ afterEach(() => {
 
 it('tells of the other master, and takes it back there on request', async () => {
   load([box(0, 40)], [box(0, 90)])
-  renderWithProviders(<Note />)
+  renderWithProviders(
+    <>
+      <MasterEditNote />
+      <Toaster />
+    </>
+  )
   const { id, nodes } = pathsOf('light')[0]!
   act(() =>
     useStore.getState().deleteSelectedNodes('A', [`${id}:${nodes[1]!.id}`])
@@ -132,7 +133,12 @@ it('tells of the other master, and takes it back there on request', async () => 
 it('drops the note after an undo', async () => {
   load([box(0, 40)], [box(0, 90)])
   useStore.temporal.getState().clear()
-  renderWithProviders(<Note />)
+  renderWithProviders(
+    <>
+      <MasterEditNote />
+      <Toaster />
+    </>
+  )
   const { id } = pathsOf('light')[0]!
   act(() => useStore.getState().reversePaths('A', [id]))
   expect(await screen.findByText('Bold 也一起改了')).toBeInTheDocument()

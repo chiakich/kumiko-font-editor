@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { toaster } from '@/components/ui/toaster'
+import type { toaster } from '@/components/ui/toaster'
 import i18n from '@/i18n'
 import { listLayerNames } from '@/features/editor/masters/masterMessages'
 import { useStore } from '@/store'
@@ -15,9 +15,12 @@ const canRevert = ({ fontData, masterEdit }: GlobalState) =>
       fontData?.glyphs[masterEdit.glyphId]?.layers?.[id]?.paths === after
   )
 
-const showNote = ({ fontData, masterEdit }: GlobalState) => {
+const showNote = (
+  source: typeof toaster,
+  { fontData, masterEdit }: GlobalState
+) => {
   if (!masterEdit) {
-    toaster.dismiss(TOAST_ID)
+    source.dismiss(TOAST_ID)
     return
   }
   const { glyphId, layers } = masterEdit
@@ -39,29 +42,29 @@ const showNote = ({ fontData, masterEdit }: GlobalState) => {
     },
   }
   // One toast for all, as points come one after the other.
-  if (toaster.isVisible(TOAST_ID)) {
-    toaster.update(TOAST_ID, toast)
+  if (source.isVisible(TOAST_ID)) {
+    source.update(TOAST_ID, toast)
   } else {
-    toaster.create({ id: TOAST_ID, ...toast })
+    source.create({ id: TOAST_ID, ...toast })
   }
 }
 
 // Tells of changes to masters that are not on the screen.
-export const useMasterEditNote = () =>
+export const useMasterEditNote = (source: typeof toaster) =>
   useEffect(() => {
     const unsubscribe = useStore.subscribe((state, previous) => {
       if (state.masterEdit !== previous.masterEdit) {
-        showNote(state)
+        showNote(source, state)
       } else if (
         state.masterEdit &&
         state.fontData !== previous.fontData &&
         !canRevert(state)
       ) {
-        toaster.dismiss(TOAST_ID)
+        source.dismiss(TOAST_ID)
       }
     })
     return () => {
       unsubscribe()
-      toaster.dismiss(TOAST_ID)
+      source.dismiss(TOAST_ID)
     }
-  }, [])
+  }, [source])
