@@ -37,6 +37,7 @@ import type {
   PathNode,
   PathSegmentType,
 } from '@/domain'
+import { takeStoredComments } from '@/lib/glyph/glyphComments'
 import { parseGlyphsLabelColor } from '@/lib/color/kumikoColor'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
 
@@ -1222,6 +1223,7 @@ export const buildFontDataFromGlyphsDocument = (
       content: ParsedLayerContent
     }>
     note: string | null
+    comments: GlyphData['comments']
     leftMetricsKey: string | null
     rightMetricsKey: string | null
     widthMetricsKey: string | null
@@ -1292,8 +1294,14 @@ export const buildFontDataFromGlyphsDocument = (
       }
     }
 
+    const { comments, rest: customData } = takeStoredComments(
+      parseCustomData(rawGlyph.userData),
+      defaultMasterId ?? ''
+    )
+
     return {
       glyphName,
+      comments,
       unicodes: parseUnicodes(
         rawGlyph.unicode ?? rawGlyph.unicodes,
         formatVersion
@@ -1306,7 +1314,7 @@ export const buildFontDataFromGlyphsDocument = (
       leftMetricsKey: asString(rawGlyph.leftMetricsKey),
       rightMetricsKey: asString(rawGlyph.rightMetricsKey),
       widthMetricsKey: asString(rawGlyph.widthMetricsKey),
-      customData: parseCustomData(rawGlyph.userData),
+      customData: customData ?? undefined,
       sourceData: glyphsSourceData(
         extractGlyphsSourceFields(rawGlyph, GLYPHS_GLYPH_CANONICAL_KEYS)
       ),
@@ -1385,6 +1393,7 @@ export const buildFontDataFromGlyphsDocument = (
       leftMetricsKey: parsed.leftMetricsKey,
       rightMetricsKey: parsed.rightMetricsKey,
       widthMetricsKey: parsed.widthMetricsKey,
+      ...(parsed.comments && { comments: parsed.comments }),
       customData: parsed.customData,
       sourceData: parsed.sourceData,
       color: parsed.color,

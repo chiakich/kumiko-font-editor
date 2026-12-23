@@ -80,6 +80,7 @@ export const createGlyphCopies = (
     glyphCopy.name = copyId
     glyphCopy.unicodes = []
     glyphCopy.production = null
+    delete glyphCopy.comments
     glyphCopy.componentGlyphIds = glyphCopy.componentGlyphIds?.map(
       (componentGlyphId) =>
         copyIdBySourceId.get(componentGlyphId) ?? componentGlyphId

@@ -35,8 +35,11 @@ import {
   completeFromHead,
 } from '@/lib/git/localChanges'
 import {
+  commentDirsOf,
   compareWithRemote,
   createIncorporatedCommit,
+  holdsComments,
+  mergeGlyphBlobs,
   findMergeBaseSha,
   mergeLibBlobs,
   type RemoteComparison,
@@ -606,6 +609,27 @@ export const applyGitRemoteChanges = async (input: {
     ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
   }
 
+  // Comments merge one by one, whichever drawing is kept.
+  const mergedComments = new Map<string, unknown[] | undefined>()
+  const commentDirs = commentDirsOf(comparison.project)
+  const blobCache = {}
+  for (const entry of comparison.entries) {
+    const isSettled =
+      entry.keptDrawing !== undefined ||
+      (entry.status === 'conflict' && resolutions[entry.path] !== undefined)
+    if (!isSettled || !holdsComments(commentDirs, entry)) continue
+    const merged = await mergeGlyphBlobs(
+      worktree,
+      {
+        base: entry.baseOid,
+        ours: entry.localOid,
+        theirs: entry.remoteOid,
+      },
+      blobCache
+    )
+    if (merged) mergedComments.set(entry.path, merged.storedComments)
+  }
+
   const readFormerUfos = (oids: ReadonlyMap<string, string>) =>
     readRemoteUfoFolders({
       worktree,
@@ -628,6 +652,7 @@ export const applyGitRemoteChanges = async (input: {
       remoteHeadSha
     ),
     keepActiveDraft: true,
+    mergedComments,
     // From HEAD, not the remote: that one may file backgrounds under names this
     // project is keeping out.
     completeProject: (project) =>
@@ -737,6 +762,7 @@ const flagLocalDifferences = async (
     (entry) =>
       entry.status === 'localModified' ||
       entry.status === 'localDeleted' ||
+      entry.keptDrawing !== undefined ||
       (entry.status === 'conflict' && resolutions[entry.path] === 'keepLocal')
   )
   const glyphIds = new Set(
@@ -775,6 +801,7 @@ const toSyncReportEntries = (
     baselineSha: entry.baseOid,
     remoteSha: entry.remoteOid,
     ...(entry.followsPath ? { followsPath: entry.followsPath } : {}),
+    ...(entry.keptDrawing ? { keptDrawing: entry.keptDrawing } : {}),
     ...(entry.substitute ? { substitute: entry.substitute } : {}),
   }))
 

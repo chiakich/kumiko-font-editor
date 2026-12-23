@@ -93,9 +93,14 @@ export interface LocalChanges {
   sentMasters: SentMasters
 }
 
-export const readText = async (worktree: GitWorktree, oid: string) =>
+export const readText = async (
+  worktree: GitWorktree,
+  oid: string,
+  cache?: object
+) =>
   new TextDecoder().decode(
-    (await git.readBlob({ fs: worktree.fs, dir: worktree.dir, oid })).blob
+    (await git.readBlob({ fs: worktree.fs, dir: worktree.dir, oid, cache }))
+      .blob
   )
 
 const isBlankFile = async (worktree: GitWorktree, oid: string) =>

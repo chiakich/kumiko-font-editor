@@ -59,6 +59,7 @@ export type KumikoGlyphMetadataPatch = Partial<
     | 'leftMetricsKey'
     | 'rightMetricsKey'
     | 'widthMetricsKey'
+    | 'comments'
     | 'customData'
     | 'sourceData'
   >
@@ -496,6 +497,7 @@ const toGlyphMetadataRecord = (
   layerOrder: record.layerOrder,
   componentGlyphIds: record.componentGlyphIds,
   hasDrawableContent: record.hasDrawableContent,
+  comments: record.comments,
   customData: record.customData,
   sourceData: record.sourceData,
 })

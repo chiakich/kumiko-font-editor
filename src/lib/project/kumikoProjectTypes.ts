@@ -12,6 +12,7 @@ import type {
   FontInfo,
   FontProjectSettings,
   FontSource,
+  GlyphComment,
   GlyphComponentRef,
   GlyphLayerData,
   GlyphLayerContent,
@@ -210,6 +211,7 @@ export interface KumikoGlyphRecord {
   hasDrawableContent: boolean
   unicodeKeys: string[]
   componentRefKeys: string[]
+  comments?: GlyphComment[]
   customData?: Record<string, unknown>
   sourceData?: KumikoGlyphSourceData
   exportDirty: 0 | 1
@@ -245,6 +247,7 @@ export type KumikoGlyphMetadataRecord = Pick<
   | 'layerOrder'
   | 'componentGlyphIds'
   | 'hasDrawableContent'
+  | 'comments'
   | 'customData'
   | 'sourceData'
 >

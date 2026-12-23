@@ -14,6 +14,7 @@ import {
 } from '@/lib/git/derivedPlistMerge'
 import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
+import { mergeGlyphFiles, pickDrawing } from '@/lib/git/glyphFileMerge'
 import {
   collectLocalChanges,
   readPlistDict,
@@ -25,6 +26,8 @@ import { buildProjectAdapters } from '@/lib/git/projectAdapters'
 import { readListedTree, type ListedTree } from '@/lib/git/ufoListings'
 import type { GitWorktree } from '@/lib/git/worktree'
 import {
+  getUfoSource,
+  isBraceUfo,
   listNewMasterUfos,
   listProjectUfoSources,
 } from '@/lib/github/sync/ufoExportSources'
@@ -115,6 +118,40 @@ export const mergeLibBlobs = async (
     ? mergeUfoLib(base, theirs, ours)
     : mergeUfoLib(base, ours, theirs)
 }
+
+// Only these files hold the comments of a glyph.
+export const commentDirsOf = (project: KumikoProjectRecord | undefined) =>
+  new Set(
+    project
+      ? listProjectUfoSources(project)
+          .filter((source) => !isBraceUfo(source))
+          .map((source) => {
+            const { defaultLayer } = getUfoSource(project, source.ufoId, source)
+            return `${source.relativePath}/${defaultLayer.glyphDir}/`
+          })
+      : []
+  )
+
+export const mergeGlyphBlobs = async (
+  worktree: GitWorktree,
+  oids: { base: string | null; ours: string | null; theirs: string | null },
+  // Shared by all files: without it each one parses the whole pack index.
+  cache: object
+) => {
+  const { base, ours, theirs } = oids
+  if (ours === null || theirs === null) return null
+  const [baseText, ourText, theirText] = await Promise.all([
+    base === null ? null : readText(worktree, base, cache),
+    readText(worktree, ours, cache),
+    readText(worktree, theirs, cache),
+  ])
+  return mergeGlyphFiles({ base: baseText, ours: ourText, theirs: theirText })
+}
+
+export const holdsComments = (
+  commentDirs: ReadonlySet<string>,
+  { path, substitute }: Pick<EntitySyncEntry, 'path' | 'substitute'>
+) => !substitute && path.endsWith('.glif') && commentDirs.has(dirOf(path))
 
 const NO_CHANGES: LocalChanges = {
   oids: new Map(),
@@ -233,6 +270,8 @@ export const compareWithRemote = async (input: {
     return null
   }
   const libPaths = libPathsOf(project)
+  const commentDirs = commentDirsOf(project)
+  const blobCache = {}
 
   const entries: EntitySyncEntry[] = []
   for (const path of new Set([
@@ -252,6 +291,7 @@ export const compareWithRemote = async (input: {
     // A squash merge puts our own content upstream without our commit.
     const baseOid =
       remoteOid === headOid ? headOid : (baseOids.get(path) ?? null)
+    let keptDrawing: EntitySyncEntry['keptDrawing']
     let status = resolveEntityStatus({
       baseOid,
       localOid,
@@ -266,6 +306,19 @@ export const compareWithRemote = async (input: {
       })
       if (merged.conflicts.length === 0) {
         status = 'remoteModified'
+      }
+    } else if (
+      status === 'conflict' &&
+      holdsComments(commentDirs, { path, substitute })
+    ) {
+      const merged = await mergeGlyphBlobs(
+        worktree,
+        { base: baseOid, ours: localOid, theirs: remoteOid },
+        blobCache
+      )
+      if (merged?.drawing) {
+        status = 'remoteModified'
+        keptDrawing = merged.drawing
       }
     } else if (
       (status === 'localModified' || status === 'localDeleted') &&
@@ -290,6 +343,7 @@ export const compareWithRemote = async (input: {
       localOid,
       remoteOid,
       ...(substitute ? { substitute } : {}),
+      ...(keptDrawing ? { keptDrawing } : {}),
     })
   }
 
@@ -300,7 +354,9 @@ export const compareWithRemote = async (input: {
         (entry) =>
           entry.entity.kind === 'glyph' &&
           entry.localOid !== null &&
-          (entry.status === 'localModified' || entry.status === 'conflict')
+          (entry.status === 'localModified' ||
+            entry.status === 'conflict' ||
+            entry.keptDrawing !== undefined)
       )
       .map((entry) => (entry.entity.kind === 'glyph' ? entry.entity.name : ''))
   )
@@ -412,6 +468,11 @@ export const createIncorporatedCommit = async (input: {
   )
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
+  const commentDirs = commentDirsOf(project)
+  const blobCache = {}
+  const substituteByPath = new Map(
+    comparison.entries.map(({ path, substitute }) => [path, substitute])
+  )
   const textStyleOf = (path: string) =>
     project
       ? listProjectUfoSources(project).find((source) =>
@@ -463,6 +524,29 @@ export const createIncorporatedCommit = async (input: {
         await writeTextBlob(
           worktree,
           serializeXmlPlist(value, textStyleOf(path))
+        )
+      )
+      continue
+    }
+    const merged = holdsComments(commentDirs, {
+      path,
+      substitute: substituteByPath.get(path),
+    })
+      ? await mergeGlyphBlobs(
+          worktree,
+          { base: baseOid, ours: headOid, theirs: remoteOid },
+          blobCache
+        )
+      : null
+    if (merged) {
+      changes.set(
+        path,
+        await writeTextBlob(
+          worktree,
+          merged.textFor(
+            pickDrawing(merged, resolutions[path]),
+            textStyleOf(path)
+          )
         )
       )
       continue

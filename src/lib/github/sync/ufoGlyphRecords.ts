@@ -1,4 +1,11 @@
 import { hashString } from '@/lib/hash'
+import {
+  GLYPH_COMMENTS_KEY,
+  listCommentsOfLayer,
+  putStoredComments,
+  replaceCommentsOfLayer,
+  takeStoredComments,
+} from '@/lib/glyph/glyphComments'
 import { withUfoVerticalOrigin } from '@/lib/fontFormats/verticalMetrics'
 import type {
   KumikoGlyphLayerRecord,
@@ -111,6 +118,13 @@ export const toUfoGlyphRecord = (input: {
       layerSource.ufoId === source.ufoId &&
       targetLayer.layerId === defaultLayer.layerId)
 
+  const lib = isOwnFile
+    ? withUfoVerticalOrigin(
+        layerSource.lib ?? null,
+        layer.verticalMetrics?.origin
+      )
+    : null
+
   return {
     projectId: input.project.projectId,
     ufoId: source.ufoId,
@@ -166,12 +180,17 @@ export const toUfoGlyphRecord = (input: {
             color: serializeUfoColor(layer.image.color),
           }
         : null,
-    lib: isOwnFile
-      ? withUfoVerticalOrigin(
-          layerSource.lib ?? null,
-          layer.verticalMetrics?.origin
+    lib: isPrimaryDefaultGlyph
+      ? putStoredComments(
+          lib,
+          listCommentsOfLayer(
+            input.glyph,
+            layer.id,
+            findSourceIdAtLocation(input.project, {})
+          ),
+          layer.id
         )
-      : null,
+      : lib,
     glifStyle: layerSource.glifStyle ?? null,
     dirty: input.glyph.syncDirty === 1,
     dirtyIndex: input.glyph.syncDirty,
@@ -359,6 +378,38 @@ const findOwnBraceLayerId = (
   )?.id
 }
 
+export const withLayerComments = (
+  project: KumikoProjectRecord,
+  source: KumikoProjectUfoSource,
+  glyph: KumikoGlyphRecord,
+  storedComments: unknown[] | undefined
+): KumikoGlyphRecord => {
+  const layerId = resolvePulledLayerId(project, source, glyph.layers)
+  const layer = glyph.layers[layerId]
+  if (!layer) return glyph
+  const ufo = readLayerUfoSource(layer)
+  const { comments, rest: lib } = takeStoredComments(
+    { ...ufo.lib, [GLYPH_COMMENTS_KEY]: storedComments },
+    layerId
+  )
+  return {
+    ...glyph,
+    comments: replaceCommentsOfLayer(
+      glyph,
+      layerId,
+      findSourceIdAtLocation(project, {}),
+      comments
+    ),
+    layers: {
+      ...glyph.layers,
+      [layerId]: {
+        ...layer,
+        sourceData: { ...layer.sourceData, ufo: { ...ufo, lib } },
+      },
+    },
+  }
+}
+
 export const ufoGlyphToGlyphData = (input: {
   project: KumikoProjectRecord
   activeUfoId: string
@@ -395,6 +446,10 @@ export const ufoGlyphToGlyphData = (input: {
       findOwnBraceLayerId(input.project, existingGlyph, braceLocation)) ||
     pulledLayerId
   const existingLayer = existingGlyph?.layers?.[layerId]
+  const { comments: pulledComments, rest: lib } = takeStoredComments(
+    input.record.lib,
+    layerId
+  )
   const layer: GlyphLayerData = {
     id: layerId,
     name:
@@ -418,7 +473,7 @@ export const ufoGlyphToGlyphData = (input: {
         sourceHash,
         remoteBlobSha: input.remoteBlobSha,
         note: input.record.note,
-        lib: input.record.lib,
+        lib: braceLocation ? input.record.lib : lib,
         glifStyle: input.record.glifStyle ?? null,
       },
     },
@@ -441,6 +496,12 @@ export const ufoGlyphToGlyphData = (input: {
 
   return {
     ...(existingGlyph ?? {}),
+    comments: replaceCommentsOfLayer(
+      existingGlyph ?? {},
+      layerId,
+      findSourceIdAtLocation(input.project, {}),
+      pulledComments
+    ),
     id: input.record.glyphName,
     name: existingGlyph?.name ?? input.record.glyphName,
     displayName: existingGlyph?.displayName ?? null,

@@ -19,6 +19,7 @@ import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRaw
 import { setRawFeatureTextSource } from '@/lib/openTypeFeatures/featureSourceSections'
 import { findMasterOfUfo, linkOpenedUfo } from '@/font/fontGuidelines'
 import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
+import { takeStoredComments } from '@/lib/glyph/glyphComments'
 import {
   buildBoundsResolver,
   glyphRecordToLayerContent,
@@ -178,6 +179,7 @@ export const buildFontDataFromUfoGlyphs = (
     glyphs: Object.fromEntries(
       glyphRecords.map((record) => {
         const glyphId = record.glyphName
+        const { comments, rest: lib } = takeStoredComments(record.lib, masterId)
 
         return [
           glyphId,
@@ -201,7 +203,7 @@ export const buildFontDataFromUfoGlyphs = (
                     sourceHash: record.sourceHash,
                     remoteBlobSha: record.remoteBlobSha ?? null,
                     note: record.note,
-                    lib: record.lib,
+                    lib,
                     glifStyle: record.glifStyle ?? null,
                   },
                 },
@@ -218,6 +220,7 @@ export const buildFontDataFromUfoGlyphs = (
             unicodes: record.unicodes,
             production: postscriptNames[glyphId] ?? null,
             export: true,
+            ...(comments && { comments }),
             sourceData: {
               ufo: {
                 fileName: record.fileName,
