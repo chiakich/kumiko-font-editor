@@ -1,4 +1,5 @@
 <img width="1088" height="362" alt="image" src="https://github.com/user-attachments/assets/725fa628-7af8-4aaf-aae8-0950599abad8" />
+<img width="1778" height="1014" alt="image" src="https://github.com/user-attachments/assets/5f75232b-dc20-41e2-b8d2-ce1dc9333f0a" />
 
 # Kumiko Font Editor
 
@@ -8,7 +9,7 @@
 
 **線上試用 → [kumiko.chiaki.ch](https://kumiko.chiaki.ch)**
 
-Kumiko 是一套從頭打造、零安裝、完全在瀏覽器裡運行的字體編輯器。目前它專注於一件事：直接對著 GitHub repo 補齊缺少的 CJK 字。貢獻者從 repo 載入 UFO 專案、在瀏覽器裡編輯 glyph，再以 pull request 推回去——不需要本地工具鏈、不需要跑後端、不需要設定環境。
+Kumiko 是一套從頭打造、零安裝、完全在瀏覽器裡運行的字體編輯器。目前它專注於一件事：直接對著 GitHub repo 補齊缺少的 CJK 字。貢獻者從 repo 載入 UFO 專案，看看還缺哪些字，自己畫或用字型裡現有的部件拼出來，再送回 GitHub 開 pull request——不需要本地工具鏈、不需要跑後端、不需要設定環境。
 
 ## 為什麼做 Kumiko？
 
@@ -16,25 +17,60 @@ Kumiko 是一套從頭打造、零安裝、完全在瀏覽器裡運行的字體�
 
 1. **真正的零安裝體驗**：不同於仍需在本地架設後端伺服器的現有 web 字體工具，Kumiko 是純前端應用。貢獻者只要開啟瀏覽器、用 GitHub 登入，就能馬上開始設計。零摩擦意味著更多社群貢獻。
 2. **現代且可持續的架構**：完全以 React、TypeScript、Vite 建構。Kumiko 元件驅動的架構讓它高度可客製，也對前端開發者極為友善、容易參與。
-3. **IDS 驅動的組字工作流**：CJK 字體動輒數萬個 glyph。Kumiko 內建 Ideographic Description Characters（IDS）拆字引擎，讓設計者能透過可重用的 component 快速組字、補齊缺字。
-4. **量化品質建議**：為了在去中心化的開源環境裡維持專業水準，Kumiko 扮演「字體排印的 Linter」，把即時灰階測試與統計式設計建議直接整合進編輯畫布。（建議引擎目前為初版，仍在持續精進。）
+3. **以部件為主的組字工作流**：CJK 字體動輒數萬個字。Kumiko 知道每個字怎麼拆（IDS）、部件放在哪裡，畫好的偏旁可以重複用在許多字上。輪廓是複製而不是連結，因為同一個偏旁在不同字裡本來就畫得略有不同。
+4. **量化品質建議**：許多人一起畫一套字時，要維持一致並不容易。Kumiko 扮演「字體排印的 Linter」，從這套字型本身學會它的留白、大小、灰度與重心，再指出不一致的字。
 
 ## 功能
 
-- **從任何地方開啟**：匯入本地 `.ufo`、`.designspace`、`.glyphs`、`.glyphspackage` 或 binary font 檔案，或直接從 GitHub repo 載入 UFO 專案（透過 Cloudflare Pages Functions 代理 archive 下載）。
-- **GitHub 原生工作流**：用 GitHub OAuth 登入、檢查 fork、列出 branch、推送 commit，並跳轉到 compare 頁建立 pull request。
-- **component-aware 字形編輯**：在畫布上編輯路徑、節點與 metrics，並以 IDS 引擎用可重用 component 組出 CJK 字形。
-- **內建品質檢查**：即時灰階預覽與統計式設計洞察，直接呈現在編輯器內。
-- **離線友善草稿**：工作成果保存在瀏覽器 IndexedDB，方便日後重新開啟。
+### 補字
+
+- **字集覆蓋率**：列出 JF7000 等字集裡還缺哪些字、哪些還是空白，並一次加入專案。
+- **找可重用的部件**：在字型裡搜尋有相同部件的字，直接插入它的輪廓。
+- **部件形式**：依位置建議適合的寫法（例如「亻」或「人」），預覽後一鍵替換。
+- **一次套用到多個字**：套用前可以逐字確認，整批算一步復原。
+- **品質檢查**：把留白、大小、灰度、重心和相同部件與整套字型比較，可以在畫布上看，也可以檢查整套字型。不同意的建議可以忽略。
+
+### AI 助理（beta）
+
+透過 [MCP](https://modelcontextprotocol.io) 連接 Claude Code 等助理，讓它操作瀏覽器裡開著的專案。它可以：
+
+- 找出缺字、查看字形、執行品質檢查；
+- 用你自己字型裡的部件拼出缺字並維持筆畫粗細，也能修補個別筆畫。
+
+設定方式：在 Kumiko 打開「設定 → AI 助理」，下載連線程式並照著步驟做。需要 Node.js 18 以上，使用時 Kumiko 的分頁要開著。
+
+讀取和新增字形是分開的權限，新增預設關閉。助理不能取代你畫好的字，它新增的字都會標成「待審」。連線程式在你的電腦上執行，但助理讀到的字形和圖片會送到你所用的 AI 服務。運作方式見 [docs/ai-assistant.md](docs/ai-assistant.md)。
+
+### 繪製與字型設計
+
+- **繪圖工具**：鋼筆、筆刷、美工刀、形狀、量尺，以及布林運算和輪廓偏移。手機和平板也能使用。
+- **多主板與可變字型**：編輯軸線和主板、預覽兩個主板之間的任何位置，並找出無法內插的字。
+- **Kerning**：字偶、群組和例外，支援橫排與直排。
+- **OpenType 特性**：在專屬工作區編輯規則、字符類別和 `.fea` 文字，並以 HarfBuzz 即時預覽。
+
+### 在 GitHub 上協作
+
+- **開啟 repo**：用 GitHub 登入後，載入 UFO 或 designspace 專案。
+- **送出與拉取修改**：只提交有改動的部分，衝突逐字解決。
+- **分支與 fork**：在 Kumiko 裡切換版本，再到 GitHub 開 pull request。
+
+### 檔案
+
+|            | 格式                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| 開啟       | `.ufo`、`.designspace`、`.glyphs`、`.glyphspackage`、`.ttf`、`.otf`、`.woff`、`.woff2`，或裝有這些檔案的 `.zip` |
+| 匯出工作檔 | UFO（ZIP）、Glyphs 2 與 3；從 `.glyphspackage` 開啟的專案也能存回同樣格式                                       |
+| 匯出字型   | TTF、OTF、WOFF、WOFF2、可變 OTF                                                                                 |
+
+專案存在瀏覽器裡，關掉分頁後可以接著做。介面有繁體中文和英文。
 
 ## 開發路線
 
 Kumiko 近期聚焦在**協作補字工作流**，貢獻者流程與體驗優先，編輯器完整度次之。重點：
 
-- 穩固的 GitHub 同步（per-glyph 衝突解決；以 server-side session storage 取代 signed cookie）。
-- 錨定 UFO 模型（`groups.plist` / `kerning.plist`）的 kerning，匯出為 FEA；目前計畫見 [docs/kerning.md](docs/kerning.md)。
-- 擴充更多 UFO metadata 與非 glyph 檔案的 GitHub 回寫。
-- 嘗試解決 OpenType features
+- 讓 AI 助理做出更好的字，包括評估能直接產生輪廓的模型。
+- GitHub 同步除了 UFO，也支援 Glyphs 專案。
+- GitHub 登入改用 server-side session，取代 signed cookie。
 
 完整方向與已議定路線見 [docs/product-direction.md](docs/product-direction.md)。
 
@@ -42,7 +78,7 @@ Kumiko 近期聚焦在**協作補字工作流**，貢獻者流程與體驗優先
 
 - **[CONTRIBUTING.md](CONTRIBUTING.md)**（英文）— 如何安裝、在本地執行、設定環境變數與提交變更。
 - **[docs/architecture.md](docs/architecture.md)**（英文）— 技術選型、狀態管理策略與專案結構。
-- **[docs/](docs/README.md)** — 設計決策的開發者筆記（CJK 組字策略、品質檢查、glyph 命名、variable font 等）。
+- **[docs/](docs/README.md)** — 設計決策的開發者筆記（CJK 組字策略、AI 助理、品質檢查、variable font 等）。
 
 ### 與 Fontra 的關係
 
