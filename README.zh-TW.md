@@ -50,7 +50,7 @@ Kumiko 是一套從頭打造、零安裝、完全在瀏覽器裡運行的字體�
 
 ### 在 GitHub 上協作
 
-- **開啟 repo**：直接載入公開 repo 裡的 UFO 或 designspace 專案，送出修改時才需要登入 GitHub。
+- **開啟 repo**：不必登入就能載入公開 repo 裡的 UFO 或 designspace 專案。送出、拉取修改和切換版本則需要登入 GitHub。
 - **送出與拉取修改**：只提交有改動的部分，衝突逐字解決。
 - **分支與 fork**：在 Kumiko 裡切換版本，再到 GitHub 開 pull request。
 
