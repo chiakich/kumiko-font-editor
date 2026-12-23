@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -102,7 +102,10 @@ beforeEach(() => {
   })
   useStore.temporal.getState().clear()
 })
-afterEach(() => useStore.getState().closeProjectState())
+afterEach(() => {
+  cleanup()
+  useStore.getState().closeProjectState()
+})
 
 describe('the panel', () => {
   it('scales plainly until the switch is on, in one undo step', async () => {
@@ -138,8 +141,7 @@ describe('the panel', () => {
     expect(screen.getByDisplayValue('300')).toBeVisible()
   })
 
-  it('moves the handles of a contour whose points are selected', async () => {
-    const user = userEvent.setup()
+  it('moves the handles of a contour whose points are selected', () => {
     const leaf = (state: ReturnType<typeof useStore.getState>) =>
       activeLayer(state.fontData!.glyphs['口']!).paths[0]!
     useStore.setState((state) => {
@@ -171,20 +173,26 @@ describe('the panel', () => {
       act(() => useStore.temporal.getState().undo())
       expect(leaf(useStore.getState()).nodes).toEqual(before)
     }
+    // Looking buttons up by role and name takes seconds on a busy machine.
     const press = (name: string) =>
-      user.click(screen.getByRole('button', { name }))
+      fireEvent.click(
+        [...document.querySelectorAll('button')].find(
+          (button) =>
+            (button.getAttribute('aria-label') ?? button.textContent) === name
+        )!
+      )
 
     // The box of the points is 300 by 200, and its middle is at 150, 100.
-    await press('X')
+    press('X')
     expectMoved((x, y) => [300 - x, y])
-    await press('Rotate 90 degrees')
+    press('Rotate 90 degrees')
     expectMoved((x, y) => [150 + (y - 100), 100 - (x - 150)])
-    await press('Skew X positive')
+    press('Skew X positive')
     expectMoved((x, y) => [x + Math.tan(Math.PI / 18) * (y - 100), y])
     const left = screen.getAllByDisplayValue('0')[0]!
-    await user.clear(left)
-    await user.type(left, '20')
-    await user.tab()
+    fireEvent.focus(left)
+    fireEvent.change(left, { target: { value: '20' } })
+    fireEvent.blur(left)
     expectMoved((x, y) => [x + 20, y])
   })
 
