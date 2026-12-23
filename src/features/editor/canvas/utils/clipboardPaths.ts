@@ -1,5 +1,12 @@
 import type { GlyphData, PathData, PathNode, PathSegmentType } from '@/domain'
 import { activeLayer } from '@/domain'
+import {
+  readStrokesAttribute,
+  writeStrokesAttribute,
+} from '@/features/editor/canvas/utils/clipboardStrokes'
+import { drawStroke, type OutlineKind } from '@/lib/strokes/reshapeStroke'
+import { getArea, getStroke, type Stroke } from '@/lib/strokes/stroke'
+import { mapLine } from '@/lib/strokes/strokeLine'
 
 type LegacyNodeType = 'corner' | 'smooth' | 'offcurve' | 'qcurve'
 
@@ -17,6 +24,7 @@ export interface ClipboardPathPayload {
   paths: Array<{
     closed: boolean
     nodes: ClipboardNode[]
+    stroke?: Stroke
   }>
 }
 
@@ -48,7 +56,7 @@ export function serializeClipboardPathsAsSvg(payload: ClipboardPathPayload) {
   }
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${formatSvgNumber(viewBoxWidth)} ${formatSvgNumber(viewBoxHeight)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${formatSvgNumber(viewBoxWidth)} ${formatSvgNumber(viewBoxHeight)}"${writeStrokesAttribute(payload.paths, pathData)}>`,
     `<path d="${pathData}" fill="black"/>`,
     '</svg>',
   ].join('')
@@ -88,13 +96,25 @@ export function parseClipboardPathsText(
 
 export function materializeClipboardPaths(
   payload: ClipboardPathPayload,
-  offset = { x: 20, y: -20 }
+  offset = { x: 20, y: -20 },
+  kind: OutlineKind = 'cubic'
 ): PathData[] {
-  return payload.paths.map((path) => ({
-    id: generateId('path'),
-    closed: path.closed,
-    nodes: path.nodes.map((node) => materializeNode(node, offset)),
-  }))
+  return payload.paths.map((path) => {
+    const pasted = {
+      id: generateId('path'),
+      closed: path.closed,
+      nodes: path.nodes.map((node) => materializeNode(node, offset)),
+    }
+    const stroke = path.stroke && {
+      ...path.stroke,
+      line: mapLine(path.stroke.line, ({ x, y }) => ({
+        x: x + offset.x,
+        y: y + offset.y,
+      })),
+      isClockwise: getArea(pasted.nodes) < 0,
+    }
+    return (stroke && drawStroke(pasted, stroke, kind)) ?? pasted
+  })
 }
 
 const materializeNode = (
@@ -182,6 +202,7 @@ export function buildClipboardPayloadFromSelection(
       paths.push({
         closed: path.closed,
         nodes: path.nodes.map(toClipboardNode),
+        stroke: getStroke(path) ?? undefined,
       })
       continue
     }
@@ -260,6 +281,13 @@ function normalizePayloadBounds(paths: ClipboardPathPayload['paths']) {
       x: node.x - bounds.xMin,
       y: node.y - bounds.yMin,
     })),
+    stroke: path.stroke && {
+      ...path.stroke,
+      line: mapLine(path.stroke.line, ({ x, y }) => ({
+        x: x - bounds.xMin,
+        y: y - bounds.yMin,
+      })),
+    },
   }))
 }
 
@@ -393,7 +421,11 @@ function isOffCurveNode(node: ClipboardNode) {
 function parseSvgLikePaths(text: string): ClipboardPathPayload['paths'] {
   const pathEntries = extractPathStrings(text)
   return pathEntries.flatMap((entry) => {
-    const paths = parseSvgPathData(entry.pathData)
+    const strokes = readStrokesAttribute(text, entry.pathData)
+    const paths = parseSvgPathData(entry.pathData).map((path, index) => ({
+      ...path,
+      stroke: strokes.get(index),
+    }))
     return entry.viewBoxHeight
       ? flipSvgPathsY(paths, entry.viewBoxHeight)
       : paths

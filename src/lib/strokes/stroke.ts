@@ -22,7 +22,7 @@ export const describeOutline = (nodes: PathNode[]) => {
 const moveLine = (line: StrokeNode[], x: number, y: number) =>
   line.map((node) => ({ ...node, x: node.x + x, y: node.y + y }))
 
-const getArea = (nodes: PathNode[]) =>
+export const getArea = (nodes: PathNode[]) =>
   nodes.reduce((sum, node, index) => {
     const next = nodes[(index + 1) % nodes.length]!
     return sum + node.x * next.y - next.x * node.y

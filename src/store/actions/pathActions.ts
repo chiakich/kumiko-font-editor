@@ -19,6 +19,7 @@ import {
   type CurveCommand,
   type CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
+import { keepStroke } from '@/lib/strokes/reshapeStroke'
 import type { PathData, PathNode } from '@/domain'
 import type {
   CurveEditResult,
@@ -685,7 +686,10 @@ export const buildPathActions = (set: ImmerSet) => ({
           continue
         }
 
-        path.nodes = [...path.nodes].reverse()
+        Object.assign(
+          path,
+          keepStroke(current(path), [...current(path).nodes].reverse())
+        )
         didReverse = true
       }
 
@@ -714,7 +718,14 @@ export const buildPathActions = (set: ImmerSet) => ({
         return
       }
 
-      path.nodes = [...path.nodes.slice(index), ...path.nodes.slice(0, index)]
+      const { nodes } = current(path)
+      Object.assign(
+        path,
+        keepStroke(current(path), [
+          ...nodes.slice(index),
+          ...nodes.slice(0, index),
+        ])
+      )
       state.selectedSegment = null
       markGlyphDirty(state, glyphId)
     }),

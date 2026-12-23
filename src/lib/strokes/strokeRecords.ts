@@ -53,7 +53,7 @@ interface StrokeRecord {
   stroke: PathStroke
 }
 
-const readRecord = (value: unknown): StrokeRecord | null => {
+export const readStrokeRecord = (value: unknown): StrokeRecord | null => {
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
   const line = readLine(record.line)
@@ -94,7 +94,7 @@ export const attachStrokes = (
   value: unknown
 ): PathData[] => {
   const records = (Array.isArray(value) ? value : []).flatMap(
-    (item) => readRecord(item) ?? []
+    (item) => readStrokeRecord(item) ?? []
   )
   if (records.length === 0) return paths
   const outlines = paths.map(({ closed, nodes }) =>
@@ -122,23 +122,26 @@ const isSameStroke = (one?: PathStroke, other?: PathStroke) =>
     other !== undefined &&
     deterministicStringify(one) === deterministicStringify(other))
 
+export const writeStrokeRecord = (
+  contour: number,
+  { line, weight, cut, startWeight, endWeight, outline }: PathStroke
+) => ({
+  contour,
+  outline,
+  line: writeLine(line),
+  weightX: weight.x,
+  weightY: weight.y,
+  cut,
+  startWeight,
+  endWeight,
+})
+
 const listRecords = (paths: PathData[]) =>
-  paths.flatMap((path, contour) => {
-    if (!path.stroke || !hasOwnOutline(path)) return []
-    const { line, weight, cut, startWeight, endWeight, outline } = path.stroke
-    return [
-      {
-        contour,
-        outline,
-        line: writeLine(line),
-        weightX: weight.x,
-        weightY: weight.y,
-        cut,
-        startWeight,
-        endWeight,
-      },
-    ]
-  })
+  paths.flatMap((path, contour) =>
+    path.stroke && hasOwnOutline(path)
+      ? [writeStrokeRecord(contour, path.stroke)]
+      : []
+  )
 
 type Library = Record<string, unknown>
 
