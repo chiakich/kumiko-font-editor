@@ -133,11 +133,15 @@ export const editGlyphCurves = (
   glyph: GlyphData,
   layer: GlyphLayerData,
   command: CurveCommand,
-  selection: CurveSelection | null = null
+  selection: CurveSelection | null = null,
+  isForAllMasters = true
 ): GlyphCurveEdit | null => {
   const present = selection && keepExisting(selection, layer.paths)
   const scope = present && hasCurveSelection(present) ? present : null
-  const others = command === 'balance' ? [] : listFittingLayers(glyph, layer)
+  const others =
+    command === 'balance' || !isForAllMasters
+      ? []
+      : listFittingLayers(glyph, layer)
   const layers = [layer, ...others]
   const edited = layers.map(({ paths }) => paths)
   let isEdited = false

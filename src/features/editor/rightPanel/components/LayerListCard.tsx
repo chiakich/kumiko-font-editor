@@ -25,6 +25,7 @@ import {
   LayerColorDot,
 } from '@/features/editor/rightPanel/components/LayerListCard/LayerColorControls'
 import { ReferenceFontSettingsModal } from '@/features/editor/rightPanel/components/ReferenceFontSettingsModal'
+import { MastersAlikeSwitch } from '@/features/editor/masters/MastersAlikeSwitch'
 import type { GlyphLayerData } from '@/domain'
 import { useStore } from '@/store'
 
@@ -357,6 +358,7 @@ export function LayerListCard({
           </Tooltip>
         </HStack>
       </Stack>
+      <MastersAlikeSwitch layers={layers} />
       <ReferenceFontSettingsModal
         isOpen={referenceFontSettings.open}
         onClose={referenceFontSettings.onClose}

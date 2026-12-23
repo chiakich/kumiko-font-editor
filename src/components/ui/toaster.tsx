@@ -10,6 +10,7 @@ import {
   Toast,
   createToaster,
 } from '@chakra-ui/react'
+import type { ComponentProps } from 'react'
 
 export const toaster = createToaster({
   // The buttons that finish a dialog are at the other end.
@@ -17,10 +18,14 @@ export const toaster = createToaster({
   pauseOnPageIdle: true,
 })
 
-export const Toaster = () => {
+type ToasterProps = Partial<
+  Pick<ComponentProps<typeof ChakraToaster>, 'css' | 'toaster'>
+>
+
+export const Toaster = ({ toaster: source = toaster, css }: ToasterProps) => {
   return (
     <Portal>
-      <ChakraToaster toaster={toaster} insetInline={{ mdDown: '4' }}>
+      <ChakraToaster toaster={source} insetInline={{ mdDown: '4' }} css={css}>
         {(toast) => (
           <Toast.Root width={{ md: 'sm' }}>
             {toast.type === 'loading' ? (
