@@ -61,7 +61,7 @@ describe('curve actions', () => {
       changed: 2,
       removed: 0,
       smoothed: 0,
-      otherLayers: 1,
+      otherLayers: 2,
     })
     for (const id of ['A', 'B']) {
       expect(layerOf(id).paths[0]!.nodes).toHaveLength(8)
@@ -127,5 +127,59 @@ describe('curve actions', () => {
     const [first, second] = layerOf('A').paths.slice(1)
     expect(listPoints(first!)).toEqual([[0, 0]])
     expect(second!.nodes).toHaveLength(3)
+  })
+
+  it('works on what is selected and ignores points that are gone', () => {
+    const gone = { nodeIds: ['p:gone'], segment: null }
+    expect(store().editCurves(['A'], 'extremes', gone).changed).toBe(1)
+  })
+
+  it('leaves the side bearings of a glyph with components', () => {
+    const edit = (state: ReturnType<typeof store>) => {
+      const layer = state.fontData!.glyphs.A!.layers!.light!
+      layer.componentRefs = [{ id: 'c', glyphId: 'B', x: 300, y: 0 }] as never[]
+      layer.metrics = { width: 700, lsb: 0, rsb: 100 }
+    }
+    useStore.setState(edit)
+    store().editCurves(['A'], 'extremes')
+    store().deleteSelectedNodesKeepingShape('A', [keyOf('A', 2)])
+    expect(layerOf('A').metrics).toEqual({ width: 700, lsb: 0, rsb: 100 })
+  })
+
+  it('changes the master of a one-master font, not an open backup', () => {
+    const glyph = makeGlyph('A')
+    const { light } = glyph.layers!
+    glyph.layers = {
+      light: light!,
+      old: {
+        ...makeLayer('old', 300),
+        type: 'backup',
+        associatedMasterId: 'light',
+      },
+    }
+    glyph.layerOrder = ['light', 'old']
+    glyph.activeLayerId = 'old'
+    store().loadProjectState('project-b', 'Project B', { glyphs: { A: glyph } })
+    expect(store().activeMasterId).toBeNull()
+
+    expect(store().editCurves(['A'], 'extremes').glyphs).toBe(1)
+    expect(layerOf('A').paths[0]!.nodes).toHaveLength(8)
+    const nodeId = layerOf('A', 'old').paths[0]!.nodes[0]!.id
+    store().applyBatchNodePositions([
+      {
+        glyphId: 'A',
+        updates: [
+          {
+            pathId: 'p',
+            nodeId: layerOf('A').paths[0]!.nodes[0]!.id,
+            newPos: { x: -5, y: 0 },
+          },
+          { pathId: 'p', nodeId, newPos: { x: -5, y: 0 } },
+        ],
+      },
+    ])
+    expect(layerOf('A').paths[0]!.nodes[0]!.x).toBe(-5)
+    expect(layerOf('A', 'old').paths[0]!.nodes).toHaveLength(5)
+    expect(layerOf('A', 'old').paths[0]!.nodes[0]!.x).toBe(0)
   })
 })

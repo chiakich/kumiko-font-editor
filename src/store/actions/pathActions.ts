@@ -36,7 +36,7 @@ import {
   recomputeGlyphSidebearings,
 } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
-import { getShownLayer } from '@/font/designspaceLocation'
+import { getBatchLayer } from '@/font/designspaceLocation'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
@@ -588,7 +588,7 @@ export const buildPathActions = (set: ImmerSet) => ({
       let didOffset = false
       for (const glyphId of glyphIds) {
         const glyph = state.fontData?.glyphs[glyphId]
-        const layer = getShownLayer(glyph, null, state.activeMasterId)
+        const layer = getBatchLayer(glyph, state.activeMasterId)
         if (!glyph || !layer) {
           continue
         }
@@ -772,8 +772,8 @@ export const buildPathActions = (set: ImmerSet) => ({
       markGlyphDirty(state, glyphId)
     }),
 
-  // With a selection, only that part of the open layer; else the layers that
-  // the overview shows.
+  // With a selection, though it may be empty, the open layer; else the master
+  // of each glyph.
   editCurves: (
     glyphIds: string[],
     command: CurveCommand,
@@ -793,7 +793,7 @@ export const buildPathActions = (set: ImmerSet) => ({
         const glyph = fontData?.glyphs[glyphId]
         const layer = selection
           ? getGlyphLayer(glyph, null)
-          : getShownLayer(glyph, null, activeMasterId)
+          : getBatchLayer(glyph, activeMasterId)
         const edit =
           glyph && layer
             ? editGlyphCurves(glyph, layer, command, selection)
@@ -810,7 +810,7 @@ export const buildPathActions = (set: ImmerSet) => ({
         result.changed += edit.changed
         result.removed += edit.removed
         result.smoothed += edit.smoothed
-        result.otherLayers = Math.max(result.otherLayers, edit.otherLayers)
+        result.otherLayers += edit.otherLayers
         changedGlyphIds.push(glyphId)
       }
       if (changedGlyphIds.length === 0) {

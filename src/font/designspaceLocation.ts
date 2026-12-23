@@ -252,6 +252,25 @@ export const getShownLayer = (
   return getGlyphMasterLayerForSource(glyph, sourceId)
 }
 
+// Changes to many glyphs go to a master, also where the font has just one and
+// the glyph was left at a backup.
+export const getBatchLayer = (
+  glyph: GlyphData | null | undefined,
+  sourceId: string | null
+): GlyphLayerData | null => {
+  const layer = getShownLayer(glyph, null, sourceId)
+  if (!glyph || !layer || (layer.type ?? 'master') === 'master') {
+    return layer
+  }
+  return (
+    getGlyphMasterLayerForSource(glyph, layer.associatedMasterId) ??
+    getOrderedGlyphLayers(glyph).find(
+      ({ type }) => (type ?? 'master') === 'master'
+    ) ??
+    layer
+  )
+}
+
 export const isInterpolatedEditLocation = (
   fontData: FontData | null | undefined,
   location: Record<string, number>

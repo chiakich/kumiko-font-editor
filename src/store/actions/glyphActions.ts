@@ -23,7 +23,7 @@ import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
 import {
   findSourceIdAtLocation,
-  getShownLayer,
+  getBatchLayer,
 } from '@/font/designspaceLocation'
 import {
   createBackupLayer,
@@ -568,7 +568,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
     set((state) => {
       for (const { glyphId, updates } of batch) {
         const glyph = state.fontData?.glyphs[glyphId]
-        const layer = getShownLayer(glyph, null, state.activeMasterId)
+        const layer = getBatchLayer(glyph, state.activeMasterId)
         if (!layer) {
           continue
         }
