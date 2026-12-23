@@ -16,12 +16,18 @@ type ImmerSet = Parameters<
 
 const MAX_NAME_LENGTH = 60
 
+// Cut before it is cleaned, as that can leave half a character.
+const cleanName = (name: string) =>
+  cleanCommentText(
+    name.replace(/\s+/g, ' ').trimStart().slice(0, MAX_NAME_LENGTH)
+  )
+
 const now = () => new Date().toISOString()
 
 const newItem = (text: string, { author, login }: CommentAuthor) => ({
   id: generateId('c'),
   text,
-  author,
+  author: cleanName(author),
   ...(login ? { login } : {}),
   created: now(),
 })
@@ -58,7 +64,7 @@ export const buildCommentActions = (set: ImmerSet) => {
       }),
 
     setCommentName: (name: string) => {
-      const clean = cleanCommentText(name).slice(0, MAX_NAME_LENGTH)
+      const clean = cleanName(name)
       if (!clean) return
       saveCommentName(clean)
       set((state) => {
@@ -130,7 +136,7 @@ export const buildCommentActions = (set: ImmerSet) => {
           comment.replies = [...(comment.replies ?? []), newItem(text, by)]
         }
         Object.assign(comment, { done, doneAt: now() })
-        if (by) comment.doneBy = by.author
+        if (by) comment.doneBy = cleanName(by.author)
         else delete comment.doneBy
         return true
       }),

@@ -134,18 +134,24 @@ export const commentDirsOf = (project: KumikoProjectRecord | undefined) =>
 
 export const mergeGlyphBlobs = async (
   worktree: GitWorktree,
-  oids: { base: string | null; ours: string | null; theirs: string | null },
+  oids: Record<'base' | 'sent' | 'ours' | 'theirs', string | null>,
   // Shared by all files: without it each one parses the whole pack index.
   cache: object
 ) => {
-  const { base, ours, theirs } = oids
+  const { base, sent, ours, theirs } = oids
   if (ours === null || theirs === null) return null
-  const [baseText, ourText, theirText] = await Promise.all([
+  const [baseText, sentText, ourText, theirText] = await Promise.all([
     base === null ? null : readText(worktree, base, cache),
+    sent === null ? null : readText(worktree, sent, cache),
     readText(worktree, ours, cache),
     readText(worktree, theirs, cache),
   ])
-  return mergeGlyphFiles({ base: baseText, ours: ourText, theirs: theirText })
+  return mergeGlyphFiles({
+    base: baseText,
+    sent: sentText,
+    ours: ourText,
+    theirs: theirText,
+  })
 }
 
 export const holdsComments = (
@@ -308,15 +314,17 @@ export const compareWithRemote = async (input: {
         status = 'remoteModified'
       }
     } else if (
-      status === 'conflict' &&
+      (status === 'conflict' ||
+        // Our own work may be part of what is new there.
+        (status === 'remoteModified' && localOid !== headOid)) &&
       holdsComments(commentDirs, { path, substitute })
     ) {
       const merged = await mergeGlyphBlobs(
         worktree,
-        { base: baseOid, ours: localOid, theirs: remoteOid },
+        { base: baseOid, sent: headOid, ours: localOid, theirs: remoteOid },
         blobCache
       )
-      if (merged?.drawing) {
+      if (merged?.drawing && (status === 'conflict' || !merged.isTheirs)) {
         status = 'remoteModified'
         keptDrawing = merged.drawing
       }
@@ -375,6 +383,7 @@ export const compareWithRemote = async (input: {
       editedGlyphs.has(entry.entity.name)
     ) {
       entry.status = 'conflict'
+      delete entry.keptDrawing
     }
   }
 
@@ -448,7 +457,16 @@ export const createIncorporatedCommit = async (input: {
   message: string
   author: { name: string; email: string }
 }): Promise<string> => {
-  const { worktree, comparison, resolutions } = input
+  const { worktree, comparison } = input
+  const entryByPath = new Map(
+    comparison.entries.map((entry) => [entry.path, entry])
+  )
+  // One made for a conflict that is gone since then was not applied either.
+  const resolutions = Object.fromEntries(
+    Object.entries(input.resolutions).filter(
+      ([path]) => entryByPath.get(path)?.status === 'conflict'
+    )
+  )
   const { head, mergeBaseSha, remoteHeadSha, project } = comparison
   if (!head.sha || mergeBaseSha === head.sha) {
     return remoteHeadSha
@@ -470,9 +488,6 @@ export const createIncorporatedCommit = async (input: {
   const ufoListingPaths = listingPathsOf(project)
   const commentDirs = commentDirsOf(project)
   const blobCache = {}
-  const substituteByPath = new Map(
-    comparison.entries.map(({ path, substitute }) => [path, substitute])
-  )
   const textStyleOf = (path: string) =>
     project
       ? listProjectUfoSources(project).find((source) =>
@@ -528,16 +543,23 @@ export const createIncorporatedCommit = async (input: {
       )
       continue
     }
-    const merged = holdsComments(commentDirs, {
-      path,
-      substitute: substituteByPath.get(path),
-    })
-      ? await mergeGlyphBlobs(
-          worktree,
-          { base: baseOid, ours: headOid, theirs: remoteOid },
-          blobCache
-        )
-      : null
+    // Anywhere else the project took the remote file as it is.
+    const entry = entryByPath.get(path)
+    const merged =
+      entry &&
+      (entry.keptDrawing || resolutions[path]) &&
+      holdsComments(commentDirs, entry)
+        ? await mergeGlyphBlobs(
+            worktree,
+            {
+              base: baseOid,
+              sent: headOid,
+              ours: headOid,
+              theirs: remoteOid,
+            },
+            blobCache
+          )
+        : null
     if (merged) {
       changes.set(
         path,

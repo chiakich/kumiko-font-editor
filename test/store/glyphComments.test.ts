@@ -105,6 +105,21 @@ it('leaves the font alone when there is nothing to change', () => {
   expect(history().pastStates.length).toBe(steps)
 })
 
+it('writes no name that a file cannot hold', () => {
+  const by = { author: `  Amy\u0000\nLee\u001b ${'字'.repeat(48)}😀😀` }
+  const name = `Amy Lee ${'字'.repeat(48)}`
+  store().addComment('A', PLACE, 'look', by)
+  const { id } = first()
+  store().addCommentReply('A', id, 'yes', by)
+  store().setCommentDone('A', id, true, by)
+  expect(first()).toMatchObject({
+    author: expect.stringMatching(new RegExp(`^${name}`)),
+    replies: [{ author: first().author }],
+    doneBy: first().author,
+  })
+  expect(first().author).not.toMatch(/[\p{Cc}\p{Cs}]/u)
+})
+
 it('forgets what was typed when the project is closed', () => {
   store().setCommentDraft('k', '還沒送')
   store().openComment({ glyphId: 'A', place: PLACE, from: 'canvas' })

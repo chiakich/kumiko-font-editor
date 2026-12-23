@@ -33,7 +33,11 @@ import {
   projectRevisionOf,
   refreshSubstitutes,
   completeFromHead,
+  readPlistDict,
+  readText,
 } from '@/lib/git/localChanges'
+import { asPlistDict } from '@/lib/git/derivedPlistMerge'
+import { isSameGlyphFile } from '@/lib/git/glyphFileMerge'
 import {
   commentDirsOf,
   compareWithRemote,
@@ -609,6 +613,15 @@ export const applyGitRemoteChanges = async (input: {
     ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
   }
 
+  // Also those that are back to what upstream has, but not to what was sent.
+  const unsentGlyphIds = new Set(
+    comparison.entries.flatMap(({ entity, path }) =>
+      entity.kind === 'glyph' && comparison.local.oids.has(path)
+        ? [entity.name]
+        : []
+    )
+  )
+
   // Comments merge one by one, whichever drawing is kept.
   const mergedComments = new Map<string, unknown[] | undefined>()
   const commentDirs = commentDirsOf(comparison.project)
@@ -622,6 +635,7 @@ export const applyGitRemoteChanges = async (input: {
       worktree,
       {
         base: entry.baseOid,
+        sent: comparison.headOids.get(entry.path) ?? null,
         ours: entry.localOid,
         theirs: entry.remoteOid,
       },
@@ -653,6 +667,7 @@ export const applyGitRemoteChanges = async (input: {
     ),
     keepActiveDraft: true,
     mergedComments,
+    unsentGlyphIds,
     // From HEAD, not the remote: that one may file backgrounds under names this
     // project is keeping out.
     completeProject: (project) =>
@@ -705,8 +720,87 @@ export const applyGitRemoteChanges = async (input: {
     if (!hadOpenPull) {
       await clearOpenPull(worktree)
     }
+    // The pull is done by now, and a flag too many only gets sent for nothing.
+    await unflagSettledGlyphs(
+      worktree,
+      projectId,
+      commitSha,
+      new Set([
+        ...unsentGlyphIds,
+        ...entries.flatMap(({ glyphName, status }) =>
+          glyphName && (status === 'conflict' || status.startsWith('remote'))
+            ? [glyphName]
+            : []
+        ),
+      ])
+    ).catch(() => undefined)
   }
   return result
+}
+
+// A pull flags what may differ from the commit it makes. Whatever turned out the
+// same has nothing to send.
+const unflagSettledGlyphs = async (
+  worktree: GitWorktree,
+  projectId: string,
+  headSha: string,
+  pulledGlyphIds: ReadonlySet<string>
+) => {
+  const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(projectId)
+  if (!dirtyGlyphIds.some((id) => pulledGlyphIds.has(id))) {
+    return
+  }
+  const headOids = await readTreeOids(worktree, headSha)
+  const changes = await collectLocalChanges({
+    worktree,
+    projectId,
+    head: { sha: headSha, isTrusted: true },
+    headOids,
+  })
+  const cache = {}
+  const isSame = async (path: string, oid: string | null) => {
+    const headOid = headOids.get(path)
+    if (oid === null || headOid === undefined) return false
+    const [ours, committed] = await Promise.all([
+      readText(worktree, oid, cache),
+      readText(worktree, headOid, cache),
+    ])
+    return isSameGlyphFile(ours, committed)
+  }
+  const changedGlyphIds = new Set<string>()
+  for (const [path, oid] of changes.oids) {
+    if (/\/(lib|contents)\.plist$/.test(path)) {
+      const [ours, committed] = (
+        await Promise.all([
+          readPlistDict(worktree, oid ?? undefined),
+          readPlistDict(worktree, headOids.get(path)),
+        ])
+      ).map((dict) =>
+        path.endsWith('/lib.plist')
+          ? asPlistDict(dict['public.postscriptNames'])
+          : dict
+      )
+      for (const name of Object.keys({ ...ours, ...committed })) {
+        if (ours[name] !== committed[name]) changedGlyphIds.add(name)
+      }
+      continue
+    }
+    const glyphId = changes.glyphIdByPath.get(path)
+    if (
+      glyphId &&
+      !changedGlyphIds.has(glyphId) &&
+      !(await isSame(path, oid))
+    ) {
+      changedGlyphIds.add(glyphId)
+    }
+  }
+  await markKumikoGlyphsSent(
+    dirtyGlyphIds.map((id) => makeKumikoGlyphKey(projectId, id)),
+    ({ glyphId, updatedAt }) =>
+      pulledGlyphIds.has(glyphId) &&
+      !changedGlyphIds.has(glyphId) &&
+      changes.glyphRevisions.get(glyphId) === updatedAt
+  )
 }
 
 // A font folder that moved would otherwise read as every glyph being deleted.

@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphComment } from '@/domain'
-import { serializePlistValue } from '@/lib/fontFormats/ufoPlist'
+import { parseXmlPlist, serializePlistValue } from '@/lib/fontFormats/ufoPlist'
+import { resolveHeadSha } from '@/lib/git/contentHead'
 import { GLYPH_COMMENTS_KEY } from '@/lib/glyph/glyphComments'
 import type { SyncConflictResolution } from '@/lib/github/sync/types'
 import { saveKumikoGlyphRecord } from '@/lib/project/kumikoProjectPersistence'
@@ -239,4 +240,150 @@ it('merges comments that were sent but not yet taken upstream', async () => {
     ...BASE,
     [LIGHT]: file(500, comment('theirs'), comment('mine')),
   })
+})
+
+const isDirty = async (project: Project) =>
+  (await project.glyphs()).get('A')!.syncDirty === 1
+
+const headOf = async (project: Project) =>
+  project.filesAt((await resolveHeadSha(project.worktree))!)
+
+it('does not commit an outline that was sent and then reverted', async () => {
+  const project = await setup('reverted', {}, BASE)
+  await project.setWidth('A', 'Light', 555)
+  await project.send()
+  await project.setWidth('A', 'Light', 500)
+  await pullChanged(project, { [LIGHT]: file(500, comment('theirs')) })
+  expect(await widthsOf(project)).toEqual([500, 600])
+  expect(await isDirty(project)).toBe(false)
+  const files = { ...BASE, [LIGHT]: file(500, comment('theirs')) }
+  expect(await headOf(project)).toEqual(files)
+  expect(await project.filesAt(await project.send())).toEqual(files)
+})
+
+it('does not commit a comment that was sent and then deleted', async () => {
+  const project = await setup('deleted', {}, BASE)
+  await edit(project, () => [comment('mine', { masterId: 'Light' })])
+  await project.send()
+  await edit(project, () => [])
+  await pullChanged(project, { [LIGHT]: file(500, comment('theirs')) })
+  expect(await commentsOf('deleted')).toMatchObject([{ id: 'theirs' }])
+  const files = { ...BASE, [LIGHT]: file(500, comment('theirs')) }
+  expect(await headOf(project)).toEqual(files)
+  expect(await project.filesAt(await project.send())).toEqual(files)
+})
+
+it('sends the rest of a deletion that a pull could only merge', async () => {
+  const project = await setup('replaced', {}, BASE)
+  await edit(project, () => [comment('mine', { masterId: 'Light' })])
+  await project.send()
+  await edit(project, () => [comment('other', { masterId: 'Light' })])
+  await pullChanged(project, { [LIGHT]: file(500, comment('theirs')) })
+  expect(await isDirty(project)).toBe(true)
+  expect(await project.filesAt(await project.send())).toEqual({
+    ...BASE,
+    [LIGHT]: file(500, comment('theirs'), comment('other')),
+  })
+})
+
+it('keeps a revert in one master unsent when another one is pulled', async () => {
+  const project = await setup('other-master', {}, BASE)
+  await project.setWidth('A', 'Light', 555)
+  await project.send()
+  await project.setWidth('A', 'Light', 500)
+  await pullChanged(project, { [BOLD]: file(666) })
+  expect(await widthsOf(project)).toEqual([500, 666])
+  expect(await isDirty(project)).toBe(true)
+  expect(await project.filesAt(await project.send())).toEqual({
+    ...BASE,
+    [BOLD]: file(666),
+  })
+})
+
+it('keeps what was undone after upstream squashed it in', async () => {
+  const project = await setup('squashed', {}, BASE)
+  await project.setWidth('A', 'Light', 555)
+  await edit(project, () => [comment('mine', { masterId: 'Light' })])
+  await project.send()
+  const sent = (await headOf(project))[LIGHT]
+  await project.setWidth('A', 'Light', 500)
+  await edit(project, () => [])
+  await pullChanged(project, {
+    [LIGHT]: sent.replace(
+      '      </array>',
+      `${serializePlistValue(comment('theirs'), 4)}\n      </array>`
+    ),
+  })
+  expect(await widthsOf(project)).toEqual([500, 600])
+  expect(await commentsOf('squashed')).toMatchObject([{ id: 'theirs' }])
+  expect(await project.filesAt(await project.send())).toEqual({
+    ...BASE,
+    [LIGHT]: file(500, comment('theirs')),
+  })
+})
+
+it('leaves comments alone in a file that holds another glyph upstream', async () => {
+  const contents = 'Light.ufo/glyphs/contents.plist'
+  const upstream = {
+    [LIGHT]: withLib(glif('A.alt', 444), {
+      [GLYPH_COMMENTS_KEY]: [comment('theirs')],
+    }),
+    [contents]: BASE[contents].replace('<key>A</key>', '<key>A.alt</key>'),
+  }
+  for (const resolution of ['keepLocal', 'takeRemote'] as const) {
+    resetRemote()
+    const id = `moved-${resolution}`
+    const project = await setup(id, {}, BASE)
+    await edit(project, () => [comment('mine', { masterId: 'Light' })])
+    await project.send()
+    const mine = await headOf(project)
+    expect(await pullChanged(project, upstream)).toMatchObject({
+      remainingConflicts: 1,
+    })
+    await project.pull({ [LIGHT]: resolution })
+    const head = await headOf(project)
+    const expected = resolution === 'keepLocal' ? mine : upstream
+    expect(head[LIGHT]).toBe(expected[LIGHT])
+    expect(parseXmlPlist(head[contents])).toEqual(
+      parseXmlPlist(expected[contents])
+    )
+    expect(await project.filesAt(await project.send())).toEqual(head)
+  }
+})
+
+it('has nothing unsent after a pull that gives what was committed', async () => {
+  for (const [id, header] of [
+    ['clean', (text: string) => text],
+    // Not the way Kumiko writes it.
+    ['clean-style', (text: string) => text.replaceAll('  <', '\t<')],
+  ] as const) {
+    resetRemote()
+    const project = await setup(id, {}, BASE)
+    await edit(project, () => [comment('mine', { masterId: 'Light' })])
+    await project.send()
+    await pullChanged(project, {
+      [LIGHT]: header(file(500, comment('theirs'))),
+    })
+    expect(await commentsOf(id)).toMatchObject([
+      { id: 'theirs' },
+      { id: 'mine' },
+    ])
+    expect(await isDirty(project)).toBe(false)
+    await project.switchTo('main', false)
+    expect(await commentsOf(id)).toMatchObject([{ id: 'theirs' }])
+  }
+})
+
+it('has nothing unsent after taking the remote side', async () => {
+  const project = await setup('taken', {}, BASE)
+  await project.setWidth('A', 'Light', 555)
+  await pullChanged(
+    project,
+    { [LIGHT]: file(444, comment('theirs')) },
+    { [LIGHT]: 'takeRemote' }
+  )
+  expect(await widthsOf(project)).toEqual([444, 600])
+  expect(await isDirty(project)).toBe(false)
+  await project.switchTo('other', false)
+  expect(await widthsOf(project)).toEqual([500, 600])
 })

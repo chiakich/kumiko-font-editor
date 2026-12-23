@@ -3,7 +3,7 @@ import { parseGlifText, serializeGlifRecord } from '@/lib/fontFormats/ufoGlif'
 import type { UfoTextStyle } from '@/lib/fontFormats/ufoTextStyle'
 import type { UfoGlyphRecord } from '@/lib/fontFormats/ufoTypes'
 import { canonicalJson } from '@/lib/git/derivedPlistMerge'
-import { mergeComments } from '@/lib/glyph/glyphCommentMerge'
+import { mergeComments, shareComments } from '@/lib/glyph/glyphCommentMerge'
 import {
   GLYPH_COMMENTS_KEY,
   putStoredComments,
@@ -60,6 +60,8 @@ const mergeUnread = (base: unknown[], ours: unknown[], theirs: unknown[]) => {
 export interface MergedGlyphFile {
   // Whose drawing is kept, or null where both sides changed it.
   drawing: 'ours' | 'theirs' | null
+  // Nothing of ours is in it.
+  isTheirs: boolean
   // As a file holds them, or undefined where none are left.
   storedComments: unknown[] | undefined
   textFor: (
@@ -68,9 +70,12 @@ export interface MergedGlyphFile {
   ) => string
 }
 
-// Null where the comments have no part in the difference.
+// Null where the comments have no part in the difference, or where the file holds
+// another glyph on each side.
 export const mergeGlyphFiles = (texts: {
   base: string | null
+  // What was sent of ours, which may be upstream by now.
+  sent: string | null
   ours: string
   theirs: string
 }): MergedGlyphFile | null => {
@@ -81,28 +86,52 @@ export const mergeGlyphFiles = (texts: {
   ) {
     return null
   }
-  let files: { base: GlyphFile | null; ours: GlyphFile; theirs: GlyphFile }
+  let files: Record<'ours' | 'theirs', GlyphFile>
+  let former: Record<'base' | 'sent', GlyphFile | null>
   try {
+    const [base, sent] = [texts.base, texts.sent].map((text) =>
+      text === null ? null : readGlyphFile(text)
+    )
+    former = { base, sent }
     files = {
-      base: texts.base === null ? null : readGlyphFile(texts.base),
       ours: readGlyphFile(texts.ours),
       theirs: readGlyphFile(texts.theirs),
     }
   } catch {
     return null
   }
-  const { base, ours, theirs } = files
+  const { base, sent } = former
+  const { ours, theirs } = files
+  if (ours.record.glyphName !== theirs.record.glyphName) {
+    return null
+  }
+  const sharedDrawing =
+    sent?.drawing === theirs.drawing ? theirs.drawing : base?.drawing
   const drawing =
-    ours.drawing === theirs.drawing || ours.drawing === base?.drawing
+    ours.drawing === theirs.drawing || ours.drawing === sharedDrawing
       ? 'theirs'
-      : theirs.drawing === base?.drawing
+      : theirs.drawing === sharedDrawing
         ? 'ours'
         : null
-  const unread = mergeUnread(base?.unread ?? [], ours.unread, theirs.unread)
+  const sentUnread = new Set(sent?.unread.map(canonicalJson))
+  const unread = mergeUnread(
+    [
+      ...(base?.unread ?? []),
+      ...theirs.unread.filter((item) => sentUnread.has(canonicalJson(item))),
+    ],
+    ours.unread,
+    theirs.unread
+  )
   const withComments = (lib: Record<string, unknown> | null) =>
     putStoredComments(
       lib,
-      mergeComments(base?.comments, ours.comments, theirs.comments),
+      mergeComments(
+        sent
+          ? shareComments(base?.comments, sent.comments, theirs.comments)
+          : base?.comments,
+        ours.comments,
+        theirs.comments
+      ),
       ''
     )
   const storedComments = withComments(
@@ -111,6 +140,10 @@ export const mergeGlyphFiles = (texts: {
 
   return {
     drawing,
+    isTheirs:
+      drawing === 'theirs' &&
+      canonicalJson(storedComments ?? null) ===
+        canonicalJson(theirs.record.lib?.[GLYPH_COMMENTS_KEY] ?? null),
     storedComments,
     textFor: (side, style) => {
       const { record, text } = files[side]
@@ -139,4 +172,23 @@ export const mergeGlyphFiles = (texts: {
 export const pickDrawing = (
   { drawing }: MergedGlyphFile,
   resolution: SyncConflictResolution | undefined
-) => drawing ?? (resolution === 'keepLocal' ? 'ours' : 'theirs')
+) =>
+  resolution
+    ? resolution === 'keepLocal'
+      ? 'ours'
+      : 'theirs'
+    : (drawing ?? 'theirs')
+
+// The same but for the way it is written.
+export const isSameGlyphFile = (a: string, b: string) => {
+  try {
+    const [left, right] = [a, b].map((text) => {
+      const { drawing, comments, unread } = readGlyphFile(text)
+      const stored = putStoredComments(null, comments ?? [], '')
+      return canonicalJson([drawing, stored, unread])
+    })
+    return left === right
+  } catch {
+    return false
+  }
+}

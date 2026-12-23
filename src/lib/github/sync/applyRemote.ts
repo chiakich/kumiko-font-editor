@@ -330,6 +330,8 @@ export const applyKumikoRemoteSnapshot = async (input: {
   keepActiveDraft?: boolean
   // By path, for files whose comments both sides may have changed.
   mergedComments?: ReadonlyMap<string, unknown[] | undefined>
+  // Not sent as they are, though no entry says so.
+  unsentGlyphIds?: ReadonlySet<string>
   remoteDesignspace?: string | null
   // Fills in what the stored project lacks, on the copy that gets saved.
   completeProject?: (
@@ -429,6 +431,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
       )
       .map((entry) => entry.glyphName)
   )
+  input.unsentGlyphIds?.forEach((id) => glyphsWithLocalEdits.add(id))
 
   const productionNamesByUfoId = new Map(
     ufoSources.map((source) => {

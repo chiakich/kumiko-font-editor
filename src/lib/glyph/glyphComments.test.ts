@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { GlyphComment } from '@/domain'
 import { createGlyphCopies } from '@/domain'
-import { mergeComments } from '@/lib/glyph/glyphCommentMerge'
+import { mergeComments, shareComments } from '@/lib/glyph/glyphCommentMerge'
 import {
   countOpenComments,
   GLYPH_COMMENTS_KEY,
@@ -140,6 +140,35 @@ it('merges by comment and by field', () => {
   )
   expect(other[0]).toEqual(expected[0])
   expect(mergeComments(undefined, ours, ours)).toEqual(ours)
+})
+
+it('takes who marked it done from the side whose mark counts', () => {
+  const at = (day: number) => `2026-01-0${day}T00:00:00Z`
+  const base = [comment('a', { created: at(1) })]
+  const marked = [{ ...base[0], done: true, doneBy: 'me', doneAt: at(2) }]
+  const reopened = [{ ...base[0], done: false, doneAt: at(3) }]
+  expect(mergeComments(base, marked, reopened)).toEqual(reopened)
+  expect(mergeComments(base, reopened, marked)).toEqual(reopened)
+})
+
+it('counts what was sent and is upstream as shared', () => {
+  const base = [comment('old'), comment('gone'), comment('gone there')]
+  const sent = [
+    { ...base[0], done: true, doneBy: 'me', text: 'mine' },
+    comment('sent', { replies: [{ id: 'r', text: 'r' }] }),
+    comment('waiting'),
+    base[2],
+  ]
+  const theirs = [
+    { ...sent[0], text: 'theirs' },
+    { ...sent[1], replies: [...sent[1].replies!, { id: 's', text: 's' }] },
+    comment('theirs'),
+  ]
+  expect(shareComments(base, sent, theirs)).toEqual([
+    { ...sent[0], text: 'old' },
+    sent[1],
+    base[2],
+  ])
 })
 
 it('counts open comments and lists them by age', () => {
