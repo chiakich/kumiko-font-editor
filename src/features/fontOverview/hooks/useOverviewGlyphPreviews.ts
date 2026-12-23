@@ -27,15 +27,6 @@ interface UseOverviewGlyphPreviewsOptions {
 
 const WORKER_FALLBACK_TIMEOUT_MS = 800
 
-const mergeGlyphSnapshots = (
-  target: Record<string, GlyphData>,
-  source: Record<string, GlyphData>
-) => {
-  for (const [glyphId, glyph] of Object.entries(source)) {
-    target[glyphId] = glyph
-  }
-}
-
 const buildOverviewGlyphPreviewsSync = ({
   activeMasterId,
   glyphs,
@@ -77,7 +68,7 @@ export function useOverviewGlyphPreviews({
   const previewRequestModel = useMemo(() => {
     const latestKeys = new Map<string, string>()
     const requests: OverviewPreviewWorkerRequest[] = []
-    const glyphsForWorker: Record<string, GlyphData> = {}
+    const snapshots = new Map<string, Record<string, GlyphData>>()
 
     for (const glyphId of new Set(glyphIds)) {
       const snapshot = createOverviewGlyphPreviewSnapshot(
@@ -93,13 +84,13 @@ export function useOverviewGlyphPreviews({
 
       latestKeys.set(glyphId, snapshot.cacheKey)
       requests.push({ cacheKey: snapshot.cacheKey, glyphId })
-      mergeGlyphSnapshots(glyphsForWorker, snapshot.glyphs)
+      snapshots.set(glyphId, snapshot.glyphs)
     }
 
     return {
-      glyphsForWorker,
       latestKeys,
       requests,
+      snapshots,
     }
   }, [activeMasterId, glyphEditTimes, glyphIds, glyphMap])
 
@@ -138,6 +129,12 @@ export function useOverviewGlyphPreviews({
       return
     }
 
+    // Sending outlines to the worker copies them, so only the ones it needs.
+    const glyphs: Record<string, GlyphData> = {}
+    for (const { glyphId } of requests) {
+      Object.assign(glyphs, previewRequestModel.snapshots.get(glyphId))
+    }
+
     let usedSyncFallback = false
     const applySyncFallback = () => {
       if (usedSyncFallback) {
@@ -158,7 +155,7 @@ export function useOverviewGlyphPreviews({
       applyResults(
         buildOverviewGlyphPreviewsSync({
           activeMasterId,
-          glyphs: previewRequestModel.glyphsForWorker,
+          glyphs,
           requests: stillPendingRequests,
           unitsPerEm,
         })
@@ -207,7 +204,7 @@ export function useOverviewGlyphPreviews({
 
     void buildOverviewGlyphPreviews({
       activeMasterId,
-      glyphs: previewRequestModel.glyphsForWorker,
+      glyphs,
       requests,
       unitsPerEm,
     })
@@ -224,13 +221,11 @@ export function useOverviewGlyphPreviews({
 
   return useMemo(() => {
     const previews: Record<string, GlyphPreviewData> = {}
-    for (const [glyphId, cachedPreview] of Object.entries(previewCache)) {
-      if (
-        previewRequestModel.latestKeys.get(glyphId) !== cachedPreview.cacheKey
-      ) {
-        continue
+    for (const [glyphId, cacheKey] of previewRequestModel.latestKeys) {
+      const cachedPreview = previewCache[glyphId]
+      if (cachedPreview?.cacheKey === cacheKey) {
+        previews[glyphId] = cachedPreview.preview
       }
-      previews[glyphId] = cachedPreview.preview
     }
     return previews
   }, [previewCache, previewRequestModel])

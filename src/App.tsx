@@ -33,15 +33,19 @@ function Screen({ name, children }: { name: string; children: ReactNode }) {
   )
 }
 
-function App() {
-  const fontData = useStore((state) => state.fontData)
-  const workspaceView = useStore((state) => state.workspaceView)
-
+// Follows every edit, which must not render the screens along with it.
+function BackgroundTasks() {
   useApplyColorMode()
   useAutoDraftSave()
   useProjectBroadcastSync()
+  return null
+}
 
-  if (!fontData) {
+function CurrentScreen() {
+  const hasProject = useStore((state) => state.fontData !== null)
+  const workspaceView = useStore((state) => state.workspaceView)
+
+  if (!hasProject) {
     return (
       <Screen name="home">
         <Home />
@@ -67,6 +71,15 @@ function App() {
         )}
       </Screen>
       <OverviewReturnHeroOverlay />
+    </>
+  )
+}
+
+function App() {
+  return (
+    <>
+      <BackgroundTasks />
+      <CurrentScreen />
     </>
   )
 }

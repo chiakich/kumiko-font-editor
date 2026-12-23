@@ -7,6 +7,20 @@ import {
 export const OVERVIEW_GEOMETRY_PRELOAD_MARGIN = 48
 export const OVERVIEW_MAX_RESIDENT_GLYPH_GEOMETRY = 480
 const OVERVIEW_GEOMETRY_CLOSURE_MAX_DEPTH = 8
+const OVERVIEW_RANGE_STEP = 24
+
+// Loading in steps, not for every row that scrolls into view.
+export const snapOverviewRange = (range: {
+  startIndex: number
+  endIndex: number
+}) => ({
+  startIndex:
+    Math.floor(range.startIndex / OVERVIEW_RANGE_STEP) * OVERVIEW_RANGE_STEP,
+  endIndex:
+    Math.ceil((range.endIndex + 1) / OVERVIEW_RANGE_STEP) *
+      OVERVIEW_RANGE_STEP -
+    1,
+})
 
 export const collectOverviewGeometryGlyphIds = (
   glyphs: GlyphData[],

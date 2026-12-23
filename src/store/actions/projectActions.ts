@@ -1,4 +1,4 @@
-import { original } from 'immer'
+import { current, freeze, original } from 'immer'
 import { nameFirstMaster } from '@/font/firstMaster'
 import { buildEmptyMasterLayer } from '@/font/masterLayerBuilders'
 import {
@@ -38,7 +38,8 @@ import {
 } from '@/store/editorLine'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { readsGlyphGeometry } from '@/lib/glyph/overviewCustomFilters'
-import { evictGlyphGeometry } from '@/store/glyphGeometryEviction'
+import { listGlyphGeometryToEvict } from '@/store/glyphGeometryEviction'
+import { getGlyphMapIndex, setGlyphMapIndex } from '@/store/glyphMapIndex'
 import {
   getGlyphLayer,
   getActiveLayerId,
@@ -291,31 +292,48 @@ export const buildProjectActions = (
   ) =>
     withTemporalPaused(() => {
       set((state) => {
-        if (!state.fontData || glyphs.length === 0) {
+        const loadedMap = original(state)?.fontData?.glyphs
+        if (!state.fontData || !loadedMap || glyphs.length === 0) {
           return
         }
 
+        // Drafting the map costs more than a frame in a large font, so this
+        // builds the next one directly.
+        const nextMap = { ...loadedMap }
+        const { count, loadedIds } = getGlyphMapIndex(loadedMap)
+        const nextLoadedIds = new Set(loadedIds)
         const unsavedGlyphIds = new Set(state.dirtyGlyphIds)
         for (const glyph of glyphs) {
-          const existing = state.fontData.glyphs[glyph.id]
+          const existing = nextMap[glyph.id]
           if (!existing) {
             continue
           }
           const merged = options?.geometryOnly
             ? withLoadedGeometry(existing, glyph, unsavedGlyphIds.has(glyph.id))
             : { ...existing, ...glyph }
+          const preferredLayerIds = [
+            glyph.id === state.selectedGlyphId ? state.selectedLayerId : null,
+            existing.activeLayerId,
+          ]
           const activeLayerId =
-            existing.activeLayerId && merged.layers?.[existing.activeLayerId]
-              ? existing.activeLayerId
-              : glyph.activeLayerId
-          state.fontData.glyphs[glyph.id] = { ...merged, activeLayerId }
+            preferredLayerIds.find((id) => id && merged.layers?.[id]) ??
+            glyph.activeLayerId
+          nextMap[glyph.id] =
+            merged === existing && activeLayerId === existing.activeLayerId
+              ? existing
+              : freeze({ ...merged, activeLayerId }, true)
+          if (isGlyphGeometryLoaded(merged)) {
+            nextLoadedIds.add(glyph.id)
+          } else {
+            nextLoadedIds.delete(glyph.id)
+          }
           state.glyphGeometryAccessCounter += 1
           state.glyphGeometryAccess[glyph.id] = state.glyphGeometryAccessCounter
         }
 
-        evictGlyphGeometry({
-          glyphs: state.fontData.glyphs,
-          accessByGlyphId: state.glyphGeometryAccess,
+        const evictedGlyphIds = listGlyphGeometryToEvict({
+          loadedIds: nextLoadedIds,
+          accessByGlyphId: current(state.glyphGeometryAccess),
           dirtyGlyphIds: state.dirtyGlyphIds,
           localDirtyGlyphIds: state.localDirtyGlyphIds,
           deletedGlyphIds: state.deletedGlyphIds,
@@ -325,19 +343,17 @@ export const buildProjectActions = (
           keepGlyphIds: glyphs.map((glyph) => glyph.id),
           maxLoadedGlyphs: options?.maxLoadedGlyphs,
         })
-
-        if (
-          state.selectedGlyphId &&
-          state.selectedLayerId &&
-          state.fontData.glyphs[state.selectedGlyphId]?.layers?.[
-            state.selectedLayerId
-          ]
-        ) {
-          setGlyphActiveLayer(
-            state.fontData.glyphs[state.selectedGlyphId],
-            state.selectedLayerId
-          )
+        for (const glyphId of evictedGlyphIds) {
+          const evicted = { ...nextMap[glyphId]!, activeLayerId: null }
+          delete evicted.layers
+          nextMap[glyphId] = Object.freeze(evicted)
+          nextLoadedIds.delete(glyphId)
+          delete state.glyphGeometryAccess[glyphId]
         }
+
+        state.fontData.glyphs = Object.freeze(nextMap)
+        setGlyphMapIndex(nextMap, { count, loadedIds: nextLoadedIds })
+
         // Lazily loaded outlines cannot change which glyphs a list holds.
         if (
           !options?.geometryOnly ||

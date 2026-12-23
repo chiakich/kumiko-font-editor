@@ -10,23 +10,17 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
-import { useCallback, useEffect, useMemo, useRef, type MouseEvent } from 'react'
+import type { MouseEvent } from 'react'
 import { EditPencil, Minus, Plus } from 'iconoir-react'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { MasterSwitcher } from '@/features/fontOverview/components/MasterSwitcher'
-import {
-  VirtuosoGrid,
-  type GridStateSnapshot,
-  type ListRange,
-  type VirtuosoGridHandle,
+import type {
+  GridStateSnapshot,
+  ListRange,
+  VirtuosoGridHandle,
 } from 'react-virtuoso'
-import { GlyphCard } from '@/features/fontOverview/components/GlyphCard'
-import {
-  OverviewGridItem,
-  OverviewGridList,
-} from '@/features/fontOverview/components/OverviewGridComponents'
-import type { GlyphPreviewData } from '@/lib/glyph/glyphPreviewData'
-import { useGlyphColorLabelDisplayMode } from '@/lib/preferences/appPreferences'
+import { OverviewGlyphGrid } from '@/features/fontOverview/components/OverviewGlyphGrid'
+import type { LoadGlyphGeometry } from '@/features/fontOverview/hooks/useGlyphGeometryLoader'
 import type { GlyphData } from '@/domain'
 import { useTranslation } from 'react-i18next'
 import type { OverviewGridZoomLayout } from '@/features/fontOverview/utils/overviewGridZoom'
@@ -40,11 +34,9 @@ interface OverviewSection {
 interface OverviewContentProps {
   activeSection: OverviewSection
   gridRef: React.RefObject<VirtuosoGridHandle | null>
-  glyphPreviews: Record<string, GlyphPreviewData>
   restoreSnapshot: GridStateSnapshot | null
   selectedGlyphIds: Set<string>
   primaryGlyph: GlyphData | null
-  topGlyphId: string | null
   transitioningGlyphId?: string | null
   visibleSections: OverviewSection[]
   zoomLayout: OverviewGridZoomLayout
@@ -59,6 +51,7 @@ interface OverviewContentProps {
   onZoomSizeInputChange: (value: string) => void
   onZoomIn: () => void
   onZoomOut: () => void
+  onLoadGlyphGeometry: LoadGlyphGeometry
   onRangeChange: (range: ListRange) => void
   onSelectGlyph: (glyphId: string, event: MouseEvent) => void
 }
@@ -66,11 +59,9 @@ interface OverviewContentProps {
 export function OverviewContent({
   activeSection,
   gridRef,
-  glyphPreviews,
   restoreSnapshot,
   primaryGlyph,
   selectedGlyphIds,
-  topGlyphId,
   transitioningGlyphId,
   visibleSections,
   zoomLayout,
@@ -85,84 +76,11 @@ export function OverviewContent({
   onZoomSizeInputChange,
   onZoomIn,
   onZoomOut,
+  onLoadGlyphGeometry,
   onRangeChange,
   onSelectGlyph,
 }: OverviewContentProps) {
   const { t } = useTranslation()
-  const glyphColorLabelDisplayMode = useGlyphColorLabelDisplayMode()
-
-  const gridComponents = useMemo(
-    () => ({
-      List: OverviewGridList,
-      Item: OverviewGridItem,
-    }),
-    []
-  )
-  const restoreFrameRef = useRef<number | null>(null)
-  const restoredSnapshotRef = useRef<GridStateSnapshot | null>(null)
-
-  const getItemKey = useCallback(
-    (index: number) => activeSection.glyphs[index]?.id ?? index,
-    [activeSection.glyphs]
-  )
-  const restoreTopIndex = useMemo(
-    () =>
-      topGlyphId
-        ? activeSection.glyphs.findIndex((glyph) => glyph.id === topGlyphId)
-        : -1,
-    [activeSection.glyphs, topGlyphId]
-  )
-  useEffect(
-    () => () => {
-      if (restoreFrameRef.current !== null) {
-        window.cancelAnimationFrame(restoreFrameRef.current)
-        restoreFrameRef.current = null
-      }
-    },
-    []
-  )
-
-  const cancelPendingRestore = useCallback(() => {
-    if (restoreFrameRef.current !== null) {
-      window.cancelAnimationFrame(restoreFrameRef.current)
-      restoreFrameRef.current = null
-    }
-  }, [])
-
-  useEffect(() => {
-    restoredSnapshotRef.current = null
-  }, [restoreSnapshot])
-
-  const handleReadyStateChange = useCallback(
-    (ready: boolean) => {
-      if (!ready) {
-        return
-      }
-
-      if (restoreSnapshot && restoredSnapshotRef.current !== restoreSnapshot) {
-        restoredSnapshotRef.current = restoreSnapshot
-        cancelPendingRestore()
-        restoreFrameRef.current = window.requestAnimationFrame(() => {
-          restoreFrameRef.current = null
-          gridRef.current?.scrollTo({
-            top: restoreSnapshot.scrollTop,
-          })
-        })
-        return
-      }
-
-      if (restoreSnapshot || restoreTopIndex < 0) {
-        return
-      }
-
-      cancelPendingRestore()
-      gridRef.current?.scrollToIndex({
-        index: restoreTopIndex,
-        align: 'start',
-      })
-    },
-    [cancelPendingRestore, gridRef, restoreSnapshot, restoreTopIndex]
-  )
 
   return (
     <Box
@@ -259,41 +177,19 @@ export function OverviewContent({
                   '--overview-grid-gap': `${zoomLayout.gap}px`,
                 }}
               >
-                <VirtuosoGrid
-                  key={zoomLayout.id}
-                  ref={gridRef}
-                  style={{ height: '100%', width: '100%' }}
-                  totalCount={activeSection.glyphs.length}
-                  computeItemKey={getItemKey}
-                  initialTopMostItemIndex={
-                    restoreTopIndex >= 0
-                      ? { index: restoreTopIndex, align: 'start' }
-                      : { index: 0, align: 'start' }
-                  }
-                  restoreStateFrom={restoreSnapshot}
-                  rangeChanged={onRangeChange}
-                  readyStateChanged={handleReadyStateChange}
-                  stateChanged={onGridStateChange}
-                  increaseViewportBy={{ top: 320, bottom: 480 }}
-                  components={gridComponents}
-                  itemContent={(index) => {
-                    const glyph = activeSection.glyphs[index]
-                    return (
-                      <GlyphCard
-                        glyph={glyph}
-                        preview={glyphPreviews[glyph.id] ?? null}
-                        cardHeight={zoomLayout.cardHeight}
-                        previewHeight={zoomLayout.previewHeight}
-                        showGlyphName={zoomLayout.showGlyphName}
-                        colorLabelDisplayMode={glyphColorLabelDisplayMode}
-                        isSelected={selectedGlyphIds.has(glyph.id)}
-                        isTransitioning={transitioningGlyphId === glyph.id}
-                        onEnterEditor={onEnterEditor}
-                        onOpenContextMenu={onOpenGlyphContextMenu}
-                        onSelectGlyph={onSelectGlyph}
-                      />
-                    )
-                  }}
+                <OverviewGlyphGrid
+                  activeSection={activeSection}
+                  gridRef={gridRef}
+                  restoreSnapshot={restoreSnapshot}
+                  selectedGlyphIds={selectedGlyphIds}
+                  transitioningGlyphId={transitioningGlyphId}
+                  zoomLayout={zoomLayout}
+                  onEnterEditor={onEnterEditor}
+                  onGridStateChange={onGridStateChange}
+                  onLoadGlyphGeometry={onLoadGlyphGeometry}
+                  onOpenGlyphContextMenu={onOpenGlyphContextMenu}
+                  onRangeChange={onRangeChange}
+                  onSelectGlyph={onSelectGlyph}
                 />
               </Box>
             </Box>
