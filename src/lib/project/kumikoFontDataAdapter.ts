@@ -16,6 +16,7 @@ import type {
   GlyphLayerContent,
   GlyphLayerData,
   GlyphSourceData,
+  PathData,
   PathSegmentType,
 } from '@/domain'
 import { hashString } from '@/lib/hash'
