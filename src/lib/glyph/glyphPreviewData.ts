@@ -151,7 +151,7 @@ export const buildGlyphPreviewData = (
   const headroom = 100 * scale
 
   const layer = getGlyphLayer(glyph, layerId)
-  const cacheKey = layerId ?? getActiveLayerId(glyph)
+  const cacheKey = `${unitsPerEm}:${layerId ?? getActiveLayerId(glyph)}`
   const glyphCache = glyphMapCache?.get(glyph)
   if (!layer && glyphMapCache) {
     glyphMapCache.delete(glyph)

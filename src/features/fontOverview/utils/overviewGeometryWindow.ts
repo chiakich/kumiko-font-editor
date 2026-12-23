@@ -36,27 +36,19 @@ export const collectOverviewGeometryGlyphIds = (
   return glyphs.slice(startIndex, endIndex + 1).map((glyph) => glyph.id)
 }
 
-export const collectUnloadedOverviewGeometryGlyphIds = (
+export const collectOverviewGeometryClosure = (
   glyphIds: string[],
-  glyphMap: Record<string, GlyphData>,
+  getGlyph: (glyphId: string) => GlyphData | undefined,
   maxDepth = OVERVIEW_GEOMETRY_CLOSURE_MAX_DEPTH
 ) => {
-  const unloadedGlyphIds = new Set<string>()
-  const visitedGlyphIds = new Set<string>()
+  const closure = new Set<string>()
 
   const visit = (glyphId: string, depth: number) => {
-    if (depth > maxDepth || visitedGlyphIds.has(glyphId)) {
+    const glyph = getGlyph(glyphId)
+    if (!glyph || depth > maxDepth || closure.has(glyphId)) {
       return
     }
-    visitedGlyphIds.add(glyphId)
-
-    const glyph = glyphMap[glyphId]
-    if (!glyph) {
-      return
-    }
-    if (!isGlyphGeometryLoaded(glyph)) {
-      unloadedGlyphIds.add(glyphId)
-    }
+    closure.add(glyphId)
 
     for (const componentGlyphId of getGlyphComponentGlyphIds(glyph)) {
       visit(componentGlyphId, depth + 1)
@@ -67,5 +59,13 @@ export const collectUnloadedOverviewGeometryGlyphIds = (
     visit(glyphId, 0)
   }
 
-  return [...unloadedGlyphIds]
+  return [...closure]
 }
+
+export const collectUnloadedOverviewGeometryGlyphIds = (
+  glyphIds: string[],
+  glyphMap: Record<string, GlyphData>
+) =>
+  collectOverviewGeometryClosure(glyphIds, (id) => glyphMap[id]).filter(
+    (glyphId) => !isGlyphGeometryLoaded(glyphMap[glyphId])
+  )

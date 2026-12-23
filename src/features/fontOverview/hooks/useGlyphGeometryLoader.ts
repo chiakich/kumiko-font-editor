@@ -1,6 +1,9 @@
 import { useCallback, useRef } from 'react'
 import type { GlyphData } from '@/domain'
-import { collectUnloadedOverviewGeometryGlyphIds } from '@/features/fontOverview/utils/overviewGeometryWindow'
+import {
+  collectOverviewGeometryClosure,
+  collectUnloadedOverviewGeometryGlyphIds,
+} from '@/features/fontOverview/utils/overviewGeometryWindow'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { useStore } from '@/store'
 import { getGlyphMapIndex } from '@/store/glyphMapIndex'
@@ -72,18 +75,23 @@ export function useGlyphGeometryLoader(): LoadGlyphGeometry {
       }
 
       const loadedGlyphs = (await Promise.all(loadPromises)).flat()
-      if (useStore.getState().projectId !== currentProjectId) {
+      const { projectId, fontData } = useStore.getState()
+      if (projectId !== currentProjectId) {
         return
       }
       if (options.shouldHydrate && !options.shouldHydrate()) {
         return
       }
-      hydrateGlyphGeometry(
-        loadedGlyphs,
-        options.maxLoadedGlyphs
-          ? { geometryOnly: true, maxLoadedGlyphs: options.maxLoadedGlyphs }
-          : { geometryOnly: true }
-      )
+      const loadedById = new Map(loadedGlyphs.map((glyph) => [glyph.id, glyph]))
+      hydrateGlyphGeometry(loadedGlyphs, {
+        geometryOnly: true,
+        // Evicting a glyph that is still wanted would load it again, forever.
+        keepGlyphIds: collectOverviewGeometryClosure(
+          glyphIds,
+          (id) => loadedById.get(id) ?? fontData?.glyphs[id]
+        ),
+        maxLoadedGlyphs: options.maxLoadedGlyphs,
+      })
     },
     [hydrateGlyphGeometry]
   )

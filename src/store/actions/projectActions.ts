@@ -288,7 +288,11 @@ export const buildProjectActions = (
 
   hydrateGlyphGeometry: (
     glyphs: FontData['glyphs'][string][],
-    options?: { maxLoadedGlyphs?: number; geometryOnly?: boolean }
+    options?: {
+      geometryOnly?: boolean
+      keepGlyphIds?: string[]
+      maxLoadedGlyphs?: number
+    }
   ) =>
     withTemporalPaused(() => {
       set((state) => {
@@ -311,13 +315,10 @@ export const buildProjectActions = (
           const merged = options?.geometryOnly
             ? withLoadedGeometry(existing, glyph, unsavedGlyphIds.has(glyph.id))
             : { ...existing, ...glyph }
-          const preferredLayerIds = [
-            glyph.id === state.selectedGlyphId ? state.selectedLayerId : null,
-            existing.activeLayerId,
-          ]
           const activeLayerId =
-            preferredLayerIds.find((id) => id && merged.layers?.[id]) ??
-            glyph.activeLayerId
+            existing.activeLayerId && merged.layers?.[existing.activeLayerId]
+              ? existing.activeLayerId
+              : glyph.activeLayerId
           nextMap[glyph.id] =
             merged === existing && activeLayerId === existing.activeLayerId
               ? existing
@@ -340,7 +341,10 @@ export const buildProjectActions = (
           localDeletedGlyphIds: state.localDeletedGlyphIds,
           editorGlyphIds: state.editorGlyphIds,
           selectedGlyphId: state.selectedGlyphId,
-          keepGlyphIds: glyphs.map((glyph) => glyph.id),
+          keepGlyphIds: [
+            ...glyphs.map((glyph) => glyph.id),
+            ...(options?.keepGlyphIds ?? []),
+          ],
           maxLoadedGlyphs: options?.maxLoadedGlyphs,
         })
         for (const glyphId of evictedGlyphIds) {
@@ -349,6 +353,19 @@ export const buildProjectActions = (
           nextMap[glyphId] = Object.freeze(evicted)
           nextLoadedIds.delete(glyphId)
           delete state.glyphGeometryAccess[glyphId]
+        }
+
+        const selected = nextMap[state.selectedGlyphId ?? '']
+        const layerId = state.selectedLayerId
+        if (
+          layerId &&
+          selected?.layers?.[layerId] &&
+          selected.activeLayerId !== layerId
+        ) {
+          nextMap[selected.id] = Object.freeze({
+            ...selected,
+            activeLayerId: layerId,
+          })
         }
 
         state.fontData.glyphs = Object.freeze(nextMap)
