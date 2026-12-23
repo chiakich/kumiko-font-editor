@@ -144,6 +144,10 @@ const flushPendingDraftNow = async ({
   }
 }
 
+// What changes in the open project meanwhile is dropped.
+export const isProjectBeingReplaced = (projectId: string) =>
+  projectReplacements.has(projectId)
+
 // For tasks that rewrite the stored project and then reload it.
 export const withDraftSavesHeld = async <T>(
   projectId: string,

@@ -62,7 +62,16 @@ export const blendByDirection = (normal: Point, x: number, y: number) =>
 export const isStem = ({ size, edge }: Span, stems: StemWidths) =>
   size <= MAX_STEM_VARIATION * blendByDirection(edge.normal, stems.x, stems.y)
 
+export const countNodes = (paths: PathData[]) =>
+  paths.reduce((sum, { nodes }) => sum + nodes.length, 0)
+
+// Every edge looks for the one facing it, so the time grows with the square.
+const MAX_MEASURED_NODES = 1500
+
 export const measureStemWidths = (paths: PathData[]): StemWidths | null => {
+  if (countNodes(paths) > MAX_MEASURED_NODES) {
+    return null
+  }
   const { edges } = readOutline(paths.filter((path) => path.closed))
   return stemWidthsOf(edges.flatMap((edge) => castRay(edges, edge, -1) ?? []))
 }

@@ -120,6 +120,7 @@ export const buildProjectActions = (
           projectRoundTripFormat
         )
         state.projectId = id
+        state.projectLoadCount += 1
         state.projectTitle = title
         state.fontData = hotFontData
         state.isDirty = false

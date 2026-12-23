@@ -260,13 +260,37 @@ describe('fitPart', () => {
     expect(result.issues).not.toContain('crossing')
   })
 
+  it('does not call a stray line a closed counter', () => {
+    const stray = contour('stray', [
+      [200, 10],
+      [300, 10],
+    ])
+    const { issues } = fitPart([...sun(), stray], box(0, 0, 300, 700))
+    expect(issues).not.toContain('flippedContour')
+  })
+
   it('reports ratios beyond the tested range', () => {
     expect(fitPart(sun(), box(0, 0, 1200, 700)).issues).toContain(
       'extremeRatio'
     )
   })
 
+  const comb = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      bar(`tooth-${index}`, index * 40, 0, index * 40 + 20, 700)
+    )
+
+  it('takes outlines of a few hundred points', () => {
+    const { issues } = fitPart(comb(120), box(0, 0, 4000, 700))
+    expect(issues).toEqual([])
+  })
+
+  it('does not measure strokes that would take seconds', () => {
+    expect(measureStemWidths(comb(500))).toBeNull()
+  })
+
   it.each([
+    ['tooManyNodes', comb(130), box(0, 0, 4000, 700)],
     ['empty', [], box(0, 0, 100, 100)],
     ['invalidBox', sun(), box(0, 0, 0, 100)],
     ['invalidBox', sun(), box(0, 0, Number.NaN, 100)],

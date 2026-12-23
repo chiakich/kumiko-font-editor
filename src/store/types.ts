@@ -114,6 +114,8 @@ export type FeatureWorkspaceView =
 export interface GlobalState {
   fontData: FontData | null
   projectId: string | null
+  // Tells two loads of one project apart, such as before and after a pull.
+  projectLoadCount: number
   projectTitle: string
   isDirty: boolean
   persistenceStatus: PersistenceStatus

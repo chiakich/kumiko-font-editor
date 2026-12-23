@@ -31,6 +31,7 @@ import {
 } from '@/lib/components/partScaling/solvePositions'
 import {
   type StemWidths,
+  countNodes,
   stemWidthsOf,
   isStem,
 } from '@/lib/components/partScaling/stems'
@@ -39,6 +40,7 @@ export type PartScalingIssue =
   | 'empty'
   | 'invalidBox'
   | 'openPath'
+  | 'tooManyNodes'
   | 'noStems'
   | 'tooSmall'
   | 'extremeRatio'
@@ -78,6 +80,9 @@ const MAX_DISTORTED_SHARE = 0.2
 const MIN_STEM_SHARE = 0.85
 
 const MAX_PIN_ROUNDS = 5
+
+// The time grows with the cube; most outlines of this size take 0.1 s.
+const MAX_NODES = 500
 
 const ANCHOR_WEIGHTS = [0.05, 2, 20]
 
@@ -130,6 +135,9 @@ export const fitPart = (
   }
   if (paths.some((path) => !path.closed)) {
     return unchanged('openPath')
+  }
+  if (countNodes(paths) > MAX_NODES) {
+    return unchanged('tooManyNodes')
   }
   const outline = readOutline(paths)
   const { edges, bounds } = outline
@@ -219,8 +227,10 @@ export const fitPart = (
       isCrossing: [...findCrossings(placed)].some(
         (key) => !wasCrossing.has(key)
       ),
+      // A stray line has no area to begin with.
       isFlipped: [...areasOf(placed)].some(
-        ([path, area]) => area * areasBefore.get(path)! <= 0
+        ([path, area]) =>
+          areasBefore.get(path) !== 0 && area * areasBefore.get(path)! <= 0
       ),
       ...measureSpans(stemSpans, gapSpans, base, positions, reachedFactor),
     }

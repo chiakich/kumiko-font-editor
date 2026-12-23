@@ -40,6 +40,7 @@ export type {
 const initialState = {
   fontData: null,
   projectId: null,
+  projectLoadCount: 0,
   projectTitle: '',
   isDirty: false,
   persistenceStatus: 'idle' as const,

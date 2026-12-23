@@ -2,6 +2,23 @@ import type { Arguments } from '@/features/common/assistant/assistantProject'
 import type { Rect } from '@/lib/components/componentAssembly'
 import type { LayoutPart } from '@/lib/components/glyphAssembly'
 
+const MAX_WIDTH = 4
+const MAX_BOX_DISTANCE = 2
+const MIN_BOX_SIZE = 1 / 200
+
+export const readWidth = (value: unknown, unitsPerEm: number) => {
+  if (value === undefined) {
+    return undefined
+  }
+  const width = typeof value === 'number' ? Math.round(value) : Number.NaN
+  if (!(width >= 1 && width <= unitsPerEm * MAX_WIDTH)) {
+    throw new Error(
+      `"width" must be a number from 1 to ${unitsPerEm * MAX_WIDTH} font units.`
+    )
+  }
+  return width
+}
+
 const isRect = (value: unknown): value is Rect =>
   typeof value === 'object' &&
   value !== null &&
@@ -11,13 +28,48 @@ const isRect = (value: unknown): value is Rect =>
   (value as Rect).xMin < (value as Rect).xMax &&
   (value as Rect).yMin < (value as Rect).yMax
 
+const checkBox = (
+  part: string,
+  box: Rect,
+  glyphBox: Rect,
+  unitsPerEm: number
+) => {
+  const minSize = unitsPerEm * MIN_BOX_SIZE
+  if (box.xMax - box.xMin < minSize || box.yMax - box.yMin < minSize) {
+    throw new Error(
+      `The box of ${part} is too small. It needs at least ${minSize} font units on each side.`
+    )
+  }
+  const reach = unitsPerEm * MAX_BOX_DISTANCE
+  const [left, right, bottom, top] = [
+    glyphBox.xMin - reach,
+    glyphBox.xMax + reach,
+    glyphBox.yMin - reach,
+    glyphBox.yMax + reach,
+  ]
+  if (
+    box.xMin < left ||
+    box.xMax > right ||
+    box.yMin < bottom ||
+    box.yMax > top
+  ) {
+    throw new Error(
+      `The box of ${part} is too far from the glyph. Keep x from ${left} to ${right} and y from ${bottom} to ${top}.`
+    )
+  }
+}
+
 interface PartRequest {
   part: string
   from?: string
   box?: Rect
 }
 
-export const readPartRequests = (value: unknown): PartRequest[] | null => {
+export const readPartRequests = (
+  value: unknown,
+  glyphBox: Rect,
+  unitsPerEm: number
+): PartRequest[] | null => {
   if (value === undefined) {
     return null
   }
@@ -32,6 +84,9 @@ export const readPartRequests = (value: unknown): PartRequest[] | null => {
       throw new Error(
         `The box of ${part} needs xMin < xMax and yMin < yMax in font units.`
       )
+    }
+    if (box !== undefined) {
+      checkBox(part, box, glyphBox, unitsPerEm)
     }
     return {
       part,

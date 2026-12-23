@@ -52,6 +52,8 @@ export interface AssembledPart {
 export interface Assembly {
   parts: AssembledPart[]
   missing: LayoutPart[]
+  // The missing ones that cubic and quadratic curves keep apart.
+  otherCurves: LayoutPart[]
   // Share of the smaller of two parts that lies on the other.
   overlap: number
 }
@@ -428,6 +430,7 @@ export const assembleGlyph = async (
     placed.flatMap(({ cuts }) => cuts.slice(0, STEM_SOURCES))
   )
   const parts: AssembledPart[] = []
+  const otherCurves: LayoutPart[] = []
   for (const { layout, box, cuts, isChosen } of placed) {
     const tryFit = (cut: Cut) => {
       const stems = measureStemWidths(cut.paths)
@@ -460,6 +463,7 @@ export const assembleGlyph = async (
       )
     ) {
       missing.push(layout)
+      otherCurves.push(layout)
       continue
     }
     parts.push({
@@ -478,6 +482,7 @@ export const assembleGlyph = async (
   return {
     parts,
     missing,
+    otherCurves,
     overlap: measureOverlap(parts, {
       xMin: 0,
       xMax: advanceWidth,

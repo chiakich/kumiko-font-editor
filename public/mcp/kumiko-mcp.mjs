@@ -116,7 +116,8 @@ const TOOLS = [
             character: { type: 'string', description: 'Such as 煙.' },
             width: {
               type: 'number',
-              description: 'Advance width in font units. Default: one em.',
+              description:
+                'Advance width in font units. Default: that of the last draft when you change its parts, else that of the glyph if the font already has an empty one, else one em.',
             },
             parts: {
               type: 'array',

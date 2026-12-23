@@ -7,7 +7,9 @@ import {
   buildGlyphLookupMap,
   findGlyphByPackageName,
 } from '@/lib/charsetCoverage'
+import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
+import { isProjectBeingReplaced } from '@/lib/project/flushPendingDraft'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { unicodeHexToCharacter } from '@/lib/project/unicode'
 import { useStore } from '@/store'
@@ -38,6 +40,27 @@ export const getProject = () => {
   return { ...state, fontData, projectId }
 }
 
+// For after a wait: what was read before belongs to that version of the font.
+export const requireSameProject = ({
+  projectId,
+  projectLoadCount,
+}: ReturnType<typeof getProject>) => {
+  if (isProjectBeingReplaced(projectId)) {
+    throw new Error(
+      'Kumiko is loading another version of this font. Wait a moment, then look at the glyphs again.'
+    )
+  }
+  const now = useStore.getState()
+  if (
+    now.projectId !== projectId ||
+    now.projectLoadCount !== projectLoadCount
+  ) {
+    throw new Error(
+      'The user closed, switched or updated the font in the meantime. Call get_project, then start again.'
+    )
+  }
+}
+
 const lookups = new WeakMap<FontData['glyphs'], Map<string, GlyphData>>()
 export const getLookup = ({ glyphs }: FontData) => {
   const known = lookups.get(glyphs) ?? buildGlyphLookupMap(glyphs)
@@ -53,7 +76,12 @@ export const findCharacter = ({ glyphs }: FontData, character: string) => {
     for (const glyph of Object.values(glyphs)) {
       for (const unicode of getGlyphUnicodes(glyph)) {
         const encoded = unicodeHexToCharacter(unicode)
-        if (encoded && !characters.has(encoded)) {
+        const known = encoded && characters.get(encoded)
+        if (
+          encoded &&
+          (!known ||
+            (!hasDrawableGlyphContent(known) && hasDrawableGlyphContent(glyph)))
+        ) {
           characters.set(encoded, glyph)
         }
       }
@@ -71,7 +99,8 @@ export const findGlyph = (fontData: FontData, name: string) =>
 // With outlines, also of components, whether or not they are in memory. What
 // is in memory may be newer than what is saved.
 export const loadGlyphs = async (glyphIds: string[]) => {
-  const { fontData, projectId } = getProject()
+  const project = getProject()
+  const { fontData, projectId } = project
   const glyphs: Record<string, GlyphData> = {}
   const unloadedIds = new Set<string>()
   const visit = (id: string) => {
@@ -96,6 +125,7 @@ export const loadGlyphs = async (glyphIds: string[]) => {
       [...unloadedIds],
       { loadedGlyphIds: Object.keys(glyphs) }
     )
+    requireSameProject(project)
     for (const glyph of saved) {
       glyphs[glyph.id] = glyph
     }

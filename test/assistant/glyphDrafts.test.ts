@@ -10,6 +10,11 @@ const drawGlyphSheet = vi.hoisted(() =>
 vi.mock('@/features/common/assistant/drawGlyphSheet', () => ({
   drawGlyphSheet,
 }))
+const loadClosure = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>())
+vi.mock(import('@/lib/project/projectRepository'), async (load) => ({
+  ...(await load()),
+  loadProjectGlyphGeometryClosure: loadClosure as never,
+}))
 vi.mock('@/components/ui/toaster', () => ({ toaster: { create: vi.fn() } }))
 vi.mock(import('@/lib/glyph/glyphwikiVariants'), async (load) => ({
   ...(await load()),
@@ -34,6 +39,7 @@ vi.mock(import('@/lib/glyph/glyphwikiComposition'), async (load) => {
 
 import { allowAssistantWriting } from '@/features/common/assistant/assistantPermission'
 import { runAssistantTool } from '@/features/common/assistant/assistantTools'
+import { withDraftSavesHeld } from '@/lib/project/flushPendingDraft'
 import { useStore } from '@/store'
 
 type Bar = [number, number, number, number]
@@ -104,6 +110,28 @@ const ask = async (name: string, args: Record<string, unknown>) => {
 const draft = async (request: Record<string, unknown>) =>
   (await ask('draft_glyphs', { glyphs: [request] }))[0]
 
+const addGlyphs = (...added: GlyphData[]) =>
+  useStore.setState((state) => ({
+    fontData: {
+      ...state.fontData!,
+      glyphs: {
+        ...state.fontData!.glyphs,
+        ...Object.fromEntries(added.map((entry) => [entry.id, entry])),
+      },
+    },
+  }))
+
+const withoutOutlines = (glyph: GlyphData, hasDrawableContent: boolean) => ({
+  ...glyph,
+  layers: undefined,
+  hasDrawableContent,
+})
+
+const reloadProject = (projectId = useStore.getState().projectId!) =>
+  useStore
+    .getState()
+    .loadProjectState(projectId, 'Font', useStore.getState().fontData!)
+
 const pathsOf = (character: string) =>
   getGlyphLayer(useStore.getState().fontData!.glyphs[idOf(character)], null)
     ?.paths
@@ -112,6 +140,7 @@ beforeEach(() => {
   drawGlyphSheet.mockClear()
   allowAssistantWriting(true)
   useStore.setState({
+    hasSaveConflict: false,
     projectId: `project-${Math.random()}`,
     activeMasterId: null,
     fontData: {
@@ -235,4 +264,208 @@ it('does not save without permission', async () => {
 
   expect(error).toContain('not allowed')
   expect(pathsOf('晴')).toBeUndefined()
+})
+
+it('does not save into a project that is about to be replaced', async () => {
+  await draft({ character: '晴' })
+  const { projectId } = useStore.getState()
+
+  const during = await withDraftSavesHeld(projectId!, () =>
+    ask('save_glyphs', { characters: ['晴'] })
+  )
+  useStore.setState({ hasSaveConflict: true })
+  const inConflict = await ask('save_glyphs', { characters: ['晴'] })
+
+  expect(during.error).toContain('another version')
+  expect(inConflict.error).toContain('another window')
+  expect(pathsOf('晴')).toBeUndefined()
+})
+
+it('does not save when the project is reloaded while it reads', async () => {
+  await draft({ character: '晴' })
+  addGlyphs(withoutOutlines(glyph('晴', []), false))
+  loadClosure.mockImplementationOnce(async () => {
+    reloadProject()
+    return [glyph('晴', [])]
+  })
+
+  const { error } = await ask('save_glyphs', { characters: ['晴'] })
+
+  expect(error).toContain('updated the font')
+  expect(useStore.getState().fontData!.glyphs[idOf('晴')]!.layers).toBe(
+    undefined
+  )
+})
+
+it.each([
+  ['reloaded', undefined],
+  ['switched', 'another-project'],
+])('drops a draft when the project is %s meanwhile', async (_, projectId) => {
+  const { fontData } = useStore.getState()
+  const drawn = fontData!.glyphs[idOf('明')]!
+  addGlyphs(withoutOutlines(drawn, true))
+  loadClosure.mockImplementationOnce(async () => {
+    reloadProject(projectId)
+    return [drawn]
+  })
+
+  const { error } = await ask('draft_glyphs', { glyphs: [{ character: '晴' }] })
+
+  expect(error).toContain('updated the font')
+})
+
+it('rejects sizes that cannot be meant', async () => {
+  const box = { xMin: 0, yMin: 0, xMax: 400, yMax: 800 }
+  const problemOf = async (request: Record<string, unknown>) =>
+    (await draft({ character: '晴', ...request })).problem
+  const problemOfBox = (changes: Partial<typeof box>) =>
+    problemOf({ parts: [{ part: '日', box: { ...box, ...changes } }] })
+
+  expect(await problemOfBox({ xMax: 1e300 })).toContain('x from -2000 to 3000')
+  expect(await problemOfBox({ yMin: -9000 })).toContain('y from -2200 to 2800')
+  expect(await problemOfBox({ xMax: 1 })).toContain('at least 5')
+  for (const width of [0.2, -5, 1e300, Number.NaN, '900']) {
+    expect(await problemOf({ width })).toContain('from 1 to 4000')
+  }
+  expect((await draft({ character: '晴', width: 900 })).width).toBe(900)
+})
+
+it('does not offer broken outlines for saving', async () => {
+  const drawSun = async (box: Record<string, number>, x?: number) => {
+    const sun = glyph('日', ladder(100, 900, 9))
+    sun.layers!.regular!.paths[2]!.nodes[1]!.x = x ?? 870
+    addGlyphs(sun)
+    return draft({ character: '晴', parts: [{ part: '日', from: '日', box }] })
+  }
+
+  const tiny = await drawSun({ xMin: 0, yMin: 0, xMax: 8, yMax: 8 })
+  const endless = await drawSun(
+    { xMin: 0, yMin: 0, xMax: 400, yMax: 800 },
+    Number.NaN
+  )
+
+  expect(tiny.parts[0].warnings).toContain('A counter closed up.')
+  expect(tiny.canBeSaved).toBe(false)
+  expect(endless.parts[0].from).toBe('日')
+  expect(endless.canBeSaved).toBe(false)
+})
+
+it('leaves characters empty that are blank on purpose', async () => {
+  const parts = [
+    { part: '日', box: { xMin: 0, yMin: 0, xMax: 400, yMax: 800 } },
+  ]
+  const missing = await draft({ character: '\u3000', parts })
+  addGlyphs(glyph(' ', []))
+  const existing = await draft({ character: ' ', parts })
+
+  expect(missing.problem).toContain('blank on purpose')
+  expect(existing.problem).toContain('blank on purpose')
+})
+
+it('uses the drawn glyph when an empty one has the same character', async () => {
+  const { [idOf('明')]: drawn, ...glyphs } =
+    useStore.getState().fontData!.glyphs
+  useStore.setState((state) => ({
+    fontData: {
+      ...state.fontData!,
+      glyphs: {
+        empty: { ...glyph('明', []), id: 'empty' },
+        ...glyphs,
+        [idOf('明')]: drawn!,
+      },
+    },
+  }))
+
+  expect(await ask('check_characters', { text: '明' })).toMatchObject({
+    drawn: '明',
+    empty: '',
+  })
+  expect((await draft({ character: '晴' })).canBeSaved).toBe(true)
+})
+
+it('saves only one of two characters that share a glyph', async () => {
+  const shared = glyph('晴', [])
+  addGlyphs({ ...shared, unicodes: [...shared.unicodes!, '80E1'] })
+  await draft({ character: '晴' })
+  await draft({
+    character: '胡',
+    parts: [{ part: '日', box: { xMin: 0, yMin: 0, xMax: 400, yMax: 800 } }],
+  })
+
+  const result = await ask('save_glyphs', { characters: ['晴', '胡'] })
+
+  expect(result.saved).toBe('晴')
+  expect(result.notSaved).toEqual([
+    { character: '胡', problem: expect.stringContaining('same glyph as 晴') },
+  ])
+  expect(pathsOf('晴')).toHaveLength(9)
+})
+
+it('says which characters were too many for one call', async () => {
+  const characters = Array.from({ length: 52 }, (_, index) =>
+    String.fromCodePoint(0x4e00 + index)
+  )
+  const reports = await ask('draft_glyphs', {
+    glyphs: characters.slice(0, 14).map((character) => ({ character })),
+  })
+  const { notSaved } = await ask('save_glyphs', { characters })
+
+  expect(reports).toHaveLength(14)
+  expect(reports[13]).toMatchObject({
+    character: characters[13],
+    canBeSaved: false,
+    problem: expect.stringContaining('at most 12'),
+  })
+  expect(notSaved).toHaveLength(52)
+  expect(notSaved[51].problem).toContain('at most 50')
+})
+
+it('says when the curves of two parts cannot be mixed', async () => {
+  const bend = (character: string, segmentType: 'cubic' | 'quadratic') => {
+    const { layers } = structuredClone(
+      useStore.getState().fontData!.glyphs[idOf(character)]!
+    )
+    for (const { nodes } of layers!.regular!.paths) {
+      Object.assign(nodes[2]!, { segmentType })
+    }
+    return { ...glyph(character, []), layers }
+  }
+  addGlyphs(bend('明', 'cubic'), bend('請', 'quadratic'))
+
+  const { missingParts } = await draft({ character: '晴' })
+
+  expect(missingParts).toEqual([
+    { part: '青', problem: expect.stringContaining('kind of curves') },
+  ])
+})
+
+it('warns when another master has a different structure', async () => {
+  const drawInBold = (bars: Bar[]) => {
+    const filled = glyph('晴', [])
+    const { regular } = glyph('晴', bars).layers!
+    filled.layers!.bold = {
+      ...regular!,
+      id: 'bold',
+      associatedMasterId: 'bold',
+    }
+    addGlyphs(filled)
+  }
+  useStore.setState((state) => ({
+    activeMasterId: 'regular',
+    fontData: {
+      ...state.fontData!,
+      sources: {
+        regular: { id: 'regular', name: 'Regular', location: {} },
+        bold: { id: 'bold', name: 'Bold', location: {} },
+      } as unknown as FontData['sources'],
+    },
+  }))
+
+  drawInBold([...ladder(60, 390, 3), ...ladder(470, 940, 2)])
+  expect((await draft({ character: '晴' })).warning).toBeUndefined()
+
+  drawInBold(ladder(60, 390, 3))
+  const report = await draft({ character: '晴' })
+  expect(report.warning).toContain('interpolated')
+  expect(report.canBeSaved).toBe(true)
 })
