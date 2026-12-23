@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { VarPackedPath } from '@/font/VarPackedPath'
 import { getPathsBounds, type Rect } from '@/lib/components/componentAssembly'
 import { getComponentMatrix } from '@/domain/componentTransform'
+import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import {
   activeLayer,
   getNodeSegmentType,
@@ -12,6 +13,7 @@ import {
   type PathData,
   type PathNode,
 } from '@/domain'
+import { selectPaths } from '@/features/editor/leftPanel/utils/partGlyphs'
 import { useStore } from '@/store'
 import { useTranslation } from 'react-i18next'
 
@@ -312,7 +314,7 @@ export function GlyphReadonlyReference({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
-  const createPath = useStore((state) => state.createPath)
+  const replacePaths = useStore((state) => state.replacePaths)
   const setComponentGhostPaths = useStore(
     (state) => state.setComponentGhostPaths
   )
@@ -512,17 +514,28 @@ export function GlyphReadonlyReference({
 
   const insertParts = useCallback(
     (parts: PreviewPart[]) => {
-      if (!selectedGlyphId) {
+      const { fontData, editLocation, isDesignspaceScrubbing } =
+        useStore.getState()
+      if (
+        !selectedGlyphId ||
+        isDesignspaceScrubbing ||
+        isInterpolatedGlyphLocation(
+          fontData,
+          fontData?.glyphs[selectedGlyphId] ?? null,
+          editLocation
+        )
+      ) {
         return
       }
-      for (const part of parts) {
-        for (const path of buildInsertablePaths(part)) {
-          createPath(selectedGlyphId, path)
-        }
-      }
+      const pathIds = replacePaths(
+        selectedGlyphId,
+        [],
+        parts.flatMap((part) => part.pathsToInsert)
+      )
+      selectPaths(selectedGlyphId, pathIds)
       showGhostForPart(null)
     },
-    [buildInsertablePaths, createPath, selectedGlyphId, showGhostForPart]
+    [replacePaths, selectedGlyphId, showGhostForPart]
   )
 
   const getSelectedParts = useCallback(() => {
