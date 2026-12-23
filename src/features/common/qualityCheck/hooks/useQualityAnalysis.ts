@@ -65,7 +65,18 @@ const analysisCache = new WeakMap<
  */
 const GLYPHS_PER_LOAD = 500
 
-const yieldToPage = () => new Promise((resolve) => setTimeout(resolve, 0))
+const MAX_BUSY_MS = 8
+const HIDDEN_PAGE_WAIT_MS = 100
+
+// Lets a frame be drawn first. A hidden page draws none.
+const yieldToPage = () =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, HIDDEN_PAGE_WAIT_MS)
+    requestAnimationFrame(() => {
+      clearTimeout(timer)
+      setTimeout(resolve, 0)
+    })
+  })
 
 let resolvedCacheProjectId: string | null = null
 const resolvedGlyphCache = new Map<
@@ -167,9 +178,13 @@ const analyzeInWorker = (
     worker.addEventListener('messageerror', handleFailure)
 
     const send = async () => {
+      let startedAt = performance.now()
       for (const chunk of glyphTransfer.takeChanges(resolvedFont.glyphs)) {
         worker.postMessage({ type: 'sync-glyphs', payload: chunk })
-        await yieldToPage()
+        if (performance.now() - startedAt > MAX_BUSY_MS) {
+          await yieldToPage()
+          startedAt = performance.now()
+        }
         if (hasFailed) {
           return
         }

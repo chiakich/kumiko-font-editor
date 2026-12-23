@@ -5,7 +5,7 @@ export interface GlyphTransferChunk {
   removedIds: string[]
 }
 
-const GLYPHS_PER_CHUNK = 500
+const GLYPHS_PER_CHUNK = 100
 
 // Tracks what the worker already holds, so only changed glyphs are copied to it.
 export const createGlyphTransfer = () => {

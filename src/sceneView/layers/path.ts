@@ -662,13 +662,15 @@ registerVisualizationLayerDefinition({
       parseSelection(model.hoverSelection || new Set())
     )
 
+    const selectedPlaces = listPlaces(glyph.path, selectedPointIndices)
+    const hoveredPlaces = listPlaces(glyph.path, hoveredPointIndices)
     for (const [pt1, pt2] of glyph.path.iterHandles()) {
-      const handleIndices = findHandleIndices(glyph.path, pt1, pt2)
-      context.strokeStyle = handleIndices.some((index) =>
-        selectedPointIndices.has(index)
-      )
+      const isAt = (places: Set<string>) =>
+        places.size > 0 &&
+        (places.has(placeKey(pt1)) || places.has(placeKey(pt2)))
+      context.strokeStyle = isAt(selectedPlaces)
         ? '#F7EB40'
-        : handleIndices.some((index) => hoveredPointIndices.has(index))
+        : isAt(hoveredPlaces)
           ? '#25DAF2'
           : (parameters.color as string)
       strokeLine(context, pt1.x, pt1.y, pt2.x, pt2.y)
@@ -1073,15 +1075,11 @@ function parseSelection(selection: Set<string>): number[] {
 }
 
 function getPointByIndex(
-  path: { iterPoints(): Generator<Point & { index: number }, void> },
+  path: { getPoint?(index: number): Point },
   index: number
 ): Point | null {
-  for (const pt of path.iterPoints()) {
-    if (pt.index === index) {
-      return pt
-    }
-  }
-  return null
+  const point = path.getPoint?.(index)
+  return point && Number.isFinite(point.x) ? point : null
 }
 
 function buildStartDirectionByIndex(path: {
@@ -1136,21 +1134,18 @@ function findNextDistinctPoint(
   return null
 }
 
-function findHandleIndices(
-  path: { iterPoints(): Generator<Point & { index: number }, void> },
-  pt1: Point,
-  pt2: Point
-): number[] {
-  const indices: number[] = []
+const placeKey = ({ x, y }: Point) => `${x},${y}`
+
+function listPlaces(
+  path: { iterPoints?(): Generator<Point & { index: number }, void> },
+  indices: Set<number>
+): Set<string> {
+  const places = new Set<string>()
+  if (indices.size === 0 || !path.iterPoints) return places
   for (const point of path.iterPoints()) {
-    if (
-      (point.x === pt1.x && point.y === pt1.y) ||
-      (point.x === pt2.x && point.y === pt2.y)
-    ) {
-      indices.push(point.index)
-    }
+    if (indices.has(point.index)) places.add(placeKey(point))
   }
-  return indices
+  return places
 }
 
 function expandSelectionForDisplay(
