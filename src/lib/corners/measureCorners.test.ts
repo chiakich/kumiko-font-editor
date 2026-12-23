@@ -43,3 +43,36 @@ it('takes a font with a few round corners for a sharp one', () => {
     roundsInner: false,
   })
 })
+
+// A cross, whose four inner corners are where the strokes meet.
+const cross = () =>
+  makePath([
+    on(0, 170),
+    on(170, 170),
+    on(170, 0),
+    on(230, 0),
+    on(230, 170),
+    on(400, 170),
+    on(400, 230),
+    on(230, 230),
+    on(230, 400),
+    on(170, 400),
+    on(170, 230),
+    on(0, 230),
+  ])
+const hole = () =>
+  makePath([on(60, 60), on(60, 240), on(240, 240), on(240, 60)])
+
+it('rounds inner corners only in a font that has its crossings round', () => {
+  const frame = () => [round(box(300, 300), 60), round(hole(), 20)]
+  const measureGlyphs = (glyphs: PathData[][]) =>
+    summarizeCorners(glyphs.map((paths) => sampleCorners(paths, 1000)))
+  const frames = [...Array(6)].map(frame)
+  const crosses = [...Array(4)].map(cross)
+  expect(
+    measureGlyphs([...frames, ...crosses.map((path) => [path])])
+  ).toMatchObject({ inner: 20, roundsInner: false })
+  expect(
+    measureGlyphs([...frames, ...crosses.map((path) => [round(path, 20)])])
+  ).toMatchObject({ inner: 20, roundsInner: true })
+})

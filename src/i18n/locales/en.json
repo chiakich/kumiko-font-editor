@@ -41,7 +41,6 @@
     "unknownFont": "Too few glyphs are drawn to tell this font's usual radius.",
     "inner": "Round inner corners too",
     "innerRadius": "Round inner corners too ({{radius}})",
-    "bendRadius": "Also round the inside of bends ({{radius}}), not crossings",
     "innerHint": "Inner corners are where strokes cross or on the inside of a bend. While this is off, they stay as they are.",
     "round": "Round corners",
     "roundHint": "Gives the corners an arc of this radius. Corners that are round already get the new radius.",

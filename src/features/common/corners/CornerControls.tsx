@@ -12,10 +12,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip } from '@/components/ui/tooltip'
-import type {
-  CornerOffer,
-  InnerCorners,
-} from '@/features/common/corners/cornerRounding'
+import type { CornerOffer } from '@/features/common/corners/cornerRounding'
 
 const LARGEST_SHARE = 0.12
 
@@ -26,13 +23,14 @@ interface CornerControlsProps {
   unitsPerEm: number
   isMeasuring: boolean
   // Null hides the switch.
-  inner: InnerCorners | null
+  innerRadius: number | null
   isDisabled: boolean
   status: ReactNode
   busy?: 'round' | 'sharpen' | null
   onShow: (radius: number) => void
   // Undo can take the preview away in the middle of a drag.
   isShown?: () => boolean
+  onStepHistory: (step: 'undo' | 'redo') => void
   // The value that is shown is final.
   onSettle: () => void
   onSet: (radius: number) => void
@@ -48,12 +46,13 @@ export function CornerControls({
   offer,
   unitsPerEm,
   isMeasuring,
-  inner,
+  innerRadius,
   isDisabled,
   status,
   busy = null,
   onShow,
-  isShown = () => true,
+  isShown,
+  onStepHistory,
   onSettle,
   onSet,
   onCancel,
@@ -108,7 +107,7 @@ export function CornerControls({
                 cancel()
               }}
               onValueChange={({ value }) => {
-                if (dragRef.current === 'shown' && !isShown()) {
+                if (dragRef.current === 'shown' && isShown?.() === false) {
                   dragRef.current = 'ended'
                 }
                 if (dragRef.current === 'ended') return
@@ -180,11 +179,19 @@ export function CornerControls({
                   onSettle()
                   requestAnimationFrame(() => input.select())
                 }
-                const isUndo =
+                if (event.key === 'Escape') cancel()
+                if (
                   (event.metaKey || event.ctrlKey) &&
                   event.key.toLowerCase() === 'z'
-                if (isUndo) event.preventDefault()
-                if (event.key === 'Escape' || isUndo) cancel()
+                ) {
+                  if (!event.shiftKey && isShown?.()) {
+                    event.preventDefault()
+                    cancel()
+                  } else if (typed === null) {
+                    event.preventDefault()
+                    onStepHistory(event.shiftKey ? 'redo' : 'undo')
+                  }
+                }
               }}
               onBlur={() => {
                 setTyped(null)
@@ -228,26 +235,22 @@ export function CornerControls({
             </Text>
           )}
         </Box>
-        {inner ? (
+        {innerRadius !== null ? (
           <Tooltip
             content={t('corners.innerHint')}
             positioning={{ placement: 'left' }}
           >
             <HStack justify="space-between" gap={3}>
               <Text fontSize="xs">
-                {inner.isBendOnly
-                  ? t('corners.bendRadius', {
-                      radius: Math.round(inner.radius),
-                    })
-                  : Math.round(inner.radius) === Math.round(radius)
-                    ? t('corners.inner')
-                    : t('corners.innerRadius', {
-                        radius: Math.round(inner.radius),
-                      })}
+                {Math.round(innerRadius) === Math.round(radius)
+                  ? t('corners.inner')
+                  : t('corners.innerRadius', {
+                      radius: Math.round(innerRadius),
+                    })}
               </Text>
               <Switch
                 size="sm"
-                checked={inner.isOn}
+                checked={offer.roundsInner}
                 disabled={isDisabled}
                 onCheckedChange={({ checked }) => onRoundsInnerChange(checked)}
                 aria-label={t('corners.inner')}

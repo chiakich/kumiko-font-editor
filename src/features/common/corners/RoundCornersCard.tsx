@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
 import { CornerControls } from '@/features/common/corners/CornerControls'
 import { describeCorners } from '@/features/common/corners/cornerMessages'
-import { describeInner } from '@/features/common/corners/cornerRounding'
+import { readInnerRadius } from '@/features/common/corners/cornerRounding'
 import { useCornerRounding } from '@/features/common/corners/useCornerRounding'
 import type { CurveSelection } from '@/lib/curves/editGlyphCurves'
+import { stepHistory } from '@/features/common/stepHistory'
 import { useStore } from '@/store'
 
 const isPreviewShown = () => useStore.getState().outlinePreview !== null
@@ -40,12 +41,9 @@ export function RoundCornersCard({
       document.removeEventListener('pointerdown', settleOutside, true)
   }, [isPending, settle])
 
-  const { outer = 0, inner = 0, bend = 0 } = corners ?? {}
-  const { includes } = offer
-  const count =
-    outer > 0
-      ? outer + (includes.inner ? inner : 0) + (includes.bend ? bend : 0)
-      : inner + bend
+  const { outer = 0, inner = 0 } = corners ?? {}
+  const hasBoth = outer > 0 && inner > 0
+  const count = hasBoth && !offer.roundsInner ? outer : outer + inner
 
   return (
     <div ref={cardRef}>
@@ -64,7 +62,8 @@ export function RoundCornersCard({
         offer={offer}
         unitsPerEm={unitsPerEm}
         isMeasuring={model.fonts === null}
-        inner={outer > 0 ? describeInner(offer, { inner, bend }, radius) : null}
+        innerRadius={hasBoth ? readInnerRadius(offer.measure, radius) : null}
+        onStepHistory={stepHistory}
         isDisabled={isReadOnly || count === 0}
         status={
           outcome &&

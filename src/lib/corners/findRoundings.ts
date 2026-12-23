@@ -1,6 +1,7 @@
 import { distance, pointAt, type Point } from '@/lib/curves/bezier'
 import type { Contour } from '@/lib/curves/contour'
 import { findCaps } from '@/lib/corners/findCaps'
+import { findTwins } from '@/lib/corners/findTwins'
 import {
   bendAt,
   curveOf,
@@ -249,17 +250,13 @@ export const findRoundings = (
 ): Rounding[] => {
   const { contour, tangents } = outline
   const { runs, taken } = listRuns(outline)
-  const caps = findCaps(
-    outline,
-    contour.segments.map((_, segment) => turnOf(outline, segment)),
-    maxRadius
-  ).filter(
+  const turns = contour.segments.map((_, segment) => turnOf(outline, segment))
+  const caps = findCaps(outline, turns, maxRadius).filter(
     (cap) =>
       !isChosen || listSegmentsOf(contour, cap).every((one) => isChosen(one))
   )
   const inCaps = new Set(caps.flatMap((cap) => listSegmentsOf(contour, cap)))
-  const isCornerLike = ({ segments, radius }: Run) => {
-    if (segments.some((segment) => inCaps.has(segment))) return false
+  const isOpen = (segments: number[], radius: number) => {
     const isOpenTo = (knot: number, segment: number | null, isEnd: boolean) => {
       if (segment === null || !tangents[knot]?.isSmooth) return false
       const other = taken.get(segment)
@@ -280,7 +277,11 @@ export const findRoundings = (
     )
   }
   const found = runs
-    .filter(isCornerLike)
+    .filter(
+      ({ segments, radius }) =>
+        !segments.some((segment) => inCaps.has(segment)) &&
+        isOpen(segments, radius)
+    )
     .flatMap((run) => toRoundings(outline, run))
     .filter(
       ({ corners, radius, turn }) =>
@@ -288,6 +289,7 @@ export const findRoundings = (
         (corners === 2 || radius / Math.cos(turn / 2) - radius <= maxTip)
     )
     .concat(caps)
+  found.push(...findTwins(outline, found, { turns, isOpen }))
   if (isChosen) {
     const known = new Set(
       found.flatMap((rounding) => listSegmentsOf(contour, rounding))

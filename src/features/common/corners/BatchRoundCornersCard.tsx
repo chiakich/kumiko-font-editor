@@ -8,14 +8,14 @@ import {
 } from '@/features/common/corners/cornerSettings'
 import { describeCorners } from '@/features/common/corners/cornerMessages'
 import {
-  describeInner,
   LEAST_RADIUS,
+  readInnerRadius,
   readOffer,
-  switchInner,
 } from '@/features/common/corners/cornerRounding'
 import { roundGlyphs } from '@/features/common/corners/roundGlyphs'
 import { useFontCorners } from '@/features/common/corners/fontCorners'
 import { yieldToPage } from '@/lib/yieldToPage'
+import { stepHistory } from '@/features/common/stepHistory'
 import { useStore } from '@/store'
 
 interface BatchRoundCornersCardProps {
@@ -58,7 +58,7 @@ export function BatchRoundCornersCard({
         masterId: activeMasterId,
         limit: offer.limit,
         radius: command === 'round' ? offer.radius : 0,
-        roundsInner: settings.roundsInner,
+        roundsInner: offer.roundsInner,
         fonts,
       })
       if (useStore.getState().projectId !== projectId) return
@@ -103,7 +103,11 @@ export function BatchRoundCornersCard({
       offer={offer}
       unitsPerEm={unitsPerEm}
       isMeasuring={fonts === null}
-      inner={describeInner(offer, { inner: 1, bend: 1 }, offer.radius)}
+      innerRadius={readInnerRadius(offer.measure, offer.radius)}
+      onStepHistory={(step) => {
+        stepHistory(step)
+        useStore.getState().refreshFilteredGlyphList()
+      }}
       isDisabled={busy !== null}
       status={null}
       busy={busy}
@@ -112,9 +116,7 @@ export function BatchRoundCornersCard({
       onSet={remember}
       onCancel={() => undefined}
       onRoundsInnerChange={(value) =>
-        changeCornerSettings(projectId, {
-          roundsInner: switchInner(offer.measure, value),
-        })
+        changeCornerSettings(projectId, { roundsInner: value })
       }
       onRound={() => void run('round')}
       onSharpen={() => void run('sharpen')}

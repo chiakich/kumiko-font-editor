@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphData, PathData } from '@/domain'
 import { Toaster } from '@/components/ui/toaster'
 import { BatchRoundCornersCard } from '@/features/common/corners/BatchRoundCornersCard'
-import { stepHistory } from '@/features/editor/canvas/stepHistory'
+import { stepHistory } from '@/features/common/stepHistory'
 import { roundGlyphs } from '@/features/common/corners/roundGlyphs'
 import { RoundCornersCard } from '@/features/common/corners/RoundCornersCard'
 import { readContour, writeContour } from '@/lib/curves/contour'
@@ -349,4 +349,18 @@ it('selects the number again after Enter', async () => {
   const select = vi.spyOn(field(), 'select')
   fireEvent.keyDown(field(), { key: 'Enter' })
   await waitFor(() => expect(select).toHaveBeenCalled())
+})
+
+it('goes back a step with undo in the field after Enter', async () => {
+  renderWithProviders(<Editor />)
+  await screen.findByText('這套字體常用 24')
+  type('30')
+  fireEvent.keyDown(field(), { key: 'Enter' })
+  expect(undoSteps()).toBe(1)
+  fireEvent.keyDown(field(), { key: 'z', metaKey: true })
+  expect(undoSteps()).toBe(0)
+  expect(pointsOf('A')).toHaveLength(4)
+  fireEvent.keyDown(field(), { key: 'Z', metaKey: true, shiftKey: true })
+  expect(undoSteps()).toBe(1)
+  expect(pointsOf('A').length).toBeGreaterThan(4)
 })

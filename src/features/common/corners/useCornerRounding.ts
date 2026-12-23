@@ -10,7 +10,6 @@ import {
   readOffer,
   readSourceCorners,
   roundSource,
-  switchInner,
   toOutlineEdit,
   type CornerResult,
   type CornerSource,
@@ -63,7 +62,7 @@ export const useCornerRounding = (
     layer && masterKeyOf(layer),
     unitsPerEm
   )
-  const { limit } = offer
+  const { limit, roundsInner } = offer
 
   // As long as nothing else changed, the next radius starts from the outline
   // that the last one started from.
@@ -100,7 +99,7 @@ export const useCornerRounding = (
   // Another glyph, master or selection ends what was shown.
   useEffect(() => () => setOutlinePreview(null), [setOutlinePreview, source])
 
-  const round = (radius: number, inner = settings.roundsInner) =>
+  const round = (radius: number, inner = roundsInner) =>
     source &&
     corners &&
     roundSource(source, corners, {
@@ -164,8 +163,7 @@ export const useCornerRounding = (
     apply(active?.radius === radius ? active.result : round(radius))
   })
   const sharpen = useStableCallback(() => apply(round(0)))
-  const setRoundsInner = useStableCallback((isOn: boolean) => {
-    const value = switchInner(offer.measure, isOn)
+  const setRoundsInner = useStableCallback((value: boolean) => {
     changeCornerSettings(projectId, { roundsInner: value })
     if (isDoneHere && !done.isSharp && done.edit.corners > 0) {
       apply(round(active?.radius ?? offer.radius, value))

@@ -1,21 +1,16 @@
 import type { PathData } from '@/domain'
-import { directionOf, tracePoints, type Point } from '@/lib/curves/bezier'
+import { tracePoints, type Point } from '@/lib/curves/bezier'
 import { listCurves, readContour } from '@/lib/curves/contour'
 import { move, normalOf, rotate, signedTurn } from '@/lib/corners/outline'
 
 // 'joint' is where strokes that are contours of their own overlap or touch, so
-// that the corner does not show. 'bend' is the inner corner of a stroke that turns.
-export type CornerKind = 'outer' | 'inner' | 'bend' | 'joint'
+// that the corner does not show.
+export type CornerKind = 'outer' | 'inner' | 'joint'
 
 export type HasInk = (point: Point) => boolean
 
 const CURVE_STEPS = 6
 const PROBE = 3
-const STRIDE = 6
-const MOST_STRIDES = 60
-const LONGEST_BEND = 1.6
-// Still inside the ink where the outside of the bend is round.
-const WITHIN = 0.4
 const AROUND = [0.15, 0.32, 0.5, 0.68, 0.85]
 
 export const makeInkTest = (paths: PathData[]): HasInk => {
@@ -84,35 +79,4 @@ export const readArcKind = (
   const isOutside = hasInk(move(middle, inside, -PROBE / 2))
   if (isInside === isOutside) return 'joint'
   return isInside ? 'outer' : 'inner'
-}
-
-// Beyond the bend of a stroke the ink ends soon both ways, beyond a crossing it
-// goes on along one of the strokes.
-export const isBend = (
-  hasInk: HasInk,
-  corner: Point,
-  into: Point,
-  out: Point
-) => {
-  const ahead = directionOf(out, into)
-  if (!ahead) return false
-  const start = move(corner, ahead, PROBE)
-  const back = { x: -out.x, y: -out.y }
-  const hasInkAt = (direction: Point, step: number) =>
-    hasInk(move(start, direction, step * STRIDE))
-  let width = 1
-  while (hasInkAt(into, width) && hasInkAt(back, width)) {
-    width += 1
-    if (width > MOST_STRIDES) return false
-  }
-  const far = hasInkAt(into, width) ? into : back
-  const limit = Math.ceil(width * LONGEST_BEND)
-  for (let step = width; step <= limit; step += 1) {
-    if (hasInkAt(far, step)) continue
-    // Between the short arms of a small crossing it is white.
-    const near = far === into ? back : into
-    const across = move(start, near, width * STRIDE * WITHIN)
-    return hasInk(move(across, far, step * STRIDE * WITHIN))
-  }
-  return false
 }

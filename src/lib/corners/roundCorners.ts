@@ -23,6 +23,7 @@ import {
   rotate,
   signedTurn,
 } from '@/lib/corners/outline'
+import { dropDoubledPoints } from '@/lib/corners/doubledPoints'
 import { mergeNearPoints } from '@/lib/corners/nearPoints'
 import { takeRange } from '@/lib/corners/restoreCorners'
 import {
@@ -460,9 +461,10 @@ export const roundCorners = (
       )
     )
     if (tooLarge.size === 0) {
+      const clean = dropDoubledPoints(result.contours, arcIds)
       return {
-        contours: result.contours,
-        arcs: arcIds[0]!,
+        contours: clean.contours,
+        arcs: clean.arcIds[0]!,
         joined,
         tight,
         dropped: [...given, ...result.dropped],

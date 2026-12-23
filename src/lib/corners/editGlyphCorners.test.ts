@@ -35,7 +35,6 @@ const makeLayer = (id: string, paths: PathData[]): GlyphLayerData => ({
 interface Wish {
   radius: number | null
   inner?: boolean
-  bend?: boolean
   masters?: PathData[][]
   selection?: CurveSelection | null
   radiiOf?: (layer: GlyphLayerData) => CornerRadii
@@ -44,7 +43,7 @@ interface Wish {
 
 const edit = (
   paths: PathData[],
-  { radius, inner = false, bend = inner, masters = [], ...rest }: Wish
+  { radius, inner = false, masters = [], ...rest }: Wish
 ) => {
   const layers = [paths, ...masters].map((own, index) =>
     makeLayer(`m${index}`, own)
@@ -64,10 +63,8 @@ const edit = (
   const result = editGlyphCorners(corners, {
     radiiOf:
       rest.radiiOf ??
-      (radius === null
-        ? null
-        : () => ({ outer: radius, inner: radius, bend: radius })),
-    includes: { inner, bend },
+      (radius === null ? null : () => ({ outer: radius, inner: radius })),
+    includesInner: inner,
     fallbackKind: 'cubic',
   })
   const outlines = layers.map((layer) => ({
@@ -157,13 +154,13 @@ describe('rounding', () => {
 
   it('leaves inner corners alone unless they are wanted', () => {
     const outerOnly = edit([angle()], { radius: 20 })
-    expect(outerOnly.count).toMatchObject({ outer: 5, bend: 1 })
+    expect(outerOnly.count).toMatchObject({ outer: 5, inner: 1 })
     expect(outerOnly.corners).toBe(5)
     expect(listPoints(outerOnly.first[0]!)).toContainEqual([60, 60])
     const both = edit([angle()], {
       radius: null,
       inner: true,
-      radiiOf: () => ({ outer: 20, inner: 10, bend: 10 }),
+      radiiOf: () => ({ outer: 20, inner: 10 }),
     })
     expect(both.corners).toBe(6)
     const points = listPoints(both.first[0]!)
@@ -185,31 +182,6 @@ describe('rounding', () => {
     expect(listPoints(flush.first[1]!)).toContainEqual([170, 60])
   })
 
-  it('tells the inside of a bend from a crossing', () => {
-    // The left half of 日: the frame bends above and below, the bar meets it.
-    const shape = makePath([
-      on(0, 0),
-      on(300, 0),
-      on(300, 60),
-      on(60, 60),
-      on(60, 170),
-      on(300, 170),
-      on(300, 230),
-      on(60, 230),
-      on(60, 340),
-      on(300, 340),
-      on(300, 400),
-      on(0, 400),
-    ])
-    const { count, first } = edit([shape], { radius: 20, bend: true })
-    expect(count).toMatchObject({ outer: 8, inner: 2, bend: 2 })
-    const points = listPoints(first[0]!)
-    expect(points).not.toContainEqual([60, 60])
-    expect(points).not.toContainEqual([60, 340])
-    expect(points).toContainEqual([60, 170])
-    expect(points).toContainEqual([60, 230])
-  })
-
   it('tells the inside of a counter from the outside', () => {
     const counter = makePath([
       on(60, 60),
@@ -220,11 +192,11 @@ describe('rounding', () => {
     const { count, first } = edit([box(0, 0, 300, 300), counter], {
       radius: 20,
     })
-    expect(count).toMatchObject({ outer: 4, inner: 0, bend: 4 })
+    expect(count).toMatchObject({ outer: 4, inner: 4 })
     expect(first[1]).toBe(counter)
     const followed = edit([box(0, 0, 300, 300), counter], {
       radius: 20,
-      bend: true,
+      inner: true,
     })
     expect(followed.corners).toBe(8)
   })
@@ -410,6 +382,58 @@ describe('round stroke ends', () => {
   })
 })
 
+describe('boxes', () => {
+  // Drawn by hand, so the corners differ a little and one is hardly round.
+  const uneven = () =>
+    makePath([
+      on(140, 0),
+      on(660, 0),
+      off(720, 0),
+      quad(742, 27),
+      off(764, 53),
+      quad(764, 110),
+      on(764, 590),
+      off(764, 650),
+      quad(742, 675),
+      off(720, 700),
+      quad(660, 700),
+      on(140, 700),
+      off(82, 700),
+      quad(61, 675),
+      off(40, 650),
+      quad(40, 592),
+      on(40, 110),
+      off(40, 52),
+      quad(61, 26),
+      off(82, 0),
+    ])
+
+  it('get all corners back once one is recognised', () => {
+    const { first, corners } = edit([uneven()], {
+      radius: null,
+      maxRadius: 120,
+    })
+    expect(corners).toBe(4)
+    expect(listPoints(first[0]!)).toHaveLength(4)
+  })
+
+  it('keep a curve that is much larger than the round corner', () => {
+    const bowl = makePath([
+      on(0, 0),
+      on(280, 0),
+      off(291, 0),
+      off(300, 9),
+      curve(300, 20),
+      on(300, 100),
+      off(300, 210),
+      off(210, 300),
+      curve(100, 300),
+      on(0, 300),
+    ])
+    expect(edit([bowl], { radius: null, maxRadius: 60 }).corners).toBe(1)
+  })
+})
+
 describe('odd outlines', () => {
   it('leaves an arc that ends in the corner it stands for', () => {
     // Its tangents meet within a unit of the end of the arc.
@@ -442,6 +466,25 @@ describe('odd outlines', () => {
       on(0, 200),
     ])
     expect(edit([shape], { radius: 30 }).corners).toBeGreaterThanOrEqual(2)
+  })
+
+  it('has one point where an arc takes up nearly a whole edge', () => {
+    const shape = makePath([
+      on(0, 0),
+      off(0, 15),
+      off(10, 30),
+      curve(10, 30),
+      on(200, 300),
+      on(300, 300),
+      on(300, 0),
+    ])
+    const { first } = edit([shape], { radius: 40 })
+    const places = listPoints(first[0]!).map((point) => point.join())
+    expect(new Set(places).size).toBe(places.length)
+    // The point that was there stays, not the end of the arc.
+    expect(first[0]!.nodes).toContainEqual(
+      expect.objectContaining({ id: shape.nodes[3]!.id, x: 10, y: 30 })
+    )
   })
 
   it('does not let arcs cut through a narrow place', () => {
@@ -503,9 +546,7 @@ describe('masters', () => {
     const { outlines } = edit([box(0, 0, 400, 300)], {
       radius: null,
       radiiOf: ({ id }) =>
-        id === 'm0'
-          ? { outer: 20, inner: 20, bend: 20 }
-          : { outer: 45, inner: 45, bend: 45 },
+        id === 'm0' ? { outer: 20, inner: 20 } : { outer: 45, inner: 45 },
       masters: [[box(0, 0, 400, 300)]],
     })
     expect(listPoints(outlines[0]!.paths[0]!)).toContainEqual([20, 0])

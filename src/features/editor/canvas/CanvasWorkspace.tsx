@@ -17,7 +17,7 @@ import {
 import { getGlyphLayer, isOnCurveNode } from '@/domain'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
-import { stepHistory } from '@/features/editor/canvas/stepHistory'
+import { stepHistory } from '@/features/common/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'

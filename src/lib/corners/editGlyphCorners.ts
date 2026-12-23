@@ -15,7 +15,6 @@ import {
   readOutline,
 } from '@/lib/corners/findRoundings'
 import {
-  isBend,
   makeInkTest,
   readArcKind,
   readCornerKind,
@@ -30,7 +29,6 @@ import {
   nextSegment,
   previousSegment,
   RADIANS,
-  rotate,
   signedTurn,
   type Outline,
   type Rounding,
@@ -50,7 +48,6 @@ const RIGHT_ANGLE_TIP = 0.45
 export interface CornerRadii {
   outer: number
   inner: number
-  bend: number
 }
 
 interface SharpCorner {
@@ -78,7 +75,6 @@ export interface GlyphCorners {
   paths: PathCorners[]
   outer: number
   inner: number
-  bend: number
 }
 
 export const readPathCorners = (
@@ -111,10 +107,7 @@ export const readPathCorners = (
     return {
       knotId: knot.id,
       turn,
-      kind:
-        kind === 'inner' && hasInk && isBend(hasInk, knot, here.into, here.out)
-          ? 'bend'
-          : kind,
+      kind,
     }
   })
 }
@@ -128,22 +121,12 @@ export const readRoundingKind = (
   const segments = listSegmentsOf(contour, rounding)
   const curve = curveOf(contour, segments[Math.floor(segments.length / 2)]!)
   const direction = directionOf(pointAt(curve, 0.49), pointAt(curve, 0.51))
-  if (!direction) return 'joint'
-  const { turn } = rounding
-  const middle = pointAt(curve, 0.5)
-  const kind = readArcKind(hasInk, middle, direction, turn)
-  return kind === 'inner' &&
-    isBend(
-      hasInk,
-      middle,
-      rotate(direction, -turn / 2),
-      rotate(direction, turn / 2)
-    )
-    ? 'bend'
-    : kind
+  return direction
+    ? readArcKind(hasInk, pointAt(curve, 0.5), direction, rounding.turn)
+    : 'joint'
 }
 
-const VISIBLE: CornerKind[] = ['outer', 'inner', 'bend']
+const VISIBLE: CornerKind[] = ['outer', 'inner']
 
 const chooseKinds = (kinds: CornerKind[], isSelection: boolean) =>
   new Set<CornerKind>(
@@ -281,14 +264,13 @@ export const readGlyphCorners = (
     paths: chosen,
     outer: corners((kind) => kind === 'outer' || kind === 'joint'),
     inner: corners((kind) => kind === 'inner'),
-    bend: corners((kind) => kind === 'bend'),
   }
 }
 
 export interface CornerEditOptions {
   // Null makes the corners sharp again.
   radiiOf: ((layer: GlyphLayerData) => CornerRadii) | null
-  includes: { inner: boolean; bend: boolean }
+  includesInner: boolean
   // For outlines of straight lines only, which do not tell.
   fallbackKind: 'cubic' | 'quadratic'
 }
@@ -398,14 +380,14 @@ const editPath = (
 
 export const editGlyphCorners = (
   corners: GlyphCorners,
-  { radiiOf, includes, fallbackKind }: CornerEditOptions
+  { radiiOf, includesInner, fallbackKind }: CornerEditOptions
 ): GlyphCornerEdit => {
   const { layers, paths } = corners
   const radii = radiiOf ? layers.map(radiiOf) : null
   // Picked inner corners are wanted, whatever the setting for the rest.
-  const takesAll = !radii || corners.outer === 0
+  const takesInner = !radii || includesInner || corners.outer === 0
   const isWanted = ({ kind }: { kind: CornerKind }) =>
-    takesAll || (kind !== 'inner' && kind !== 'bend') || includes[kind]
+    takesInner || kind !== 'inner'
   const kind =
     readCurveKind(layers.flatMap((layer) => layer.paths)) ?? fallbackKind
   const edited = layers.map((layer) => layer.paths)

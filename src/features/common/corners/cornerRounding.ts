@@ -5,7 +5,6 @@ import {
   editGlyphCorners,
   listPickedKeys,
   readGlyphCorners,
-  type CornerRadii,
   type GlyphCornerEdit,
   type GlyphCorners,
 } from '@/lib/corners/editGlyphCorners'
@@ -46,19 +45,6 @@ const ratioBetween = (corners: FontCorners, from: string, to: string) => {
   return one && other ? other / one : 1
 }
 
-// Null follows the font.
-export const readIncluded = (
-  measure: CornerMeasure | null,
-  roundsInner: boolean | null
-) => ({
-  inner: roundsInner ?? measure?.roundsInner ?? false,
-  bend: roundsInner ?? measure?.roundsBend ?? false,
-})
-
-// To round some inner corners is to follow the font, if that does.
-export const switchInner = (measure: CornerMeasure | null, isOn: boolean) =>
-  isOn && (measure?.roundsInner || measure?.roundsBend) ? null : isOn
-
 export const readOffer = (
   corners: FontCorners | null,
   settings: CornerSettings,
@@ -76,7 +62,7 @@ export const readOffer = (
     measure,
     usual,
     radius: Math.round(last ?? usual ?? small),
-    includes: readIncluded(measure, settings.roundsInner),
+    roundsInner: settings.roundsInner ?? measure?.roundsInner ?? false,
     // Larger arcs in a glyph are bends of a stroke.
     limit: Math.max(
       unitsPerEm * SMALLEST_LIMIT,
@@ -88,18 +74,13 @@ export const readOffer = (
 
 export type CornerOffer = ReturnType<typeof readOffer>
 
-export const readRadii = (
+export const readInnerRadius = (
   measure: CornerMeasure | null,
-  outer: number
-): CornerRadii => {
-  const share = (own: number | null | undefined) =>
-    measure?.outer && own ? (outer * own) / measure.outer : outer
-  return {
-    outer,
-    inner: share(measure?.inner ?? measure?.bend),
-    bend: share(measure?.bend ?? measure?.inner),
-  }
-}
+  radius: number
+) =>
+  measure?.outer && measure.inner
+    ? (radius * measure.inner) / measure.outer
+    : radius
 
 export const readSourceCorners = (
   { glyph, layer, selection }: CornerSource,
@@ -109,7 +90,7 @@ export const readSourceCorners = (
 
 export interface RoundingWish {
   radius: number
-  roundsInner: boolean | null
+  roundsInner: boolean
   fonts: FontCorners | null
   outlineType: NonNullable<FontData['settings']>['outlineType']
 }
@@ -129,9 +110,10 @@ export const roundSource = (
             const outer =
               radius *
               (fonts ? ratioBetween(fonts, own, masterKeyOf(layer)) : 1)
-            return readRadii(fonts && measureOf(fonts, layer), outer)
+            const measure = fonts && measureOf(fonts, layer)
+            return { outer, inner: readInnerRadius(measure, outer) }
           },
-    includes: readIncluded(measure, roundsInner),
+    includesInner: roundsInner,
     fallbackKind: outlineType ?? measure?.curveKind ?? 'cubic',
   })
   return {
@@ -161,24 +143,3 @@ export const toOutlineEdit = (
   )
   return Object.keys(layers).length > 0 ? { glyphId: now.id, layers } : null
 }
-
-// For the switch; null if there is nothing it would change.
-export const describeInner = (
-  { includes, measure }: CornerOffer,
-  counts: { inner: number; bend: number },
-  radius: number
-) => {
-  const hasInner = counts.inner > 0
-  const hasBend = counts.bend > 0
-  if (!hasInner && !hasBend) return null
-  const inner = hasInner && includes.inner
-  const bend = hasBend && includes.bend
-  const radii = readRadii(measure, radius)
-  return {
-    isOn: inner || bend,
-    isBendOnly: bend && hasInner && !inner,
-    radius: inner || (hasInner && !bend) ? radii.inner : radii.bend,
-  }
-}
-
-export type InnerCorners = NonNullable<ReturnType<typeof describeInner>>

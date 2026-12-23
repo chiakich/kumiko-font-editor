@@ -52,10 +52,8 @@ export const pickSample = (
 const countCorners = (sample: CornerSample) =>
   sample.sharpOuter +
   sample.sharpInner +
-  sample.sharpBend +
   sample.outer.length +
   sample.inner.length +
-  sample.bend.length +
   sample.halfCircles.length
 
 const measure = async (projectId: string): Promise<FontCorners> => {

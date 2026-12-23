@@ -12,11 +12,9 @@ import { expandQuadratics, RADIANS } from '@/lib/corners/outline'
 export interface CornerSample {
   sharpOuter: number
   sharpInner: number
-  sharpBend: number
   // Radii of the corners with a straight or flat piece on both sides.
   outer: number[]
   inner: number[]
-  bend: number[]
   // Radii of strokes that end in a half circle, by corner.
   halfCircles: number[]
   quadratic: number
@@ -29,9 +27,6 @@ export interface CornerMeasure {
   // Also known where most inner corners are sharp but some are round.
   inner: number | null
   roundsInner: boolean
-  // The bends of 口 are often round where the crossing of 十 is sharp.
-  bend: number | null
-  roundsBend: boolean
   hasRoundEnds: boolean
   curveKind: 'cubic' | 'quadratic' | null
 }
@@ -42,6 +37,7 @@ const MAX_SHARE_OF_EM = 0.12
 const FEWEST = 8
 // Strokes differ in width, and the end of every one is to become round.
 const WIDE_END = 0.9
+const CLEARLY = 2
 
 export const getLargestCorner = (unitsPerEm: number) =>
   unitsPerEm * MAX_SHARE_OF_EM
@@ -54,10 +50,8 @@ export const sampleCorners = (
   const sample: CornerSample = {
     sharpOuter: 0,
     sharpInner: 0,
-    sharpBend: 0,
     outer: [],
     inner: [],
-    bend: [],
     halfCircles: [],
     quadratic: 0,
     cubic: 0,
@@ -74,7 +68,6 @@ export const sampleCorners = (
     for (const { kind } of readPathCorners(outline, hasInk, CORNER_TURN)) {
       if (kind === 'outer') sample.sharpOuter += 1
       if (kind === 'inner') sample.sharpInner += 1
-      if (kind === 'bend') sample.sharpBend += 1
     }
     const maxRadius = getLargestCorner(unitsPerEm)
     for (const rounding of findRoundings(outline, { maxRadius })) {
@@ -104,17 +97,15 @@ const readMiddle = (values: number[]) =>
   values.length >= FEWEST ? Math.round(readShare(values, 0.5)) : null
 
 export const summarizeCorners = (samples: CornerSample[]): CornerMeasure => {
-  const sum = (
-    key: 'sharpOuter' | 'sharpInner' | 'sharpBend' | 'quadratic' | 'cubic'
-  ) => samples.reduce((total, sample) => total + sample[key], 0)
-  const join = (key: 'outer' | 'inner' | 'bend' | 'halfCircles') =>
+  const sum = (key: 'sharpOuter' | 'sharpInner' | 'quadratic' | 'cubic') =>
+    samples.reduce((total, sample) => total + sample[key], 0)
+  const join = (key: 'outer' | 'inner' | 'halfCircles') =>
     samples.flatMap((sample) => sample[key])
   const isUsual = (count: number, sharp: number) =>
     count >= FEWEST && count > sharp
-  const [outer, inner, bend, halfCircles] = [
+  const [outer, inner, halfCircles] = [
     join('outer'),
     join('inner'),
-    join('bend'),
     join('halfCircles'),
   ]
   const quadratic = sum('quadratic')
@@ -135,9 +126,10 @@ export const summarizeCorners = (samples: CornerSample[]): CornerMeasure => {
   return {
     outer: isUsual(all, sum('sharpOuter')) ? Math.round(readOuter()) : null,
     inner: readMiddle(inner),
-    roundsInner: isUsual(inner.length, sum('sharpInner')),
-    bend: readMiddle(bend),
-    roundsBend: isUsual(bend.length, sum('sharpBend')),
+    // Only if its crossings are round as well: ink filled in by mistake costs
+    // more than turning this on.
+    roundsInner:
+      inner.length >= FEWEST && inner.length > sum('sharpInner') * CLEARLY,
     hasRoundEnds,
     curveKind:
       quadratic + cubic === 0
