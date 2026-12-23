@@ -98,6 +98,7 @@ export const getTransformCursor = (handle: TransformHandleId) => {
 export const getTransformScaleUpdate = (input: {
   activePointIndices: number[]
   altKey: boolean
+  isProportional?: boolean
   bounds: { xMin: number; yMin: number; xMax: number; yMax: number }
   currentPoint: { x: number; y: number }
   handle: TransformHandleId
@@ -124,9 +125,18 @@ export const getTransformScaleUpdate = (input: {
   if (Math.abs(scaleX) < 0.02) scaleX = Math.sign(scaleX || 1) * 0.02
   if (Math.abs(scaleY) < 0.02) scaleY = Math.sign(scaleY || 1) * 0.02
 
-  if (input.altKey) {
-    scaleX = input.handle === 'n' || input.handle === 's' ? 1 : scaleX
-    scaleY = input.handle === 'e' || input.handle === 'w' ? 1 : scaleY
+  if (input.isProportional) {
+    // A box without width or height has no scale of its own on that axis.
+    const usesX = /[ew]/.test(input.handle) && moving.x !== origin.x
+    const usesY = /[ns]/.test(input.handle) && moving.y !== origin.y
+    const scale = Math.max(
+      usesX ? Math.abs(scaleX) : 0,
+      usesY ? Math.abs(scaleY) : 0
+    )
+    if (scale > 0) {
+      scaleX = usesX && scaleX < 0 ? -scale : scale
+      scaleY = usesY && scaleY < 0 ? -scale : scale
+    }
   }
 
   return input.activePointIndices.flatMap((index) => {

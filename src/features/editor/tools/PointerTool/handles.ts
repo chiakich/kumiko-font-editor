@@ -6,6 +6,23 @@ import {
 } from '@/features/editor/tools/PointerTool/selection'
 import type { LinkedHandleDrag } from '@/features/editor/tools/PointerTool/state'
 
+type HandlePath = Parameters<typeof getLinkedHandleDrag>[0]
+
+export const findHandleNodeIndex = (
+  path: HandlePath,
+  handleIndex: number
+): number | undefined => {
+  const bounds = findContourBounds(path.contourInfo ?? [], handleIndex)
+  return bounds
+    ? ([-1, 1] as const)
+        .map((step) => stepContourIndex(handleIndex, step, bounds))
+        .find(
+          (index): index is number =>
+            index !== null && path.getPoint?.(index).type === 'onCurve'
+        )
+    : undefined
+}
+
 export const getLinkedHandleDrag = (
   path: {
     getPoint?(index: number): Point

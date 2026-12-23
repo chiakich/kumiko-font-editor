@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
+import type { FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 
 const actions = {
@@ -24,10 +25,12 @@ function Canvas({
   toolId = 'pointer',
   isCovered = false,
   isBehindDialog = false,
+  fontData = null,
 }: {
   toolId?: ToolId
   isCovered?: boolean
   isBehindDialog?: boolean
+  fontData?: FontData | null
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const temporaryToolRef = useRef<ToolId | null>(null)
@@ -37,7 +40,7 @@ function Canvas({
     activeToolId: toolId,
     canEdit: true,
     canvasRef,
-    fontData: null,
+    fontData,
     selectedLayerId: null,
     selectedNodeIds: ['p:n'],
     temporaryToolRef,
@@ -138,4 +141,19 @@ it('does nothing behind a dialog that lost the focus', () => {
 it('lets the text tool type a space', () => {
   render(<Canvas toolId="text" />)
   expect(press(' ', query('textarea'))).toBe(true)
+})
+
+it('moves selected nodes by one unit, or ten with Shift', () => {
+  const nodes = [{ id: 'n', x: 5, y: 7, kind: 'oncurve' }]
+  const layer = { id: 'L', paths: [{ id: 'p', closed: true, nodes }] }
+  const glyph = { id: 'A', activeLayerId: 'L', layers: { L: layer } }
+  render(<Canvas fontData={{ glyphs: { A: glyph } } as unknown as FontData} />)
+  const moveTo = (x: number, y: number) =>
+    expect(actions.updateNodePositions).toHaveBeenLastCalledWith('A', [
+      { pathId: 'p', nodeId: 'n', newPos: { x, y } },
+    ])
+  press('ArrowRight')
+  moveTo(6, 7)
+  press('ArrowDown', document.body, { shiftKey: true })
+  moveTo(5, -3)
 })

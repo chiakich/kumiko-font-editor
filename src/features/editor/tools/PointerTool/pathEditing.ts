@@ -1,6 +1,5 @@
 import type { Point } from '@/sceneView/SceneView'
 import { findAttachedHandleIndices } from '@/features/editor/tools/PointerTool/selection'
-import { getGridSnapStep } from '@/features/editor/tools/PointerTool/snap'
 
 export interface MutablePointPath {
   setPoint?(
@@ -20,15 +19,10 @@ export const updatePointPosition = (
     index: number
     x: number
     y: number
-    magnification: number
   }
 ) => {
-  let { x, y } = input
-  const gridStep = getGridSnapStep(input.magnification)
-  if (gridStep) {
-    x = Math.round(x / gridStep) * gridStep
-    y = Math.round(y / gridStep) * gridStep
-  }
+  const x = Math.round(input.x)
+  const y = Math.round(input.y)
 
   if (path.setPoint) {
     const existingPoint = path.getPoint?.(input.index)

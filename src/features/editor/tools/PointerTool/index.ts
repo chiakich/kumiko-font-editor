@@ -29,7 +29,12 @@ import {
   type DragMode,
   type PointerDragState,
 } from '@/features/editor/tools/PointerTool/state'
-import { getSnappedDelta } from '@/features/editor/tools/PointerTool/snap'
+import {
+  constrainDelta,
+  constrainHandleDelta,
+  getMetricSnapTargets,
+  getSnappedDelta,
+} from '@/features/editor/tools/PointerTool/snap'
 import {
   buildSelectionTransformBounds,
   getTransformCursor,
@@ -38,6 +43,7 @@ import {
 } from '@/features/editor/tools/PointerTool/transform'
 import { asyncEventIterator } from '@/features/editor/tools/PointerTool/events'
 import {
+  findHandleNodeIndex,
   getLinkedHandleDrag,
   getLinkedSmoothHandlePosition,
 } from '@/features/editor/tools/PointerTool/handles'
@@ -238,15 +244,16 @@ export class PointerTool extends BaseTool {
       return
     }
 
-    const dx = currentPoint.x - this.dragState.anchorPoint.x
-    const dy = currentPoint.y - this.dragState.anchorPoint.y
+    const movement = this.getMovement(currentPoint, event.shiftKey)
     const snappedDelta = getSnappedDelta(path, {
       activePointIndices: this.dragState.activePointIndices,
       mode: this.dragState.mode,
       pathSnapshot: this.dragState.pathSnapshot,
       magnification: this.canvasController.magnification,
-      dx,
-      dy,
+      ...movement,
+      handleNodeIndex: this.dragState.handleNodeIndex,
+      isSnappingPaused: event.ctrlKey,
+      targets: getMetricSnapTargets(this.sceneModel),
     })
     this.dragState.snappedDelta = snappedDelta
     this.sceneModel.alignmentGuides = snappedDelta.guides
@@ -263,7 +270,6 @@ export class PointerTool extends BaseTool {
           index,
           x: snapshotPoint.x + snappedDelta.x,
           y: snapshotPoint.y + snappedDelta.y,
-          magnification: this.canvasController.magnification,
         })
       }
 
@@ -274,12 +280,12 @@ export class PointerTool extends BaseTool {
       deformDraggedSegment(path, {
         pointIndices: this.dragState.activePointIndices,
         pathSnapshot: this.dragState.pathSnapshot,
-        dx,
-        dy,
+        dx: snappedDelta.x,
+        dy: snappedDelta.y,
       })
       this.sceneModel.alignmentGuides = []
     } else if (this.dragState.mode === 'transform-scale') {
-      this.updateTransformScale(path, currentPoint)
+      this.updateTransformScale(path, currentPoint, event)
       this.sceneModel.alignmentGuides = []
     }
 
@@ -287,6 +293,24 @@ export class PointerTool extends BaseTool {
     this.updatePreviewGlyphMetrics(path)
     invalidateGlyphPathCache(this.sceneModel.glyph?.glyph)
     this.canvasController.requestUpdate()
+  }
+
+  private getMovement(currentPoint: Point, isConstrained: boolean) {
+    const { anchorPoint, handleNodeIndex, pathSnapshot, pendingHit } =
+      this.dragState
+    const dx = currentPoint.x - anchorPoint.x
+    const dy = currentPoint.y - anchorPoint.y
+    if (!isConstrained) {
+      return { dx, dy }
+    }
+    const node = pathSnapshot.get(handleNodeIndex ?? -1)
+    const handle =
+      pendingHit.type === 'handle'
+        ? pathSnapshot.get(pendingHit.pointIndex)
+        : undefined
+    return node && handle
+      ? constrainHandleDelta(handle, node, dx, dy)
+      : constrainDelta(dx, dy)
   }
 
   private handleDragEnd(event?: ToolEvent) {
@@ -539,8 +563,15 @@ export class PointerTool extends BaseTool {
         buildPointSelectionFromSelection(baseSelection)
       )
       this.dragState.linkedHandle = getLinkedHandleDrag(path, hit)
+      this.dragState.handleNodeIndex =
+        hit.type === 'handle' && this.dragState.activePointIndices.length === 1
+          ? findHandleNodeIndex(path, hit.pointIndex)
+          : undefined
       this.dragState.pathSnapshot = capturePointSnapshot(path, [
         ...this.dragState.activePointIndices,
+        ...(this.dragState.handleNodeIndex === undefined
+          ? []
+          : [this.dragState.handleNodeIndex]),
         ...(this.dragState.linkedHandle
           ? [
               this.dragState.linkedHandle.anchorIndex,
@@ -724,7 +755,6 @@ export class PointerTool extends BaseTool {
       index: linkedHandle.oppositeHandleIndex,
       x: nextPosition.x,
       y: nextPosition.y,
-      magnification: this.canvasController.magnification,
     })
   }
 
@@ -768,7 +798,8 @@ export class PointerTool extends BaseTool {
       ): void
       getPoint?(index: number): Point
     },
-    currentPoint: { x: number; y: number }
+    currentPoint: { x: number; y: number },
+    { altKey, shiftKey }: ToolEvent
   ) {
     const handle = this.dragState.transformHandle
     const bounds = this.dragState.transformBounds
@@ -778,17 +809,17 @@ export class PointerTool extends BaseTool {
 
     for (const update of getTransformScaleUpdate({
       activePointIndices: this.dragState.activePointIndices,
-      altKey: this.dragState.altKey,
+      altKey,
       bounds,
       currentPoint,
       handle,
+      isProportional: shiftKey,
       pathSnapshot: this.dragState.pathSnapshot,
     })) {
       updatePointPosition(path, {
         index: update.index,
         x: update.x,
         y: update.y,
-        magnification: this.canvasController.magnification,
       })
     }
   }

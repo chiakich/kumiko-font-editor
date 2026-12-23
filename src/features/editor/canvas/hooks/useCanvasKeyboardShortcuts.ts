@@ -109,6 +109,13 @@ const SLIDER_KEYS = new Set([
   'PageDown',
 ])
 
+const NUDGES: Record<string, [dx: number, dy: number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, 1],
+  ArrowDown: [0, -1],
+}
+
 const EDITING_KEYS = new Set([
   'ArrowLeft',
   'ArrowRight',
@@ -308,22 +315,12 @@ export function useCanvasKeyboardShortcuts({
         selectToolByKey(event, 'hand')
       } else if (event.key === 't' || event.key === 'T') {
         selectToolByKey(event, 'text')
-      } else if (selectedNodeIds.length > 0 && event.key === 'ArrowLeft') {
+      } else if (selectedNodeIds.length > 0 && event.key in NUDGES) {
         event.preventDefault()
         event.stopPropagation()
-        nudgeSelectedNodes(-1, 0)
-      } else if (selectedNodeIds.length > 0 && event.key === 'ArrowRight') {
-        event.preventDefault()
-        event.stopPropagation()
-        nudgeSelectedNodes(1, 0)
-      } else if (selectedNodeIds.length > 0 && event.key === 'ArrowUp') {
-        event.preventDefault()
-        event.stopPropagation()
-        nudgeSelectedNodes(0, 1)
-      } else if (selectedNodeIds.length > 0 && event.key === 'ArrowDown') {
-        event.preventDefault()
-        event.stopPropagation()
-        nudgeSelectedNodes(0, -1)
+        const step = event.shiftKey ? 10 : 1
+        const [dx, dy] = NUDGES[event.key]!
+        nudgeSelectedNodes(dx * step, dy * step)
       } else if (event.key === ' ' && !event.repeat) {
         event.preventDefault()
         if (!temporaryToolRef.current) {

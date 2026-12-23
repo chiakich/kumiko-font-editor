@@ -35,6 +35,8 @@ export interface PointerDragState {
     guides: Array<{ x1: number; y1: number; x2: number; y2: number }>
   }
   linkedHandle?: LinkedHandleDrag
+  // The node of a handle that is dragged alone.
+  handleNodeIndex?: number
   didMove: boolean
   altKey: boolean
   transformHandle?: TransformHandleId
@@ -57,6 +59,7 @@ export const createInitialPointerDragState = (): PointerDragState => ({
   didMove: false,
   altKey: false,
   linkedHandle: undefined,
+  handleNodeIndex: undefined,
   pointToggleOnClick: undefined,
   transformHandle: undefined,
   transformBounds: undefined,

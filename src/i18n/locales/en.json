@@ -4,6 +4,7 @@
     "done": "Done"
   },
   "editor": {
+    "pointerHint": "While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping",
     "addAnchor": "Add anchor",
     "addThisPairToEditor": "Add this pair to editor",
     "addToEditor": "Add to editor",
