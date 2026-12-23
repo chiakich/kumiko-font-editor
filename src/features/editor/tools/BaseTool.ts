@@ -1,5 +1,6 @@
 // 編輯工具
 
+import type { GuidelineRef } from '@/domain'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { SceneModel } from '@/sceneView/SceneView'
 
@@ -151,6 +152,12 @@ export interface SceneControllerInterface {
     metrics: { lsb: number; rsb: number; width: number }
   ) => void
   onClearPreviewGlyphMetrics?: (glyphId?: string) => void
+  onSelectGuideline?: (guide: GuidelineRef | null) => void
+  onMoveGuideline?: (
+    glyphId: string,
+    guide: GuidelineRef,
+    place: { x: number; y: number }
+  ) => void
   setSelection(selection: Set<string>): void
   previewSelection(selection: Set<string>): void
 }

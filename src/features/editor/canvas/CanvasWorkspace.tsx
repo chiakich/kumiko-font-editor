@@ -30,6 +30,7 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { useCanvasClipboard } from '@/features/editor/canvas/hooks/useCanvasClipboard'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
 import { useReferenceFontRestoration } from '@/features/editor/canvas/workspace/hooks/useReferenceFontRestoration'
+import { useCanvasGuidelines } from '@/features/editor/canvas/hooks/useCanvasGuidelines'
 import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
@@ -139,6 +140,7 @@ export function CanvasWorkspace() {
     (state) => state.visibleBackdropLayerIds
   )
   const hideActiveLayer = useStore((state) => state.hideActiveLayer)
+  const showGuidelines = useStore((state) => state.showGuidelines)
   const updateNodePositions = useStore((state) => state.updateNodePositions)
   const activeEditorGlyphId =
     editorGlyphIds[editorActiveGlyphIndex] ?? selectedGlyphId ?? null
@@ -272,6 +274,7 @@ export function CanvasWorkspace() {
         fontData,
         selectedLayerId,
         layerGeometryCache,
+        showGuidelines,
       }),
     [
       activeMasterId,
@@ -282,6 +285,7 @@ export function CanvasWorkspace() {
       fontData,
       layerGeometryCache,
       selectedLayerId,
+      showGuidelines,
     ]
   )
 
@@ -433,6 +437,14 @@ export function CanvasWorkspace() {
           type: pathHit.segment.type ?? 'line',
         })
       },
+      onSelectGuideline: (guide) => {
+        const glyphId = sceneController.sceneModel.glyph?.glyphId
+        useStore
+          .getState()
+          .selectGuideline(guide && glyphId ? { ...guide, glyphId } : null)
+      },
+      onMoveGuideline: (glyphId, guide, place) =>
+        useStore.getState().updateGuideline(glyphId, guide, place),
       onUpdateNodePosition: (glyphId, pathId, nodeId, newPos) => {
         useStore.getState().updateNodePosition(glyphId, pathId, nodeId, newPos)
       },
@@ -534,6 +546,12 @@ export function CanvasWorkspace() {
     })
   }, [editorGlyphIds, hydrateGlyphGeometry, projectId])
 
+  useCanvasGuidelines({
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    onSelectTool: handleToolSelect,
+    sceneControllerRef,
+  })
   useCanvasSceneModelSync({
     activeEditorGlyphId,
     activeToolId,

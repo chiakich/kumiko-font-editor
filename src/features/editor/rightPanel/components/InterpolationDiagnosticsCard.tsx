@@ -26,9 +26,6 @@ const issueLocationLabel = (issue: GlyphCompatibilityIssue) => {
   if (issue.anchorName) {
     parts.push(`Anchor ${issue.anchorName}`)
   }
-  if (issue.guidelineIndex !== undefined) {
-    parts.push(`Guide ${issue.guidelineIndex + 1}`)
-  }
   return parts.join(' · ')
 }
 

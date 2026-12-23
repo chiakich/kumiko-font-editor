@@ -11,6 +11,7 @@ import {
 import { hashString } from '@/lib/hash'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
 import { parseUfoColor, serializeUfoColor } from '@/lib/color/kumikoColor'
+import { parseUfoGuideline } from '@/lib/fontFormats/ufoGuidelines'
 import {
   childrenNamed,
   firstChildNamed,
@@ -439,16 +440,7 @@ export const glyphRecordToLayerContent = (
       y: anchor.y,
       color: parseUfoColor(anchor.color),
     })),
-    guidelines: record.guidelines.map((guide, index) => ({
-      id: guide.identifier ?? `g${index}`,
-      identifier: guide.identifier,
-      x: guide.x ?? 0,
-      y: guide.y ?? 0,
-      angle: guide.angle ?? 0,
-      locked: false,
-      name: guide.name ?? undefined,
-      color: parseUfoColor(guide.color),
-    })),
+    guidelines: record.guidelines.map(parseUfoGuideline),
     metrics,
   }
 }

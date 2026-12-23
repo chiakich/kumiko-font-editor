@@ -12,7 +12,9 @@ import {
 } from '@/lib/fontFormats/designspace'
 import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { isAddedSourceId } from '@/font/firstMaster'
+import { findMasterOfUfo } from '@/font/fontGuidelines'
 import { listSourcesWithKerning } from '@/font/layerSources'
+import { writeUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import { fontInfoToUfoFontInfo } from '@/lib/fontFormats/fontInfoSettings'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
@@ -118,11 +120,11 @@ const isSameValue = (left: unknown, right: unknown) =>
 
 // The project has the font info of one master. The others follow it where they
 // said the same, and keep what is their own.
-export const buildMergedUfoFontInfo = (
+const mergeUfoFontInfo = (
   project: KumikoProjectRecord,
   source: KumikoProjectUfoSource,
   fontInfoName: string
-) => {
+): Record<string, unknown> => {
   const generated = buildUfoFontInfoFromProject(project, fontInfoName)
   if (!source.fontinfoExtra) {
     return generated
@@ -146,6 +148,17 @@ export const buildMergedUfoFontInfo = (
     styleName: own.styleName ?? styleName,
   }
 }
+
+export const buildMergedUfoFontInfo = (
+  project: KumikoProjectRecord,
+  source: KumikoProjectUfoSource,
+  fontInfoName: string
+) =>
+  writeUfoFontGuidelines(
+    mergeUfoFontInfo(project, source, fontInfoName),
+    findMasterOfUfo(project.sources, source.ufoId)?.guidelines,
+    source.fontinfoExtra
+  )
 
 export const makeUniqueUfoDir = (
   name: string,
@@ -523,6 +536,18 @@ export const resolvePulledLayerId = (
   return (existingLayers ?? project.sources)?.[source.ufoId]
     ? source.ufoId
     : canonicalLayerId
+}
+
+// Masters listed in the lib of a UFO that has none of their files.
+export const listMastersWithoutUfo = (project: KumikoProjectRecord) => {
+  const written = new Set(
+    listProjectUfoSources(project).map(
+      ({ ufoId }) => findMasterOfUfo(project.sources, ufoId)?.id
+    )
+  )
+  return listSourcesWithKerning(project.sources ?? undefined).filter(
+    ({ id }) => !written.has(id)
+  )
 }
 
 // Kerning plists stay out of repos that never had them and still have no

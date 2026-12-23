@@ -201,6 +201,8 @@ hand written
   <image fileName="probe.png" xScale="0.5" yScale="0.5" xOffset="10" yOffset="20" color="1,0,0,1"/>
   <guideline x="0" y="500" angle="0" name="xheight"/>
   <guideline x="10" y="0" angle="90" name="stem" color="0,1,0,1" identifier="keepGuide"/>
+  <guideline x="12.5"/>
+  <guideline y="440" name="waist [locked]"/>
   <anchor x="250" y="0" name="bottom"/>
   <anchor x="250" y="700" name="top" color="0,0,1,1" identifier="keepMe"/>
   <outline>

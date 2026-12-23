@@ -4,6 +4,7 @@ import {
   KUMIKO_UI_STATE_STORE,
   openDatabase,
 } from '@/lib/project/persistence'
+import { readStoredGuidelines } from '@/lib/project/storedGuidelines'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
 import {
   createKumikoGlyphDigest,
@@ -101,9 +102,15 @@ export const saveKumikoProjectRecord = async (record: KumikoProjectRecord) => {
 export const loadKumikoProjectRecord = async (projectId: string) => {
   const database = await openDatabase()
   const transaction = database.transaction(KUMIKO_PROJECTS_STORE, 'readonly')
-  return requestToPromise(
+  const project = (await requestToPromise(
     transaction.objectStore(KUMIKO_PROJECTS_STORE).get(projectId)
-  ) as Promise<KumikoProjectRecord | undefined>
+  )) as KumikoProjectRecord | undefined
+  return (
+    project &&
+    readStoredGuidelines(project, () =>
+      loadKumikoUiValue(projectId, 'projectMetadata')
+    )
+  )
 }
 
 export const listKumikoProjectRecords = async () => {

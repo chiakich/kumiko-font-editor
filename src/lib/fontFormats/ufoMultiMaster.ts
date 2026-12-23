@@ -24,6 +24,8 @@ import {
   parseVerticalKerningLib,
   type ParsedUfoKerning,
 } from '@/lib/fontFormats/ufoKerning'
+import { listSourcesWithKerning } from '@/font/layerSources'
+import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
 import {
   buildBoundsResolver,
   glyphRecordToLayerContent,
@@ -414,6 +416,10 @@ export const buildMultiMasterFontData = (
       location: master.location,
       ufoId: master.ufoId,
     }
+  }
+  for (const { id, ufoId } of listSourcesWithKerning(sources)) {
+    const master = regularMasters.find((item) => item.ufoId === ufoId)
+    Object.assign(sources[id], readUfoFontGuidelines(master?.metadata.fontinfo))
   }
 
   // Per-master kerning: the default master's pairs are the canonical set

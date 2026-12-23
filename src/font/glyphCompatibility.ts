@@ -2,7 +2,6 @@ import { getNodeSegmentType, isOffCurveNode } from '@/domain/glyphGeometry'
 import type {
   GlyphAnchor,
   GlyphComponentRef,
-  GlyphGuideline,
   GlyphLayerData,
   PathData,
   PathNode,
@@ -20,7 +19,6 @@ export type GlyphCompatibilityIssueCode =
   | 'anchor-count'
   | 'anchor-name'
   | 'anchor-duplicate-name'
-  | 'guideline-count'
 
 export interface GlyphCompatibilityIssue {
   code: GlyphCompatibilityIssueCode
@@ -30,7 +28,6 @@ export interface GlyphCompatibilityIssue {
   nodeIndex?: number
   componentIndex?: number
   anchorName?: string
-  guidelineIndex?: number
 }
 
 export interface GlyphCompatibilityResult {
@@ -214,22 +211,6 @@ const checkAnchors = (
   }
 }
 
-const checkGuidelines = (
-  base: GlyphGuideline[],
-  layer: GlyphLayerData,
-  issues: GlyphCompatibilityIssue[]
-) => {
-  if (base.length !== layer.guidelines.length) {
-    issues.push(
-      issue(
-        'guideline-count',
-        `${layerLabel(layer)} has ${layer.guidelines.length} guidelines; expected ${base.length}`,
-        { layerId: layer.id }
-      )
-    )
-  }
-}
-
 export const checkGlyphInterpolationCompatibility = (
   layers: Array<GlyphLayerData | undefined>
 ): GlyphCompatibilityResult => {
@@ -258,7 +239,6 @@ export const checkGlyphInterpolationCompatibility = (
     checkPaths(base.paths, layer, structuralIssues)
     checkComponents(base.componentRefs, layer, structuralIssues)
     checkAnchors(base.anchors, layer, structuralIssues)
-    checkGuidelines(base.guidelines, layer, issues)
   }
 
   return {

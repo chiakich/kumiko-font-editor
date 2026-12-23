@@ -7,6 +7,7 @@ import {
   findRenamedAxes,
   renameAxisKeys,
 } from '@/font/renameAxes'
+import { findMasterOfSameUfo } from '@/font/layerSources'
 import {
   findSourceIdAtLocation,
   getShownLayer,
@@ -142,6 +143,17 @@ const listChangedLayers = (glyph: GlyphData, change: Change<unknown>) => {
   )
 }
 
+const listMastersWithNewGuides = (
+  project: HistoryStep['project']
+): string[] => {
+  const { before, after } = (project.get('sources') ?? {}) as Partial<
+    Change<FontData['sources']>
+  >
+  return Object.keys(after ?? {}).filter(
+    (id) => before?.[id] && before[id].guidelines !== after![id]!.guidelines
+  )
+}
+
 // The view may have moved to another master or backup since the step.
 const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
   const fontData = state.fontData!
@@ -183,6 +195,15 @@ const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
         .filter((id) => !fontData[ownKey]?.[id])
         .forEach((id) => masterIds.add(id))
     }
+  }
+  const guideMasterIds = listMastersWithNewGuides(project)
+  guideMasterIds.forEach((id) => masterIds.add(id))
+  // A master that is only a layer of a UFO shows the guides of the UFO.
+  const activeSource = fontData.sources?.[activeMasterId ?? '']
+  const shownOwner =
+    activeSource && findMasterOfSameUfo(fontData.sources, activeSource)
+  if (shownOwner && guideMasterIds.includes(shownOwner.id)) {
+    masterIds.add(activeMasterId!)
   }
   const masterId = [...masterIds].find((id) => fontData.sources?.[id ?? ''])
   if (masterId && (isInstance || !masterIds.has(activeMasterId ?? ''))) {
@@ -242,8 +263,11 @@ const applyStep = (
       showMaster(state, masterIds[0]!)
     }
   }
-  // A change of the masters touches the layers of all of them.
-  if (!project.has('sources') && !project.has('axes')) {
+  // Other changes of the masters touch the layers of all of them.
+  if (
+    (!project.has('sources') || listMastersWithNewGuides(project).length > 0) &&
+    !project.has('axes')
+  ) {
     revealChange(state, { glyphs: glyphChanges, project })
   }
   activateShownLayer(state, state.fontData)
