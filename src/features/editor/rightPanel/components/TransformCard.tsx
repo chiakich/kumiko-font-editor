@@ -85,7 +85,7 @@ export function TransformCard({
     () => getSelectionBounds(selectedNodes),
     [selectedNodes]
   )
-  const { part, movingNodes, resizeSelection } = useSelectionResize(
+  const { part, movingNodes, strokeIds, resizeSelection } = useSelectionResize(
     glyph,
     selectedNodeIds,
     onMoveSelection
@@ -183,7 +183,11 @@ export function TransformCard({
       return
     }
 
-    onMoveSelection(buildAlignUpdates(selectedNodes, bounds, target))
+    const nodes = [
+      ...selectedNodes.filter(({ pathId }) => !strokeIds.has(pathId)),
+      ...movingNodes.filter(({ pathId }) => strokeIds.has(pathId)),
+    ]
+    onMoveSelection(buildAlignUpdates(nodes, bounds, target, strokeIds))
   }
 
   const applyRotationStep = (direction: 1 | -1) => {

@@ -12,6 +12,7 @@ import {
   setKeepsStrokeWeight,
   useKeepsStrokeWeight,
 } from '@/lib/preferences/strokeWeightPreference'
+import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 
 interface StrokeWeightSwitchProps {
@@ -56,12 +57,17 @@ export function StrokeWeightSwitch({
   )
 }
 
+// Strokes with a centre line keep their weight anyway.
 // At the top, as the box of a whole character reaches down to the toolbar.
 export function CanvasResizeOptions({ glyph }: { glyph: GlyphData }) {
   const selectedNodeIds = useStore((state) => state.selectedNodeIds)
   const isOn = useKeepsStrokeWeight()
   const { paths, blocker, hasWholeContour } = useMemo(
-    () => findSelectedPart(activeLayer(glyph).paths, selectedNodeIds),
+    () =>
+      findSelectedPart(
+        activeLayer(glyph).paths.filter((path) => !getStroke(path)),
+        selectedNodeIds
+      ),
     [glyph, selectedNodeIds]
   )
   // Without a whole contour the setting only matters to those who use it.

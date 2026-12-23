@@ -5,6 +5,7 @@ import type { GlyphData } from '@/domain'
 import { AnchorBehaviorTableRow } from '@/features/editor/rightPanel/behaviors/AnchorBehaviorTableRow'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import i18n from '@/i18n'
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { renderWithProviders } from './renderWithProviders'
 
 afterEach(cleanup)
@@ -64,6 +65,58 @@ it('moves nodes with decimals only when a value was typed', () => {
   fireEvent.change(x, { target: { value: '200' } })
   fireEvent.blur(x)
   expect(onMoveSelection).toHaveBeenCalledOnce()
+})
+
+it('aligns a stroke as a whole and single points one by one', () => {
+  const makePath = (id: string, x: number, y: number) =>
+    drawStroke(
+      { id, closed: true, nodes: [] },
+      {
+        line: [
+          { x, y, kind: 'oncurve' },
+          { x: x + 300, y, kind: 'oncurve' },
+          { x: x + 200, y: y - 200, kind: 'oncurve' },
+        ],
+        weight: { x: 40, y: 40 },
+        cut: 'square',
+        startWeight: 100,
+        endWeight: 100,
+      },
+      'cubic'
+    )!
+  const paths = [makePath('one', 100, 700), makePath('two', 250, 400)]
+  const layer = GLYPH.layers!['m']!
+  const glyph = {
+    ...GLYPH,
+    layers: { m: { ...layer, paths: [...layer.paths, ...paths] } },
+  }
+  const onMoveSelection = vi.fn()
+  renderWithProviders(
+    <TransformCard
+      glyph={glyph}
+      selectedNodeIds={[
+        'p:n1',
+        ...paths.flatMap(({ id, nodes: all }) =>
+          all.map((node) => `${id}:${node.id}`)
+        ),
+      ]}
+      onMoveSelection={onMoveSelection}
+      onPathOperation={vi.fn()}
+      onOutlineOffset={vi.fn()}
+    />
+  )
+  fireEvent.click(screen.getByLabelText('Align left'))
+  const updates = onMoveSelection.mock.lastCall![0] as Array<{
+    pathId: string
+    newPos: { x: number; y: number }
+  }>
+  const placesOf = (id: string) =>
+    updates.flatMap(({ pathId, newPos }) => (pathId === id ? [newPos] : []))
+  expect(placesOf('p')).toEqual([{ x: 100, y: 0 }])
+  expect(placesOf('one')).toEqual(paths[0]!.nodes.map(({ x, y }) => ({ x, y })))
+  expect(placesOf('two')).toEqual(
+    paths[1]!.nodes.map(({ x, y }) => ({ x: x - 150, y }))
+  )
 })
 
 it('keeps a typed value while another field is stepped', () => {

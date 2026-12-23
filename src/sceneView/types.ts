@@ -1,6 +1,7 @@
 // Plain data shapes shared by the scene view, the controller, and the layers.
 
 import type { GuidelineRef } from '@/domain'
+import type { ShownStroke } from '@/lib/strokes/shownStrokes'
 
 export interface SceneModel {
   glyph?: PositionedGlyph
@@ -32,6 +33,9 @@ export interface SceneModel {
   }
   pathInsertHandles?: { points: Array<{ x: number; y: number }> }
   penPreviewPath?: Path2D
+  // The point of the selected centre line that keys act on.
+  activeStrokePoint?: { pathId: string; index: number } | null
+  strokeLabel?: { text: string; x: number; y: number }
   shapePreviewPath?: Path2D
   brushPreviewPath?: Path2D
   // Translucent preview of a component about to be inserted (glyph-local).
@@ -122,6 +126,7 @@ export interface PositionedGlyph {
   x: number
   y: number
   pointRefs?: Array<{ pathId: string; nodeId: string }>
+  strokes?: ShownStroke[]
   isEditing?: boolean
   isEmpty?: boolean
   isHovered?: boolean

@@ -9,7 +9,7 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { buildReferenceCharPath } from '@/lib/referenceFont/referenceFontStore'
 import { parsePointSelection } from '@/lib/glyph/glyphSelection'
-import { buildSelectionTransformBounds } from '@/features/editor/tools/PointerTool/transform'
+import { buildSelectionBox } from '@/features/editor/strokes/selectionBox'
 import { getGlyphLayer, type FontData, type PathData } from '@/domain'
 
 const hexColorToRgba = (hexColor: string, opacity: number) => {
@@ -248,8 +248,8 @@ export function useCanvasSceneModelSync({
       activeToolId === 'pointer' &&
       !sceneController.selectedPathHit &&
       positionedGlyph?.glyph.path?.getPoint
-        ? buildSelectionTransformBounds(
-            positionedGlyph.glyph.path,
+        ? buildSelectionBox(
+            sceneController.sceneModel,
             parsePointSelection(selectionPointIds)
           )
         : undefined

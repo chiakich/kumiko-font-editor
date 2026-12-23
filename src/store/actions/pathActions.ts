@@ -2,17 +2,14 @@
  * Path-level store actions: create, modify, delete paths and nodes,
  * connect/reconnect open paths, convert segments.
  */
-import { current, original } from 'immer'
+import { original } from 'immer'
 import type { StateCreator } from 'zustand'
 import {
   buildBooleanOperationPaths,
   type PathBooleanOperation,
   withWholeShapes,
 } from '@/lib/pathBooleanOperations'
-import {
-  offsetGlyphPaths,
-  type OutlineOffsetOptions,
-} from '@/lib/outlineOffset'
+import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import { readContour } from '@/lib/curves/contour'
 import { deleteNodesKeepingShape } from '@/lib/curves/deleteNodes'
 import {
@@ -26,6 +23,7 @@ import {
   type CurveCommand,
   type CurveSelection,
 } from '@/lib/curves/editGlyphCurves'
+import { keepStroke } from '@/lib/strokes/reshapeStroke'
 import type { PathData, PathNode } from '@/domain'
 import type {
   CurveEditResult,
@@ -47,6 +45,7 @@ import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
 import { getBatchLayer } from '@/font/designspaceLocation'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
+import { emboldenLayer } from '@/store/actions/strokeActions'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
 import {
@@ -497,19 +496,16 @@ export const buildPathActions = (set: ImmerSet) => ({
         return
       }
 
-      const before = current(layer.paths)
-      const { paths, rebuilt } = offsetGlyphPaths(before, distance, options)
-      if (paths === before) {
+      const result = emboldenLayer(state, glyph, layer, distance, options)
+      if (!result) {
         return
       }
 
-      layer.paths = paths
       // Only a rebuild changes node ids, which would invalidate the selection.
-      if (rebuilt) {
+      if (result.rebuilt) {
         state.selectedNodeIds = []
         state.selectedSegment = null
       }
-      recomputeGlyphSidebearings(layer)
       markGlyphDirty(state, glyphId)
     }),
 
@@ -531,14 +527,10 @@ export const buildPathActions = (set: ImmerSet) => ({
           continue
         }
 
-        const before = current(layer.paths)
-        const { paths } = offsetGlyphPaths(before, distance, options)
-        if (paths === before) {
+        if (!emboldenLayer(state, glyph, layer, distance, options)) {
           continue
         }
 
-        layer.paths = paths
-        recomputeGlyphSidebearings(layer)
         markGlyphDirty(state, glyphId)
         didOffset = true
       }
@@ -581,7 +573,7 @@ export const buildPathActions = (set: ImmerSet) => ({
         paths.some(isReversible)
           ? paths.map((path) =>
               isReversible(path)
-                ? { ...path, nodes: reverseNodes(path.nodes, path.closed) }
+                ? keepStroke(path, reverseNodes(path.nodes, path.closed))
                 : path
             )
           : null
@@ -598,13 +590,10 @@ export const buildPathActions = (set: ImmerSet) => ({
         editPath(paths, pathId, (path) => {
           const index = path.nodes.findIndex((node) => node.id === nodeId)
           return path.closed && index > 0 && !isHandleNode(path.nodes[index]!)
-            ? {
-                ...path,
-                nodes: [
-                  ...path.nodes.slice(index),
-                  ...path.nodes.slice(0, index),
-                ],
-              }
+            ? keepStroke(path, [
+                ...path.nodes.slice(index),
+                ...path.nodes.slice(0, index),
+              ])
             : null
         })
       )

@@ -119,3 +119,7 @@ export const getQuadraticControls = (
   }
   return fitCurves(cubic, MAX_CURVES, Infinity) ?? []
 }
+
+// With this many controls, however close that comes.
+export const splitIntoControls = (cubic: Cubic, count: number) =>
+  fitCurves(cubic, count, Infinity)!

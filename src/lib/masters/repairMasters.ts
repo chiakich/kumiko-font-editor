@@ -4,6 +4,7 @@ import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { writeContour, type Contour } from '@/lib/curves/contour'
 import { assignRows } from '@/lib/masters/assign'
 import { isFilledAlike } from '@/lib/masters/filledShape'
+import { keepStroke } from '@/lib/strokes/reshapeStroke'
 import {
   fitContour,
   haveMatchingPoints,
@@ -217,10 +218,13 @@ const alignContour = (
   // UFO files may begin with the handles that lead to the first point.
   const { nodes } = own[0]!
   const paths = met.contours.map((contour, master) =>
-    writeContour({
-      ...turn(contour),
-      path: { ...own[master]!, nodes },
-    })
+    keepStroke(
+      own[master]!,
+      writeContour({
+        ...turn(contour),
+        path: { ...own[master]!, nodes },
+      }).nodes
+    )
   )
   const settled = paths.map((path, master) =>
     isSamePath(path, own[master]!) ? own[master]! : path

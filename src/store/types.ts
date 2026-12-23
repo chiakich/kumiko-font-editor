@@ -7,6 +7,7 @@ import type {
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import type { PersistenceStatus } from '@/lib/project/persistenceStatus'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
+import type { Stroke } from '@/lib/strokes/stroke'
 import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import type {
   CurveCommand,
@@ -421,6 +422,19 @@ export interface GlobalState {
   ) => void
   updateGlyphMetrics: (glyphId: string, metrics: Partial<GlyphMetrics>) => void
   createPath: (glyphId: string, path: PathData) => void
+  // Tells the id of the new path, which is selected as well.
+  addStroke: (glyphId: string, stroke: Stroke) => string | null
+  updateStrokes: (
+    glyphId: string,
+    updates: Array<{ pathId: string; stroke: Stroke }>
+  ) => void
+  copyStrokes: (
+    glyphId: string,
+    layerId: string,
+    pathIds: string[],
+    ratios: Record<string, { x: number; y: number }>
+  ) => { changed: string[]; blocked: string[] }
+  releaseStrokes: (glyphId: string, pathIds: string[]) => void
   // Skips glyphs whose outlines are no longer the expected ones.
   replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => string[]
   replacePaths: (

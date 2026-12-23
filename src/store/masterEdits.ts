@@ -10,6 +10,7 @@ import {
   doPathsMatch,
   planMasterRepair,
 } from '@/lib/masters/repairMasters'
+import { getStroke } from '@/lib/strokes/stroke'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { markGlyphDirty } from '@/store/dirtyState'
 import type { GlobalState, MasterEdit } from '@/store/types'
@@ -41,6 +42,52 @@ const writePaths = (
   return layer
 }
 
+type ContourPairs = [own: PathData[], theirs: PathData[]]
+
+// Without the strokes, whose points are not drawn but follow from their centre
+// line in each master.
+const pairContours = (
+  own: PathData[],
+  theirs: PathData[]
+): ContourPairs | null => {
+  if (own.length !== theirs.length) return null
+  const isDrawn = own.map(
+    (path, index) => !getStroke(path) && !getStroke(theirs[index]!)
+  )
+  return [
+    own.filter((_, index) => isDrawn[index]),
+    theirs.filter((_, index) => isDrawn[index]),
+  ]
+}
+
+// Null when a stroke was changed too, which other masters cannot repeat.
+const listEditedContours = (
+  before: PathData[],
+  own: PathData[],
+  after: PathData[]
+) => {
+  const strokes = before.filter((path) => !own.includes(path))
+  return strokes.every((path) => after.includes(path))
+    ? after.filter((path) => !strokes.includes(path))
+    : null
+}
+
+const putStrokesBack = (
+  before: PathData[],
+  own: PathData[],
+  after: PathData[],
+  other: GlyphLayerData,
+  contours: PathData[]
+) => {
+  let next = 0
+  return after.map((path) => {
+    const index = before.indexOf(path)
+    return index >= 0 && !own.includes(path)
+      ? other.paths[index]!
+      : contours[next++]!
+  })
+}
+
 // The edit runs once for each master, so it must not change what it is given.
 export const editPaths = (
   state: GlobalState,
@@ -56,36 +103,54 @@ export const editPaths = (
     isOnlyHere || !getKeepsMastersAlike()
       ? []
       : listOtherMasters(fontData, glyph, layer)
-  const edited = { ...layer, paths: after }
-  const follow = (other: GlyphLayerData) => {
-    if (
-      !haveCompatiblePaths(layer, other) ||
-      !doPathsMatch(layer.paths, other.paths)
-    ) {
-      return null
-    }
-    const paths = followEdit(layer.paths, other.paths, (lent) =>
-      edit(lent, false)
-    )
-    const result = paths && { ...other, paths }
-    if (!result || !mustMatchShape) {
-      return result && haveCompatiblePaths(edited, result) ? paths : null
-    }
-    return alignPathsTo(edited, result)
+  const follow = (other: GlyphLayerData, [own, theirs]: ContourPairs) => {
+    const editedOwn = listEditedContours(layer.paths, own, after)
+    if (!editedOwn || !doPathsMatch(own, theirs)) return null
+    const paths = followEdit(own, theirs, (lent) => edit(lent, false))
+    if (!paths) return null
+    const edited = { ...layer, paths: editedOwn }
+    const result = { ...other, paths }
+    const aligned = mustMatchShape
+      ? alignPathsTo(edited, result)
+      : haveCompatiblePaths(edited, result)
+        ? paths
+        : null
+    return aligned && putStrokesBack(layer.paths, own, after, other, aligned)
   }
   const followed: MasterEdit['layers'] = []
   const missedIds: string[] = []
   for (const other of others) {
-    const paths = follow(other)
+    const pairs = pairContours(layer.paths, other.paths)
+    const [own, theirs] = pairs ?? []
+    const wereAlike =
+      own &&
+      theirs &&
+      haveCompatiblePaths({ ...layer, paths: own }, { ...other, paths: theirs })
+    const paths = wereAlike && follow(other, pairs!)
     if (paths) {
       followed.push({ id: other.id, before: other.paths, after: paths })
       recomputeGlyphSidebearings(writePaths(state, glyphId, other.id, paths))
-    } else if (haveCompatiblePaths(layer, other)) {
+    } else if (wereAlike) {
       // Masters that were unlike before are not news.
       missedIds.push(other.id)
     }
   }
-  if (others.length > 0) {
+  rememberMasterEdit(state, glyphId, others, followed, missedIds)
+  markGlyphDirty(state, glyphId)
+  return writePaths(state, glyphId, layer.id, after)
+}
+
+// For what is said about it, and to take it back.
+export const rememberMasterEdit = (
+  state: GlobalState,
+  glyphId: string,
+  others: GlyphLayerData[],
+  followed: MasterEdit['layers'],
+  missedIds: string[] = []
+) => {
+  const open = readOpenLayer(state, glyphId)
+  if (open && others.length > 0) {
+    const { glyph, layer } = open
     const last = original(state)!.masterEdit
     const earlier =
       last && isStillOpen(last, glyph) ? listUnchanged(last, glyph) : []
@@ -101,8 +166,6 @@ export const editPaths = (
       missedIds,
     }
   }
-  markGlyphDirty(state, glyphId)
-  return writePaths(state, glyphId, layer.id, after)
 }
 
 const isStillOpen = (edit: MasterEdit, glyph: GlyphData) =>

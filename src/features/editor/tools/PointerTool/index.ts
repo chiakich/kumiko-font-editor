@@ -38,7 +38,6 @@ import {
   getSnappedDelta,
 } from '@/features/editor/tools/PointerTool/snap'
 import {
-  buildSelectionTransformBounds,
   getTransformCursor,
   getTransformHandleAtPoint,
   getTransformScaleUpdate,
@@ -63,6 +62,13 @@ import {
   getGuideCursor,
 } from '@/features/editor/tools/PointerTool/guideDrag'
 import { commitMovedPoints } from '@/features/editor/tools/PointerTool/commit'
+import { StrokeEditing } from '@/features/editor/strokes/StrokeEditing'
+import { buildSelectionBox } from '@/features/editor/strokes/selectionBox'
+import {
+  findStrokeOfPoint,
+  getEditableStrokes,
+  selectWholeStrokes,
+} from '@/lib/strokes/shownStrokes'
 import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
 
 export class PointerTool extends BaseTool {
@@ -70,6 +76,12 @@ export class PointerTool extends BaseTool {
 
   private dragState: PointerDragState = createInitialPointerDragState()
   private strokeKeeping: StrokeKeepingDrag | null = null
+  private readonly strokeEditing = new StrokeEditing(
+    this.sceneModel,
+    this.sceneController,
+    this.canvasController,
+    (event) => this.localPoint(event)
+  )
   private draggedGlyph: PositionedGlyph | undefined
   private pointsAtStart = new Map<number, Point>()
   private doubleClickSelectionBase:
@@ -90,6 +102,15 @@ export class PointerTool extends BaseTool {
     }
 
     this.updateSelectionTransformBounds()
+    const strokeCursor = this.strokeEditing.getCursor(this.localPoint(event))
+    if (strokeCursor) {
+      this.sceneController.setHoverSelection(new Set())
+      this.sceneController.setHoverPathHit(undefined)
+      this.setCursor(strokeCursor)
+      this.canvasController.requestUpdate()
+      return
+    }
+
     const transformHandle = getTransformHandleAtPoint(
       this.localPoint(event),
       this.sceneModel.selectionTransformBounds,
@@ -181,6 +202,11 @@ export class PointerTool extends BaseTool {
       initialEvent.preventDefault()
       eventStream.done()
       const selectionBase = this.doubleClickSelectionBase
+      if (
+        this.strokeEditing.handleDoublePress(point, selectionBase?.selection)
+      ) {
+        return
+      }
       this.dragState = {
         ...createInitialPointerDragState(),
         anchorPoint: point,
@@ -207,6 +233,17 @@ export class PointerTool extends BaseTool {
         selection: new Set(this.sceneController.selection),
         selectedPathHit: this.sceneController.selectedPathHit,
       }
+    }
+
+    const isForStroke = await this.strokeEditing.handlePress({
+      eventStream,
+      point,
+      transformHandle,
+      isToggling: selectionMode === 'toggle',
+    })
+    if (isForStroke) {
+      this.updateSelectionTransformBounds()
+      return
     }
 
     const guide =
@@ -474,7 +511,7 @@ export class PointerTool extends BaseTool {
       if (this.dragState.pointToggleOnClick) {
         const nextSelection = new Set(this.dragState.initialSelection)
         if (this.dragState.pointToggleOnClick.remove) {
-          nextSelection.delete(this.dragState.pointToggleOnClick.selectionKey)
+          hit.selection.forEach((key) => nextSelection.delete(key))
         } else {
           nextSelection.add(this.dragState.pointToggleOnClick.selectionKey)
         }
@@ -549,7 +586,16 @@ export class PointerTool extends BaseTool {
     }
   }
 
+  private isStroke(hit: HitTestResult) {
+    return (
+      hit.type === 'point' &&
+      findStrokeOfPoint(getEditableStrokes(this.sceneModel), hit.pointIndex) !==
+        undefined
+    )
+  }
+
   private handleDoubleClick(hit: HitTestResult) {
+    if (this.isStroke(hit)) return
     if (
       (hit.type === 'point' || hit.type === 'handle') &&
       this.sceneModel.glyph?.glyph.path
@@ -910,7 +956,7 @@ export class PointerTool extends BaseTool {
     selectionMode: PointerSelectionMode = this.dragState.selectionMode
   ) {
     return applyPointerSelectionMode(
-      selection,
+      selectWholeStrokes(getEditableStrokes(this.sceneModel), selection),
       this.dragState.initialSelection,
       selectionMode
     )
@@ -931,8 +977,8 @@ export class PointerTool extends BaseTool {
     const selectedPointIndices = buildPointSelectionFromSelection(
       this.sceneController.selection
     )
-    this.sceneModel.selectionTransformBounds = buildSelectionTransformBounds(
-      path,
+    this.sceneModel.selectionTransformBounds = buildSelectionBox(
+      this.sceneModel,
       selectedPointIndices
     )
   }

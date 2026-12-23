@@ -1,4 +1,5 @@
-import { offsetGlyphPaths } from '@/lib/outlineOffset'
+import { emboldenAlike } from '@/lib/strokes/emboldenPaths'
+import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import type { FontSource, GlyphLayerData } from '@/domain'
 import { copyVerticalMetrics } from '@/lib/fontFormats/verticalMetrics'
 
@@ -25,16 +26,18 @@ export const buildEmptyMasterLayer = (
 })
 
 // A copy of a base master's layer with the outline offset by `distance` font
-// units (positive emboldens). cleanup is off so node ids stay stable and the new
-// master remains interpolation-compatible with the base.
+// units (positive emboldens). Node ids stay stable and the new master remains
+// interpolation-compatible with the base.
 export const buildCopiedMasterLayer = (
   source: FontSource,
   base: GlyphLayerData,
   distance: number
 ): GlyphLayerData => {
-  const { paths } = offsetGlyphPaths(structuredClone(base.paths), distance, {
-    cleanup: false,
-  })
+  const paths = emboldenAlike(
+    structuredClone(base.paths),
+    distance,
+    pickOutlineKind(base.paths)
+  )
   return {
     ...masterLayerBase(source),
     paths,
