@@ -4,8 +4,7 @@ export const sansStack =
   '"SF Pro Display", "SF Pro Text","Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans HK", "Segoe UI", system-ui, sans-serif'
 export const glyphStack =
   '"PingFang TC", "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans HK", "Noto Sans Symbols 2", "PUAExt", "Segoe UI Symbol", sans-serif'
-// Plangothic and Jigmo are used only if installed. The system font stays first
-// because its missing-character box is visible; the one of PingFang is blank.
+// System font first: PingFang draws a missing character as blank.
 export const extensionHanStack =
   '"SF Pro Display", "SF Pro Text", "Noto Sans TC", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans HK", "Segoe UI", system-ui, "PUAExt", "Plangothic P1", "Plangothic P2", "Jigmo", "Jigmo2", "Jigmo3", sans-serif'
 

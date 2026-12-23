@@ -34,7 +34,7 @@ const renderEmptyGlyph = (character: string) => {
   }
 }
 
-it('shows an extension character as large as any other, in the glyph fonts', () => {
+it('shows an extension character as large as any other, in the extension fonts', () => {
   const basic = renderEmptyGlyph('一')
   const extension = renderEmptyGlyph('\u{323B0}')
   expect(basic.size).toContain('6xl')
