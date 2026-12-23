@@ -5,7 +5,11 @@ import { parseXmlPlist, serializePlistValue } from '@/lib/fontFormats/ufoPlist'
 import { resolveHeadSha } from '@/lib/git/contentHead'
 import { GLYPH_COMMENTS_KEY } from '@/lib/glyph/glyphComments'
 import type { SyncConflictResolution } from '@/lib/github/sync/types'
-import { saveKumikoGlyphRecord } from '@/lib/project/kumikoProjectPersistence'
+import {
+  loadKumikoProjectRecord,
+  saveKumikoGlyphRecord,
+  saveKumikoProjectRecord,
+} from '@/lib/project/kumikoProjectPersistence'
 import { loadProjectDraft } from '@/lib/project/projectRepository'
 import { heads, resetRemote } from './fakeRemote'
 
@@ -298,6 +302,38 @@ it('keeps a revert in one master unsent when another one is pulled', async () =>
     ...BASE,
     [BOLD]: file(666),
   })
+})
+
+it('still sends a production name after a pull of the outline', async () => {
+  for (const isSent of [false, true]) {
+    resetRemote()
+    const id = `production-${isSent}`
+    const project = await setup(id, {}, BASE)
+    if (isSent) {
+      await project.setWidth('A', 'Light', 555)
+      await project.send()
+    }
+    const glyph = (await project.glyphs()).get('A')!
+    await saveKumikoGlyphRecord({
+      ...glyph,
+      production: 'A.prod',
+      syncDirty: 1,
+      updatedAt: glyph.updatedAt + 1,
+    })
+    await saveKumikoProjectRecord({
+      ...(await loadKumikoProjectRecord(id))!,
+      syncDirty: 1,
+    })
+    await pullChanged(
+      project,
+      { [LIGHT]: file(444, comment('theirs')) },
+      { [LIGHT]: 'keepLocal' }
+    )
+    expect(await isDirty(project)).toBe(true)
+    const sent = await project.filesAt(await project.send())
+    expect(sent['Light.ufo/lib.plist']).toContain('A.prod')
+    expect(sent['Bold.ufo/lib.plist']).toContain('A.prod')
+  }
 })
 
 it('keeps what was undone after upstream squashed it in', async () => {

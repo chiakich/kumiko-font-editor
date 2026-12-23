@@ -262,6 +262,7 @@ const runSequence = async (seed: number, steps: number) => {
   const random = createRandom(seed)
   const pick = <T>(list: readonly T[]) =>
     list[Math.floor(random() * list.length)]
+  const pickPath = () => (random() < 0.6 ? PATHS[0] : pick(PATHS))
   const log: string[] = []
   let tick = 0
   const now = () =>
@@ -271,16 +272,23 @@ const runSequence = async (seed: number, steps: number) => {
     return { id: `${by}-${tick / 1000}`, text: `text ${tick}`, created }
   }
 
-  const change = (state: State, path: string, by: string): State => {
+  const change = (
+    state: State,
+    path: string,
+    by: string,
+    isWidth = false
+  ): State => {
     const { width, comments } = state[path]
     const next = (file: Partial<FileState>) => ({
       ...state,
       [path]: { width, comments, ...file },
     })
     const comment = pick(comments)
-    const action = comment
-      ? pick(['width', 'add', 'text', 'done', 'reply', 'unreply', 'delete'])
-      : pick(['width', 'add'])
+    const action = isWidth
+      ? 'width'
+      : comment
+        ? pick(['width', 'add', 'text', 'done', 'reply', 'unreply', 'delete'])
+        : pick(['width', 'add'])
     const put = (fields: Partial<Comment>) =>
       next({
         comments: comments.map((item) =>
@@ -445,23 +453,42 @@ const runSequence = async (seed: number, steps: number) => {
     remote = state
   }
 
+  // Steps that only matter together would hardly ever follow each other.
+  const plans = [
+    ['local width', 'upstream width', 'local', 'upstream', 'pull'],
+    ['local width', 'send', 'revert', 'upstream', 'pull'],
+    ['local', 'send', 'squash', 'upstream', 'local', 'pull'],
+  ]
+  const planned: string[] = []
+  let place = PATHS[0]
   for (let step = 0; step < steps; step += 1) {
-    const action = pick([
-      ...['local', 'local', 'local', 'revert', 'send', 'send'],
-      ...['upstream', 'upstream', 'upstream', 'pull', 'pull', 'merge'],
-    ])
+    if (planned.length === 0) {
+      place = pickPath()
+      if (random() < 0.2) planned.push(...pick(plans))
+    }
+    const path = random() < 0.7 ? place : pick(PATHS)
+    const action =
+      planned.shift() ??
+      pick([
+        ...['local', 'local', 'local', 'revert', 'send', 'send'],
+        ...['upstream', 'upstream', 'upstream', 'pull', 'pull'],
+        pick(['merge', 'squash']),
+      ])
     log.push(action)
     const upstreamSha = heads.get('owner/repo:main')!
     switch (action) {
-      case 'local': {
+      case 'local':
+      case 'local width': {
         const state = await readProject()
-        await saveProject(state, change(state, pick(PATHS), 'local'))
+        await saveProject(
+          state,
+          change(state, path, 'local', action === 'local width')
+        )
         await check(false)
         break
       }
       case 'revert': {
         const state = await readProject()
-        const path = pick(PATHS)
         await saveProject(state, { ...state, [path]: base[path] })
         await check(false)
         break
@@ -475,15 +502,17 @@ const runSequence = async (seed: number, steps: number) => {
         break
       }
       case 'upstream':
-        await commitRemote(change(remote, pick(PATHS), 'upstream'), [
-          upstreamSha,
-        ])
+      case 'upstream width':
+        await commitRemote(
+          change(remote, path, 'upstream', action === 'upstream width'),
+          [upstreamSha]
+        )
         break
-      case 'merge': {
+      case 'merge':
+      case 'squash': {
         const headSha = (await resolveHeadSha(worktree)) ?? project.base
         const head = await headState()
-        const isSquashed = random() < 0.5
-        log[log.length - 1] = isSquashed ? 'squash' : 'merge'
+        const isSquashed = action === 'squash'
         await commitRemote(
           expectMerge(
             base,
@@ -505,6 +534,8 @@ const runSequence = async (seed: number, steps: number) => {
           ])
         )
         const head = await headState()
+        const before = await readProject()
+        let isEditedBetween = false
         const pullWith = async (chosen: typeof resolutions) => {
           log[log.length - 1] += ` ${JSON.stringify(chosen)}`
           const state = await readProject()
@@ -521,23 +552,55 @@ const runSequence = async (seed: number, steps: number) => {
         )
         if (random() < 0.5 && !(await pullWith(some))) {
           if (random() < 0.5) {
+            isEditedBetween = true
             const state = await readProject()
-            await saveProject(state, change(state, pick(PATHS), 'local'))
+            await saveProject(state, change(state, pickPath(), 'local'))
           }
           log.push('again')
           await pullWith(resolutions)
         } else {
           await pullWith(resolutions)
         }
+        const former = sorted(base)
         base = remote
         await check(true)
+        // Where the project took what upstream changed, what it had sent before
+        // is not left in the commit to be undone by the next send.
+        const [local, committed, upstream] = [
+          await readProject(),
+          await headState(),
+          remote,
+        ].map(sorted)
+        for (const path of PATHS) {
+          if (
+            !isEditedBetween &&
+            isEqual(sorted(before)[path], sorted(head)[path])
+          ) {
+            expect(local[path], `${path} unsent, ${log.join(', ')}`).toEqual(
+              committed[path]
+            )
+          }
+          if (
+            isEqual(former[path], upstream[path]) ||
+            !isEqual(local[path], upstream[path])
+          ) {
+            continue
+          }
+          expect(committed[path], `${path}, ${log.join(', ')}`).toEqual(
+            upstream[path]
+          )
+        }
       }
     }
   }
 }
 
+// 15, 31 and 32 find mistakes that few others do: with what upstream squashed in
+// and with a revert in another master.
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 31, 32]
+
 it('agrees with itself whatever both sides do', async () => {
-  for (let seed = 1; seed <= 12; seed += 1) {
+  for (const seed of SEEDS) {
     await runSequence(seed, 20)
   }
 }, 60_000)

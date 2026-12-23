@@ -87,6 +87,9 @@ export interface LocalChanges {
   glyphIdByPath: Map<string, string>
   // Those that hold a substitute of the glyph and not the glyph itself.
   substitutePaths: Set<string>
+  // Unsent glyphs with a change that no .glif of theirs shows: the limits of a
+  // bracket layer are in the designspace, production names in the lib.
+  glyphIdsChangedElsewhere: Set<string>
   // What was read, so a later edit is not mistaken for what was sent.
   glyphRevisions: Map<string, number>
   projectRevision: string | null
@@ -688,6 +691,7 @@ export const collectLocalChanges = async (input: {
 
   const namesInHead = new Set<string>()
   let isNameHeldBack = false
+  const glyphIdsChangedElsewhere = new Set(manifest.substitutes.changedGlyphIds)
   let imported: Record<string, unknown> | null = null
   for (const ufo of manifest.ufos) {
     const ufoDir = ufo.metadata.relativePath
@@ -820,6 +824,9 @@ export const collectLocalChanges = async (input: {
       } else {
         nextNames[name] = localNames[name]
       }
+      if (dirtyGlyphIds.has(name) && nextNames[name] !== beforeNames[name]) {
+        glyphIdsChangedElsewhere.add(name)
+      }
     }
 
     const { value } = mergeUfoLib(
@@ -867,6 +874,7 @@ export const collectLocalChanges = async (input: {
     excludedGlyphIds: [...heldBackNames],
     glyphIdByPath,
     substitutePaths,
+    glyphIdsChangedElsewhere,
     glyphRevisions,
     projectRevision: storedProject ? projectRevisionOf(storedProject) : null,
     sentMasters: {

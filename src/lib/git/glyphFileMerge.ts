@@ -57,12 +57,19 @@ const mergeUnread = (base: unknown[], ours: unknown[], theirs: unknown[]) => {
   ]
 }
 
+// As a file holds them, or undefined where there are none.
+const toStoredList = (comments: GlyphComment[] = [], unread: unknown[] = []) =>
+  putStoredComments(
+    unread.length > 0 ? { [GLYPH_COMMENTS_KEY]: unread } : null,
+    comments,
+    ''
+  )?.[GLYPH_COMMENTS_KEY] as unknown[] | undefined
+
 export interface MergedGlyphFile {
   // Whose drawing is kept, or null where both sides changed it.
   drawing: 'ours' | 'theirs' | null
-  // Nothing of ours is in it.
-  isTheirs: boolean
-  // As a file holds them, or undefined where none are left.
+  // Nothing of ours is in what this drawing makes of it.
+  isTheirs: (drawing: 'ours' | 'theirs') => boolean
   storedComments: unknown[] | undefined
   textFor: (
     drawing: 'ours' | 'theirs',
@@ -80,9 +87,7 @@ export const mergeGlyphFiles = (texts: {
   theirs: string
 }): MergedGlyphFile | null => {
   if (
-    ![texts.base, texts.ours, texts.theirs].some((text) =>
-      text?.includes(GLYPH_COMMENTS_KEY)
-    )
+    !Object.values(texts).some((text) => text?.includes(GLYPH_COMMENTS_KEY))
   ) {
     return null
   }
@@ -122,28 +127,21 @@ export const mergeGlyphFiles = (texts: {
     ours.unread,
     theirs.unread
   )
-  const withComments = (lib: Record<string, unknown> | null) =>
-    putStoredComments(
-      lib,
-      mergeComments(
-        sent
-          ? shareComments(base?.comments, sent.comments, theirs.comments)
-          : base?.comments,
-        ours.comments,
-        theirs.comments
-      ),
-      ''
-    )
-  const storedComments = withComments(
-    unread.length > 0 ? { [GLYPH_COMMENTS_KEY]: unread } : null
-  )?.[GLYPH_COMMENTS_KEY] as unknown[] | undefined
+  const comments = mergeComments(
+    sent
+      ? shareComments(base?.comments, sent.comments, theirs.comments)
+      : base?.comments,
+    ours.comments,
+    theirs.comments
+  )
+  const storedComments = toStoredList(comments, unread)
 
   return {
     drawing,
-    isTheirs:
-      drawing === 'theirs' &&
+    isTheirs: (side) =>
+      side === 'theirs' &&
       canonicalJson(storedComments ?? null) ===
-        canonicalJson(theirs.record.lib?.[GLYPH_COMMENTS_KEY] ?? null),
+        canonicalJson(toStoredList(theirs.comments, theirs.unread) ?? null),
     storedComments,
     textFor: (side, style) => {
       const { record, text } = files[side]
@@ -157,7 +155,7 @@ export const mergeGlyphFiles = (texts: {
       const lib = { ...rest }
       if (unread.length > 0) lib[GLYPH_COMMENTS_KEY] = unread
       else delete lib[GLYPH_COMMENTS_KEY]
-      const merged = withComments(lib)
+      const merged = putStoredComments(lib, comments, '')
       return serializeGlifRecord(
         {
           ...record,
@@ -184,8 +182,7 @@ export const isSameGlyphFile = (a: string, b: string) => {
   try {
     const [left, right] = [a, b].map((text) => {
       const { drawing, comments, unread } = readGlyphFile(text)
-      const stored = putStoredComments(null, comments ?? [], '')
-      return canonicalJson([drawing, stored, unread])
+      return canonicalJson([drawing, toStoredList(comments, unread) ?? null])
     })
     return left === right
   } catch {

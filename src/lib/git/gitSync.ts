@@ -33,11 +33,9 @@ import {
   projectRevisionOf,
   refreshSubstitutes,
   completeFromHead,
-  readPlistDict,
   readText,
 } from '@/lib/git/localChanges'
-import { asPlistDict } from '@/lib/git/derivedPlistMerge'
-import { isSameGlyphFile } from '@/lib/git/glyphFileMerge'
+import { isSameGlyphFile, pickDrawing } from '@/lib/git/glyphFileMerge'
 import {
   commentDirsOf,
   compareWithRemote,
@@ -591,13 +589,14 @@ export const applyGitRemoteChanges = async (input: {
   })
 
   // lib.plist merges key by key, so canonical takes the merged file rather than
-  // the remote's: the remote does not know about unsent glyphs.
+  // the remote's: the remote does not know about unsent glyphs. A pulled glyph
+  // reads its production name here even if the file itself is not pulled.
   for (const ufo of remoteUfos) {
     const path = `${ufo.relativePath}/lib.plist`
     const entry = comparison.entries.find((item) => item.path === path)
     if (
       !entry ||
-      (entry.status !== 'remoteModified' && entry.status !== 'conflict')
+      !['remoteModified', 'localModified', 'conflict'].includes(entry.status)
     ) {
       continue
     }
@@ -614,16 +613,18 @@ export const applyGitRemoteChanges = async (input: {
   }
 
   // Also those that are back to what upstream has, but not to what was sent.
-  const unsentGlyphIds = new Set(
-    comparison.entries.flatMap(({ entity, path }) =>
+  const unsentGlyphIds = new Set([
+    ...comparison.local.glyphIdsChangedElsewhere,
+    ...comparison.entries.flatMap(({ entity, path }) =>
       entity.kind === 'glyph' && comparison.local.oids.has(path)
         ? [entity.name]
         : []
-    )
-  )
+    ),
+  ])
 
   // Comments merge one by one, whichever drawing is kept.
   const mergedComments = new Map<string, unknown[] | undefined>()
+  const mergedPaths = new Set<string>()
   const commentDirs = commentDirsOf(comparison.project)
   const blobCache = {}
   for (const entry of comparison.entries) {
@@ -641,7 +642,11 @@ export const applyGitRemoteChanges = async (input: {
       },
       blobCache
     )
-    if (merged) mergedComments.set(entry.path, merged.storedComments)
+    if (!merged) continue
+    mergedComments.set(entry.path, merged.storedComments)
+    const drawing =
+      entry.keptDrawing ?? pickDrawing(merged, resolutions[entry.path])
+    if (!merged.isTheirs(drawing)) mergedPaths.add(entry.path)
   }
 
   const readFormerUfos = (oids: ReadonlyMap<string, string>) =>
@@ -710,6 +715,7 @@ export const applyGitRemoteChanges = async (input: {
       worktree,
       comparison,
       resolutions,
+      mergedPaths,
       message: `Merge ${input.report.target.ref}`,
       author: DEFAULT_COMMIT_AUTHOR,
     })
@@ -767,24 +773,8 @@ const unflagSettledGlyphs = async (
     ])
     return isSameGlyphFile(ours, committed)
   }
-  const changedGlyphIds = new Set<string>()
+  const changedGlyphIds = new Set(changes.glyphIdsChangedElsewhere)
   for (const [path, oid] of changes.oids) {
-    if (/\/(lib|contents)\.plist$/.test(path)) {
-      const [ours, committed] = (
-        await Promise.all([
-          readPlistDict(worktree, oid ?? undefined),
-          readPlistDict(worktree, headOids.get(path)),
-        ])
-      ).map((dict) =>
-        path.endsWith('/lib.plist')
-          ? asPlistDict(dict['public.postscriptNames'])
-          : dict
-      )
-      for (const name of Object.keys({ ...ours, ...committed })) {
-        if (ours[name] !== committed[name]) changedGlyphIds.add(name)
-      }
-      continue
-    }
     const glyphId = changes.glyphIdByPath.get(path)
     if (
       glyphId &&

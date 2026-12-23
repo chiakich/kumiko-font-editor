@@ -167,6 +167,7 @@ const NO_CHANGES: LocalChanges = {
   isProjectHeldBack: false,
   glyphIdByPath: new Map(),
   substitutePaths: new Set(),
+  glyphIdsChangedElsewhere: new Set(),
   glyphRevisions: new Map(),
   projectRevision: null,
   sentMasters: { ufos: [], removedUfoIds: [] },
@@ -324,9 +325,11 @@ export const compareWithRemote = async (input: {
         { base: baseOid, sent: headOid, ours: localOid, theirs: remoteOid },
         blobCache
       )
-      if (merged?.drawing && (status === 'conflict' || !merged.isTheirs)) {
+      if (merged?.drawing) {
         status = 'remoteModified'
-        keptDrawing = merged.drawing
+        keptDrawing = merged.isTheirs(merged.drawing)
+          ? undefined
+          : merged.drawing
       }
     } else if (
       (status === 'localModified' || status === 'localDeleted') &&
@@ -454,6 +457,8 @@ export const createIncorporatedCommit = async (input: {
   worktree: GitWorktree
   comparison: RemoteComparison
   resolutions: Record<string, SyncConflictResolution>
+  // Files that the project holds a merge of. It took the others as they are.
+  mergedPaths?: ReadonlySet<string>
   message: string
   author: { name: string; email: string }
 }): Promise<string> => {
@@ -486,7 +491,6 @@ export const createIncorporatedCommit = async (input: {
   )
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
-  const commentDirs = commentDirsOf(project)
   const blobCache = {}
   const textStyleOf = (path: string) =>
     project
@@ -543,23 +547,13 @@ export const createIncorporatedCommit = async (input: {
       )
       continue
     }
-    // Anywhere else the project took the remote file as it is.
-    const entry = entryByPath.get(path)
-    const merged =
-      entry &&
-      (entry.keptDrawing || resolutions[path]) &&
-      holdsComments(commentDirs, entry)
-        ? await mergeGlyphBlobs(
-            worktree,
-            {
-              base: baseOid,
-              sent: headOid,
-              ours: headOid,
-              theirs: remoteOid,
-            },
-            blobCache
-          )
-        : null
+    const merged = input.mergedPaths?.has(path)
+      ? await mergeGlyphBlobs(
+          worktree,
+          { base: baseOid, sent: headOid, ours: headOid, theirs: remoteOid },
+          blobCache
+        )
+      : null
     if (merged) {
       changes.set(
         path,

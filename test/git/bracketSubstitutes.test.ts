@@ -682,6 +682,51 @@ describe('files of substitutes', () => {
     ])
   })
 
+  it.each(['Light', 'Bold', 'both'])(
+    'are still sent when a pull changes the outline (%s)',
+    async (changed) => {
+      // Written the way Kumiko does, so that only a change is one.
+      const inOneStyle = (text: string) =>
+        text.replace(
+          "<?xml version='1.0' encoding='UTF-8'?>",
+          '<?xml version="1.0" encoding="UTF-8"?>'
+        )
+      const project = await setup(
+        `limits ${changed}`,
+        {},
+        Object.fromEntries(
+          Object.entries(ONE).map(([path, text]) => [path, inOneStyle(text)])
+        )
+      )
+      if (changed === 'both') {
+        await project.setWidth('A', 'Light', 555)
+        await project.send()
+      }
+      await saveEdited(project, (glyph) => {
+        for (const layer of Object.values(glyph.layers)) {
+          if (layer.type === 'bracket') {
+            layer.bracketAxisRules = { Weight: { min: 650 } }
+          }
+        }
+      })
+      const path = `${changed === 'Bold' ? 'Bold' : 'Light'}.ufo/glyphs/A.glif`
+      heads.set(
+        'owner/repo:main',
+        await project.commit({ [path]: glif('A', 444) }, project.base)
+      )
+      await project.pull({ [path]: 'keepLocal' })
+      const { layers, syncDirty } = (await project.glyphs()).get('A')!
+      expect(syncDirty).toBe(1)
+      expect([layers.Light, layers.Bold].map((l) => l!.metrics.width)).toEqual(
+        { Light: [444, 600], Bold: [500, 444], both: [555, 600] }[changed]
+      )
+      const sent = await sendFiles(project)
+      expect(sent['Font.designspace']).toContain('minimum="650"')
+      expectComplete(sent)
+      expect((await project.glyphs()).get('A')!.syncDirty).toBe(0)
+    }
+  )
+
   it.each([true, false])(
     'follow a switch of branches (all glyphs read: %s)',
     async (isFull) => {
