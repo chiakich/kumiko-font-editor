@@ -13,6 +13,7 @@ import {
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 import type { GlyphData, GlyphLayerData, KumikoColor } from '@/domain'
 import { useStore, type WorkspaceView } from '@/store'
+import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import { PageSearch } from 'iconoir-react'
 
@@ -58,6 +59,7 @@ export function GlyphSummaryCard({
     >
       <Stack gap={2}>
         <Text
+          fontFamily={getCharacterFont(character ?? '')}
           fontWeight="900"
           color="foreground"
           fontSize="3xl"

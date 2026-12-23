@@ -1,4 +1,5 @@
 import { Box, HStack, Stack, Text } from '@chakra-ui/react'
+import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import {
   barcodeForHash,
@@ -132,7 +133,12 @@ function ReceiptRow({
           )}
         </Box>
         {line.char ? (
-          <Text fontFamily="glyph" fontSize="15px" width="19px" flexShrink={0}>
+          <Text
+            fontFamily={getCharacterFont(line.char, 'glyph')}
+            fontSize="15px"
+            width="19px"
+            flexShrink={0}
+          >
             {line.char}
           </Text>
         ) : (

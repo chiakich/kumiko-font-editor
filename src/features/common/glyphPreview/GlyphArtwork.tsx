@@ -11,6 +11,7 @@ import {
   buildGlyphPreviewData,
   getGlyphDisplayCharacter,
 } from '@/lib/glyph/glyphOverview'
+import { getCharacterFont } from '@/design/typography'
 import { useStore } from '@/store'
 
 type FindGlyph = (glyphId: string) => GlyphData | undefined
@@ -91,10 +92,17 @@ export const GlyphArtwork = memo(function GlyphArtwork({
   if (preview?.shapes.length) {
     return <GlyphPreviewArtwork glyph={glyph} preview={preview} />
   }
+  const character = getGlyphDisplayCharacter(glyph) ?? ''
   return (
     <Flex w="100%" h="100%" align="center" justify="center" overflow="hidden">
-      <Text color="haze" fontWeight="900" lineHeight={1} lineClamp={1}>
-        {getGlyphDisplayCharacter(glyph) ?? ''}
+      <Text
+        color="haze"
+        fontFamily={getCharacterFont(character)}
+        fontWeight="900"
+        lineHeight={1}
+        lineClamp={1}
+      >
+        {character}
       </Text>
     </Flex>
   )

@@ -6,6 +6,7 @@ import {
 } from '@/sceneView/SceneView'
 import type { Point, PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
 import type { CanvasController } from '@/sceneView/CanvasController'
+import { extensionHanStack, isExtensionHan } from '@/design/typography'
 
 function strokeLine(
   context: CanvasRenderingContext2D,
@@ -114,8 +115,11 @@ registerVisualizationLayerDefinition({
     const context = canvasController.context
     const { displayCharacter: text } = positionedGlyph
     const width = positionedGlyph.glyph.xAdvance
+    const family = isExtensionHan(text)
+      ? extensionHanStack
+      : 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     const setSize = (size: number) => {
-      context.font = `${size}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
+      context.font = `${size}px ${family}`
     }
     context.save()
     context.scale(1, -1)

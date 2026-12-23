@@ -1,3 +1,4 @@
+import { extensionHanStack, isExtensionHan } from '@/design/typography'
 import { chakra, Text } from '@chakra-ui/react'
 import { useMemo } from 'react'
 import type { ProofGlyph, ProofRun } from '@/lib/qualityCheck/qualityProof'
@@ -46,6 +47,9 @@ function ProofGlyphShape({
           x={glyph.advance * 0.41}
           y={460}
           textAnchor="middle"
+          fontFamily={
+            isExtensionHan(glyph.character) ? extensionHanStack : undefined
+          }
           fontSize={360}
           fill="currentColor"
           opacity={0.42}

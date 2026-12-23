@@ -1,6 +1,7 @@
 import { Box, Button, Flex, HStack } from '@chakra-ui/react'
 import { NavArrowLeft, NavArrowRight } from 'iconoir-react'
 import { memo } from 'react'
+import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { AVAILABLE_TOOLS } from '@/features/editor/canvas/workspace/types'
@@ -63,6 +64,7 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
         top={4}
         left={4}
         aria-label={t('editor.previousGlyph')}
+        fontFamily={getCharacterFont(previousGlyphLabel ?? '')}
         size="sm"
         variant="outline"
         bg="card"
@@ -78,6 +80,7 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
         top={4}
         right={4}
         aria-label={t('editor.nextGlyph')}
+        fontFamily={getCharacterFont(nextGlyphLabel ?? '')}
         size="sm"
         variant="outline"
         bg="card"
