@@ -25,19 +25,20 @@ export const findNewGuidePlace = ({
   guides: GuidelinePlace[]
   gap: number
 }): GuidelinePlace => {
-  const shared = {
-    xMin: Math.max(body.xMin, view.xMin),
-    yMin: Math.max(body.yMin, view.yMin),
-    xMax: Math.min(body.xMax, view.xMax),
-    yMax: Math.min(body.yMax, view.yMax),
+  // Out of view, the glyph is still where the guide belongs.
+  const middle = (min: number, max: number, from: number, to: number) => {
+    const [start, end] = [Math.max(min, from), Math.min(max, to)]
+    return start < end ? (start + end) / 2 : (min + max) / 2
   }
-  const isVisible = shared.xMin < shared.xMax && shared.yMin < shared.yMax
-  const area = isVisible ? shared : view
+  const centre = {
+    x: middle(body.xMin, body.xMax, view.xMin, view.xMax),
+    y: middle(body.yMin, body.yMax, view.yMin, view.yMax),
+  }
   const { across } = getGuidelineVectors(angle)
   const step = Math.max(1, Math.round(gap))
   const placeAt = (offset: number) => ({
-    x: Math.round((area.xMin + area.xMax) / 2 + across.x * offset),
-    y: Math.round((area.yMin + area.yMax) / 2 + across.y * offset),
+    x: Math.round(centre.x + across.x * offset),
+    y: Math.round(centre.y + across.y * offset),
     angle,
   })
   const isFree = (place: GuidelinePlace) =>

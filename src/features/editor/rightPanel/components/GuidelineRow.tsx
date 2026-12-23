@@ -76,7 +76,8 @@ function GuidelineField({
           }
         }}
         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter') {
             event.currentTarget.blur()
           } else if (event.key === 'Escape') {
             draft.current = null

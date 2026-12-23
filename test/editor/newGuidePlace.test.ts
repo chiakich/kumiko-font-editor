@@ -22,7 +22,7 @@ it('uses what is visible of the glyph, in whole units', () => {
   const view = { xMin: 810.3, yMin: 700, xMax: 1200, yMax: 791.7 }
   expect(find({ view, gap: 2.2 })).toEqual({ x: 905, y: 746, angle: 0 })
   const beside = { xMin: 2000, yMin: 0, xMax: 2100, yMax: 100 }
-  expect(find({ view: beside })).toMatchObject({ x: 2050, y: 50 })
+  expect(find({ view: beside })).toMatchObject({ x: 500, y: 50 })
 })
 
 it('goes beside guides of the same direction', () => {
