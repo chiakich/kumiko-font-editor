@@ -97,7 +97,7 @@ export function OverviewRightPanel({
         {hasMultiSelection ? (
           <>
             <SelectedGlyphsCard
-              selectedGlyphCount={selectedGlyphIds.length}
+              selectedGlyphIds={selectedGlyphIds}
               onDeleteGlyphs={onDeleteSelectedGlyphs}
               onEnterEditor={handleEnterSelectedGlyphs}
               onOpenQualityCheck={handleOpenSelectedQualityCheck}

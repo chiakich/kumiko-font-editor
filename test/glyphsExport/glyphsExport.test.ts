@@ -356,7 +356,10 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
           leftMetricsKey: 'H',
           rightMetricsKey: 'O',
           color: GLYPHS_LABEL_COLORS[7],
-          customData: { reviewed: 1 },
+          customData: {
+            reviewed: 1,
+            'com.kumiko.needsReview': { M1: 'hash' },
+          },
           sourceData: { glyphs: { fields: { script: 'latin' } } },
           layers: {
             M1: {
@@ -431,6 +434,7 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
     expect(text).toContain('color = 7')
     expect(text).toContain('userData = {')
     expect(text).toContain('reviewed = 1')
+    expect(text).not.toContain('needsReview')
     expect(text).toContain('locked = 1')
     expect(text).toContain('visible = 0')
     expect(text).toContain('layerFlag = 1')

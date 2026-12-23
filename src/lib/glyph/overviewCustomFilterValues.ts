@@ -1,3 +1,4 @@
+import { needsReview, withoutReviewMark } from '@/lib/glyph/glyphReview'
 import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
 import { getGlyphComponentGlyphIds } from '@/domain/glyphGeometryState'
 import {
@@ -131,7 +132,7 @@ const hasSpecialLayers = (glyph: GlyphData) =>
   )
 
 const hasCustomGlyphInfo = (glyph: GlyphData) =>
-  hasRecordEntries(glyph.customData) ||
+  hasRecordEntries(withoutReviewMark(glyph)) ||
   hasRecordEntries(getSourceFields(glyph.sourceData))
 
 const hasAutoAlignedComponent = (glyph: GlyphData) =>
@@ -209,6 +210,8 @@ export const getOverviewCustomFilterRuleValues = (
       return [booleanString(hasAutoAlignedComponent(glyph))]
     case 'hasMetricsKeys':
       return [booleanString(hasMetricsKeys(glyph))]
+    case 'needsReview':
+      return [booleanString(needsReview(glyph))]
     case 'hasColorLabel':
       return [booleanString(Boolean(glyph.color))]
     case 'colorLabel':

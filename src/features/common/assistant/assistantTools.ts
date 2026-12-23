@@ -1,16 +1,28 @@
-import { getGlyphLayer, type FontData, type GlyphData } from '@/domain'
 import {
-  getGlyphComponentGlyphIds,
-  isGlyphGeometryLoaded,
-} from '@/domain/glyphGeometryState'
+  getGlyphLayer,
+  type FontData,
+  type GlyphData,
+  type PathData,
+} from '@/domain'
+import {
+  asText,
+  findCharacter,
+  findGlyph,
+  getLookup,
+  getProject,
+  loadGlyphs,
+  type Arguments,
+  type AssistantResult,
+} from '@/features/common/assistant/assistantProject'
+import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
+import {
+  draftGlyphs,
+  saveGlyphs,
+} from '@/features/common/assistant/glyphDrafts'
 import { drawGlyphSheet } from '@/features/common/assistant/drawGlyphSheet'
 import { requestQualityAnalysis } from '@/features/common/qualityCheck/hooks/useQualityAnalysis'
 import { loadQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
-import {
-  buildGlyphLookupMap,
-  computeCharsetCoverage,
-  findGlyphByPackageName,
-} from '@/lib/charsetCoverage'
+import { computeCharsetCoverage } from '@/lib/charsetCoverage'
 import {
   getFontVerticalBox,
   getPathsBounds,
@@ -28,10 +40,11 @@ import {
   buildGlyphPreviewData,
   buildPathSvg,
 } from '@/lib/glyph/glyphPreviewData'
-import { getGlyphUnicodeChar, getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
+import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import { needsReview } from '@/lib/glyph/glyphReview'
 import { getGlyphNameInfoMap } from '@/lib/glyph/glyphNameInfo'
+import { cutPartFromCharacter } from '@/lib/components/partReplacement'
 import { getGlyphwikiComposition } from '@/lib/glyph/glyphwikiComposition'
-import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { unicodeHexToCharacter } from '@/lib/project/unicode'
 import { isHanGlyph } from '@/lib/qualityCheck/hanClassification'
 import { withoutDismissed } from '@/lib/qualityCheck/qualityDismissals'
@@ -40,65 +53,8 @@ import {
   type RadarGlyphEvaluation,
 } from '@/lib/qualityCheck/qualityRadar'
 import { buildRadarAdvice } from '@/lib/qualityCheck/radarAdvice'
-import { useStore } from '@/store'
-
-type Arguments = Record<string, unknown>
-
-export interface AssistantResult {
-  content: Array<
-    | { type: 'text'; text: string }
-    | { type: 'image'; data: string; mimeType: string }
-  >
-  isError?: boolean
-}
 
 const MAX_TEXT_LENGTH = 5000
-
-const asText = (value: unknown): AssistantResult['content'][number] => ({
-  type: 'text',
-  text: typeof value === 'string' ? value : JSON.stringify(value),
-})
-
-const getProject = () => {
-  const state = useStore.getState()
-  const { fontData, projectId } = state
-  if (!fontData || !projectId) {
-    throw new Error(
-      'No font project is open in Kumiko. Ask the user to open one.'
-    )
-  }
-  return { ...state, fontData, projectId }
-}
-
-const lookups = new WeakMap<FontData['glyphs'], Map<string, GlyphData>>()
-const getLookup = ({ glyphs }: FontData) => {
-  const known = lookups.get(glyphs) ?? buildGlyphLookupMap(glyphs)
-  lookups.set(glyphs, known)
-  return known
-}
-
-const characterMaps = new WeakMap<FontData['glyphs'], Map<string, GlyphData>>()
-const findCharacter = ({ glyphs }: FontData, character: string) => {
-  let characters = characterMaps.get(glyphs)
-  if (!characters) {
-    characters = new Map()
-    for (const glyph of Object.values(glyphs)) {
-      for (const unicode of getGlyphUnicodes(glyph)) {
-        const encoded = unicodeHexToCharacter(unicode)
-        if (encoded && !characters.has(encoded)) {
-          characters.set(encoded, glyph)
-        }
-      }
-    }
-    characterMaps.set(glyphs, characters)
-  }
-  return characters.get(character)
-}
-
-const findGlyph = (fontData: FontData, name: string) =>
-  ([...name].length === 1 ? findCharacter(fontData, name) : undefined) ??
-  fontData.glyphs[name] ??
-  findGlyphByPackageName(getLookup(fontData), name)
 
 const requireGlyph = (fontData: FontData, name: unknown) => {
   const glyph = findGlyph(fontData, String(name))
@@ -136,41 +92,6 @@ const getCount = (value: unknown, fallback: number, maximum: number) =>
   Number.isInteger(value)
     ? Math.min(Math.max(value as number, 0), maximum)
     : fallback
-
-// With outlines, also of components, whether or not they are in memory. What
-// is in memory may be newer than what is saved.
-const loadGlyphs = async (glyphIds: string[]) => {
-  const { fontData, projectId } = getProject()
-  const glyphs: Record<string, GlyphData> = {}
-  const unloadedIds = new Set<string>()
-  const visit = (id: string) => {
-    const glyph = fontData.glyphs[id]
-    if (!glyph || glyphs[id] || unloadedIds.has(id)) return
-    if (isGlyphGeometryLoaded(glyph)) {
-      glyphs[id] = glyph
-    } else {
-      unloadedIds.add(id)
-    }
-    // The list of a glyph in memory is as old as its last save.
-    getGlyphComponentGlyphIds(
-      isGlyphGeometryLoaded(glyph)
-        ? { ...glyph, componentGlyphIds: undefined }
-        : glyph
-    ).forEach(visit)
-  }
-  glyphIds.forEach(visit)
-  if (unloadedIds.size > 0) {
-    const saved = await loadProjectGlyphGeometryClosure(
-      projectId,
-      [...unloadedIds],
-      { loadedGlyphIds: Object.keys(glyphs) }
-    )
-    for (const glyph of saved) {
-      glyphs[glyph.id] = glyph
-    }
-  }
-  return glyphs
-}
 
 const describeProject = () => {
   const {
@@ -213,6 +134,7 @@ const describeProject = () => {
       ({ id, name, location }) => ({ id, name, location })
     ),
     activeMaster: activeMasterId ?? undefined,
+    mayAddGlyphs: canAssistantWrite(),
     screen: workspaceView,
     viewedGlyph: viewed && nameGlyph(viewed),
   })
@@ -290,34 +212,49 @@ const listMissingCharacters = async ({ charset, offset, limit }: Arguments) => {
   })
 }
 
+// Measured where the outlines of the parts can be told apart.
 const listParts = async (
   fontData: FontData,
   character: string | null,
-  advanceWidth: number
+  paths: PathData[] = [],
+  width = 0
 ) => {
   // The outlines are worth reading even if this extra data does not load.
   const parts = character
     ? await getGlyphwikiComposition(character).catch(() => null)
     : null
-  return parts?.map(({ char, box }) => ({
-    part: char,
-    box: Object.fromEntries(
-      Object.entries(
-        mapGlyphwikiBoxToFontUnits(
-          box,
-          advanceWidth || (fontData.unitsPerEm ?? 1000),
-          getFontVerticalBox(fontData)
-        )
-      ).map(([side, value]) => [side, Math.round(value)])
-    ),
-  }))
+  const frame = {
+    advanceWidth: width || (fontData.unitsPerEm ?? 1000),
+    verticalBox: getFontVerticalBox(fontData),
+  }
+  return parts?.map(({ char, box }, index) => {
+    const siblings = parts
+      .filter((_, other) => other !== index)
+      .map((other) => other.box)
+    const cut = cutPartFromCharacter(
+      paths,
+      { form: char, box, siblings },
+      frame
+    )
+    const measured = cut && getPathsBounds(cut)
+    const rect =
+      measured ??
+      mapGlyphwikiBoxToFontUnits(box, frame.advanceWidth, frame.verticalBox)
+    return {
+      part: char,
+      box: Object.fromEntries(
+        Object.entries(rect).map(([side, value]) => [side, Math.round(value)])
+      ),
+      isGuess: measured ? undefined : true,
+    }
+  })
 }
 
 const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
   const { fontData, activeMasterId } = getProject()
   const character = String(name)
   if (!findGlyph(fontData, character)) {
-    const parts = await listParts(fontData, character, 0)
+    const parts = await listParts(fontData, character)
     return asText({
       character,
       status: 'missing',
@@ -346,6 +283,7 @@ const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
       isKnownBlankGlyph(glyph)
         ? 'drawn'
         : 'empty',
+    needsReview: needsReview(glyph) || undefined,
     note: glyph.note ?? undefined,
     layers: Object.values(glyph.layers ?? {}).map(({ id, name, type }) => ({
       id,
@@ -373,6 +311,8 @@ const describeGlyph = async ({ glyph: name, layer: layerId }: Arguments) => {
     parts: await listParts(
       fontData,
       getGlyphUnicodeChar(glyph),
+      // Components are not in the outlines, so their parts cannot be measured.
+      layer.componentRefs.length > 0 ? [] : layer.paths,
       layer.metrics.width
     ),
   })
@@ -499,6 +439,8 @@ export const assistantTools: Record<
   get_glyph: describeGlyph,
   view_glyphs: viewGlyphs,
   check_quality: checkQuality,
+  draft_glyphs: draftGlyphs,
+  save_glyphs: saveGlyphs,
 }
 
 export const runAssistantTool = async (

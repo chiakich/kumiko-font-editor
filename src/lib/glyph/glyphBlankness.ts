@@ -34,7 +34,9 @@ const knownBlankUnicodes = new Set([
   '3000',
 ])
 
-export const isKnownBlankGlyph = (glyph: GlyphData) => {
+export const isKnownBlankGlyph = (
+  glyph: Pick<GlyphData, 'id' | 'name' | 'production' | 'unicodes'>
+) => {
   const names = [glyph.id, glyph.name, glyph.production ?? '']
   if (
     names.some((name) => knownBlankGlyphNames.has(name.trim().toLowerCase()))

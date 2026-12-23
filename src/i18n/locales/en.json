@@ -346,7 +346,8 @@
         "hasColorLabel": "Has Color Label",
         "colorLabel": "Color Label",
         "hasLayerColorLabel": "Layer Has Color Label",
-        "layerColorLabel": "Layer Color Label"
+        "layerColorLabel": "Layer Color Label",
+        "needsReview": "To review"
       },
       "operators": {
         "contains": "contains",
@@ -390,7 +391,8 @@
       "hasAnchors": "Has Anchors",
       "hasHints": "Has Hints",
       "hasMetricsKeys": "Has Metrics Keys",
-      "hasColorLabel": "Has Color Label"
+      "hasColorLabel": "Has Color Label",
+      "needsReview": "To review"
     },
     "selected": "Selected",
     "selection": {
@@ -529,7 +531,10 @@
       "applyRemoteFailedTitle": "Couldn't apply remote updates",
       "applyRemoteFailedDescription": "Remote updates could not be applied."
     },
-    "usedInFeatures": "Used in features"
+    "usedInFeatures": "Used in features",
+    "needsReview": "Built by the AI assistant, {{count}} to review",
+    "markReviewed": "Mark as reviewed",
+    "reviewBadge": "To review"
   },
   "gitFlow": {
     "switchingVersion": "Switching versions…",
@@ -1001,7 +1006,7 @@
   },
   "assistant": {
     "title": "AI assistant (beta)",
-    "intro": "Lets an AI assistant such as Claude Code read the project that is open, for example to find missing characters, look at glyphs and spot ones that stand out. It can only read, not change anything.",
+    "intro": "Lets an AI assistant such as Claude Code read the project that is open, for example to find missing characters, look at glyphs and spot ones that stand out. You can also let it build missing characters from parts that the font already has.",
     "privacy": "Glyphs and pictures that the assistant reads are sent to the AI service that you use.",
     "download": "Download the connector",
     "setUp": "Needs Node.js 18 or later. After the download, run this once in a terminal and restart Claude Code:",
@@ -1019,7 +1024,11 @@
     "connectedTooltip": "Settings (AI assistant connected)",
     "disconnect": "Disconnect",
     "lost": "The AI assistant went offline",
-    "taken": "The AI assistant moved to another Kumiko tab"
+    "taken": "The AI assistant moved to another Kumiko tab",
+    "allowWriting": "Allow adding glyphs",
+    "allowWritingHint": "The assistant can only fill in missing or empty glyphs, not change what you have drawn. New glyphs are marked \"To review\", and ⌘Z or Ctrl+Z undoes them.",
+    "saved": "Glyphs added by the AI assistant: {{count}}",
+    "savedHint": "They are marked \"To review\". Find them with the filter on the left."
   },
   "settings": {
     "appearance": "Appearance",

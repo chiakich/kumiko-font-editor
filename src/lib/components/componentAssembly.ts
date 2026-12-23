@@ -46,6 +46,20 @@ export const mapGlyphwikiBoxToFontUnits = (
   }
 }
 
+export const mapFontUnitsToGlyphwikiBox = (
+  rect: Rect,
+  advanceWidth: number,
+  verticalBox: FontVerticalBox
+): GlyphwikiPartBox => {
+  const emHeight = verticalBox.top - verticalBox.bottom
+  return {
+    x1: (rect.xMin / advanceWidth) * 200,
+    x2: (rect.xMax / advanceWidth) * 200,
+    y1: ((verticalBox.top - rect.yMax) / emHeight) * 200,
+    y2: ((verticalBox.top - rect.yMin) / emHeight) * 200,
+  }
+}
+
 export const getPathsBounds = (paths: PathData[]): Rect | null => {
   let bounds: Rect | null = null
   for (const path of paths) {
@@ -208,19 +222,44 @@ const findPartIndex = (path: PathData, partRects: Rect[]) => {
   }).index
 }
 
+const distanceTo = (bounds: Rect, rect: Rect) =>
+  Math.hypot(
+    Math.max(0, rect.xMin - bounds.xMax, bounds.xMin - rect.xMax),
+    Math.max(0, rect.yMin - bounds.yMax, bounds.yMin - rect.yMax)
+  )
+
+// The part that an outline outside of all boxes belongs to.
+const findNearestPart = (path: PathData, partRects: Rect[]) => {
+  const bounds = getPathsBounds([path])
+  if (!bounds) {
+    return -1
+  }
+  const shared = partRects.map((rect) => intersectionArea(bounds, rect))
+  const most = Math.max(...shared)
+  if (most > 0) {
+    return shared.indexOf(most)
+  }
+  const distances = partRects.map((rect) => distanceTo(bounds, rect))
+  return distances.indexOf(Math.min(...distances))
+}
+
 // Partition paths among semantic part boxes (e.g. the 火/垔 regions of 煙):
 // each path goes to the box covering most of it, holes with their outline;
 // unclaimed paths are returned separately for geometric fallback grouping.
 export const groupPathsByPartBoxes = (
   paths: PathData[],
-  partRects: Rect[]
+  partRects: Rect[],
+  claimsStrays = false
 ): { groups: PathData[][]; remaining: PathData[] } => {
   const groups: PathData[][] = partRects.map(() => [])
   const remaining: PathData[] = []
   const holeOwners = findHoleOwners(paths)
 
   for (const path of paths) {
-    const index = findPartIndex(holeOwners.get(path) ?? path, partRects)
+    const shape = holeOwners.get(path) ?? path
+    const found = findPartIndex(shape, partRects)
+    const index =
+      found < 0 && claimsStrays ? findNearestPart(shape, partRects) : found
     ;(groups[index] ?? remaining).push(path)
   }
 

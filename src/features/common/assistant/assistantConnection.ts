@@ -1,7 +1,11 @@
 import { create } from 'zustand'
+import {
+  allowAssistantWriting,
+  canAssistantWrite,
+} from '@/features/common/assistant/assistantPermission'
 
 // The program that the AI assistant runs: public/mcp/kumiko-mcp.mjs
-const VERSION = 1
+const VERSION = 2
 const FIRST_PORT = 47620
 const PORT_COUNT = 30
 const SEARCH_SETTLE_MS = 700
@@ -170,6 +174,7 @@ export const connectAssistant = async (program: AssistantProgram) => {
 
 const endConnection = (reason?: 'lost' | 'taken') => {
   current = null
+  allowAssistantWriting(false)
   setState({ status: 'off', reason })
 }
 
@@ -183,7 +188,9 @@ let resuming: string | null = null
 export const rememberAssistant = () => {
   const state = useAssistantStore.getState()
   const program =
-    state.status === 'off' ? resuming : JSON.stringify(state.program)
+    state.status === 'off'
+      ? resuming
+      : JSON.stringify({ ...state.program, canWrite: canAssistantWrite() })
   if (program) {
     sessionStorage.setItem(SESSION_KEY, program)
   }
@@ -198,9 +205,12 @@ export const resumeAssistant = async () => {
   }
   resuming = stored
   try {
-    const { port, id } = JSON.parse(stored) as AssistantProgram
+    const { port, id, canWrite } = JSON.parse(stored) as AssistantProgram & {
+      canWrite?: boolean
+    }
     const program = await readProgram(port, AbortSignal.timeout(5000))
     if (program.id === id && isSupportedProgram(program) && !current) {
+      allowAssistantWriting(canWrite === true)
       void connectAssistant(program)
     }
   } catch {

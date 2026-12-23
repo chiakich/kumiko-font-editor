@@ -10,6 +10,10 @@ import {
   type Rect,
 } from '@/lib/components/componentAssembly'
 import type { PartSlot } from '@/lib/components/radicalForms'
+import {
+  unionBoxes,
+  type GlyphwikiPartBox,
+} from '@/lib/glyph/glyphwikiComposition'
 
 export interface PartFrame {
   advanceWidth: number
@@ -18,6 +22,8 @@ export interface PartFrame {
 
 // Share of the em an outline may stray from its GlyphWiki box.
 const MAX_PART_DEVIATION = 0.12
+// Ink that is smaller by more than this lacks a part.
+const MAX_MISSING_INK = 0.15
 
 const partRectOf = (slot: PartSlot, frame: PartFrame) =>
   mapGlyphwikiBoxToFontUnits(slot.box, frame.advanceWidth, frame.verticalBox)
@@ -61,6 +67,59 @@ export const cutPartFromDonor = (
       emHeight * MAX_PART_DEVIATION
     ? part
     : null
+}
+
+const stretchTo = (rect: Rect, from: Rect, to: Rect): Rect => {
+  const x = (value: number) =>
+    to.xMin +
+    ((value - from.xMin) / Math.max(1, from.xMax - from.xMin)) *
+      (to.xMax - to.xMin)
+  const y = (value: number) =>
+    to.yMin +
+    ((value - from.yMin) / Math.max(1, from.yMax - from.yMin)) *
+      (to.yMax - to.yMin)
+  return {
+    xMin: x(rect.xMin),
+    xMax: x(rect.xMax),
+    yMin: y(rect.yMin),
+    yMax: y(rect.yMax),
+  }
+}
+
+// Fonts fill the em box differently, so the boxes are fitted to the ink first.
+export const cutPartFromCharacter = (
+  paths: PathData[],
+  slot: PartSlot,
+  frame: PartFrame
+): PathData[] | null => {
+  const ink = getPathsBounds(paths)
+  if (!ink) {
+    return null
+  }
+  const boxes = [slot.box, ...slot.siblings]
+  const toRect = (box: GlyphwikiPartBox) =>
+    mapGlyphwikiBoxToFontUnits(box, frame.advanceWidth, frame.verticalBox)
+  const whole = toRect(unionBoxes(boxes))
+  const emHeight = frame.verticalBox.top - frame.verticalBox.bottom
+  const missingInk = Math.max(
+    whole.xMax - whole.xMin - (ink.xMax - ink.xMin),
+    whole.yMax - whole.yMin - (ink.yMax - ink.yMin)
+  )
+  if (missingInk > emHeight * MAX_MISSING_INK) {
+    return cutPartFromDonor(paths, slot, frame)
+  }
+  const rects = boxes.map((box) => stretchTo(toRect(box), whole, ink))
+  const [part = [], ...others] = groupPathsByPartBoxes(
+    paths,
+    rects,
+    true
+  ).groups
+  const bounds = getPathsBounds(part)
+  return bounds &&
+    others.every((group) => group.length > 0) &&
+    deviationOf(bounds, rects[0]!) <= emHeight * MAX_PART_DEVIATION
+    ? part
+    : cutPartFromDonor(paths, slot, frame)
 }
 
 const MAX_COVERED_SHARE = 0.4

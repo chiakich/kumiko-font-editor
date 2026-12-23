@@ -136,6 +136,17 @@ const OVERVIEW_CUSTOM_FILTER_PRESETS: OverviewCustomFilterPreset[] = [
   ),
 ]
 
+export const getReviewFilter = (): OverviewCustomFilter => ({
+  ...createPresetFilter(
+    'needs-review',
+    'fontOverview.filterLabels.needsReview',
+    'Needs Review',
+    [createSeedRule('needsReview')]
+  ).filter,
+  id: 'needs-review',
+  source: 'user',
+})
+
 const DEFAULT_OVERVIEW_CUSTOM_FILTER_PRESET_IDS = new Set([
   'recent-edits',
   'empty',

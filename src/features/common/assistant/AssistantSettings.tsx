@@ -11,6 +11,7 @@ import {
 } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Switch } from '@/components/ui/switch'
 import {
   connectAssistant,
   disconnectAssistant,
@@ -19,6 +20,10 @@ import {
   useAssistantStore,
   type AssistantProgram,
 } from '@/features/common/assistant/assistantConnection'
+import {
+  allowAssistantWriting,
+  useAssistantPermission,
+} from '@/features/common/assistant/assistantPermission'
 
 const PROGRAM_PATH = '/mcp/kumiko-mcp.mjs'
 const SITE = 'https://kumiko.chiaki.ch'
@@ -27,6 +32,26 @@ const getSetUpCommand = () =>
   `claude mcp add --scope user kumiko -- node ~/Downloads/kumiko-mcp.mjs${
     location.origin === SITE ? '' : ` --origin ${location.origin}`
   }`
+
+function WritingSwitch() {
+  const { t } = useTranslation()
+  const canWrite = useAssistantPermission((state) => state.canWrite)
+  return (
+    <Field.Root>
+      <HStack justify="space-between" w="100%">
+        <Field.Label fontSize="sm">{t('assistant.allowWriting')}</Field.Label>
+        <Switch
+          size="sm"
+          checked={canWrite}
+          onCheckedChange={({ checked }) => allowAssistantWriting(checked)}
+        />
+      </HStack>
+      <Field.HelperText fontSize="xs">
+        {t('assistant.allowWritingHint')}
+      </Field.HelperText>
+    </Field.Root>
+  )
+}
 
 export function AssistantSettings() {
   const { t } = useTranslation()
@@ -65,6 +90,7 @@ export function AssistantSettings() {
             ? t('assistant.connected', { client, folder })
             : t('assistant.connecting')}
         </Text>
+        <WritingSwitch />
         <Text fontSize="xs" color="mutedForeground">
           {t('assistant.privacy')}
         </Text>

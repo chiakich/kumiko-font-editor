@@ -346,7 +346,8 @@
         "hasColorLabel": "有色彩標籤",
         "colorLabel": "色彩標籤",
         "hasLayerColorLabel": "圖層有色彩標籤",
-        "layerColorLabel": "圖層色彩標籤"
+        "layerColorLabel": "圖層色彩標籤",
+        "needsReview": "待審"
       },
       "operators": {
         "contains": "包含",
@@ -390,7 +391,8 @@
       "hasAnchors": "有 Anchors",
       "hasHints": "有 Hints",
       "hasMetricsKeys": "有 Metrics Keys",
-      "hasColorLabel": "有色彩標籤"
+      "hasColorLabel": "有色彩標籤",
+      "needsReview": "待審"
     },
     "selected": "已選",
     "selection": {
@@ -529,7 +531,10 @@
       "applyRemoteFailedTitle": "套用遠端更新失敗",
       "applyRemoteFailedDescription": "目前無法套用遠端更新。"
     },
-    "usedInFeatures": "用在這些特性"
+    "usedInFeatures": "用在這些特性",
+    "needsReview": "AI 助理拼的字，待審 {{count}} 個",
+    "markReviewed": "標為已審",
+    "reviewBadge": "待審"
   },
   "gitFlow": {
     "switchingVersion": "正在切換版本…",
@@ -1001,7 +1006,7 @@
   },
   "assistant": {
     "title": "AI 助理（測試版）",
-    "intro": "讓 Claude Code 等 AI 助理讀取目前開啟的專案，例如查缺字、看字形、找出不協調的字。助理只能讀取，不能修改。",
+    "intro": "讓 Claude Code 等 AI 助理讀取目前開啟的專案，例如查缺字、看字形、找出不協調的字。你也可以允許它用字型裡現有的部件拼出缺字。",
     "privacy": "助理讀到的字形和圖片，會傳給你使用的 AI 服務。",
     "download": "下載連接程式",
     "setUp": "需要 Node.js 18 以上。下載後，在終端機執行一次這行，再重新啟動 Claude Code：",
@@ -1019,7 +1024,11 @@
     "connectedTooltip": "設定（AI 助理已連接）",
     "disconnect": "中斷連接",
     "lost": "AI 助理已離線",
-    "taken": "AI 助理改由另一個 Kumiko 分頁連接"
+    "taken": "AI 助理改由另一個 Kumiko 分頁連接",
+    "allowWriting": "允許新增字形",
+    "allowWritingHint": "助理只能填入缺少或空白的字，不會改動你畫好的字。新增的字會標為「待審」，可以用 ⌘Z 或 Ctrl+Z 復原。",
+    "saved": "AI 助理新增了 {{count}} 個字",
+    "savedHint": "已標為「待審」，可以在左側的篩選器中查看。"
   },
   "settings": {
     "appearance": "外觀主題",

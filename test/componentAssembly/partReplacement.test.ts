@@ -3,6 +3,7 @@ import type { PathData } from '@/domain'
 import { getPathsBounds } from '@/lib/components/componentAssembly'
 import {
   canShareLayer,
+  cutPartFromCharacter,
   cutPartFromDonor,
   findReplaceablePart,
   keepConsistentCuts,
@@ -107,6 +108,25 @@ describe('cutting and placing a part', () => {
   it('refuses a donor whose parts are merged into one outline', () => {
     const merged = rect('merged', 65, -50, 930, 805)
     expect(cutPartFromDonor([merged], slotOf('仕', '亻'), frame)).toBeNull()
+  })
+
+  it('fits the boxes to a font that draws outside of them', () => {
+    // Lower than the boxes, with a dot above them.
+    const paths = [
+      rect('left', 40, -190, 340, 560),
+      rect('dot', 150, 600, 230, 660),
+      rect('right', 420, -190, 930, 660),
+    ]
+    const slot = slotOf('仕', '亻')
+    expect(cutPartFromDonor(paths, slot, frame)).toBeNull()
+    expect(
+      cutPartFromCharacter(paths, slot, frame)?.map(({ id }) => id)
+    ).toEqual(['left', 'dot'])
+    const merged = rect('merged', 65, -50, 930, 805)
+    expect(cutPartFromCharacter([merged], slot, frame)).toBeNull()
+    expect(cutPartFromCharacter([], slot, frame)).toBeNull()
+    const unfinished = [rect('a', 60, 0, 180, 760), rect('b', 200, 0, 340, 760)]
+    expect(cutPartFromCharacter(unfinished, slot, frame)).toBeNull()
   })
 
   it('refuses an empty donor', () => {

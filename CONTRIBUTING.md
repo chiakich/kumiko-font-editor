@@ -96,8 +96,8 @@ be synchronized manually:
 | Command                      | Source                                                                                               | Output                                                                                 |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `pnpm data:glyphdata`        | Glyphs [GlyphData.xml](https://github.com/schriftgestalt/GlyphsInfo) (auto-downloaded, BSD 3-Clause) | `public/glyphsdata/glyphdata.txt`: glyph name / altName -> unicode and production name |
-| `pnpm data:ids`              | BabelStone [IDS.TXT](https://www.babelstone.co.uk/CJK/IDS.TXT) (auto-downloaded)                     | `public/ids/ids_babelstone.txt`                                                        |
-| `pnpm data:glyphwiki <dump>` | GlyphWiki dump (download `dump_newest_only.txt` manually first)                                      | `public/glyphwiki/composition.txt` and `variants.txt`                                  |
+| `pnpm data:ids`              | BabelStone [IDS.TXT](https://www.babelstone.co.uk/CJK/IDS.TXT) (auto-downloaded)                     | `public/ids/ids_babelstone.txt`; also rebuilds `public/glyphwiki/estimated.txt`        |
+| `pnpm data:glyphwiki <dump>` | GlyphWiki dump (download `dump_newest_only.txt` manually first)                                      | `public/glyphwiki/composition.txt`, `variants.txt` and `estimated.txt`                 |
 
 `glyphdata.txt` maps nice names from Glyphs character set lists, such as
 `leftArrow`, to Unicode and export production names, such as `arrowleft`. CJK

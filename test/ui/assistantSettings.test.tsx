@@ -9,10 +9,11 @@ import {
   resumeAssistant,
   useAssistantStore,
 } from '@/features/common/assistant/assistantConnection'
+import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
 import { renderWithProviders } from './renderWithProviders'
 
 const requests: string[] = []
-let version = 1
+let version = 2
 let nextStatus: number | null = null
 
 const answer = (status: number, body?: unknown) =>
@@ -46,7 +47,7 @@ const fakeFetch = (input: RequestInfo | URL, init?: RequestInit) => {
 
 beforeEach(() => {
   requests.length = 0
-  version = 1
+  version = 2
   nextStatus = null
   vi.stubGlobal('fetch', vi.fn(fakeFetch))
 })
@@ -131,9 +132,22 @@ it('notices that another tab took over', async () => {
 })
 
 it('does not connect to another version of the program', async () => {
-  version = 2
+  version = 1
   await search()
 
   expect(screen.queryByRole('button', { name: '允許讀取' })).toBeNull()
   expect(screen.getByText(/版本不同/)).toBeInTheDocument()
+})
+
+it('lets the assistant add glyphs only until the user disconnects', async () => {
+  const user = await search()
+  await user.click(screen.getByRole('button', { name: '允許讀取' }))
+  await screen.findByText('已連接 claude-code（my-font）')
+  expect(canAssistantWrite()).toBe(false)
+
+  await user.click(screen.getByRole('checkbox', { name: '允許新增字形' }))
+  expect(canAssistantWrite()).toBe(true)
+
+  await user.click(screen.getByRole('button', { name: '中斷連接' }))
+  expect(canAssistantWrite()).toBe(false)
 })

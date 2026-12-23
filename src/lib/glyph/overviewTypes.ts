@@ -58,6 +58,7 @@ export type OverviewCustomFilterRuleField =
   | 'hasCustomGlyphInfo'
   | 'isAutoAligned'
   | 'hasMetricsKeys'
+  | 'needsReview'
   | 'hasColorLabel'
   | 'colorLabel'
   | 'hasLayerColorLabel'
