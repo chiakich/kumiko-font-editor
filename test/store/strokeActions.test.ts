@@ -2,6 +2,7 @@ import '@/lib/registerPaper'
 
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { readStroke, type Stroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 
@@ -303,19 +304,231 @@ it('keeps masters alike when a stroke is copied and when either changes', () => 
   }
 })
 
-it('matches the strokes of masters by their order when ids differ', () => {
-  const id = add(THIN)
-  store().copyStrokes('A', 'light', [id], { bold: { x: 3, y: 3 } })
-  const { fontData } = store()
-  const glyph = structuredClone(fontData!.glyphs['A']!)
-  glyph.layers!['bold']!.paths[0]!.id = 'from a file'
-  store().loadProjectState('project-b', 'B', { glyphs: { A: glyph } })
+const draw = (
+  id: string,
+  points: Array<[number, number]>,
+  more: Partial<Stroke> = {}
+): PathData =>
+  drawStroke(
+    { id, closed: true, nodes: [] },
+    {
+      ...STROKE,
+      weight: { x: 40, y: 40 },
+      ...more,
+      line: points.map(([x, y]) => ({ x, y, kind: 'oncurve' as const })),
+    },
+    'cubic'
+  )!
+const square = (id: string, x: number, y: number, size = 80): PathData => ({
+  id,
+  closed: true,
+  nodes: [
+    [x, y],
+    [x + size, y],
+    [x + size, y + size],
+    [x, y + size],
+  ].map(([nodeX, nodeY], index) => ({
+    id: `${id}-${index}`,
+    x: nodeX!,
+    y: nodeY!,
+    kind: 'oncurve' as const,
+    segmentType: 'line' as const,
+  })),
+})
+const load = (
+  light: PathData[],
+  bold: PathData[],
+  more: GlyphLayerData[] = []
+) => {
+  const layers = [
+    makeLayer('light', light),
+    makeLayer('bold', bold),
+    ...more,
+  ].map((layer) => [layer.id, layer])
+  store().loadProjectState('project-b', 'B', {
+    glyphs: { A: { ...makeGlyph('A'), layers: Object.fromEntries(layers) } },
+  })
   store().setSelectedGlyphId('A')
+  useStore.temporal.getState().clear()
+}
+const copy = (...ids: string[]) =>
+  store().copyStrokes('A', 'light', ids, { bold: { x: 2, y: 2 } })
+const LEFT_FALLING: Array<[number, number]> = [
+  [500, 800],
+  [100, 0],
+]
+const RIGHT_FALLING: Array<[number, number]> = [
+  [500, 800],
+  [900, 0],
+]
+
+it('adds a stroke next to another one that was drawn in the other master', () => {
+  const other = draw('path_zzzzzz', RIGHT_FALLING)
+  load([draw('path_aaaaaa', LEFT_FALLING)], [other])
+  expect(copy('path_aaaaaa')).toEqual({ changed: ['bold'], blocked: [] })
+  const paths = pathsOf('A', 'bold')
+  expect(paths).toHaveLength(2)
+  expect(paths[0]).toEqual(other)
+  expect(readStroke(paths[1]!)!.weight).toEqual({ x: 80, y: 80 })
+  expect(steps()).toBe(1)
+})
+
+it('adds every stroke where the number of contours comes to agree', () => {
+  const others = [square('p0', 0, 0), square('p1', 200, 0)]
+  load(
+    [
+      square('p0', 0, 0),
+      draw('path_aaaaaa', LEFT_FALLING),
+      draw('path_bbbbbb', RIGHT_FALLING),
+    ],
+    others
+  )
+  copy('path_aaaaaa', 'path_bbbbbb')
+  const paths = pathsOf('A', 'bold')
+  expect(paths.slice(0, 2)).toEqual(others)
+  expect(paths.slice(2).map((path) => readStroke(path)!.line)).toEqual(
+    pathsOf()
+      .slice(1)
+      .map((path) => readStroke(path)!.line)
+  )
+})
+
+it('does not trust the numbers that contours of a file have', () => {
+  const level: Array<[number, number]> = [
+    [100, 400],
+    [900, 400],
+  ]
+  const upright: Array<[number, number]> = [
+    [500, 800],
+    [500, 0],
+  ]
+  const bold = [draw('p0', upright), draw('p1', level)]
+  load([draw('p0', level), draw('p1', upright)], bold)
+  copy('p0', 'p1')
+  expect(pathsOf('A', 'bold').map(({ id }) => id)).toEqual(['p0', 'p1'])
+  expect(pathsOf('A', 'bold').map((path) => readStroke(path)!.line)).toEqual(
+    bold.map((path) => readStroke(path)!.line)
+  )
+
+  const crossing = draw('p0', upright)
+  load([draw('p0', level)], [crossing])
+  copy('p0')
+  const paths = pathsOf('A', 'bold')
+  expect(paths[0]).toEqual(crossing)
+  expect(paths).toHaveLength(2)
+  const ids = paths.flatMap(({ id, nodes }) => [id, ...nodes.map((n) => n.id)])
+  expect(new Set(ids).size).toBe(ids.length)
+})
+
+it('tells where a contour is in the way', () => {
+  const inTheWay = {
+    ...draw('p7', LEFT_FALLING, { weight: { x: 80, y: 80 } }),
+    stroke: undefined,
+  }
+  load([draw('path_aaaaaa', LEFT_FALLING)], [inTheWay])
+  expect(copy('path_aaaaaa')).toEqual({ changed: [], blocked: ['bold'] })
+  expect(pathsOf('A', 'bold')).toEqual([inTheWay])
+  expect(steps()).toBe(0)
+})
+
+it('never takes a stroke away that is not the same one', () => {
+  let seed = 7
+  const random = () => {
+    seed = (seed * 48271) % 2147483647
+    return seed / 2147483647
+  }
+  const randomPoints = () =>
+    Array.from(
+      { length: 2 + Math.floor(random() * 2) },
+      (): [number, number] => [
+        Math.round(random() * 1000),
+        Math.round(random() * 1000),
+      ]
+    )
+  let updated = 0
+  for (let round = 0; round < 150; round += 1) {
+    const isFromFile = random() < 0.5
+    const idOf = (index: number, layer: string) =>
+      isFromFile ? `p${index}` : `path_${layer}${round}x${index}xxxx`
+    const shared = Array.from({ length: Math.floor(random() * 3) }, () => {
+      const points = randomPoints()
+      return {
+        light: points,
+        bold: points.map(([x, y]): [number, number] => [x + 8, y - 6]),
+      }
+    })
+    const own = (count: number) =>
+      Array.from({ length: count }, () => ({ points: randomPoints() }))
+    const list = (layer: 'light' | 'bold') =>
+      [
+        ...shared.map((stroke) => ({ points: stroke[layer], isShared: true })),
+        ...own(1 + Math.floor(random() * 3)),
+      ]
+        .map((stroke) => ({ ...stroke, isShared: 'isShared' in stroke }))
+        .toSorted(() => random() - 0.5)
+    const [light, bold] = [list('light'), list('bold')]
+    const boldPaths = bold.map(({ points }, at) => draw(idOf(at, 'b'), points))
+    const lightPaths = light.map(({ points }, at) =>
+      draw(idOf(at, 'a'), points)
+    )
+    load(lightPaths, boldPaths)
+    copy(...lightPaths.map(({ id }) => id))
+    const after = pathsOf('A', 'bold')
+    bold.forEach(({ isShared }, index) => {
+      if (!isShared) expect(after[index]).toEqual(boldPaths[index])
+    })
+    // Each stroke of the light master is there afterwards.
+    const lines = after.map((path) => JSON.stringify(readStroke(path)!.line))
+    for (const path of lightPaths) {
+      expect(lines).toContain(JSON.stringify(readStroke(path)!.line))
+    }
+    updated += boldPaths.length + lightPaths.length - after.length
+  }
+  expect(updated).toBeGreaterThan(50)
+})
+
+it('gives layers between masters the same points, but not backups', () => {
+  const paths = [
+    drawStroke({ id: 'p0', closed: true, nodes: [] }, THIN, 'cubic')!,
+  ]
+  const between = (id: string, type: GlyphLayerData['type']) => ({
+    ...makeLayer(id, paths),
+    type,
+  })
+  load(paths, paths, [
+    between('brace', 'brace'),
+    between('bracket', 'bracket'),
+    between('backup', 'backup'),
+  ])
   store().updateStrokes('A', [
-    { pathId: id, stroke: { ...THIN, weight: { x: 160, y: 160 } } },
+    { pathId: 'p0', stroke: { ...THIN, weight: { x: 160, y: 160 } } },
+  ])
+  const kinds = kindsOf(pathsOf()[0]!.nodes)
+  expect(kinds.length).toBeGreaterThan(paths[0]!.nodes.length)
+  for (const id of ['bold', 'brace', 'bracket']) {
+    expect(kindsOf(pathsOf('A', id)[0]!.nodes)).toEqual(kinds)
+  }
+  expect(pathsOf('A', 'backup')).toEqual(paths)
+})
+
+it('changes the ends of the same stroke in all masters in one step', () => {
+  const id = add(THIN)
+  const other = add({ ...STROKE, line: LINE })
+  copy(id, other)
+  const paths = bothMasters()
+  const before = steps()
+  store().updateStrokes('A', [
+    { pathId: id, stroke: { ...THIN, cut: 'round' } },
   ])
   expectAlike()
-  expect(pathsOf('A', 'bold')[0]!.id).toBe('from a file')
+  expect(pathsOf('A', 'bold').map((path) => readStroke(path)!.cut)).toEqual([
+    'round',
+    'square',
+  ])
+  expect(readStroke(pathsOf('A', 'bold')[0]!)!.weight).toEqual({ x: 80, y: 80 })
+  expect(steps()).toBe(before + 1)
+  undo()
+  expect(bothMasters()).toEqual(paths)
 })
 
 it('leaves the other master alone when it has the points already', () => {

@@ -534,11 +534,57 @@ it('puts strokes into the other masters and updates them there', async () => {
   expect(readStroke(boldPaths()[0]!)!.weight).toEqual({ x: 160, y: 90 })
   expect(steps()).toBe(before + 1)
 
-  store().updateStrokes('A', [{ pathId: id, stroke: BENT }])
+  const line = [
+    ...LEVEL.line.slice(0, -1),
+    { kind: 'oncurve' as const, x: 400, y: 340 },
+    { kind: 'oncurve' as const, x: 500, y: 380 },
+  ]
+  store().updateStrokes('A', [{ pathId: id, stroke: { ...LEVEL, line } }])
   await copyToMasters(glyphA(), [id])
   expect(boldPaths()).toHaveLength(1)
   expect(readStroke(boldPaths()[0]!)).toMatchObject({
-    line: BENT.line,
+    line,
     weight: { x: 160, y: 90 },
   })
+})
+
+it('gives a layer between masters a weight between theirs', async () => {
+  const axis = {
+    name: 'Weight',
+    label: 'Weight',
+    tag: 'wght',
+    minValue: 0,
+    defaultValue: 0,
+    maxValue: 100,
+  }
+  const layers = {
+    light: makeLayer('light'),
+    bold: makeLayer('bold'),
+    brace: {
+      ...makeLayer('brace'),
+      type: 'brace' as const,
+      associatedMasterId: 'light',
+      braceLocation: { Weight: 25 },
+    },
+    backup: { ...makeLayer('backup'), type: 'backup' as const },
+  }
+  store().loadProjectState('project-c', 'C', {
+    axes: { axes: [axis], mappings: [] },
+    sources: {
+      light: { id: 'light', name: 'light', location: { Weight: 0 } },
+      bold: { id: 'bold', name: 'bold', location: { Weight: 100 } },
+    },
+    glyphs: { A: { id: 'A', name: 'A', activeLayerId: 'light', layers } },
+  })
+  store().setSelectedGlyphId('A')
+  useStrokeState.setState({
+    fontWeights: { light: { x: 40, y: 30 }, bold: { x: 80, y: 60 } },
+  })
+  const id = store().addStroke('A', LEVEL)!
+  await copyToMasters(glyphA(), [id])
+  const weightIn = (layer: string) =>
+    glyphA().layers![layer]!.paths.map((path) => readStroke(path)!.weight)
+  expect(weightIn('bold')).toEqual([{ x: 160, y: 120 }])
+  expect(weightIn('brace')).toEqual([{ x: 100, y: 75 }])
+  expect(weightIn('backup')).toEqual([])
 })

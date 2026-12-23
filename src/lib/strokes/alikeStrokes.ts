@@ -19,17 +19,6 @@ const haveSamePoints = (one: PathNode[], other: PathNode[]) =>
   one.length === other.length &&
   one.every((node, index) => segmentOf(node) === segmentOf(other[index]!))
 
-export const findTwin = (
-  paths: PathData[],
-  path: PathData,
-  others: PathData[]
-): PathData | null => {
-  const sameId = others.find(({ id }) => id === path.id)
-  if (sameId) return sameId
-  const isSameCount = paths.length === others.length
-  return (isSameCount && others[paths.indexOf(path)]) || null
-}
-
 // Gives them all the points that any of them needs. Tells only which of them
 // have to be replaced, and leaves alone those that are too different.
 export const drawAlike = (

@@ -110,6 +110,25 @@ export const measureLine = (line: StrokeNode[]) =>
     { length: 0, last: null as Point | null }
   ).length
 
+// Evenly spread from one end to the other.
+export const listLinePoints = (line: StrokeNode[], count: number) => {
+  const places = listPlaces(line)
+  const at = [0]
+  for (const [index, place] of places.slice(1).entries()) {
+    at.push(at[index]! + distance(places[index]!, place))
+  }
+  const length = at.at(-1)!
+  let next = 1
+  const points = Array.from({ length: count + 1 }, (_, step): Point => {
+    const goal = (length * step) / count
+    while (next < places.length - 1 && at[next]! < goal) next += 1
+    const size = at[next]! - at[next - 1]!
+    const share = size > 0 ? Math.min(1, (goal - at[next - 1]!) / size) : 0
+    return mix(places[next - 1]!, places[next]!, share)
+  })
+  return { points, length }
+}
+
 export const measureLineBox = (line: StrokeNode[]) => {
   const places = listPlaces(line)
   const xs = places.map(({ x }) => x)

@@ -299,3 +299,34 @@ it('says once that an edited outline has no weight to set any more', () => {
   edit()
   expect(create).toHaveBeenCalledTimes(1)
 })
+
+it('names the masters that got a stroke and those where one was left out', async () => {
+  const create = vi.spyOn(toaster, 'create')
+  useStrokeState.setState({ fontWeights: {} })
+  store().addStroke('A', LEVEL)
+  renderWithProviders(<Workspace />)
+  fireEvent.click(screen.getByText('更多'))
+  const put = async () => {
+    fireEvent.click(screen.getByText('放進其他主板'))
+    await act(async () => {})
+  }
+  await put()
+  expect(create).toHaveBeenLastCalledWith(
+    expect.objectContaining({ title: '已放進 bold', type: 'success' })
+  )
+  act(() => store().setSelectedLayerId('bold'))
+  act(() => store().releaseStrokes('A', [paths()[0]!.id]))
+  act(() => store().setSelectedLayerId('light'))
+  act(() =>
+    store().setSelectedNodeIds(
+      paths().flatMap(({ id, nodes }) => nodes.map((n) => `${id}:${n.id}`))
+    )
+  )
+  await put()
+  expect(create).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      title: 'bold 有筆畫沒有放進去，因為那裡已經有一般輪廓',
+      type: 'warning',
+    })
+  )
+})

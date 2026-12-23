@@ -406,7 +406,7 @@ export interface GlobalState {
     layerId: string,
     pathIds: string[],
     ratios: Record<string, { x: number; y: number }>
-  ) => void
+  ) => { changed: string[]; blocked: string[] }
   releaseStrokes: (glyphId: string, pathIds: string[]) => void
   // Skips glyphs whose outlines are no longer the expected ones.
   replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => string[]
