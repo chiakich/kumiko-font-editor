@@ -7,6 +7,7 @@ import {
 } from '@/lib/tracingImage/inkShapes'
 import {
   drawChuan,
+  drawDense,
   drawFrame,
   drawPicture,
   drawSan,
@@ -145,6 +146,81 @@ describe('findCharacters', () => {
     expect(findCharacters(picture)).toEqual(
       places.map((place) => ({ ...place, width: 100, height: 100 }))
     )
+  })
+})
+
+describe('findCharacters with bold joined strokes', () => {
+  const LEVELS: Array<[string, { ink: number; paper: number }]> = [
+    ['dark on light', { ink: 30, paper: 240 }],
+    ['light on dark', { ink: 235, paper: 25 }],
+  ]
+
+  it.each(LEVELS)('reads one character, %s', (_, levels) => {
+    const picture = drawPicture(240, 240, drawDense(20, 20), levels)
+    const ink = extractInk(picture)
+    expect(alphaAt(ink, 120, 120)).toBe(255)
+    expect(alphaAt(ink, 80, 103)).toBe(0)
+    expect(alphaAt(ink, 5, 5)).toBe(0)
+    expect(findCharacters(picture)).toEqual([
+      { x: 20, y: 20, width: 200, height: 200 },
+    ])
+  })
+
+  it.each(LEVELS)('cuts them from a sheet, %s', (_, levels) => {
+    const places = [40, 320].flatMap((y) => [40, 320].map((x) => [x, y]))
+    const picture = drawPicture(
+      560,
+      560,
+      places.flatMap(([x, y]) => drawDense(x, y)),
+      levels
+    )
+    const boxes = findCharacters(picture)
+    expect(boxes.map(({ x, y }) => [x, y])).toEqual(places)
+    for (const box of boxes) {
+      const ink = cutCharacter(picture, box)!.ink
+      expect(alphaAt(ink, 100, 100)).toBe(255)
+      expect(alphaAt(ink, 60, 83)).toBe(0)
+    }
+  })
+
+  it('still tells a sheet that lies askew from the desk below it', () => {
+    const paper = Array.from({ length: 55 }, (_, row): Rect => {
+      const y = 40 + row * 4
+      return [Math.round(150 - (y - 150) * 0.36 - 95), y, 190, 4]
+    })
+    const picture = drawPicture(300, 300, WANG, {
+      ink: 30,
+      paper: 45,
+      lines: paper,
+    })
+    const ink = extractInk(picture)
+    expect(alphaAt(ink, 150, 150)).toBe(255)
+    expect(alphaAt(ink, 125, 125)).toBe(0)
+    expect(alphaAt(ink, 150, 60)).toBe(0)
+  })
+
+  it('takes no character that holds dots for a table', () => {
+    // The body of 驚 around its dots.
+    const drawBody = (x: number, y: number): Rect[] => [
+      [x, y, 100, 14],
+      [x, y, 14, 60],
+      [x, y + 46, 100, 14],
+      [x + 86, y + 46, 14, 54],
+    ]
+    const dots = [0, 1, 2, 3].map(
+      (index): Rect => [40 + index * 20, 40 + 74, 9, 14]
+    )
+    const places = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((index) => [
+      40 + (index % 3) * 170,
+      40 + Math.floor(index / 3) * 170,
+    ])
+    const boxes = findCharacters(
+      drawPicture(520, 520, [
+        ...places.flatMap(([x, y]) => drawBody(x, y)),
+        ...dots,
+      ])
+    )
+    expect(boxes.map(({ x, y }) => [x, y])).toEqual(places)
   })
 })
 

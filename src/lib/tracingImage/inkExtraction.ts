@@ -197,8 +197,40 @@ const splitLevels = (values: Float32Array) => {
   return best.step > 0.3 * 255 ? best.level : null
 }
 
+const greatestDivisor = (a: number, b: number): number =>
+  b === 0 ? a : greatestDivisor(b, a % b)
+
+// How many cells the convex outline of some cells holds.
+const countInOutline = ({ columns }: Grid, cells: number[]) => {
+  const points = cells
+    .map((index) => [index % columns, Math.floor(index / columns)])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const wrap = (list: number[][]) => {
+    const side: number[][] = []
+    for (const point of list) {
+      while (side.length > 1) {
+        const [a, b] = side.slice(-2)
+        const turn =
+          (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0])
+        if (turn > 0) break
+        side.pop()
+      }
+      side.push(point)
+    }
+    return side.slice(0, -1)
+  }
+  const outline = [...wrap(points), ...wrap(points.reverse())]
+  // Pick's theorem.
+  return outline.reduce((sum, [x, y], index) => {
+    const [nextX, nextY] = outline[(index + 1) % outline.length]
+    const steps = greatestDivisor(Math.abs(nextX - x), Math.abs(nextY - y))
+    return sum + (x * nextY - y * nextX + steps) / 2
+  }, 1)
+}
+
 // A frame of one level is the paper, unless it is the desk below the paper:
-// then what it surrounds is nearly solid and holds strokes.
+// then what it surrounds is nearly solid and holds strokes. Joined strokes with
+// their counters look the same, but have a less even outline.
 const isFramedByLight = (grid: Grid) => {
   const level = splitLevels(grid.values)
   if (level === null) return null
@@ -213,7 +245,7 @@ const isFramedByLight = (grid: Grid) => {
   )
   const seen = new Uint8Array(isFrame)
   let inside = 0
-  let largest = 0
+  let largest: number[] = []
   let area = 0
   let strokes = 0
   for (let first = 0; first < seen.length; first += 1) {
@@ -223,7 +255,7 @@ const isFramedByLight = (grid: Grid) => {
     for (const index of reached) seen[index] = 1
     inside += reached.length
     if (!isHole) {
-      largest = Math.max(largest, reached.length)
+      if (reached.length > largest.length) largest = reached
       continue
     }
     const columns = reached.map((index) => index % grid.columns)
@@ -239,7 +271,10 @@ const isFramedByLight = (grid: Grid) => {
   }
   const mostWritten = strokes >= 4 ? 0.35 : 0.16
   const isDesk =
-    strokes > 0 && area < inside * mostWritten && largest + area > inside * 0.9
+    strokes > 0 &&
+    area < inside * mostWritten &&
+    largest.length + area > inside * 0.9 &&
+    inside > countInOutline(grid, largest) * (isFrameLight ? 0.97 : 0.93)
   return isDesk ? !isFrameLight : isFrameLight
 }
 

@@ -90,3 +90,16 @@ export const drawChuan = (x: number, y: number): Rect[] => [
   [x + 44, y, 12, 90],
   [x + 88, y, 12, 100],
 ]
+
+// Joined strokes around narrow counters, like a bold 事 of 200 pixels.
+export const drawDense = (x: number, y: number): Rect[] => [
+  [x, y + 24, 200, 20],
+  [x + 88, y, 24, 200],
+  [x + 20, y + 60, 160, 18],
+  [x + 20, y + 88, 160, 18],
+  [x + 20, y + 116, 160, 18],
+  [x + 20, y + 60, 12, 74],
+  [x + 168, y + 60, 12, 74],
+  [x + 96, y + 40, 8, 30],
+  [x + 60, y + 182, 52, 18],
+]

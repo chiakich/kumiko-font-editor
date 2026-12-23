@@ -346,6 +346,31 @@ const dropEdgeSpots = (shapes: PixelBox[], { width, height }: InkMap) => {
   )
 }
 
+// The lines of a table, or the border of a page or seal. Characters like 驚
+// hold a row of dots, but their strokes are not thinner than those.
+const isTable = (shape: Shape, shapes: Shape[]) => {
+  const others = shapes.filter((other) => other !== shape)
+  const held = others.filter((other) => isInside(other, shape))
+  const sheet = held.length >= 4 ? findSheet(held) : null
+  if (
+    !sheet ||
+    sheet.characters.length < 4 ||
+    longSide(shape) <= sheet.size * 2.2
+  )
+    return false
+  const written = held.filter((other) => longSide(other) > sheet.size * 0.3)
+  if (shape.thickness < median(written.map((other) => other.thickness)))
+    return true
+  const box = uniteBoxes(sheet.characters)!
+  return (
+    box.width * box.height > shape.width * shape.height * 0.4 &&
+    !others.some(
+      (other) =>
+        !held.includes(other) && longSide(other) > longSide(shape) / 1.6
+    )
+  )
+}
+
 // Printed lines around one character are thinner than its strokes.
 const isCell = (shape: Shape, shapes: Shape[]) => {
   const held = shapes.filter(
@@ -386,18 +411,7 @@ export const findCharacters = (picture: PixelMap): PixelBox[] => {
   const shapes = dropSurroundings(ink, labels, solid)
   if (!shapes) return []
 
-  // The lines of a table, or the border of a page or seal.
-  const tables = shapes.filter((shape) => {
-    const held = shapes.filter(
-      (other) => other !== shape && isInside(other, shape)
-    )
-    const sheet = held.length >= 4 ? findSheet(held) : null
-    return (
-      sheet &&
-      sheet.characters.length >= 4 &&
-      longSide(shape) > sheet.size * 2.2
-    )
-  })
+  const tables = shapes.filter((shape) => isTable(shape, shapes))
   const written = shapes.filter(
     (shape) => !tables.includes(shape) && !isCell(shape, shapes)
   )
