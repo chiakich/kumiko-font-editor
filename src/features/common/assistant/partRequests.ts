@@ -42,6 +42,15 @@ const checkBox = (
       `The box of ${part} is too small. It needs at least ${minSize} font units on each side.`
     )
   }
+  checkReach(`The box of ${part}`, box, glyphBox, unitsPerEm)
+}
+
+export const checkReach = (
+  name: string,
+  box: Rect,
+  glyphBox: Rect,
+  unitsPerEm: number
+) => {
   const reach = unitsPerEm * MAX_BOX_DISTANCE
   const [left, right, bottom, top] = [
     glyphBox.xMin - reach,
@@ -56,7 +65,7 @@ const checkBox = (
     box.yMax > top
   ) {
     throw new Error(
-      `The box of ${part} is too far from the glyph. Keep x from ${left} to ${right} and y from ${bottom} to ${top}.`
+      `${name} is too far from the glyph. Keep x from ${left} to ${right} and y from ${bottom} to ${top}.`
     )
   }
 }

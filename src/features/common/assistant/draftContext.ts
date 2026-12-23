@@ -77,7 +77,17 @@ export const draftKeyOf = (
   character: string
 ) => [projectId, activeMasterId, character].join('/')
 
-export const keepDraft = (key: string, draft: Draft) => {
+// Two calls at the same time would otherwise undo each other.
+export const keepDraft = (
+  key: string,
+  draft: Draft,
+  earlier: Draft | undefined
+) => {
+  if (drafts.get(key) !== earlier) {
+    throw new Error(
+      'Nothing was changed. Another call changed this draft at the same time. Look at it again and make one call after the other.'
+    )
+  }
   drafts.delete(key)
   drafts.set(key, draft)
   if (drafts.size > MAX_KEPT_DRAFTS) {
@@ -109,7 +119,7 @@ export const flattenLayer = (
   if (!layer || depth > MAX_COMPONENT_DEPTH) {
     return null
   }
-  const paths = [...layer.paths]
+  const paths = layer.paths.filter(({ nodes }) => nodes.length > 0)
   for (const ref of layer.componentRefs) {
     const inner = flattenLayer(project, glyphs, ref.glyphId, depth + 1)
     if (!inner) {

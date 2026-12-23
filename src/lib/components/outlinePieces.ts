@@ -1,11 +1,7 @@
 // Changes single strokes of a glyph. A piece is an outline with its holes.
 
 import { isOffCurveNode, type PathData } from '@/domain'
-import {
-  findHoleOwners,
-  getPathsBounds,
-  type Rect,
-} from '@/lib/components/componentAssembly'
+import { findHoleOwners, type Rect } from '@/lib/components/componentAssembly'
 import { cutOutline, type CutPoint } from '@/lib/components/outlineCut'
 import { fitPart, type PartScalingIssue } from '@/lib/components/partScaling'
 import { areasOf, findCrossings } from '@/lib/components/partScaling/checks'
@@ -43,8 +39,8 @@ const shiftPaths = (paths: PathData[], { x, y }: { x: number; y: number }) =>
     ...path,
     nodes: path.nodes.map((node) => ({
       ...node,
-      x: node.x + x,
-      y: node.y + y,
+      x: Math.round(node.x + x),
+      y: Math.round(node.y + y),
     })),
   }))
 
@@ -87,6 +83,10 @@ const movePoints = (piece: PathData[], moves: PointMove[]) => {
   })
 }
 
+// Of the curve, as handles may lie outside of it.
+export const measurePiece = (piece: PathData[]): Rect =>
+  readOutline(piece).bounds
+
 const hasSameSize = (left: Rect, right: Rect) =>
   Math.abs(left.xMax - left.xMin - right.xMax + right.xMin) < 1 &&
   Math.abs(left.yMax - left.yMin - right.yMax + right.yMin) < 1
@@ -95,8 +95,8 @@ export const placePiece = (
   piece: PathData[],
   box: Rect
 ): { paths: PathData[]; issues: PartScalingIssue[] } => {
-  const bounds = getPathsBounds(piece)
-  return bounds && hasSameSize(bounds, box)
+  const bounds = measurePiece(piece)
+  return hasSameSize(bounds, box) && piece.every(({ closed }) => closed)
     ? {
         paths: shiftPaths(piece, {
           x: Math.round(box.xMin - bounds.xMin),

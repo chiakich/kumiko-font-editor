@@ -30,6 +30,7 @@ const STEPS = 16
 const BISECTIONS = 40
 // Keeps the line off the points of the outline.
 const NUDGE = 0.013
+const MIN_AREA = 1
 
 const mix = (a: CutPoint, b: CutPoint, t: number) => ({
   x: a.x + (b.x - a.x) * t,
@@ -73,37 +74,47 @@ const readSegments = (path: PathData): CutSegment[] => {
   return segments
 }
 
+const isPointLike = ({ controls: [start, ...rest] }: CutSegment) =>
+  rest.every(
+    ({ x, y }) =>
+      Math.round(x) === Math.round(start!.x) &&
+      Math.round(y) === Math.round(start!.y)
+  )
+
 const writePath = (id: string, segments: CutSegment[]): PathData => ({
   id,
   closed: true,
-  nodes: segments.flatMap(({ controls, curve, isSmooth }, index) =>
-    controls.slice(1).map((point, at) => {
-      const position = {
-        id: `${id}-${index}-${at}`,
-        x: Math.round(point.x),
-        y: Math.round(point.y),
-      }
-      return at === controls.length - 2
-        ? {
-            ...position,
-            kind: 'oncurve' as const,
-            segmentType: curve,
-            ...(isSmooth ? { smooth: true } : {}),
-          }
-        : { ...position, kind: 'offcurve' as const }
-    })
-  ),
+  nodes: segments
+    .filter((segment) => !isPointLike(segment))
+    .flatMap(({ controls, curve, isSmooth }, index) =>
+      controls.slice(1).map((point, at) => {
+        const position = {
+          id: `${id}-${index}-${at}`,
+          x: Math.round(point.x),
+          y: Math.round(point.y),
+        }
+        return at === controls.length - 2
+          ? {
+              ...position,
+              kind: 'oncurve' as const,
+              segmentType: curve,
+              ...(isSmooth ? { smooth: true } : {}),
+            }
+          : { ...position, kind: 'offcurve' as const }
+      })
+    ),
 })
 
 const findCrossings = (
   segments: CutSegment[],
   from: CutPoint,
-  to: CutPoint
+  to: CutPoint,
+  nudge: number
 ): Crossing[] => {
   const length = Math.hypot(to.x - from.x, to.y - from.y)
   const along = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
   const heightOf = ({ x, y }: CutPoint) =>
-    (y - from.y) * along.x - (x - from.x) * along.y - NUDGE
+    (y - from.y) * along.x - (x - from.x) * along.y - nudge
   return segments.flatMap((segment) => {
     const pointAt = (t: number) => splitControls(segment.controls, t)[1][0]!
     const found: Crossing[] = []
@@ -134,20 +145,29 @@ const findCrossings = (
   })
 }
 
-// Null unless the line starts and ends outside of the ink and crosses it.
-// The paths must be one outline with its holes.
-export const cutOutline = (
+const areaOf = ({ nodes }: PathData) =>
+  nodes.reduce((sum, { x, y }, index) => {
+    const next = nodes[(index + 1) % nodes.length]!
+    return sum + x * next.y - next.x * y
+  }, 0) / 2
+
+const cutBeside = (
   paths: PathData[],
   from: CutPoint,
-  to: CutPoint
+  to: CutPoint,
+  nudge: number
 ): PathData[] | null => {
   const contours = paths.map(readSegments)
   const crossings = contours
-    .flatMap((segments) => findCrossings(segments, from, to))
+    .flatMap((segments) => findCrossings(segments, from, to, nudge))
     .sort((left, right) => left.along - right.along)
+  // With the ink on the left of the outline, a line enters it where the
+  // outline goes down.
+  const entersUpwards = areaOf(paths[0]!) < 0
   if (
     crossings.length === 0 ||
     crossings.length % 2 !== 0 ||
+    crossings[0]!.isUpwards !== entersUpwards ||
     crossings.some(
       ({ isUpwards }, index) =>
         index % 2 === 1 && isUpwards === crossings[index - 1]!.isUpwards
@@ -194,6 +214,7 @@ export const cutOutline = (
   }
 
   const result: PathData[] = []
+  let hasSliver = false
   while (all.size > 0) {
     const [start] = all
     const segments: CutSegment[] = []
@@ -204,7 +225,19 @@ export const cutOutline = (
     ) {
       segments.push(segment)
     }
-    result.push(writePath(`${paths[0]!.id}/${result.length}`, segments))
+    const path = writePath(`${paths[0]!.id}/${result.length}`, segments)
+    if (Math.abs(areaOf(path)) < MIN_AREA) {
+      hasSliver = true
+    } else {
+      result.push(path)
+    }
   }
-  return result
+  // The line ran along an edge and cut nothing off.
+  return hasSliver && result.length === paths.length ? null : result
 }
+
+// Null unless the line starts and ends outside of the ink and crosses it.
+// The paths must be one outline with its holes.
+export const cutOutline = (paths: PathData[], from: CutPoint, to: CutPoint) =>
+  // A line from corner to corner may be inside on one side only.
+  cutBeside(paths, from, to, NUDGE) ?? cutBeside(paths, from, to, -NUDGE)

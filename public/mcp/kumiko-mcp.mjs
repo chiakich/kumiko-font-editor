@@ -186,7 +186,7 @@ const TOOLS = [
   {
     name: 'edit_draft',
     description:
-      'Repairs single strokes of a draft, or of a glyph that you saved and the user has not changed. Shows the draft before and after, and its pieces with their numbers, boxes and stroke thickness (vertical, horizontal). Without edits it only shows them. Changes nothing in the font. The numbers in one call refer to the pieces before that call; afterwards they are counted anew. Building the character again with draft_glyphs undoes these edits, so finish the parts first.',
+      'Repairs single strokes of a draft, or of a glyph that you saved and the user has not changed. Shows the draft before and after, and its pieces with their numbers, boxes and stroke thickness (vertical, horizontal). Without edits it only shows them. Changes nothing in the font. Make one call after the other for the same character. The numbers in one call refer to the pieces before that call; afterwards they are counted anew. Building the character again with draft_glyphs undoes these edits, so finish the parts first.',
     properties: {
       character: { type: 'string', description: 'Such as 煙.' },
       edits: {
@@ -205,7 +205,7 @@ const TOOLS = [
               maxItems: 2,
               items: POSITION,
               description:
-                'Cuts the piece in two along a short straight line between two points outside of the ink. Use it when strokes are merged into one outline: cut a stray stroke off where it leaves the others, then remove it in the next call.',
+                'Cuts the piece in two along a short straight line between two points outside of the ink. Use it when strokes are merged into one outline: cut a stray stroke off where it leaves the others, then remove it in the next call. A piece that is cut takes no other changes in the same call.',
             },
             move: { ...POSITION, description: 'How far, in font units.' },
             box: {

@@ -590,6 +590,19 @@ it('leaves the draft alone when an edit cannot be done', async () => {
       'start and end outside',
     ],
     [{ from: '晴', pieces: [1] }, 'not drawn'],
+    [{ from: '明', pieces: [1], piece: 1 }, 'adds strokes'],
+    [{ piece: 1, move: { x: 0, y: 1e12 } }, 'too far from the glyph'],
+    [
+      {
+        piece: 1,
+        remove: true,
+        cut: [
+          { x: 0, y: 0 },
+          { x: 900, y: 0 },
+        ],
+      },
+      'in a call of its own',
+    ],
     [{ from: '明', pieces: [99] }, 'only the pieces 1 to'],
   ] as const) {
     expect((await edit({ edits: [request] })).error).toContain(problem)
@@ -641,4 +654,71 @@ it('keeps strokes apart that are added twice', async () => {
     edits: [{ piece: after.pieces.length, remove: true }],
   })
   expect(removed.pieces).toHaveLength(pieces.length + 1)
+})
+
+it('does not let two calls at once undo each other', async () => {
+  await draft({ character: '晴' })
+  const { pieces } = await edit({})
+
+  const answers = await Promise.all([
+    edit({ edits: [{ piece: 1, remove: true }] }),
+    edit({ edits: [{ piece: 2, remove: true }] }),
+  ])
+
+  expect(answers.filter(({ error }) => error)).toMatchObject([
+    { error: expect.stringContaining('at the same time') },
+  ])
+  expect((await edit({})).pieces).toHaveLength(pieces.length - 1)
+})
+
+it('keeps nothing when the answer cannot be given', async () => {
+  await draft({ character: '晴' })
+  const { pieces } = await edit({})
+  drawGlyphSheet.mockRejectedValueOnce(new Error('No picture.'))
+
+  expect(
+    (await edit({ edits: [{ piece: 1, remove: true }] })).error
+  ).toBeDefined()
+
+  const after = await edit({ showPoints: [null] })
+  expect(after.pieces).toEqual(pieces)
+})
+
+it('does not take open outlines', async () => {
+  const source = glyph('曜', ladder(60, 390, 3))
+  Object.assign(source.layers!.regular!.paths[0]!, { closed: false })
+  addGlyphs(source)
+  await draft({ character: '晴' })
+
+  expect(
+    (await edit({ edits: [{ from: '曜', pieces: [1] }] })).error
+  ).toContain('open outlines')
+})
+
+it('drops the identifiers of copied outlines', async () => {
+  const source = glyph('曜', ladder(60, 390, 3))
+  Object.assign(source.layers!.regular!.paths[0]!, { identifier: 'mine' })
+  addGlyphs(source)
+  await draft({ character: '晴' })
+  await edit({ edits: [{ from: '曜', pieces: [1] }] })
+  await ask('save_glyphs', { characters: ['晴'] })
+
+  expect(pathsOf('晴')!.map(({ identifier }) => identifier)).not.toContain(
+    'mine'
+  )
+})
+
+it('puts parts where they belong when both are taken by their pieces', async () => {
+  const { parts } = await draft({
+    character: '晴',
+    parts: [
+      { part: '日', from: '明', pieces: [6, 7, 8, 9] },
+      { part: '青', from: '明', pieces: [1, 2, 3, 4, 5] },
+    ],
+  })
+  const boxOf = (name: string) =>
+    parts.find(({ part }: { part: string }) => part === name).box
+
+  expect(boxOf('日').xMax).toBeLessThan(boxOf('青').xMax)
+  expect(boxOf('日').xMin).toBeLessThan(boxOf('青').xMin)
 })

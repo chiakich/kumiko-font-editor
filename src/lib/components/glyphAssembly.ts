@@ -105,6 +105,7 @@ interface Cut {
   host: PathData[]
   paths: PathData[]
   sample: PlacementSample
+  isPicked: boolean
 }
 
 const sizeOf = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) => ({
@@ -200,6 +201,7 @@ const cutSource = (
         cost,
         host: drawn.paths,
         paths,
+        isPicked: pieces !== undefined,
         sample: {
           slot: toRect(slot.box),
           bounds,
@@ -452,7 +454,10 @@ export const assembleGlyph = async (
   const boxes = predictPartBoxes(
     placed.map(({ layout, cuts }) => ({
       slot: mapGlyphwikiBoxToFontUnits(layout.slot, advanceWidth, verticalBox),
-      samples: cuts.map(({ sample }) => sample),
+      samples: cuts
+        // Named pieces need not stand where the source should have the part.
+        .filter(({ isPicked }) => !isPicked)
+        .map(({ sample }) => sample),
     })),
     emHeight
   )

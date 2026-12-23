@@ -3,6 +3,7 @@ import { isOffCurveNode } from '@/domain'
 import {
   asText,
   findCharacter,
+  getProject,
   loadGlyphs,
   requireSameProject,
   type Arguments,
@@ -27,6 +28,7 @@ import {
 } from '@/features/common/assistant/drawGlyphSheet'
 import {
   isRect,
+  checkReach,
   readBox,
   readPieces,
 } from '@/features/common/assistant/partRequests'
@@ -38,6 +40,7 @@ import {
 import {
   editPieces,
   listPieces,
+  measurePiece,
   placePiece,
   type PieceEdit,
 } from '@/lib/components/outlinePieces'
@@ -79,6 +82,11 @@ const readEdits = (
   }
   for (const edit of (value ?? []) as Arguments[]) {
     if (edit?.from !== undefined) {
+      if (edit.piece !== undefined || edit.move !== undefined) {
+        throw new Error(
+          'An edit with "from" adds strokes, so it takes only "pieces" and "box". Use another edit for "piece".'
+        )
+      }
       const from = String(edit.from)
       added.push({
         from,
@@ -104,11 +112,6 @@ const readEdits = (
       !(Array.isArray(cut) && cut.length === 2 && cut.every(isPoint))
     ) {
       throw new Error(`"cut" of ${name} needs two points with x and y.`)
-    }
-    if (cut !== undefined && (points !== undefined || edit.box !== undefined)) {
-      throw new Error(
-        `Cut ${name} first, then change what is left of it in the next call.`
-      )
     }
     if (move !== undefined && !isPoint(move)) {
       throw new Error(`"move" of ${name} needs x and y in font units.`)
@@ -149,18 +152,24 @@ const readEdits = (
       })),
     })
   }
+  const cutPieces = new Set(
+    edits.flatMap(({ piece, cut }) => (cut ? piece : []))
+  )
+  for (const { piece, isRemoved, shift, box, points } of edits) {
+    if (cutPieces.has(piece) && (isRemoved || shift || box || points)) {
+      throw new Error(
+        `Nothing was changed. Cut piece ${piece + 1} in a call of its own. That gives its parts new numbers, by which you can remove or change them in the next call.`
+      )
+    }
+  }
   return { edits, added }
 }
 
 // A saved draft can be changed too, even after the tab was reloaded.
-const findDraft = async (
+const findSavedDraft = async (
   { project }: DraftContext,
   character: string
 ): Promise<Draft> => {
-  const known = drafts.get(draftKeyOf(project, character))
-  if (known) {
-    return known
-  }
   const existing = findCharacter(project.fontData, character)
   const glyph = existing && (await loadGlyphs([existing.id]))[existing.id]
   const layer =
@@ -199,12 +208,15 @@ const takePieces = async (
   const taken = numbers.flatMap((number) =>
     pieces[number]!.map((path) => ({ ...path }))
   )
+  if (taken.some(({ closed }) => !closed)) {
+    throw new Error(`Nothing was changed. ${from} has open outlines there.`)
+  }
   return box ? placePiece(taken, box) : { paths: taken, issues: [] }
 }
 
 const describePieces = (pieces: PathData[][]) =>
   pieces.map((piece, index) => {
-    const { xMin, yMin, xMax, yMax } = getPathsBounds(piece)!
+    const { xMin, yMin, xMax, yMax } = measurePiece(piece)
     const strokes = measureStemWidths(piece)
     return {
       piece: index + 1,
@@ -222,7 +234,8 @@ interface Closeup {
 const readCloseups = (value: unknown, pieces: PathData[][]): Closeup[] =>
   (Array.isArray(value) ? value : [])
     .slice(0, MAX_SHOWN_PIECES)
-    .flatMap(({ piece: number, box }: Arguments) => {
+    .flatMap((wanted: Arguments | null) => {
+      const { piece: number, box } = wanted ?? {}
       const piece = pieces[Number(number) - 1]
       return piece
         ? {
@@ -272,22 +285,28 @@ export const editDraft = async ({
   edits: wanted,
   showPoints,
 }: Arguments) => {
+  const character = String(name)
+  // Read before the first wait, to notice other calls in between.
+  const key = draftKeyOf(getProject(), character)
+  const kept = drafts.get(key)
   const context = await createContext()
   const { project } = context
   const { fontData, activeMasterId } = project
-  const character = String(name)
-  const draft = await findDraft(context, character)
+  requireSameProject(project)
+  const draft = kept ?? (await findSavedDraft(context, character))
   const verticalBox = getFontVerticalBox(fontData)
+  const unitsPerEm = fontData.unitsPerEm ?? 1000
+  const glyphBox: Rect = {
+    xMin: 0,
+    xMax: draft.width,
+    yMin: verticalBox.bottom,
+    yMax: verticalBox.top,
+  }
   const { edits, added } = readEdits(
     wanted,
     listPieces(draft.paths),
-    {
-      xMin: 0,
-      xMax: draft.width,
-      yMin: verticalBox.bottom,
-      yMax: verticalBox.top,
-    },
-    fontData.unitsPerEm ?? 1000
+    glyphBox,
+    unitsPerEm
   )
   const { paths: edited, issues, missedCuts } = editPieces(draft.paths, edits)
   if (missedCuts.length > 0) {
@@ -316,6 +335,12 @@ export const editDraft = async ({
       `Nothing was changed. ${problem ? `${problem.name}: ${ISSUES[problem.issue]}` : 'No outlines would be left.'}`
     )
   }
+  checkReach(
+    'Nothing was changed. A piece',
+    getPathsBounds(paths)!,
+    glyphBox,
+    unitsPerEm
+  )
   if (!canShareLayer(draft.paths, paths)) {
     throw new Error(
       'Nothing was changed. The new pieces use another kind of curves (cubic or quadratic) than the draft.'
@@ -323,16 +348,7 @@ export const editDraft = async ({
   }
   const existing = findCharacter(fontData, character)
   const glyph = existing && (await loadGlyphs([existing.id]))[existing.id]
-  requireSameProject(project)
   const isChanged = edits.length + added.length > 0
-  if (isChanged) {
-    keepDraft(draftKeyOf(project, character), {
-      ...draft,
-      paths,
-      isEdited: true,
-    })
-  }
-
   const pieces = listPieces(paths)
   const closeups = readCloseups(showPoints, pieces)
   const shapes = [{ d: buildPathSvg({ paths }) }]
@@ -340,7 +356,7 @@ export const editDraft = async ({
   const obstacle = draft.isComplete
     ? explainWhyNot(character, fontData, glyph, activeMasterId, paths)
     : 'Some parts are missing or broken. Mend that with draft_glyphs first.'
-  return [
+  const answer = [
     {
       type: 'image' as const,
       mimeType: 'image/png',
@@ -394,4 +410,10 @@ export const editDraft = async ({
       problem: obstacle ?? undefined,
     }),
   ]
+  // Last, as nothing may be kept when the assistant only gets an error.
+  requireSameProject(project)
+  if (isChanged) {
+    keepDraft(key, { ...draft, paths, isEdited: true }, kept)
+  }
+  return answer
 }

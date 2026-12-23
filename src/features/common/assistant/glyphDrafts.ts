@@ -23,6 +23,7 @@ import {
   nameNewGlyph,
   requireMaster,
   UNUSABLE,
+  type Draft,
   type DraftContext,
 } from '@/features/common/assistant/draftContext'
 import { drawGlyphSheet } from '@/features/common/assistant/drawGlyphSheet'
@@ -104,11 +105,12 @@ const draftGlyph = async (
   if (typeof character !== 'string' || [...character].length !== 1) {
     throw new Error('"character" must be one character.')
   }
+  const key = draftKeyOf(project, character)
+  const kept = drafts.get(key)
   const existing = findCharacter(fontData, character)
   const loaded = existing && (await loadGlyphs([existing.id]))[existing.id]
-  const key = draftKeyOf(project, character)
   const unitsPerEm = fontData.unitsPerEm ?? 1000
-  const earlier = parts === undefined ? undefined : drafts.get(key)
+  const earlier = parts === undefined ? undefined : kept
   const width =
     readWidth(wantedWidth, unitsPerEm) ??
     (earlier?.width ||
@@ -166,8 +168,7 @@ const draftGlyph = async (
   const isComplete =
     assembly.missing.length === 0 && paths.length > 0 && !isBroken
   requireSameProject(project)
-  const wasEdited = drafts.get(key)?.isEdited
-  keepDraft(key, {
+  const draft: Draft = {
     layout: [...assembly.parts.map((part) => part.layout), ...assembly.missing],
     settled: [
       ...assembly.parts.map(({ layout, box, from }) => ({
@@ -180,7 +181,10 @@ const draftGlyph = async (
     paths,
     width,
     isComplete,
-  })
+  }
+  keepDraft(key, draft, kept)
+  const savedLayer =
+    !kept && loaded && getDraftLayer(fontData, loaded, activeMasterId)
   const problem = isComplete
     ? explainWhyNot(character, fontData, loaded, activeMasterId, paths)
     : isBroken
@@ -208,7 +212,13 @@ const draftGlyph = async (
             : assembly.overlap > SLIGHT_OVERLAP
               ? ['Parts touch each other. Check whether they should.']
               : [],
-          wasEdited ? ['The changes made with edit_draft are gone.'] : [],
+          kept?.isEdited
+            ? ['The changes made with edit_draft are gone.']
+            : savedLayer && savedLayer.paths.length > 0
+              ? [
+                  'If you repaired the saved glyph with edit_draft, that is not in this draft.',
+                ]
+              : [],
           !requests && context.isEstimated(character)
             ? [
                 'Where the parts go is only a rough guess here. Compare it with similar characters of the font.',
