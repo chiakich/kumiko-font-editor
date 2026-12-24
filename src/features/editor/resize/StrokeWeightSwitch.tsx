@@ -1,9 +1,10 @@
-import { Box, HStack, Text } from '@chakra-ui/react'
+import { Box, Flex, HStack, Text } from '@chakra-ui/react'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip } from '@/components/ui/tooltip'
 import { activeLayer, type GlyphData } from '@/domain'
+import { PartWeightControls } from '@/features/editor/partWeight/PartWeightControls'
 import {
   findSelectedPart,
   type SelectedPart,
@@ -76,22 +77,20 @@ export function CanvasResizeOptions({
     [glyph, selectedNodeIds]
   )
   // Without a whole contour the setting only matters to those who use it.
-  const isRelevant =
-    selectedNodeIds.length >= 2 &&
-    (hasWholeContour || (isOn && paths.length > 0))
-  if (!isRelevant && !children) {
-    return null
-  }
+  const isRelevant = hasWholeContour || (isOn && paths.length > 0)
+  const hasSwitch = selectedNodeIds.length >= 2 && isRelevant
 
   return (
-    <HStack
+    <Flex
       // The bar is dark in both modes.
       className="dark"
       colorPalette="gray"
       flexWrap="wrap"
+      align="center"
       justify="center"
       columnGap={3}
-      rowGap={1}
+      rowGap={1.5}
+      _empty={{ display: 'none' }}
       px={children ? 2 : 3}
       py={children ? 1 : 2}
       borderRadius="sm"
@@ -101,8 +100,9 @@ export function CanvasResizeOptions({
       color="whiteAlpha.900"
       backdropFilter="blur(10px)"
     >
-      {isRelevant ? <StrokeWeightSwitch blocker={blocker} /> : null}
+      <PartWeightControls glyph={glyph} selectedNodeIds={selectedNodeIds} />
+      {hasSwitch ? <StrokeWeightSwitch blocker={blocker} /> : null}
       {children}
-    </HStack>
+    </Flex>
   )
 }
