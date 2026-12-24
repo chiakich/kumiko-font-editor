@@ -237,12 +237,12 @@ describe('the switch', () => {
     expect(await readTemplate('丫')).toBe(FULL)
   })
 
-  it('offers the font settings beside it', () => {
-    expect(
-      screen.getByRole('button', { name: '設定參考字體' })
-    ).toBeInTheDocument()
-    fireEvent.click(button())
-    expect(screen.queryByRole('button', { name: '設定參考字體' })).toBeNull()
+  it('offers the font settings beside it, also when it is off', () => {
+    const settings = () => screen.getByRole('button', { name: '設定參考字體' })
+    expect(settings()).toBeInTheDocument()
+    edit('木')
+    expect(isOn()).toBe(false)
+    expect(settings()).toBeInTheDocument()
   })
 
   it('is off while another character or a drawing is behind', async () => {

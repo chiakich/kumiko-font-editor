@@ -51,12 +51,10 @@ export function ReferenceFontSwitch({ glyphId }: { glyphId: string | null }) {
           else showTemplate(glyphId!)
         }}
       />
-      {name || isTemplateShown ? (
-        <DockSettingsButton
-          label={t('editor.referenceFontSettings')}
-          onClick={settings.onOpen}
-        />
-      ) : null}
+      <DockSettingsButton
+        label={t('editor.referenceFontSettings')}
+        onClick={settings.onOpen}
+      />
       <ReferenceFontSettingsModal
         isOpen={settings.open}
         onClose={settings.onClose}
