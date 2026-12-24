@@ -7,6 +7,7 @@ import {
   Text,
   Separator,
 } from '@chakra-ui/react'
+import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Refresh } from 'iconoir-react'
 import { useMemo, useState } from 'react'
@@ -22,6 +23,10 @@ import {
   MirrorControls,
   OffsetControls,
 } from '@/features/common/transform/components/TransformPanelSections'
+import {
+  listTouchedShapes,
+  useLockedPathIds,
+} from '@/features/editor/locks/contourLocks'
 import { AlignControls } from '@/features/editor/rightPanel/components/AlignControls'
 import { StrokeWeightSwitch } from '@/features/editor/resize/StrokeWeightSwitch'
 import { useSelectionResize } from '@/features/editor/resize/useSelectionResize'
@@ -76,9 +81,17 @@ export function TransformCard({
       getSelectedNodes(glyph ? activeLayer(glyph).paths : [], selectedNodeIds),
     [glyph, selectedNodeIds]
   )
+  const lockedPathIds = useLockedPathIds(glyph)
+  const unlockedPaths = useMemo(
+    () =>
+      (glyph ? activeLayer(glyph).paths : []).filter(
+        ({ id }) => !lockedPathIds.has(id)
+      ),
+    [glyph, lockedPathIds]
+  )
   const canOffset = useMemo(
-    () => (glyph ? hasOffsetableContour(activeLayer(glyph).paths) : false),
-    [glyph]
+    () => hasOffsetableContour(unlockedPaths),
+    [unlockedPaths]
   )
   const bounds = useMemo(
     () => getSelectionBounds(selectedNodes),
@@ -88,9 +101,10 @@ export function TransformCard({
     () =>
       readBlockSelection(
         glyph ? activeLayer(glyph).paths : [],
-        selectedNodeIds
+        selectedNodeIds,
+        lockedPathIds
       ),
-    [glyph, selectedNodeIds]
+    [glyph, lockedPathIds, selectedNodeIds]
   )
   const { part, movingNodes, resizeSelection } = useSelectionResize(
     glyph,
@@ -246,8 +260,8 @@ export function TransformCard({
     if (!Number.isFinite(amount) || amount === 0) {
       return
     }
-    // With a selection, offset only the selected contours; otherwise the whole
-    // glyph. Offset needs full-contour context, so it works per path, not per
+    // With a selection, offset only the selected contours; otherwise all that
+    // are not locked. Offset needs full-contour context, so it works per path, not per
     // node.
     const selectedPathIds = Array.from(
       new Set(
@@ -260,8 +274,35 @@ export function TransformCard({
     onOutlineOffset(
       amount * direction,
       cleanupOverlaps,
-      selectedPathIds.length > 0 ? selectedPathIds : null
+      selectedPathIds.length > 0
+        ? selectedPathIds
+        : lockedPathIds.size > 0
+          ? unlockedPaths.map(({ id }) => id)
+          : null
     )
+  }
+
+  const applyPathOperation = (
+    operation: PathBooleanOperation,
+    pathIds: string[]
+  ) => {
+    // These work on whole shapes, such as an outline with a hole drawn later.
+    if (
+      glyph &&
+      lockedPathIds.size > 0 &&
+      [...listTouchedShapes(activeLayer(glyph).paths, pathIds)].some((id) =>
+        lockedPathIds.has(id)
+      )
+    ) {
+      toaster.create({
+        title: t('editor.locks.holeOfLocked'),
+        type: 'info',
+        duration: 3200,
+        closable: true,
+      })
+      return
+    }
+    onPathOperation(operation, pathIds)
   }
 
   const setActionDraft = (field: TransformActionField, value: string) => {
@@ -458,7 +499,7 @@ export function TransformCard({
         <PathOpsControls
           canApply={canApplyPathOps}
           selectedClosedPathIds={selectedClosedPathIds}
-          onPathOperation={onPathOperation}
+          onPathOperation={applyPathOperation}
         />
       </Stack>
     </Box>

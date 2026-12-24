@@ -20,6 +20,7 @@ import { ProjectControlActions } from '@/features/common/projectControl/ProjectC
 import { FontQualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { DesignspaceLocationControl } from '@/features/editor/canvas/workspace/components/DesignspaceLocationControl'
 import { CommentsCard } from '@/features/editor/comments/CommentsCard'
+import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
 import { GuidelinesCard } from '@/features/editor/rightPanel/components/GuidelinesCard'
 import { InterpolationDiagnosticsCard } from '@/features/editor/rightPanel/components/InterpolationDiagnosticsCard'
@@ -39,13 +40,16 @@ export function EditorRightPanel() {
 
   const panel = useRightPanelModel()
   const { activeLayer, selectedNodeIds, selectedSegment } = panel
+  const lockedPathIds = useLockedPathIds(panel.glyph)
   const curveSelection = useMemo(
-    () =>
-      keepExisting(
+    () => ({
+      ...keepExisting(
         { nodeIds: selectedNodeIds, segment: selectedSegment },
         activeLayer?.paths ?? []
       ),
-    [activeLayer, selectedNodeIds, selectedSegment]
+      lockedPathIds,
+    }),
+    [activeLayer, lockedPathIds, selectedNodeIds, selectedSegment]
   )
   const exportModal = useDisclosure()
   const fontSettingsModal = useDisclosure()
@@ -242,6 +246,13 @@ export function EditorRightPanel() {
               </Tabs.Content>
               <Tabs.Content value="1" px={0} pb={0}>
                 <Stack gap={4}>
+                  {lockedPathIds.size > 0 && !panel.isInterpolatedPreview ? (
+                    <Text fontSize="xs" color="mutedForeground">
+                      {t('editor.locks.scopeNote', {
+                        count: lockedPathIds.size,
+                      })}
+                    </Text>
+                  ) : null}
                   <TransformCard
                     glyph={panel.glyph}
                     selectedNodeIds={panel.selectedNodeIds}

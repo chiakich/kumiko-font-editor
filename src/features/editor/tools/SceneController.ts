@@ -10,6 +10,7 @@ import {
   parsePointSelection,
   pointSelectionKey,
 } from '@/lib/glyph/glyphSelection'
+import { isContourLocked, isPointLocked } from '@/lib/glyph/lockedContours'
 import {
   findStrokeOfPoint,
   getEditableStrokes,
@@ -231,10 +232,20 @@ export class SceneController {
   previewSelection(points: Set<string>) {
     const selection = selectWholeStrokes(
       getEditableStrokes(this.sceneModel),
-      points
+      this.withoutLocked(points)
     )
     this.selection = new Set(selection)
     this.sceneModel.selection = new Set(selection)
+  }
+
+  private withoutLocked(points: Set<string>) {
+    const locked = parsePointSelection(points).filter((index) =>
+      isPointLocked(this.sceneModel, index)
+    )
+    if (locked.length === 0) return points
+    const kept = new Set(points)
+    locked.forEach((index) => kept.delete(pointSelectionKey(index)))
+    return kept
   }
 
   setHoverSelection(selection: Set<string>) {
@@ -560,6 +571,7 @@ export class SceneController {
       contourIndex < path.numContours;
       contourIndex += 1
     ) {
+      if (isContourLocked(this.sceneModel, contourIndex)) continue
       for (const segment of path.iterContourSegments(contourIndex)) {
         const nearest = this.nearestPointOnSegment(point, segment.points)
         if (
@@ -607,6 +619,7 @@ export class SceneController {
       contourIndex >= 0;
       contourIndex -= 1
     ) {
+      if (isContourLocked(this.sceneModel, contourIndex)) continue
       const contourPath = path.contourToPath2D(contourIndex)
       if (
         !this.canvasController.context.isPointInPath(
@@ -641,7 +654,8 @@ export class SceneController {
   ): Extract<HitTestResult, { type: 'point' | 'handle' }> | null {
     const strokes = getEditableStrokes(this.sceneModel)
     const isHidden = (index: number) =>
-      strokes.length > 0 && findStrokeOfPoint(strokes, index) !== undefined
+      isPointLocked(this.sceneModel, index) ||
+      (strokes.length > 0 && findStrokeOfPoint(strokes, index) !== undefined)
     if (selection?.size) {
       for (const index of parsePointSelection(selection)) {
         if (isHidden(index)) continue

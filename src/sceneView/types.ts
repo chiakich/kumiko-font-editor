@@ -101,6 +101,8 @@ export interface SceneModel {
   activeCellSide?: 'top' | 'bottom' | null
   initialClickedPointIndex?: number
   canEdit?: boolean
+  // Contours of the editing glyph that are only looked at.
+  lockedPathIds?: ReadonlySet<string>
   // Per-side distribution bands of the font population (glyph-local units).
   structureGuide?: StructureGuideModel
 }
