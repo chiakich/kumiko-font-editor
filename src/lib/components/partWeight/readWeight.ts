@@ -88,6 +88,13 @@ export const alignedWith = (spans: Span[], axis: 'x' | 'y') =>
 
 const MIN_ACROSS = 0.8
 
+// From one end of a stroke to the other there can be a stroke that crosses it
+// halfway, but not everywhere. Only what is this wide next to the rest needs a
+// look at more places.
+const WIDE = 1.5
+const HALFWAY = [0.5]
+const BESIDE_HALFWAY = [0.25, 0.75]
+
 // Thinner than any hairline: a bit where outlines overlap or double back.
 const MIN_SIZE = 0.1
 
@@ -123,10 +130,19 @@ const measureInk = (edges: Edge[], { x, y }: Point, along: Point) => {
 
 // The ends of a stroke face each other as well, but there the ink is less wide
 // than it is long.
-const isAcross = (edges: Edge[], { edge, start, end, size }: Span) => {
-  const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+const isAcross = (
+  edges: Edge[],
+  { edge, start, end, size }: Span,
+  places: number[]
+) => {
   const along = { x: -edge.normal.y, y: edge.normal.x }
-  return measureInk(edges, middle, along) >= size * MIN_ACROSS
+  return places.every((share) => {
+    const place = {
+      x: start.x + (end.x - start.x) * share,
+      y: start.y + (end.y - start.y) * share,
+    }
+    return measureInk(edges, place, along) >= size * MIN_ACROSS
+  })
 }
 
 export const sideLengthOf = (spans: Span[]) =>
@@ -136,22 +152,25 @@ const measureStems = (edges: Edge[], measured: Edge[]) => {
   const spans = measured
     .filter((edge) => !isInk(edges, edge, 1))
     .flatMap((edge) => castRay(edges, edge, -1) ?? [])
-    .filter((span) => isAcross(edges, span))
-  const least = (medianSize(spans) ?? 0) * MIN_SIZE
-  const inkSpans = spans.filter(({ size }) => size >= least)
-  const rough = stemWidthsOf(inkSpans)
+    .filter((span) => isAcross(edges, span, HALFWAY))
+  const usual = medianSize(spans) ?? 0
+  const inkSpans = spans.filter(({ size }) => size >= usual * MIN_SIZE)
+  const sure = inkSpans.filter(
+    (span) => span.size <= usual * WIDE || isAcross(edges, span, BESIDE_HALFWAY)
+  )
+  const rough = stemWidthsOf(sure)
   if (!rough) return null
   const isRoughStem = (span: Span) => isStem(span, rough)
-  const all = medianSize(inkSpans.filter(isRoughStem)) ?? rough.x
+  const all = medianSize(sure.filter(isRoughStem)) ?? rough.x
   const own = {
-    x: medianSize(alignedWith(inkSpans, 'x').filter(isRoughStem)),
-    y: medianSize(alignedWith(inkSpans, 'y').filter(isRoughStem)),
+    x: medianSize(alignedWith(sure, 'x').filter(isRoughStem)),
+    y: medianSize(alignedWith(sure, 'y').filter(isRoughStem)),
   }
   const stems = { x: own.x ?? own.y ?? all, y: own.y ?? own.x ?? all }
   const share = measured.length / edges.length
   const hasAxis = (axis: 'x' | 'y') =>
     sideLengthOf(
-      alignedWith(inkSpans, axis).filter((span) => isStem(span, stems))
+      alignedWith(sure, axis).filter((span) => isStem(span, stems))
     ) >
     // Both sides of a stroke longer than it is wide.
     2 * stems[axis] * share

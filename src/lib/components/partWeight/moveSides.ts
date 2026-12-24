@@ -244,7 +244,11 @@ const solveJoints = (
   const sides = segments.map((segment, index) =>
     readSides(segment, shares[index]!, moves, right)
   )
-  const shaped = listShaped(segments, sides, next, stemSize, right)
+  // Thicker strokes cover their joints, and a stiff end only gives a tip there.
+  const isThicker = Math.max(detailScale.x, detailScale.y) > 1
+  const shaped = isThicker
+    ? segments.map(({ isDetail }) => isDetail)
+    : listShaped(segments, sides, next, stemSize, right)
   const starts = segments.map(({ controls }) => controls[0]!)
   const chords = starts.map((start, index) =>
     minus(starts[next[index]!]!, start)

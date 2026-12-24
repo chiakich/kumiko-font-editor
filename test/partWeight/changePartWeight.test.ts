@@ -543,6 +543,75 @@ describe('changePartWeight', () => {
     }
   )
 
+  it.each([1.15, 1.3])('makes round ends thicker without a tip (%f)', (by) => {
+    // A level stroke whose round end runs into a slanted one.
+    const joint = (left: number, top: number, lower: ReturnType<typeof on>[]) =>
+      makePath([
+        on(100, 0),
+        on(200, 0),
+        ...lower,
+        on(700, 350),
+        on(700, 450),
+        on(left + 80, 450),
+        off(left + 30, 450),
+        quad(left + 15, 430),
+        off(left + 5, 415),
+        quad(left, 414),
+        on(top, 800),
+        on(top - 100, 800),
+      ])
+    const parts = [
+      joint(160, 160, [
+        on(172, 300),
+        off(184, 300),
+        quad(203, 316),
+        off(221, 326),
+        quad(258, 350),
+      ]),
+      joint(210, 225, [
+        on(207, 300),
+        off(219, 300),
+        quad(238, 316),
+        off(256, 326),
+        quad(293, 350),
+      ]),
+    ]
+    for (const part of parts) {
+      expect(changePartWeight([part], { x: by, y: by }).issue).toBeNull()
+    }
+  })
+
+  it('does not take short level strokes for one wide upright', () => {
+    const king = shape([
+      [0, 0],
+      [231, 0],
+      [231, 76],
+      [157, 76],
+      [157, 131],
+      [231, 131],
+      [231, 207],
+      [157, 207],
+      [157, 262],
+      [231, 262],
+      [231, 338],
+      [0, 338],
+      [0, 262],
+      [73, 262],
+      [73, 207],
+      [0, 207],
+      [0, 131],
+      [73, 131],
+      [73, 76],
+      [0, 76],
+    ])
+    expect(measurePartWeight([king])).toMatchObject({ x: 84, y: 76 })
+    for (const by of [0.7, 1.3]) {
+      const { paths, issue } = changePartWeight([king], { x: by, y: by })
+      expect(issue).toBeNull()
+      expect(boxOf(paths)).toEqual(boxOf([king]))
+    }
+  })
+
   it('tells of joints that get thin and refuses to cross them', () => {
     const half = { x: 0.5, y: 0.5 }
     expect(changePartWeight([dotted(40)], half).issue).toBeNull()
