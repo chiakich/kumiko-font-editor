@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import svgr from 'vite-plugin-svgr'
 import { fileURLToPath, URL } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 
 const PYODIDE_ASSET_FILES = [
@@ -79,6 +80,8 @@ export default defineConfig({
   test: {
     exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
     // Vitest would keep almost every core of a contributor's machine busy.
-    maxWorkers: process.env.CI ? undefined : 4,
+    maxWorkers: process.env.CI
+      ? undefined
+      : Math.max(1, Math.min(4, availableParallelism() - 1)),
   },
 })
