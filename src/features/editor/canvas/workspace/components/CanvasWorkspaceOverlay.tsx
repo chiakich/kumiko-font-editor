@@ -12,6 +12,11 @@ import { isPenMode } from '@/features/editor/strokes/penMode'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
 
+const TOOL_HINTS: Partial<Record<ToolId, string>> = {
+  pointer: 'editor.pointerHint',
+  ruler: 'editor.rulerHint',
+}
+
 interface CanvasWorkspaceOverlayProps {
   activeToolId: ToolId
   brushSettings: BrushSettings
@@ -132,7 +137,7 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
           {AVAILABLE_TOOLS.map((tool) => (
             <ToolButton
               key={tool.id}
-              hint={tool.id === 'pointer' ? t('editor.pointerHint') : undefined}
+              hint={TOOL_HINTS[tool.id] && t(TOOL_HINTS[tool.id]!)}
               isActive={
                 activeToolId === tool.id ||
                 (tool.id === 'pen' && isPenMode(activeToolId))

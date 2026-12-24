@@ -26,7 +26,7 @@ import { EllipseTool, RectangleTool } from '@/features/editor/tools/ShapeTool'
 import { StrokeTool } from '@/features/editor/strokes/StrokeTool'
 import { KnifeTool } from '@/features/editor/tools/KnifeTool'
 import { TouchGesture } from '@/features/editor/tools/touchGesture'
-import { PowerRulerTool } from '@/features/editor/tools/PowerRulerTool'
+import { MeasureTool } from '@/features/editor/measure/MeasureTool'
 import { TracingImageTool } from '@/features/editor/tools/TracingImageTool'
 import type { BaseTool, ToolEvent } from '@/features/editor/tools/BaseTool'
 import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
@@ -177,7 +177,7 @@ export class SceneController {
     )
     this.tools.set(
       'ruler',
-      new PowerRulerTool(this.canvasController, this, this.sceneModel)
+      new MeasureTool(this.canvasController, this, this.sceneModel)
     )
     this.tools.set(
       'hand',
@@ -305,7 +305,8 @@ export class SceneController {
   }
 
   private handlePointerLeave() {
-    if (!this.sceneModel.hoveredGuideline) return
+    if (!this.sceneModel.hoveredGuideline && !this.sceneModel.pointer) return
+    this.sceneModel.pointer = null
     this.sceneModel.hoveredGuideline = null
     this.canvasController.requestUpdate()
   }
@@ -333,6 +334,8 @@ export class SceneController {
 
   private handlePointerMove(event: PointerEvent) {
     if (!this.activeTool) return
+    this.sceneModel.pointer =
+      event.pointerType === 'touch' ? null : { x: event.pageX, y: event.pageY }
 
     if (event.pointerType === 'touch') {
       event.preventDefault()

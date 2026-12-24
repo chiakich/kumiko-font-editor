@@ -1,0 +1,168 @@
+// How thick a stroke is and how wide the white between strokes.
+
+import {
+  registerVisualizationLayerDefinition,
+  glyphSelector,
+} from '@/sceneView/SceneView'
+import type { CanvasController } from '@/sceneView/CanvasController'
+
+const FONT =
+  'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+
+interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+const LABEL_HEIGHT = 18
+const NOTE_HEIGHT = 26
+const NOTE_GAP = 16
+const TOUCH_GAP = 56
+const MARGIN = 8
+
+const clamp = (value: number, least: number, most: number) =>
+  Math.max(least, Math.min(value, most))
+
+// Draws in pixels of the screen around a point of the glyph.
+const drawPill = (
+  { context, magnification }: CanvasController,
+  origin: { x: number; y: number },
+  box: Box,
+  text: string,
+  font: string,
+  colors: { fill: string; text: string }
+) => {
+  context.save()
+  context.translate(origin.x, origin.y)
+  context.scale(1 / magnification, -1 / magnification)
+  context.fillStyle = colors.fill
+  context.beginPath()
+  context.roundRect(box.x, box.y, box.width, box.height, 4)
+  context.fill()
+  context.font = font
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  context.fillStyle = colors.text
+  context.fillText(text, box.x + box.width / 2, box.y + box.height / 2 + 1)
+  context.restore()
+}
+
+const measureText = (
+  context: CanvasRenderingContext2D,
+  text: string,
+  font: string
+) => {
+  context.save()
+  context.font = font
+  const { width } = context.measureText(text)
+  context.restore()
+  return width
+}
+
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height
+
+registerVisualizationLayerDefinition({
+  identifier: 'main.measurement',
+  name: 'Measurement',
+  // Also of a glyph between masters, which cannot be edited.
+  selectionFunc: glyphSelector('selected'),
+  zIndex: 700,
+  screenParameters: { lineWidth: 1.5, haloWidth: 3.5, dotSize: 3 },
+  colors: {
+    lineColor: '#C2410C',
+    haloColor: '#FFFFFFCC',
+    fillColor: '#1A1A1AE6',
+    offColor: '#C2410C',
+    textColor: '#FFFFFF',
+  },
+  draw: (canvasController, positionedGlyph, parameters, model) => {
+    const measurement = model.measure?.()
+    if (!measurement) return
+    const { context, magnification } = canvasController
+    const pixels = (name: string) =>
+      (parameters[name] as number) / magnification
+    const color = (name: string) => parameters[name] as string
+
+    context.lineCap = 'round'
+    for (const [width, stroke] of [
+      ['haloWidth', 'haloColor'],
+      ['lineWidth', 'lineColor'],
+    ] as const) {
+      context.lineWidth = pixels(width)
+      context.strokeStyle = color(stroke)
+      context.beginPath()
+      for (const { start, end } of measurement.lines) {
+        context.moveTo(start.x, start.y)
+        context.lineTo(end.x, end.y)
+      }
+      context.stroke()
+    }
+    context.fillStyle = color('lineColor')
+    for (const { start, end } of measurement.lines) {
+      for (const { x, y } of [start, end]) {
+        context.beginPath()
+        context.arc(x, y, pixels('dotSize'), 0, 2 * Math.PI)
+        context.fill()
+      }
+    }
+
+    const { note } = measurement
+    const colors = { fill: color('fillColor'), text: color('textColor') }
+    const placeOf = ({ x, y }: { x: number; y: number }) =>
+      canvasController.canvasPoint({
+        x: x + positionedGlyph.x,
+        y: y + positionedGlyph.y,
+      })
+
+    const taken: Box[] = []
+    const labelFont = `500 11px ${FONT}`
+    for (const { start, end, text } of measurement.lines) {
+      if (!text) continue
+      const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+      const width = measureText(context, text, labelFont) + 10
+      const box = {
+        x: -width / 2,
+        y: -LABEL_HEIGHT / 2,
+        width,
+        height: LABEL_HEIGHT,
+      }
+      const place = placeOf(middle)
+      const shown = { ...box, x: place.x + box.x, y: place.y + box.y }
+      // Seen from afar, numbers on top of each other cannot be read.
+      if (taken.some((other) => overlaps(other, shown))) continue
+      taken.push(shown)
+      drawPill(canvasController, middle, box, text, labelFont, colors)
+    }
+
+    if (!note) return
+    const noteFont = `600 13px ${FONT}`
+    const width = measureText(context, note.text, noteFont) + 16
+    const place = placeOf(note)
+    const x = note.isAbove ? place.x - width / 2 : place.x + NOTE_GAP
+    const y = place.y - NOTE_HEIGHT - (note.isAbove ? TOUCH_GAP : NOTE_GAP)
+    const isTooWide =
+      !note.isAbove && x + width > canvasController.canvasWidth - MARGIN
+    const left = isTooWide ? place.x - NOTE_GAP - width : x
+    drawPill(
+      canvasController,
+      note,
+      {
+        x:
+          clamp(left, MARGIN, canvasController.canvasWidth - width - MARGIN) -
+          place.x,
+        y: Math.max(y, MARGIN) - place.y,
+        width,
+        height: NOTE_HEIGHT,
+      },
+      note.text,
+      noteFont,
+      note.isOff ? { ...colors, fill: color('offColor') } : colors
+    )
+  },
+})

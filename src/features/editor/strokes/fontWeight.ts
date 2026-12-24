@@ -11,8 +11,8 @@ import { useStore } from '@/store'
 
 const SAMPLE_SIZE = 32
 
-const listSample = (fontData: FontData) => {
-  const drawn = Object.values(fontData.glyphs).filter(
+export const listSample = (glyphs: FontData['glyphs']) => {
+  const drawn = Object.values(glyphs).filter(
     (glyph) =>
       isCjkCharacter(getGlyphUnicodeChar(glyph)) &&
       hasDrawableGlyphContent(glyph)
@@ -27,7 +27,7 @@ const listSample = (fontData: FontData) => {
 export const keyOfMaster = (masterId: string | null) => masterId ?? ''
 
 const measureFont = async (projectId: string, fontData: FontData) => {
-  const sampled = new Set(listSample(fontData))
+  const sampled = new Set(listSample(fontData.glyphs))
   // Kept out of the store, where it would count as a change of the font.
   const glyphs = (
     await loadProjectGlyphGeometryClosure(projectId, [...sampled])

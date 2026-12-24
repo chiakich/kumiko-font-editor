@@ -61,12 +61,11 @@ export interface SceneModel {
   hoveredGuideline?: GuidelineRef | null
   // Where a guide is shown while it is dragged.
   draggedGuideline?: GuidelineRef & { x: number; y: number }
-  // Power-ruler measuring line, glyph-local font units. Intersections and
-  // distances are recomputed each frame from the current glyph.
-  powerRuler?: {
-    basePoint: { x: number; y: number }
-    directionVector: { x: number; y: number }
-  }
+  // Of a mouse or pen over the canvas (page coordinates).
+  pointer?: { x: number; y: number } | null
+  ruler?: Ruler
+  // Read again for each frame, so it follows the outline and the view.
+  measure?: () => Measurement | null
   selectionTransformBounds?: {
     xMin: number
     yMin: number
@@ -102,6 +101,30 @@ export interface SceneModel {
   lockedPathIds?: ReadonlySet<string>
   // Per-side distribution bands of the font population (glyph-local units).
   structureGuide?: StructureGuideModel
+}
+
+// What the ruler tool is asked for (glyph-local, font units).
+export interface Ruler {
+  // Where a finger was put, which cannot hover.
+  touched: { x: number; y: number; glyphId?: string } | null
+  // Drawn by hand, through the point and on in both ways.
+  line: { x: number; y: number; way: { x: number; y: number } } | null
+}
+
+export interface Measurement {
+  lines: Array<{
+    start: { x: number; y: number }
+    end: { x: number; y: number }
+    text?: string
+  }>
+  note: {
+    text: string
+    isOff: boolean
+    x: number
+    y: number
+    // A finger covers what is beside it.
+    isAbove: boolean
+  } | null
 }
 
 export interface StructureGuideSide {

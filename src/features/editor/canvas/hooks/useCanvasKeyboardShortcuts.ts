@@ -1,5 +1,5 @@
 import { useStore } from '@/store'
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import {
   isControlInput,
   shouldIgnoreGlobalShortcut,
@@ -113,6 +113,9 @@ const getAdjacentNodeIndex = (
     : null
 }
 
+// A shorter press is a tap, which keeps the tool.
+const HOLD_MS = 300
+
 // A slider keeps the focus after a drag, so only its own keys are left to it.
 const SLIDER_KEYS = new Set([
   'ArrowLeft',
@@ -183,6 +186,8 @@ export function useCanvasKeyboardShortcuts({
   temporaryToolRef,
   updateNodePositions,
 }: UseCanvasKeyboardShortcutsOptions) {
+  const heldKeyRef = useRef<{ key: string; time: number } | null>(null)
+
   useEffect(() => {
     // A press on the canvas does not move the focus by itself.
     const handlePointerDown = (event: PointerEvent) => {
@@ -266,6 +271,16 @@ export function useCanvasKeyboardShortcuts({
     const selectToolByKey = (event: KeyboardEvent, toolId: ToolId) => {
       event.preventDefault()
       onSelectTool(toolId)
+    }
+
+    const holdTool = (event: KeyboardEvent, toolId: ToolId) => {
+      if (temporaryToolRef.current) return
+      temporaryToolRef.current = activeToolId
+      heldKeyRef.current = {
+        key: event.key.toLowerCase(),
+        time: event.timeStamp,
+      }
+      onSwitchTool(toolId)
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -388,7 +403,10 @@ export function useCanvasKeyboardShortcuts({
       } else if (event.key === 'k' || event.key === 'K') {
         selectToolByKey(event, 'knife')
       } else if (event.key === 'm' || event.key === 'M') {
-        selectToolByKey(event, 'ruler')
+        event.preventDefault()
+        if (!event.repeat && activeToolId !== 'ruler') {
+          holdTool(event, 'ruler')
+        }
       } else if (event.key === 'h' || event.key === 'H') {
         selectToolByKey(event, 'hand')
       } else if (event.key === 't' || event.key === 'T') {
@@ -413,10 +431,7 @@ export function useCanvasKeyboardShortcuts({
         event.stopPropagation()
       } else if (event.key === ' ' && !event.repeat) {
         event.preventDefault()
-        if (!temporaryToolRef.current) {
-          temporaryToolRef.current = activeToolId
-          onSwitchTool('hand')
-        }
+        holdTool(event, 'hand')
       }
     }
 
@@ -429,13 +444,20 @@ export function useCanvasKeyboardShortcuts({
     }
 
     const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key !== ' ' || !temporaryToolRef.current) {
-        return
-      }
+      const held = heldKeyRef.current
+      const key = event.key.toLowerCase()
+      // On a Mac no other key gets its key up while Cmd is down.
+      const isReleased =
+        key === held?.key || (key === 'meta' && held?.key === 'm')
+      if (!held || !isReleased || !temporaryToolRef.current) return
 
       event.preventDefault()
       event.stopPropagation()
-      leaveTemporaryTool()
+      if (key === 'm' && event.timeStamp - held.time < HOLD_MS) {
+        onSelectTool('ruler')
+      } else {
+        leaveTemporaryTool()
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown, true)

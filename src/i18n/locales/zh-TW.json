@@ -120,6 +120,12 @@
       "noNeighbours": "字型裡還沒有其他畫好的字，畫好後會出現在旁邊。"
     },
     "pointerHint": "拖曳時按住 Shift 鎖定方向或等比縮放，按住 Ctrl 暫停吸附；Alt+Delete 刪除節點時不補形狀",
+    "rulerHint": "指著筆畫看粗細，指著空白看間隔；拖曳可以拉出一條線來量。按住 M 臨時使用，放開就回到原來的工具",
+    "measureLevel": "橫 {{size}}",
+    "measureUpright": "直 {{size}}",
+    "measureUsual": "{{size}} · 常見 {{usual}}",
+    "measureThick": "{{size}} · 常見 {{usual}}，偏粗",
+    "measureThin": "{{size}} · 常見 {{usual}}，偏細",
     "addAnchor": "新增錨點",
     "addThisPairToEditor": "Add this pair to editor",
     "addToEditor": "加入編輯器",

@@ -30,6 +30,7 @@ import {
 import { useCanIsolate } from '@/features/editor/locks/useCanIsolate'
 import { useContourLocking } from '@/features/editor/locks/useContourLocking'
 import { useLockMenu } from '@/features/editor/locks/useLockMenu'
+import { useMeasuring } from '@/features/editor/measure/useMeasuring'
 import { useLiveOutlineSource } from '@/features/editor/proof/liveOutline'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
@@ -624,6 +625,7 @@ export function CanvasWorkspace() {
   )
   const canIsolate = useCanIsolate(activeEditorGlyph)
   useLiveOutlineSource(sceneControllerRef)
+  useMeasuring(sceneControllerRef, activeToolId)
   useCanvasSceneModelSync({
     activeEditorGlyphId,
     activeToolId,

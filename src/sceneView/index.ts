@@ -10,6 +10,7 @@ export {
   visualizationLayerDefinitions,
 } from '@/sceneView/SceneView'
 export type {
+  Measurement,
   ComponentData,
   SceneModel,
   PositionedGlyph,
