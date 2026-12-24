@@ -5,7 +5,10 @@ import {
   factorOf,
   type WeightTarget,
 } from '@/lib/components/partWeight/changePartWeight'
-import type { WeightIssue } from '@/lib/components/partWeight/inspectWeight'
+import {
+  isRefused,
+  type WeightIssue,
+} from '@/lib/components/partWeight/inspectWeight'
 import {
   isTooLarge,
   measurePartWeight,
@@ -36,8 +39,8 @@ export interface PartChange {
 
 const NO_IDS: ReadonlySet<string> = new Set()
 
-// Null when the selection has only bits of contours, or goes together with a
-// locked one.
+// Null when the selection has only bits of contours. Shapes with a locked
+// contour are left out.
 export const readPart = (
   glyphId: string,
   layer: GlyphLayerData,
@@ -57,12 +60,19 @@ export const readPart = (
   if (part.blocker || part.paths.length + strokes.length === 0) return null
   // The hole of a stroke gives it its weight as much as its outside does.
   const whole = withHoles(plain, new Set(part.paths.map(({ id }) => id)))
-  if ([...whole].some((id) => lockedPathIds.has(id))) return null
+  const lockedShapes = withHoles(
+    plain,
+    new Set([...whole].filter((id) => lockedPathIds.has(id)))
+  )
+  const contours = plain.filter(
+    ({ id }) => whole.has(id) && !lockedShapes.has(id)
+  )
+  if (contours.length + strokes.length === 0) return null
   return {
     glyphId,
     layerId: layer.id,
     paths,
-    contours: plain.filter(({ id }) => whole.has(id)),
+    contours,
     strokes,
   }
 }
@@ -96,7 +106,7 @@ const changeBy = (
     strokes.length > 0
       ? weighStrokes(strokes, factor, pickOutlineKind(paths, font))
       : strokes
-  if (!drawn || (plain.issue && plain.issue !== 'tight')) {
+  if (!drawn || isRefused(plain.issue)) {
     return { changed: null, issue: plain.issue ?? 'noRoom' }
   }
   return { changed: [...plain.paths, ...drawn], issue: plain.issue }
