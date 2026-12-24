@@ -126,8 +126,13 @@ export const useColorModePreference = (): ColorModePreference =>
     () => DEFAULT_COLOR_MODE
   )
 
+// The preference stays `system` when the OS scheme changes.
 export const useResolvedColorMode = (): ResolvedColorMode =>
-  resolveColorMode(useColorModePreference())
+  useSyncExternalStore(
+    subscribeColorMode,
+    () => resolveColorMode(loadColorMode()),
+    () => resolveColorMode(DEFAULT_COLOR_MODE)
+  )
 
 /**
  * Mount once near the app root: applies the stored preference on load and keeps

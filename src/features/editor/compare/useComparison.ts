@@ -186,6 +186,7 @@ export const useComparison = (
     key: string
     shift: { x: number; y: number } | null
   } | null>(null)
+  if (!measureKey && measured) setMeasured(null)
   if (
     measureKey &&
     measured?.key !== measureKey &&

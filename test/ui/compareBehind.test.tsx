@@ -472,6 +472,34 @@ it('does not move when its outlines were dropped and come back', async () => {
   expect(drawn()).toMatchObject({ x: -20, y: 0 })
 })
 
+it('measures again after it was closed or showed another character', async () => {
+  renderWithProviders(<Canvas />)
+  act(() => compareWith('湘'))
+  fireEvent.click(await screen.findByRole('button', { name: '對齊部件「氵」' }))
+  expect(drawn()).toMatchObject({ x: -20 })
+  const move = () =>
+    useStore.getState().updateNodePositions(
+      '湖',
+      useStore
+        .getState()
+        .fontData!.glyphs['湖']!.layers!.m!.paths[0]!.nodes.map((node) => ({
+          pathId: '55,-30',
+          nodeId: node.id,
+          newPos: { x: node.x + 10, y: node.y },
+        }))
+    )
+
+  act(() => closeComparison())
+  act(move)
+  act(() => openComparison())
+  expect(drawn()).toMatchObject({ x: -10, y: 0 })
+
+  act(() => compareWith('汗'))
+  act(move)
+  act(() => compareWith('湘'))
+  expect(drawn()).toMatchObject({ x: 0, y: 0 })
+})
+
 it('ends when the character is deleted', () => {
   renderWithProviders(<Canvas />)
   act(() => compareWith('湘'))

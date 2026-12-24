@@ -7,6 +7,7 @@
     "title": "Curve clean-up",
     "scopeGlyph": "Whole glyph",
     "scopeSelection": "Selected part only",
+    "scopeUnlocked": "Unlocked contours",
     "extremes": "Add extremes",
     "extremesHint": "Adds points where curves are highest, lowest, leftmost and rightmost. The shape stays the same.",
     "extremesDone": "Added {{count}} extreme point(s)",
@@ -30,6 +31,7 @@
   "corners": {
     "title": "Round corners",
     "countGlyph": "{{count}} corner(s) in the glyph",
+    "countUnlocked": "{{count}} unlocked corner(s)",
     "countSelection": "{{count}} selected corner(s)",
     "countNone": "No corners here",
     "radius": "Corner radius",
@@ -104,6 +106,19 @@
     }
   },
   "editor": {
+    "proof": {
+      "title": "Proof",
+      "hint": "See the glyph next to finished ones at text sizes",
+      "replace": "Replace “{{character}}”",
+      "replaceHint": "Click for another character",
+      "shuffle": "Other characters",
+      "lightOnDark": "Show light on dark",
+      "darkOnLight": "Show dark on light",
+      "ownText": "Text for the proof",
+      "ownTextPlaceholder": "Your own text, with this glyph put in",
+      "missing": "Not in the font yet: {{characters}}",
+      "noNeighbours": "No other glyph is finished yet. They show up here once they are."
+    },
     "pointerHint": "While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
     "addAnchor": "Add anchor",
     "addThisPairToEditor": "Add this pair to editor",
@@ -393,6 +408,20 @@
     "featuresNotSearched": "These features could not be searched for this glyph: {{tags}}",
     "unusedGlyphBody": "{{glyphs}} has no character, and no other rule or component uses it. Delete it too?",
     "showPairOnCanvas": "Show pair on canvas",
+    "locks": {
+      "count_one": "{{count}} contour locked",
+      "count_other": "{{count}} contours locked",
+      "unlockAll": "Unlock all",
+      "unlockAllHint": "All contours of this glyph can be selected and changed again (L)",
+      "editOnly": "Edit only this",
+      "editOnlyHint": "Locks the other contours, so you cannot select or drag them (L)",
+      "menuEditOnly": "Edit only this, lock the rest",
+      "menuLock": "Lock selected contours",
+      "menuUnlock": "Unlock this contour",
+      "scopeNote_one": "{{count}} locked contour stays as it is.",
+      "scopeNote_other": "{{count}} locked contours stay as they are.",
+      "holeOfLocked": "The selection belongs to the same shape as a locked contour. Unlock it first."
+    },
     "comments": {
       "title": "Comments",
       "add": "Add a comment",

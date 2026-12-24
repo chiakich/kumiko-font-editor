@@ -29,6 +29,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   onCloseMenu?: () => void
   onCopySelection: () => Promise<void>
   onCutSelection: () => Promise<void>
+  onLockKey?: (event: KeyboardEvent) => boolean
   onPasteSelection: (pasted: Promise<PastedContent | null>) => Promise<void>
   onRedo: () => void
   onSelectTool: (toolId: ToolId) => void
@@ -170,6 +171,7 @@ export function useCanvasKeyboardShortcuts({
   onCloseMenu,
   onCopySelection,
   onCutSelection,
+  onLockKey,
   onPasteSelection,
   onRedo,
   onSelectTool,
@@ -371,6 +373,8 @@ export function useCanvasKeyboardShortcuts({
         useStore.getState().deleteSelectedGuideline(activeEditorGlyphId)
       ) {
         event.preventDefault()
+      } else if (!temporaryToolRef.current && onLockKey?.(event)) {
+        event.preventDefault()
       } else if (event.key === 'v' || event.key === 'V') {
         selectToolByKey(event, 'pointer')
       } else if (event.key === 'p' || event.key === 'P') {
@@ -456,6 +460,7 @@ export function useCanvasKeyboardShortcuts({
     onCloseMenu,
     onCopySelection,
     onCutSelection,
+    onLockKey,
     onPasteSelection,
     onRedo,
     onSelectTool,
