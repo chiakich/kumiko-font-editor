@@ -131,7 +131,12 @@ export const isGoneHere = (
   entry.localOid === null &&
   entry.remoteOid !== null
 
-// Glyphs that were deleted here, of which some file is taken from the remote.
+// The glyph that is back once this file is taken from the remote.
+export const nameGoneHere = (entry: EntitySyncEntry) =>
+  entry.renamedFrom ?? (isGoneHere(entry) ? entry.entity.name : undefined)
+
+// Glyphs that were deleted or renamed here, of which some file is taken from
+// the remote.
 export const listGlyphsTakenBack = (
   entries: readonly EntitySyncEntry[],
   resolutions: Record<string, SyncConflictResolution>
@@ -142,15 +147,15 @@ export const listGlyphsTakenBack = (
     )
   )
   return new Set(
-    entries
-      .filter(isGoneHere)
-      .filter(
-        ({ status, path, entity }) =>
-          status === 'conflict' &&
-          resolutions[path] === 'takeRemote' &&
-          !liveNames.has(entity.name)
-      )
-      .map(({ entity }) => entity.name)
+    entries.flatMap((entry) => {
+      const name = nameGoneHere(entry)
+      return name !== undefined &&
+        entry.status === 'conflict' &&
+        resolutions[entry.path] === 'takeRemote' &&
+        !liveNames.has(name)
+        ? [name]
+        : []
+    })
   )
 }
 
@@ -381,6 +386,14 @@ export const compareWithRemote = async (input: {
     ) {
       status = 'conflict'
     }
+    const remoteName = remoteTree.nameByPath.get(path)
+    const isRenamedHere =
+      entity.kind === 'glyph' &&
+      !substitute &&
+      localOid !== null &&
+      remoteName !== undefined &&
+      remoteName !== entity.name &&
+      remoteName === baseTree.nameByPath.get(path)
     entries.push({
       entity,
       path,
@@ -390,6 +403,7 @@ export const compareWithRemote = async (input: {
       remoteOid,
       ...(substitute ? { substitute } : {}),
       ...(keptDrawing ? { keptDrawing } : {}),
+      ...(isRenamedHere ? { renamedFrom: remoteName } : {}),
     })
   }
 
