@@ -150,6 +150,9 @@ const open = async (
       canvas,
       context: { isPointInPath: () => false },
       localPoint: ({ x, y }: { x: number; y: number }) => ({ x, y }),
+      canvasPoint: ({ x, y }: { x: number; y: number }) => ({ x, y }),
+      canvasWidth: 1000,
+      canvasHeight: 1000,
       magnification: 1,
       requestUpdate: () => undefined,
     } as unknown as CanvasController,
@@ -392,6 +395,25 @@ describe('dragging with the pointer', () => {
   it('stays quiet when a stroke is only moved', async () => {
     await open([layer('Light', strokes(60, 80))])
     expect(await drag([0, 1, 2, 3], [700, 360], [720, 372])).toBeUndefined()
+  })
+
+  it('stays quiet when a stroke is moved onto another one', async () => {
+    const twice = [...strokes(60, 80), box('other', 100, 400, 600, 60)]
+    await open([layer('Light', twice)])
+    expect(await drag([0, 1, 2, 3], [700, 360], [700, 410])).toBeUndefined()
+  })
+
+  it('leaves the place beside the pointer to the angle', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    controller.setActiveTool('pointer')
+    controller.setSelection(new Set(['point/2', 'point/3']))
+    await send('pointerdown', 700, 360)
+    await send('pointermove', 700, 372, 'mouse', { ctrlKey: true })
+    expect(read()?.note?.text).toMatch(/^橫 72/)
+    const at = { x: 700, y: 372 }
+    model.turning = { pivot: at, pointer: at, label: '15°' }
+    expect(read()).toBeNull()
+    await send('pointerup', 700, 372)
   })
 })
 

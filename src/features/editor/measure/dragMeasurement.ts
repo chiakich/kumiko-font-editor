@@ -25,6 +25,23 @@ const hasChanged = (now: Point[], before: Point[]) =>
     ({ x, y }, index) => x !== before[index]!.x || y !== before[index]!.y
   )
 
+// Moved as a whole, over other strokes perhaps, it is as thick as before.
+const isOnlyMoved = (
+  now: Array<{ points: Point[] }>,
+  before: Array<{ points: Point[] }>
+) => {
+  const shifts = now.flatMap(({ points }, segment) =>
+    points.map(({ x, y }, index) => {
+      const old = before[segment]!.points[index]
+      return old ? { x: x - old.x, y: y - old.y } : { x: NaN, y: NaN }
+    })
+  )
+  return shifts.every(
+    ({ x, y }) =>
+      Math.abs(x - shifts[0]!.x) < CHANGE && Math.abs(y - shifts[0]!.y) < CHANGE
+  )
+}
+
 const measureSegment = (ink: Ink, points: Point[]) => {
   const [from, to] = [points[0]!, points.at(-1)!]
   if (points.length === 2) return measureFromSide(ink, from, to)
@@ -50,6 +67,7 @@ export const createDragReader = () => {
       const now = listSegments(glyph.path, contour)
       // A written stroke keeps its weight.
       if (written.has(contour) || before.length !== now.length) continue
+      if (isOnlyMoved(now, before)) continue
       now.forEach(({ points }, segment) => {
         const old = before[segment]!.points
         const [from, to] = [points[0]!, points.at(-1)!]

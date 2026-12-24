@@ -194,7 +194,8 @@ export const createMeasurementReader = (controller: SceneController) => {
     const { sceneModel: model, canvasController, isDragging } = controller
     const shown = model.glyph
     const { ruler } = model
-    const isPointing = model.activeToolIdentifier === 'pointer' && isDragging
+    const isPointing =
+      model.activeToolIdentifier === 'pointer' && isDragging && !model.turning
     if (!isPointing) drag.end()
     if (!shown || model.hideActiveLayer || (!ruler && !isPointing)) return null
 
