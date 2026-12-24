@@ -30,7 +30,7 @@ export interface EntitySyncEntry {
   renamedFrom?: string
   // The glyph upstream has in this file by now, if that is another one.
   upstreamName?: string
-  // The name it had before both sides renamed it.
+  // The name it had before it was renamed here, where upstream has it no more.
   formerName?: string
   // A glyph that is gone here and that this file brings back from upstream.
   returningName?: string

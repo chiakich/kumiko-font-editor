@@ -421,17 +421,20 @@ export const compareWithRemote = async (input: {
     // Editing one master writes the others anew, which is no change of ours.
     if (
       status === 'conflict' &&
+      mergeBaseSha !== null &&
       path.endsWith('.glif') &&
-      baseOid &&
       localOid &&
       remoteOid
     ) {
-      const [base, ours, theirs] = await Promise.all(
-        [baseOid, localOid, remoteOid].map((oid) =>
-          readText(worktree, oid, blobCache)
+      const [ours, theirs, base] = await Promise.all(
+        [localOid, remoteOid, baseOid].map((oid) =>
+          oid === null ? null : readText(worktree, oid, blobCache)
         )
       )
-      if (isSameGlyphFile(ours!, base!) || isSameGlyphFile(ours!, theirs!)) {
+      if (
+        (base && isSameGlyphFile(ours!, base)) ||
+        isSameGlyphFile(ours!, theirs!)
+      ) {
         status = 'remoteModified'
       }
     }
@@ -490,6 +493,20 @@ export const compareWithRemote = async (input: {
       formerPathByGlyph.set(`${dirOf(path)}${entity.name}`, path)
     }
   }
+  // Upstream still knows a glyph that was renamed here by its old name.
+  const formerNameOf = ({ entity, path, localOid }: EntitySyncEntry) => {
+    const name = baseTree.nameByPath.get(path)
+    return entity.kind === 'glyph' && localOid !== null && name !== entity.name
+      ? name
+      : undefined
+  }
+  for (const entry of entries) {
+    const name = entry.substitute ? undefined : formerNameOf(entry)
+    const key = `${dirOf(entry.path)}${name}`
+    if (name !== undefined && !formerPathByGlyph.has(key)) {
+      formerPathByGlyph.set(key, entry.path)
+    }
+  }
   // The same new glyph from both sides, in files that are named differently.
   let formerGlyphs: Set<string> | undefined
   for (const { entity, path, status, remoteOid } of entries) {
@@ -545,10 +562,10 @@ export const compareWithRemote = async (input: {
     }
     if (isOtherGlyph && remoteName !== entry.renamedFrom) {
       entry.upstreamName = remoteName
-      const formerName = baseTree.nameByPath.get(entry.path)
-      if (entry.localOid !== null && formerName && formerName !== name) {
-        entry.formerName = formerName
-      }
+    }
+    const formerName = entry.substitute ? undefined : formerNameOf(entry)
+    if (formerName !== undefined && !entry.renamedFrom) {
+      entry.formerName = formerName
     }
     if (entry.upstreamName || entry.remoteOid === null) {
       droppedNames.add(name)

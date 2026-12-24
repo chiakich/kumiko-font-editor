@@ -442,18 +442,39 @@ describe.each([
 )
 
 describe('the production name of a glyph renamed here', () => {
-  it('comes back with the glyph that upstream moved', async () => {
-    const project = await setup('moved', {})
-    await rename('moved', project, 'D', 'L')
-    await pushUpstream(project, {
-      ...inBoth('glyphs/D.glif', () => null),
-      ...inBoth('glyphs/moved.glif', (master) => glif('D', 800 + master)),
-      ...listed({ ...REST, D: 'moved.glif' }),
-    })
-    await chooseAll(project, 'moved', 'takeRemote')
-    const { glyphs } = await expectSettled(project)
-    expect(glyphs.D!.production).toBe('D.prod')
-  })
+  it.each([
+    ['takeRemote', ['A', 'B', 'C', 'D'], 'D'],
+    ['keepLocal', ['A', 'B', 'C', 'L'], 'L'],
+  ] as const)(
+    'stays with the one side when upstream moved it: %s',
+    async (choice, names, name) => {
+      const id = `moved ${choice}`
+      const project = await setup(id, {})
+      await rename(id, project, 'D', 'L')
+      await pushUpstream(project, {
+        ...inBoth('glyphs/D.glif', () => null),
+        ...inBoth('glyphs/moved.glif', (master) => glif('D', 800 + master)),
+        ...listed({ ...REST, D: 'moved.glif' }),
+      })
+      const { conflictGroups } = await reportOf(project, id)
+      expect(conflictGroups).toMatchObject([
+        { glyphNames: ['L'], formerName: 'D', upstream: 'changed' },
+      ])
+      const paths = conflictGroups[0]!.paths
+      const mixed = { [paths[0]!]: 'takeRemote', [paths[1]!]: 'keepLocal' }
+      await project.pull(mixed as Choices)
+      expect([...(await project.glyphs()).keys()].sort()).toEqual([
+        'A',
+        'B',
+        'C',
+        'L',
+      ])
+      await chooseAll(project, id, choice)
+      const { glyphs } = await expectSettled(project)
+      expect(Object.keys(glyphs)).toEqual(names)
+      expect(glyphs[name]!.production).toBe('D.prod')
+    }
+  )
 
   it('does not go to a new glyph of the name it was sent under', async () => {
     const project = await setup('name used again', {})
