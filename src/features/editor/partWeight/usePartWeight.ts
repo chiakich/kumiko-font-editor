@@ -24,6 +24,7 @@ import {
 import {
   findUsualWeight,
   measureSpacing,
+  measureSpread,
   offerWeight,
   type WeightOffer,
 } from '@/lib/components/partWeight/usualWeight'
@@ -98,20 +99,20 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
 
   const offer = useMemo((): PartOffer | null => {
     if (!now || !weight || !sample) return null
-    // How thick a dot or a stroke on its own is depends on where it stands.
-    if (now.contours.length > 0 && !(weight.has.x && weight.has.y)) return null
     const spacing = measureSpacing(now.paths)
     const others = sample.filter(({ glyphId }) => glyphId !== glyph.id)
     const usual = spacing && findUsualWeight(others, spacing)
-    if (usual) {
-      const offered = offerWeight(weight, usual)
+    const spread = usual && measureSpread(others)
+    if (usual && spread !== null) {
+      const offered = offerWeight(weight, usual, 'font', spread)
       return offered && { ...offered, from: 'font' }
     }
     const chosen = new Set(listPart(now).map(({ id }) => id))
     const rest = measurePartWeight(
       now.paths.filter(({ id, closed }) => closed && !chosen.has(id))
     )
-    const offered = rest?.has.x && rest.has.y ? offerWeight(weight, rest) : null
+    const offered =
+      rest?.has.x && rest.has.y ? offerWeight(weight, rest, 'character') : null
     return offered && { ...offered, from: 'character' }
   }, [glyph.id, now, sample, weight])
 

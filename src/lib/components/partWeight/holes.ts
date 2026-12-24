@@ -24,10 +24,8 @@ const readContour = (path: PathData): Contour => {
 const isInside = (inner: Contour, outer: Contour) =>
   inner.edges.every(({ from }) => windingAt(outer.edges, from) !== 0)
 
-// Adds the holes of the given contours, or the contours around given holes.
-// Strokes that only cross are not taken along.
-export const withHoles = (paths: PathData[], pathIds: Set<string>) => {
-  if (paths.every(({ id }) => pathIds.has(id))) return pathIds
+// The contour that each hole is cut out of. Strokes that only cross are none.
+const findOutsides = (paths: PathData[]) => {
   const contours = paths
     .filter(({ closed }) => closed)
     .map(readContour)
@@ -41,9 +39,28 @@ export const withHoles = (paths: PathData[], pathIds: Set<string>) => {
       around && !outsideOf.has(around.id) && around.area * contour.area < 0
     if (isHole) outsideOf.set(contour.id, around.id)
   })
+  return outsideOf
+}
+
+// Adds the holes of the given contours, or the contours around given holes.
+export const withHoles = (paths: PathData[], pathIds: Set<string>) => {
+  if (paths.every(({ id }) => pathIds.has(id))) return pathIds
+  const outsideOf = findOutsides(paths)
   const shapeOf = (id: string) => outsideOf.get(id) ?? id
   const shapes = new Set([...pathIds].map(shapeOf))
   return new Set(
     paths.flatMap(({ id }) => (shapes.has(shapeOf(id)) ? [id] : []))
   )
+}
+
+// Each contour with its holes.
+export const listShapes = (paths: PathData[]): PathData[][] => {
+  const outsideOf = findOutsides(paths)
+  return paths
+    .filter(({ id }) => !outsideOf.has(id))
+    .map((outside) =>
+      paths.filter(
+        (path) => path === outside || outsideOf.get(path.id) === outside.id
+      )
+    )
 }
