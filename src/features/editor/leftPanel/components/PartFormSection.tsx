@@ -82,8 +82,13 @@ export function PartFormSection({
   const [batchSource, setBatchSource] = useState<PartBatchSource | null>(null)
   const glyphMap = useStore((state) => state.fontData?.glyphs)
 
-  if (part.slots.length === 0 || !part.isEditable) {
-    return null
+  if (part.slots.length === 0) return null
+  if (!part.isEditable) {
+    return (
+      <Text fontSize="xs" color="mutedForeground">
+        {t('editor.windows.isInterpolated')}
+      </Text>
+    )
   }
   if (!part.isSeparable) {
     return (
@@ -195,6 +200,10 @@ export function PartFormSection({
             size="md"
             h={{ base: 11, lg: 9 }}
             flexShrink={0}
+            // In sight below a list that is longer than the window.
+            position="sticky"
+            bottom={2}
+            zIndex={1}
             bg="foreground"
             color="background"
             _hover={{ bg: 'foreground', color: 'background', opacity: 0.88 }}

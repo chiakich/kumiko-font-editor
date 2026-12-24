@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { activeLayer, type GlyphData } from '@/domain'
+import { activeLayer, getActiveLayerId, type GlyphData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
 import { frameOf } from '@/features/editor/leftPanel/utils/partGlyphs'
@@ -106,7 +106,10 @@ export const useMissingParts = () => {
     unitsPerEm,
   ])
 
-  const key = glyphId === null ? null : `${projectId}/${glyphId}`
+  // Each master is drawn on its own.
+  const key = glyph
+    ? `${projectId}/${glyph.id}/${getActiveLayerId(glyph)}`
+    : null
   useEffect(() => {
     const before = useWindowStore.getState().missing
     if (listBoxes(before) !== listBoxes(missing)) {

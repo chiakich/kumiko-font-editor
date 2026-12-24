@@ -247,18 +247,25 @@ export function usePartForms(
     if (!slot || hasComponentRefs) {
       return null
     }
-    return swapped
-      ? swapped.paths
-      : findReplaceablePart(
-          layerPaths,
-          slot,
-          frameOf({ unitsPerEm, lineMetricsHorizontalLayout }, advanceWidth)
-        )
+    if (swapped) return swapped.paths
+    // What was put in beside it may reach into this place.
+    const placed = getPlacedParts(projectId, glyphId, layerId)
+    const beside = new Set(
+      slot.siblings.flatMap((box) => placed.get(keyOfBox(box))?.pathIds ?? [])
+    )
+    return findReplaceablePart(
+      layerPaths.filter(({ id }) => !beside.has(id)),
+      slot,
+      frameOf({ unitsPerEm, lineMetricsHorizontalLayout }, advanceWidth)
+    )
   }, [
     advanceWidth,
+    glyphId,
     hasComponentRefs,
+    layerId,
     layerPaths,
     lineMetricsHorizontalLayout,
+    projectId,
     slot,
     swapped,
     unitsPerEm,
