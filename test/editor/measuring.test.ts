@@ -11,7 +11,10 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
 import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { buildPositionedGlyphs } from '@/features/editor/canvas/workspace/layout/positionedGlyphs'
-import { updateFontThickness } from '@/features/editor/measure/fontThickness'
+import {
+  readFontThickness,
+  updateFontThickness,
+} from '@/features/editor/measure/fontThickness'
 import { createMeasurementReader } from '@/features/editor/measure/readMeasurement'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
@@ -382,6 +385,33 @@ describe('dragging with the pointer', () => {
     await updateFontThickness(null)
     expect(await drag([2, 3], [700, 360], [700, 372])).toBe('橫 72 · 常見 60')
     expect(read()).toBeNull()
+  })
+
+  it('works out what is usual only after the drag', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    loadGlyphs.mockClear()
+    controller.setActiveTool('pointer')
+    controller.setSelection(new Set(['point/2', 'point/3']))
+    await send('pointerdown', 700, 360)
+    await send('pointermove', 700, 372, 'mouse', { ctrlKey: true })
+    expect(read()?.note?.text).toBe('橫 72')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect(loadGlyphs).not.toHaveBeenCalled()
+    await send('pointerup', 700, 372)
+    expect(read()).toBeNull()
+    await vi.waitFor(() => expect(readFontThickness(null)?.level).toBe(60))
+  })
+
+  it('waits with the other characters while something is dragged', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    loadGlyphs.mockClear()
+    let isBusy = true
+    const update = updateFontThickness(null, () => isBusy)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(loadGlyphs).not.toHaveBeenCalled()
+    isBusy = false
+    expect(await update).toBe(true)
+    expect(readFontThickness(null)?.level).toBe(60)
   })
 
   it('leaves a written stroke alone, which shows its own weight', async () => {

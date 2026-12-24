@@ -5,6 +5,7 @@ import {
   readFontThickness,
   updateFontThickness,
 } from '@/features/editor/measure/fontThickness'
+import { createPace } from '@/features/editor/measure/pace'
 import type { SceneController } from '@/features/editor/tools/SceneController'
 import {
   findSourceIdAtLocation,
@@ -29,6 +30,7 @@ import {
   type StrokeThickness,
 } from '@/lib/measure/measureInk'
 import { judgeThickness } from '@/lib/measure/usualThickness'
+import { whenIdle } from '@/lib/whenIdle'
 import type { Measurement } from '@/sceneView'
 import { useStore } from '@/store'
 
@@ -179,54 +181,90 @@ const measureLine = (
   }
 }
 
+// Editing goes first. A finger drags the ruler all the time.
+export const updateUsual = (
+  controller: SceneController,
+  masterId: string | null
+) => {
+  const isBusy = () => controller.isDragging && !controller.sceneModel.ruler
+  updateFontThickness(masterId, isBusy)
+    .then((isNew) => {
+      if (isNew) controller.canvasController.requestUpdate()
+    })
+    .catch(console.warn)
+}
+
 export const createMeasurementReader = (controller: SceneController) => {
   const readComponents = createComponentReader()
-  const drag = createDragReader()
-  const askForUsual = (masterId: string | null) => {
-    updateFontThickness(masterId)
-      .then((isNew) => {
-        if (isNew) controller.canvasController.requestUpdate()
-      })
-      .catch(console.warn)
+  let known: { path: Shape; components: Shape[]; ink: Ink } | null = null
+  const readShownInk = (path: Shape, components: Shape[]) => {
+    if (known?.path !== path || known.components !== components) {
+      known = { path, components, ink: readInk([path, ...components]) }
+    }
+    return known.ink
   }
+  const drag = createDragReader()
+  const pace = createPace(() => controller.canvasController.requestUpdate())
+  // The master of a drag that could not tell what is usual.
+  let unknownMaster: string | null | undefined
 
   return (): Measurement | null => {
     const { sceneModel: model, canvasController, isDragging } = controller
     const shown = model.glyph
     const { ruler } = model
+    // The other tools change a path in place.
+    if (!ruler) known = null
     const isPointing =
       model.activeToolIdentifier === 'pointer' && isDragging && !model.turning
-    if (!isPointing) drag.end()
+    if (!isPointing) {
+      drag.end()
+      pace.end()
+    }
+    if (!isDragging && unknownMaster !== undefined) {
+      const masterId = unknownMaster
+      unknownMaster = undefined
+      whenIdle(() => updateUsual(controller, masterId))
+    }
     if (!shown || model.hideActiveLayer || (!ruler && !isPointing)) return null
 
     const glyph = useStore.getState().fontData?.glyphs[shown.glyphId ?? '']
-    const components = readComponents(glyph)
-    const ink = readInk([shown.glyph.path, ...components])
-    const masterId = findMaster(glyph, shown.layerId)
-    if (masterId !== undefined && !readFontThickness(masterId)) {
-      askForUsual(masterId)
+    const readPointer = () => {
+      const page = model.pointer && canvasController.localPoint(model.pointer)
+      return page && { x: page.x - shown.x, y: page.y - shown.y }
     }
-    const page = model.pointer && canvasController.localPoint(model.pointer)
-    const pointer = page && { x: page.x - shown.x, y: page.y - shown.y }
 
     if (!ruler) {
       const original = glyph?.layers?.[shown.layerId ?? '']?.paths
-      const stroke = original && drag.read(shown, original, components, ink)
-      if (!stroke) return null
+      const found = pace.run(() => {
+        const changed =
+          original && drag.read(shown, original, () => readComponents(glyph))
+        if (!changed) return null
+        const { ink, stroke } = changed
+        const masterId = findMaster(glyph, shown.layerId)
+        if (masterId !== undefined && !readFontThickness(masterId)) {
+          unknownMaster = masterId
+        }
+        return { stroke, described: describe(ink, stroke, masterId) }
+      })
+      if (!found) return null
+      const { described, stroke } = found
+      const pointer = readPointer()
       const place = pointer ?? {
         x: (stroke.start.x + stroke.end.x) / 2,
         y: (stroke.start.y + stroke.end.y) / 2,
       }
       return {
         lines: [stroke],
-        note: {
-          ...describe(ink, stroke, masterId),
-          ...place,
-          isAbove: !pointer,
-        },
+        note: { ...described, ...place, isAbove: !pointer },
       }
     }
 
+    const ink = readShownInk(shown.glyph.path, readComponents(glyph))
+    const masterId = findMaster(glyph, shown.layerId)
+    if (masterId !== undefined && !readFontThickness(masterId)) {
+      updateUsual(controller, masterId)
+    }
+    const pointer = readPointer()
     const frame = { advance: shown.glyph.xAdvance, cell: shown.vertical }
     const { line, touched } = ruler
     const across = line && measureLine(ink, line, line.way, frame)

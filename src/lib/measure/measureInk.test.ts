@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Point } from '@/sceneView/SceneView'
 import { VarPackedPath } from '@/font/VarPackedPath'
-import { crossInk, readInk } from '@/lib/measure/ink'
+import { crossInk, readInk, type Ink } from '@/lib/measure/ink'
 import {
   measureFromSide,
   measureGaps,
@@ -267,4 +267,51 @@ it('crosses a corner once', () => {
   const diamond = shapeOf([on(0, 50), on(50, 0), on(100, 50), on(50, 100)])
   const pieces = crossInk(readInk([diamond]), { x: -10, y: 50 }, { x: 1, y: 0 })
   expect(pieces.map(({ size }) => size)).toEqual([100])
+})
+
+describe('passing over what a line misses', () => {
+  const everything = { x: Infinity, y: Infinity }
+  const readSlowly = (ink: Ink): Ink =>
+    ink.map((contour) => ({
+      ...contour,
+      reach: everything,
+      groups: contour.groups.map((group) => ({ ...group, reach: everything })),
+    }))
+  const round = (x: number, y: number, radius: number) =>
+    Array.from({ length: 16 }, (_, index) => {
+      const angle = (index * Math.PI) / 8
+      const reach = index % 2 ? radius * 1.08 : radius
+      return (index % 2 ? quad : on)(
+        x + reach * Math.cos(angle),
+        y + reach * Math.sin(angle)
+      )
+    })
+  const ink = readInk([
+    shapeOf(
+      ...[0, 1, 2, 3, 4].map((row) =>
+        turned(box(100, 100 + row * 150, 700, 40 + row * 12), row * 3)
+      ),
+      round(500, 450, 300),
+      round(500, 450, 240).reverse()
+    ),
+    shapeOf(box(420, -50, 90, 950), box(60, 330, 820, 33)),
+  ])
+  const slow = readSlowly(ink)
+  const points = Array.from({ length: 400 }, (_, index) => ({
+    x: (index * 137.5) % 1000,
+    y: ((index * 61.8) % 1000) - 50,
+  }))
+
+  it('changes no crossing', () => {
+    points.forEach((point, index) => {
+      const way = { x: Math.cos(index), y: Math.sin(index) }
+      expect(crossInk(ink, point, way)).toEqual(crossInk(slow, point, way))
+    })
+  })
+
+  it('changes no thickness', () => {
+    const found = points.map((point) => measureThickness(ink, point))
+    expect(found).toEqual(points.map((point) => measureThickness(slow, point)))
+    expect(found.filter((stroke) => stroke?.way).length).toBeGreaterThan(50)
+  })
 })
