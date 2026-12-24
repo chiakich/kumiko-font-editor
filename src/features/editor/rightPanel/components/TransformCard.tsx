@@ -22,16 +22,15 @@ import {
   MirrorControls,
   OffsetControls,
 } from '@/features/common/transform/components/TransformPanelSections'
+import { AlignControls } from '@/features/editor/rightPanel/components/AlignControls'
 import { StrokeWeightSwitch } from '@/features/editor/resize/StrokeWeightSwitch'
 import { useSelectionResize } from '@/features/editor/resize/useSelectionResize'
 import { hasOffsetableContour } from '@/lib/outlineOffset'
 import {
-  AlignControls,
   PathOpsControls,
   TransformFrameControls,
 } from '@/features/editor/rightPanel/components/TransformPanelSections'
 import {
-  buildAlignUpdates,
   buildFieldCommitUpdates,
   buildMirrorUpdates,
   buildRotatedUpdates,
@@ -41,11 +40,11 @@ import {
   getSelectedNodes,
   getSelectionBounds,
   parseTransformNumber,
-  type AlignTarget,
   type NodePositionUpdate,
   type TransformField,
   type TransformOrigin,
 } from '@/features/common/transform/utils/transformGeometry'
+import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
 import { useTranslation } from 'react-i18next'
 
 interface TransformCardProps {
@@ -85,7 +84,15 @@ export function TransformCard({
     () => getSelectionBounds(selectedNodes),
     [selectedNodes]
   )
-  const { part, movingNodes, strokeIds, resizeSelection } = useSelectionResize(
+  const blockSelection = useMemo(
+    () =>
+      readBlockSelection(
+        glyph ? activeLayer(glyph).paths : [],
+        selectedNodeIds
+      ),
+    [glyph, selectedNodeIds]
+  )
+  const { part, movingNodes, resizeSelection } = useSelectionResize(
     glyph,
     selectedNodeIds,
     onMoveSelection
@@ -176,18 +183,6 @@ export function TransformCard({
     }
 
     onMoveSelection(buildMirrorUpdates(movingNodes, bounds, axis, origin))
-  }
-
-  const applyAlign = (target: AlignTarget) => {
-    if (!bounds || selectedNodes.length === 0) {
-      return
-    }
-
-    const nodes = [
-      ...selectedNodes.filter(({ pathId }) => !strokeIds.has(pathId)),
-      ...movingNodes.filter(({ pathId }) => strokeIds.has(pathId)),
-    ]
-    onMoveSelection(buildAlignUpdates(nodes, bounds, target, strokeIds))
   }
 
   const applyRotationStep = (direction: 1 | -1) => {
@@ -452,7 +447,11 @@ export function TransformCard({
 
         <MirrorControls isDisabled={isDisabled} onMirror={applyMirror} />
 
-        <AlignControls isDisabled={isDisabled} onAlign={applyAlign} />
+        <AlignControls
+          selection={blockSelection}
+          advance={glyph ? activeLayer(glyph).metrics.width : 0}
+          onMove={onMoveSelection}
+        />
 
         <Separator borderColor="muted" />
 
