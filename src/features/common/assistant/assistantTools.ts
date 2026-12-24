@@ -15,7 +15,7 @@ import {
   type AssistantResult,
 } from '@/features/common/assistant/assistantProject'
 import { canAssistantWrite } from '@/features/common/assistant/assistantPermission'
-import { flattenLayer } from '@/features/common/assistant/draftContext'
+import { flattenLayer } from '@/features/common/drawnCharacters'
 import { editDraft } from '@/features/common/assistant/draftEdits'
 import {
   describeStrokes,
