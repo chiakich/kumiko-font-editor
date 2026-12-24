@@ -6,6 +6,7 @@ import {
 } from '@/features/editor/strokes/changeWeight'
 import { scaleSelection } from '@/features/editor/strokes/scaleSelection'
 import { StrokePreview } from '@/features/editor/strokes/strokePreview'
+import { toggleStrokeCorner } from '@/features/editor/strokes/strokePoint'
 import { setActiveStrokePoint } from '@/features/editor/strokes/strokeState'
 import {
   BaseTool,
@@ -39,7 +40,6 @@ import {
   listPointIndices,
   listSegments,
   moveLinePoint,
-  toggleLineCorner,
 } from '@/lib/strokes/strokeLine'
 import { leftOf } from '@/lib/strokes/sides'
 import type { CanvasController } from '@/sceneView/CanvasController'
@@ -124,7 +124,11 @@ export class StrokeEditing {
   }
 
   // The first of the two clicks can have been the one that selected it.
-  handleDoublePress(point: Point, selectionBefore = new Set<string>()) {
+  handleDoublePress(
+    point: Point,
+    selectionBefore = new Set<string>(),
+    isTouch = false
+  ) {
     const strokes = getEditableStrokes(this.model)
     const shown = getOnlySelectedStroke(strokes, this.controller.selection)
     if (!shown) return false
@@ -135,7 +139,9 @@ export class StrokeEditing {
     if (!target && !isOnLine && !this.isInside(shown, point)) return false
     if (getOnlySelectedStroke(strokes, selectionBefore) !== shown) return true
     if (target?.kind === 'point') {
-      this.save(shown, toggleLineCorner(line, target.index))
+      const glyphId = this.model.glyph?.glyphId
+      // A finger covers more than one point; it has buttons for this.
+      if (glyphId && !isTouch) toggleStrokeCorner(glyphId, shown, target.index)
     } else if (isOnLine && target?.kind !== 'weight') {
       const added = addLinePoint(line, place)
       this.save(shown, added.line)

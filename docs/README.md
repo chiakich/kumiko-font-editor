@@ -3,6 +3,7 @@
 記錄專案的設計決策、架構與容易踩的坑——程式碼或 git history 看不出「為什麼這樣做」的部分。
 
 - [架構總覽](architecture.md)（英文）— 技術選型、狀態管理策略與專案結構；這裡的深入筆記都從這份總覽導航
+- [編輯畫面的配置](editor-layout.md) — 哪些東西放在哪個視窗、為什麼開關視窗不會動到畫布，以及新功能該放哪裡
 - [產品定位與開發路線](product-direction.md) — Kumiko 是協作補字平台而非通用編輯器，已議定的同步／kerning／IDS 路線
 - [CJK 組字策略與資料管線](cjk-component-strategy.md) — 為何複製輪廓而非 component 引用，BabelStone／GlyphWiki 管線與座標約定
 - [直接搬動筆畫和部件](moving-shapes.md) — 哪裡算「裡面」、哪些輪廓會一起動，以及為何沒選取的輪廓拖不動
