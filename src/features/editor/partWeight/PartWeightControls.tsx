@@ -116,7 +116,7 @@ export function PartWeightControls({
             </Text>
           </Button>
         ) : null}
-        {offer?.kind === 'close' ? (
+        {offer?.kind === 'close' && !target ? (
           <Text fontSize="xs" color="whiteAlpha.700">
             {t(`editor.partWeightClose.${offer.from}`)}
           </Text>

@@ -15,13 +15,12 @@ import {
   type PartSource,
 } from '@/features/editor/partWeight/partWeightEdit'
 import { useStableCallback } from '@/hooks/useStableCallback'
+import type { WeightTarget } from '@/lib/components/partWeight/changePartWeight'
 import {
   measurePartWeight,
   type PartWeight,
-  type WeightTarget,
-} from '@/lib/components/partWeight/changePartWeight'
+} from '@/lib/components/partWeight/readWeight'
 import {
-  CLOSE_STROKES,
   findUsualWeight,
   measureSpacing,
   offerWeight,
@@ -80,9 +79,11 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
   const source = isDoneHere ? done.source : now
   // Heavy strokes can leave too little of their sides to tell them by.
   const has = isDoneHere ? done.has : measured?.has
+  const reached = isDoneHere ? done.target : undefined
+  // The number that was set stays, also where heavy strokes measure otherwise.
   const weight = useMemo(
-    () => (measured && has ? { ...measured, has } : null),
-    [measured, has]
+    () => (measured && has ? { ...measured, ...reached, has } : null),
+    [measured, reached, has]
   )
 
   // Undo takes the preview away and nothing else.
@@ -95,20 +96,20 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
 
   const offer = useMemo((): PartOffer | null => {
     if (!now || !weight || !sample) return null
+    // How thick a dot or a stroke on its own is depends on where it stands.
+    if (now.contours.length > 0 && !(weight.has.x && weight.has.y)) return null
     const spacing = measureSpacing(now.paths)
     const others = sample.filter(({ glyphId }) => glyphId !== glyph.id)
     const usual = spacing && findUsualWeight(others, spacing)
-    const close = now.contours.length > 0 ? undefined : CLOSE_STROKES
     if (usual) {
-      const offered = offerWeight(weight, usual, close)
+      const offered = offerWeight(weight, usual)
       return offered && { ...offered, from: 'font' }
     }
     const chosen = new Set(listPart(now).map(({ id }) => id))
     const rest = measurePartWeight(
       now.paths.filter(({ id, closed }) => closed && !chosen.has(id))
     )
-    const offered =
-      rest?.has.x && rest.has.y ? offerWeight(weight, rest, close) : null
+    const offered = rest?.has.x && rest.has.y ? offerWeight(weight, rest) : null
     return offered && { ...offered, from: 'character' }
   }, [glyph.id, now, sample, weight])
 

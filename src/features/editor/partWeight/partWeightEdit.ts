@@ -3,12 +3,14 @@ import { findSelectedPart } from '@/lib/components/partResize'
 import {
   changePartWeight,
   factorOf,
+  type WeightTarget,
+} from '@/lib/components/partWeight/changePartWeight'
+import type { WeightIssue } from '@/lib/components/partWeight/inspectWeight'
+import {
   isTooLarge,
   measurePartWeight,
   type PartWeight,
-  type WeightIssue,
-  type WeightTarget,
-} from '@/lib/components/partWeight/changePartWeight'
+} from '@/lib/components/partWeight/readWeight'
 import { withHoles } from '@/lib/components/partWeight/holes'
 import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import { getStroke } from '@/lib/strokes/stroke'
@@ -92,15 +94,6 @@ const changeBy = (
   return { changed: [...plain.paths, ...drawn], issue: plain.issue }
 }
 
-const missOf = ({ changed }: PartChange, target: WeightTarget) => {
-  const weight = changed && measurePartWeight(changed)
-  if (!weight) return null
-  const offBy = (axis: 'x' | 'y') =>
-    target[axis] === undefined ? 0 : target[axis] - weight[axis]
-  const [x, y] = [offBy('x'), offBy('y')]
-  return { x, y, size: Math.abs(x) + Math.abs(y) }
-}
-
 export const changePart = (
   source: PartSource,
   weight: PartWeight,
@@ -110,20 +103,13 @@ export const changePart = (
   const factor = factorOf(weight, target)
   if (!factor) return { changed: null, issue: null }
   if (isTooLarge(listPart(source))) return { changed: null, issue: 'tooLarge' }
-  const change = changeBy(source, factor, font)
-  // Rounding both sides of a stroke can take it a unit off.
-  const miss = missOf(change, target)
-  if (!miss || miss.size < 1) return change
-  const again = changeBy(
-    source,
-    {
-      x: factor.x + miss.x / weight.x,
-      y: factor.y + miss.y / weight.y,
-    },
-    font
-  )
-  const nextMiss = missOf(again, target)
-  return nextMiss && nextMiss.size < miss.size ? again : change
+  try {
+    return changeBy(source, factor, font)
+  } catch (error) {
+    // What was shown before must not stay as if it were this weight.
+    console.error(error)
+    return { changed: null, issue: 'distorted' }
+  }
 }
 
 const SHORTER_STEPS = [0.85, 0.7, 0.55, 0.4, 0.25]
@@ -136,7 +122,7 @@ export const approachWeight = (
   font: FontData | null
 ): { target: WeightTarget; change: PartChange } => {
   const change = changePart(source, weight, target, font)
-  if (change.issue !== 'noRoom') return { target, change }
+  if (change.changed || change.issue === 'tooLarge') return { target, change }
   for (const share of SHORTER_STEPS) {
     const part = (axis: 'x' | 'y') =>
       target[axis] === undefined

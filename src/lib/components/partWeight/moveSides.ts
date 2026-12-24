@@ -3,9 +3,31 @@ import {
   type Outline,
   type Point,
   type Segment,
+  EPSILON,
   directionOf,
+  distance,
 } from '@/lib/components/partScaling/outline'
+import { LeastSquares } from '@/lib/components/partScaling/leastSquares'
 import { blendByDirection } from '@/lib/components/partScaling/stems'
+import { findSharedColumns } from '@/lib/components/partScaling/straightLines'
+import { cross, dot, minus } from '@/lib/components/partWeight/vectors'
+
+// How thick the stroke is at both ends of a segment, next to the usual weight.
+// Null where no stroke runs along it, as at the end of one.
+export type EndShares = readonly [start: number, end: number] | null
+
+export interface SideMoves {
+  shares: EndShares[]
+  // How much thicker upright and level strokes get.
+  growth: Point
+  // The same for the ends of strokes.
+  endGrowth: Point
+  // How much terminals and corners grow.
+  detailScale: Point
+  // How much they keep their shape.
+  detailWeight: number
+  stemSize: number
+}
 
 // How far a sharp corner may move for each unit that its sides move.
 const MAX_MITER = 3
@@ -13,18 +35,26 @@ const MAX_MITER = 3
 // Sides that nearly run on into each other have no corner to look for.
 const MIN_TURN = 0.2
 
-// How thick the stroke is at both ends of a segment, next to the usual weight.
-export type EndShares = readonly [start: number, end: number]
-
-interface Side {
-  through: Point
-  direction: Point
-  share: number
+const WEIGHTS = {
+  // Joints go where their sides meet unless something speaks against it.
+  joint: 0.05,
+  line: 4,
+  curve: 1,
+  end: 0.1,
+  tilt: 4,
+  kept: 8,
 }
 
-const cross = (a: Point, b: Point) => a.x * b.y - a.y * b.x
+// A segment shorter than this share of what it was is about to turn round.
+const MIN_LEFT = 0.3
+
+// Traced outlines have bits this long next to a stroke that only move along.
+const MAX_BIT = 1 / 30
+const MAX_TURN = Math.cos((25 * Math.PI) / 180)
+const MAX_ROUNDS = 6
+
 const add = (a: Point, b: Point) => ({ x: a.x + b.x, y: a.y + b.y })
-const minus = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y })
+const times = (a: Point, by: number) => ({ x: a.x * by, y: a.y * by })
 const mix = (a: Point, b: Point, share: number) => ({
   x: a.x + (b.x - a.x) * share,
   y: a.y + (b.y - a.y) * share,
@@ -38,99 +68,57 @@ const directionAtStart = (points: Point[]): Point => {
   return { x: 1, y: 0 }
 }
 
-const directionAtEnd = (points: Point[]): Point => {
-  const { x, y } = directionAtStart(points.toReversed())
-  return { x: -x, y: -y }
+const directionAtEnd = (points: Point[]): Point =>
+  times(directionAtStart(points.toReversed()), -1)
+
+interface Side {
+  direction: Point
+  // Points out of the ink.
+  normal: Point
+  distance: number
 }
 
-// Where two sides meet once both have moved outwards.
-const meet = (into: Side, out: Side, growth: Point, right: 1 | -1): Point => {
-  const moveOf = ({ direction, share }: Side): Point => {
-    const normal = { x: direction.y * right, y: -direction.x * right }
-    const distance = blendByDirection(normal, growth.x, growth.y) * share
-    return { x: normal.x * distance, y: normal.y * distance }
-  }
-  const [moveIn, moveOut] = [moveOf(into), moveOf(out)]
-  const before = add(into.through, moveIn)
-  const after = add(out.through, moveOut)
+const readSides = (
+  { controls }: Segment,
+  shares: EndShares,
+  { growth, endGrowth }: SideMoves,
+  right: 1 | -1
+): readonly [Side, Side] => {
+  const by = shares ? growth : endGrowth
+  const isStraight = controls.length === 2
+  const mean = shares ? (shares[0] + shares[1]) / 2 : 1
+  return [directionAtStart(controls), directionAtEnd(controls)].map(
+    (direction, end): Side => {
+      const normal = { x: direction.y * right, y: -direction.x * right }
+      const share = isStraight || !shares ? mean : shares[end]!
+      return {
+        direction,
+        normal,
+        distance: (blendByDirection(normal, by.x, by.y) / 2) * share,
+      }
+    }
+  ) as [Side, Side]
+}
+
+// How far a joint moves so that it stays on both sides.
+const meet = (into: Side, out: Side): Point => {
+  const [before, after] = [into, out].map(({ normal, distance }) =>
+    times(normal, distance)
+  ) as [Point, Point]
   const turn = cross(into.direction, out.direction)
   if (Math.abs(turn) < MIN_TURN) return mix(before, after, 0.5)
   const reach = cross(minus(after, before), out.direction) / turn
-  const corner = add(before, {
-    x: into.direction.x * reach,
-    y: into.direction.y * reach,
-  })
-  const old = mix(into.through, out.through, 0.5)
-  const length = Math.hypot(corner.x - old.x, corner.y - old.y)
+  const move = add(before, times(into.direction, reach))
+  const length = Math.hypot(move.x, move.y)
   const longest =
-    MAX_MITER *
-      Math.max(
-        Math.hypot(moveIn.x, moveIn.y),
-        Math.hypot(moveOut.x, moveOut.y)
-      ) +
-    Math.hypot(into.through.x - old.x, into.through.y - old.y)
-  return length > longest ? mix(old, corner, longest / length) : corner
+    MAX_MITER * Math.max(Math.abs(into.distance), Math.abs(out.distance))
+  return length > longest ? times(move, longest / length) : move
 }
 
-// The new start of each segment. One too short for the move, as a stroke often
-// has where it runs into another, shrinks to a point.
-const placeJoints = (
-  segments: Segment[],
-  shares: EndShares[],
-  growth: Point,
-  right: 1 | -1
-): Point[] => {
-  const left = segments.map((_, index) => index)
-  const joints: Point[] = []
-  for (;;) {
-    left.forEach((index, at) => {
-      const last = left.at(at - 1)!
-      const before = segments[last]!.controls
-      const { controls } = segments[index]!
-      const joint = meet(
-        {
-          through: before.at(-1)!,
-          direction: directionAtEnd(before),
-          share: shares[last]![1],
-        },
-        {
-          through: controls[0]!,
-          direction: directionAtStart(controls),
-          share: shares[index]![0],
-        },
-        growth,
-        right
-      )
-      // Also for those that are gone just before it.
-      for (
-        let gone = index;
-        gone !== last;
-        gone = (gone + segments.length - 1) % segments.length
-      ) {
-        joints[gone] = joint
-      }
-    })
-    const turned = left.flatMap((index, at) => {
-      const { controls } = segments[index]!
-      const old = minus(controls.at(-1)!, controls[0]!)
-      const now = minus(joints[left[(at + 1) % left.length]!]!, joints[index]!)
-      return old.x * now.x + old.y * now.y < 0
-        ? [{ at, length: Math.hypot(old.x, old.y) }]
-        : []
-    })
-    if (turned.length === 0 || left.length <= 3) return joints
-    const shortest = turned.reduce((best, one) =>
-      one.length < best.length ? one : best
-    )
-    left.splice(shortest.at, 1)
-  }
-}
-
-// Where the handles of a curve go when its ends move and its tangents stay.
+// Where a handle goes when the ends of its curve move and its tangent stays.
 const placeHandles = (controls: Point[], start: Point, end: Point): Point[] => {
   const [from, to] = [controls[0]!, controls.at(-1)!]
   const handles = controls.slice(1, -1)
-  const chord = minus(to, from)
   const moved = minus(end, start)
   if (handles.length === 1) {
     const [into, out] = [directionAtStart(controls), directionAtEnd(controls)]
@@ -140,55 +128,208 @@ const placeHandles = (controls: Point[], start: Point, end: Point): Point[] => {
       return [add(handles[0]!, shift)]
     }
     const reach = cross(moved, out) / turn
-    return [
-      reach > 0
-        ? add(start, { x: into.x * reach, y: into.y * reach })
-        : mix(start, end, 0.5),
-    ]
+    return [reach > 0 ? add(start, times(into, reach)) : mix(start, end, 0.5)]
   }
+  const chord = minus(to, from)
   const length = Math.hypot(chord.x, chord.y)
-  if (length === 0 || chord.x * moved.x + chord.y * moved.y <= 0) {
-    return handles.map((_, at) => mix(start, end, (at + 1) / controls.length))
-  }
-  const scale = Math.hypot(moved.x, moved.y) / length
+  const scale = length > 0 ? Math.hypot(moved.x, moved.y) / length : 0
   return handles.map((handle, at) => {
     const [anchor, place] = at === 0 ? [from, start] : [to, end]
     const reach = minus(handle, anchor)
-    return add(place, { x: reach.x * scale, y: reach.y * scale })
+    const along = dot(chord, reach)
+    const isAlong =
+      Math.abs(along) > MIN_TURN * length * Math.hypot(reach.x, reach.y)
+    const by = isAlong ? Math.max(0, dot(moved, reach) / along) : scale
+    return add(place, times(reach, by))
   })
+}
+
+// Nodes of upright and level lines share a column, so those stay straight.
+const findColumns = (outline: Outline, stemSize: number) => {
+  const shared = findSharedColumns(outline, stemSize)
+  const known = new Map<number, number>()
+  const unknownOf = (column: number) => {
+    const unknown = known.get(column) ?? known.size
+    known.set(column, unknown)
+    return unknown
+  }
+  const columns = outline.segments.map(({ controls }, index) => {
+    const { nodes } = controls[0]!
+    const columnOf = (offset: 0 | 1) =>
+      nodes.length === 1
+        ? shared[nodes[0]! * 2 + offset]!
+        : shared.length + index * 2 + offset
+    return { x: unknownOf(columnOf(0)), y: unknownOf(columnOf(1)) }
+  })
+  return { columns, count: known.size }
+}
+
+const listFollowers = (segments: Segment[]) => {
+  const next = segments.map((_, index) => index + 1)
+  let first = 0
+  segments.forEach(({ path }, index) => {
+    if (segments[index + 1]?.path !== path) {
+      next[index] = first
+      first = index + 1
+    }
+  })
+  return next
+}
+
+const solveJoints = (
+  outline: Outline,
+  moves: SideMoves,
+  right: 1 | -1
+): Point[] => {
+  const { segments } = outline
+  const { shares, stemSize, detailScale } = moves
+  const next = listFollowers(segments)
+  const { columns, count } = findColumns(outline, stemSize)
+  const sides = segments.map((segment, index) =>
+    readSides(segment, shares[index]!, moves, right)
+  )
+  const starts = segments.map(({ controls }) => controls[0]!)
+  const chords = starts.map((start, index) =>
+    minus(starts[next[index]!]!, start)
+  )
+  // Those that got too short, and what has to be left of them.
+  const kept = new Map<number, Point>()
+  const solve = () => {
+    const system = new LeastSquares(count)
+    const pull = (joint: number, along: Point, to: number, weight: number) =>
+      system.add(
+        [columns[joint]!.x, columns[joint]!.y],
+        [along.x, along.y],
+        to,
+        weight
+      )
+    const pullChord = (
+      index: number,
+      along: Point,
+      to: number,
+      weight: number
+    ) => {
+      const [from, end] = [columns[index]!, columns[next[index]!]!]
+      system.add(
+        [end.x, end.y, from.x, from.y],
+        [along.x, along.y, -along.x, -along.y],
+        to - dot(chords[index]!, along),
+        weight
+      )
+    }
+    const pullShape = (index: number, wanted: Point, weight: number) => {
+      pullChord(index, { x: 1, y: 0 }, wanted.x, weight)
+      pullChord(index, { x: 0, y: 1 }, wanted.y, weight)
+    }
+    segments.forEach(({ controls, length, isDetail }, index) => {
+      const after = next[index]!
+      const [start, end] = sides[index]!
+      const isStraight = controls.length === 2
+      const weight =
+        Math.min(1, length / stemSize) *
+        (isDetail || !shares[index]
+          ? WEIGHTS.end
+          : isStraight
+            ? WEIGHTS.line
+            : WEIGHTS.curve)
+      pull(index, start.normal, start.distance, weight)
+      pull(after, end.normal, end.distance, weight)
+      const corner = meet(end, sides[after]![0])
+      pull(after, { x: 1, y: 0 }, corner.x, WEIGHTS.joint)
+      pull(after, { x: 0, y: 1 }, corner.y, WEIGHTS.joint)
+      const chord = chords[index]!
+      if (isDetail) {
+        pullShape(
+          index,
+          { x: chord.x * detailScale.x, y: chord.y * detailScale.y },
+          moves.detailWeight
+        )
+      }
+      if (isStraight) {
+        pullChord(
+          index,
+          start.normal,
+          0,
+          WEIGHTS.tilt * Math.min(1, stemSize / length)
+        )
+      }
+      const left = kept.get(index)
+      if (left) pullShape(index, left, WEIGHTS.kept)
+    })
+    const solved = system.solve()
+    return starts.map((start, index) =>
+      add(start, {
+        x: solved[columns[index]!.x]!,
+        y: solved[columns[index]!.y]!,
+      })
+    )
+  }
+  for (let round = 1; ; round += 1) {
+    const joints = solve()
+    if (round === MAX_ROUNDS) return joints
+    const known = kept.size
+    const least = MIN_LEFT * Math.min(1, detailScale.x, detailScale.y)
+    chords.forEach((chord, index) => {
+      const now = minus(joints[next[index]!]!, joints[index]!)
+      const along = dot(now, chord)
+      const length = Math.hypot(chord.x, chord.y)
+      if (
+        along < least * length * length ||
+        along < MAX_TURN * length * Math.hypot(now.x, now.y)
+      ) {
+        kept.set(index, times(chord, Math.min(1, least * 2)))
+      }
+    })
+    if (kept.size === known) return joints
+  }
 }
 
 // Moves both sides of all strokes, each by half of `growth`, so that strokes
 // stay where they are. Gives the new place of each node.
-export const moveSides = (
-  { segments, points, edges }: Outline,
-  shares: EndShares[],
-  growth: Point
-): Point[] => {
-  const half = { x: growth.x / 2, y: growth.y / 2 }
+export const moveSides = (drawn: Outline, moves: SideMoves): Point[] => {
+  const kept = drawn.segments.flatMap((segment, index) =>
+    segment.length > Math.max(EPSILON, moves.stemSize * MAX_BIT)
+      ? [{ segment, share: moves.shares[index]! }]
+      : []
+  )
+  const outline = { ...drawn, segments: kept.map(({ segment }) => segment) }
+  const shares = kept.map(({ share }) => share)
+  const { points, segments, edges } = outline
   const { from, to, normal } = edges[0]!
   const right = cross(normal, minus(to, from)) > 0 ? 1 : -1
-  const placed = points.map(({ x, y }) => ({ x, y }))
+  const placed: Array<Point | undefined> = points.map(() => undefined)
   const place = ({ nodes }: Anchor, { x, y }: Point) => {
     // A point halfway between two handles follows from them.
     if (nodes.length === 1) placed[nodes[0]!] = { x, y }
   }
-  let first = 0
-  while (first < segments.length) {
-    const { path } = segments[first]!
-    let end = first
-    while (segments[end]?.path === path) end += 1
-    const contour = segments.slice(first, end)
-    const joints = placeJoints(contour, shares.slice(first, end), half, right)
-    contour.forEach(({ controls }, index) => {
-      const start = joints[index]!
-      const stop = joints[(index + 1) % contour.length]!
-      place(controls[0]!, start)
-      placeHandles(controls, start, stop).forEach((handle, at) =>
-        place(controls[at + 1]!, handle)
-      )
-    })
-    first = end
+  const joints = solveJoints(outline, { ...moves, shares }, right)
+  const next = listFollowers(segments)
+  segments.forEach(({ controls }, index) => {
+    const start = joints[index]!
+    const after = next[index]!
+    // Two nodes can lie on the same joint.
+    const [last, first] = [controls.at(-1)!, segments[after]!.controls[0]!]
+    const end = add(joints[after]!, minus(last, first))
+    place(controls[0]!, start)
+    place(last, end)
+    placeHandles(controls, start, end).forEach((handle, at) =>
+      place(controls[at + 1]!, handle)
+    )
+  })
+  const follow = (index: number): Point => {
+    const at = placed.reduce<number | null>(
+      (best, point, other) =>
+        point &&
+        (best === null ||
+          distance(points[other]!, points[index]!) <
+            distance(points[best]!, points[index]!))
+          ? other
+          : best,
+      null
+    )
+    return at === null
+      ? points[index]!
+      : add(placed[at]!, minus(points[index]!, points[at]!))
   }
-  return placed
+  return placed.map((point, index) => point ?? follow(index))
 }

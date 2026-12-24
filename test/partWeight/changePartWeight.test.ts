@@ -4,8 +4,8 @@ import { listPoints, makePath, off, on, quad } from '@/lib/curves/testOutlines'
 import {
   changePartWeight,
   factorOf,
-  measurePartWeight,
 } from '@/lib/components/partWeight/changePartWeight'
+import { measurePartWeight } from '@/lib/components/partWeight/readWeight'
 import { withHoles } from '@/lib/components/partWeight/holes'
 import {
   findUsualWeight,
@@ -123,6 +123,11 @@ describe('changePartWeight', () => {
       on(500, 60),
       on(0, 60),
     ])
+    const thicker = changePartWeight([bent], { x: 1.5, y: 1.5 })
+    // The handle stays where the two tangents meet.
+    const p = listPoints(thicker.paths[0]!)
+    expect(p[2]).toEqual([p[3]![0], p[1]![1]])
+
     const thinner = changePartWeight([bent], { x: 0.5, y: 0.5 })
     expect(thinner.issue).toBeNull()
     expect(measurePartWeight(thinner.paths)).toMatchObject({ x: 30, y: 30 })
@@ -133,6 +138,176 @@ describe('changePartWeight', () => {
   it('refuses a weight that fills the counters or breaks the strokes', () => {
     expect(changePartWeight(sun(), { x: 1, y: 12 }).issue).toBe('noRoom')
     expect(changePartWeight(sun(), { x: 4, y: 1 }).issue).toBe('noRoom')
+  })
+
+  // As imported from OpenType, where the last point is the first one again.
+  const doubled = (path: PathData, at: number): PathData => {
+    const nodes = [...path.nodes]
+    nodes.splice(at, 0, { ...nodes[at % nodes.length]!, id: `${path.id}-twin` })
+    return { ...path, nodes }
+  }
+
+  it.each([0, 2, 4])('moves two points at one place together (%i)', (at) => {
+    const plain = sun()
+    const twins = plain.map((path) => doubled(path, at))
+    const factor = { x: 5 / 6, y: 1.5 }
+    const wanted = changePartWeight(plain, factor)
+    const { paths, issue } = changePartWeight(twins, factor)
+    expect(issue).toBeNull()
+    expect(paths.map(listPoints)).toEqual(
+      wanted.paths.map((path) => listPoints(doubled(path, at)))
+    )
+  })
+
+  it('keeps the length of a slanted stroke on its own', () => {
+    // 60 thick and 200 long.
+    const [u, v] = [
+      { x: 0.8, y: 0.6 },
+      { x: -0.6, y: 0.8 },
+    ]
+    const at = (along: number, across: number) =>
+      on(
+        Math.round(300 + u.x * along + v.x * across),
+        Math.round(300 + u.y * along + v.y * across)
+      )
+    const dot = makePath([at(0, 0), at(200, 0), at(200, 60), at(0, 60)])
+    expect(measurePartWeight([dot])).toMatchObject({
+      x: expect.closeTo(60, 0),
+      y: expect.closeTo(60, 0),
+      has: { x: false, y: false },
+    })
+    const { paths, issue } = changePartWeight([dot], { x: 1.5, y: 1.5 })
+    expect(issue).toBeNull()
+    const [a, b, c] = listPoints(paths[0]!) as Array<[number, number]>
+    const lengthOf = (from: [number, number], to: [number, number]) =>
+      Math.hypot(to[0] - from[0], to[1] - from[1])
+    expect(lengthOf(b!, c!)).toBeCloseTo(90, -0.5)
+    expect(lengthOf(a!, b!)).toBeGreaterThan(180)
+    expect(lengthOf(a!, b!)).toBeLessThan(203)
+  })
+
+  it('has no number for a direction without strokes', () => {
+    const three = [0, 200, 400, 600].map((y) => bar(0, y, 390, y + 90))
+    expect(measurePartWeight(three)).toEqual({
+      x: 90,
+      y: 90,
+      has: { x: false, y: true },
+    })
+  })
+
+  it('thickens a hairline by its own share', () => {
+    const comb = [
+      bar(0, 0, 80, 600),
+      bar(300, 0, 320, 600),
+      bar(600, 0, 680, 600),
+    ]
+    const { paths } = changePartWeight(comb, { x: 1.5, y: 1.5 })
+    const widths = paths.map((path) => {
+      const [xMin, , xMax] = boxOf([path])
+      return xMax! - xMin!
+    })
+    expect(widths[0]).toBe(120)
+    expect(widths[1]).toBeGreaterThanOrEqual(28)
+    expect(widths[1]).toBeLessThanOrEqual(32)
+  })
+
+  // An L whose corners are round outside and inside.
+  const bend = (radius: number) => {
+    const k = Math.round(radius * 0.45)
+    const inner = radius - 60
+    const h = Math.round(inner * 0.45)
+    return makePath([
+      on(0, 0),
+      on(600 - radius, 0),
+      off(600 - k, 0),
+      off(600, k),
+      { ...on(600, radius), segmentType: 'cubic' as const },
+      on(600, 700),
+      on(540, 700),
+      on(540, 60 + inner),
+      off(540, 60 + h),
+      off(540 - h, 60),
+      { ...on(540 - inner, 60), segmentType: 'cubic' as const },
+      on(0, 60),
+    ])
+  }
+
+  it.each([0.5, 1.4])(
+    'keeps lines straight where they run into a curve (%f)',
+    (by) => {
+      const { paths, issue } = changePartWeight([bend(120)], { x: by, y: by })
+      expect(issue).toBeNull()
+      const p = listPoints(paths[0]!)
+      expect(p[0]![1]).toBe(p[1]![1])
+      expect(p[4]![0]).toBe(p[5]![0])
+      expect(p[6]![0]).toBe(p[7]![0])
+      expect(p[10]![1]).toBe(p[11]![1])
+      // The handles still lie on those lines.
+      expect(p[2]![1]).toBe(p[1]![1])
+      expect(p[3]![0]).toBe(p[4]![0])
+      expect(boxOf(paths)).toEqual([0, 0, 600, 700])
+      expect(p[4]![0]! - p[6]![0]!).toBe(60 * by)
+    }
+  )
+
+  it('stops a small corner before it turns round', () => {
+    // A foot as in a Song face, with a corner of 10 at one side.
+    const foot = makePath([
+      on(0, 60),
+      on(0, 14),
+      off(0, 4),
+      off(4, 0),
+      { ...on(10, 0), segmentType: 'cubic' as const },
+      on(80, 22),
+      on(80, 600),
+      on(0, 600),
+    ])
+    const { paths, issue } = changePartWeight([foot, bar(300, 0, 380, 600)], {
+      x: 0.6,
+      y: 0.6,
+    })
+    expect(issue).toBeNull()
+    const p = listPoints(paths[0]!)
+    expect(p[4]![0]).toBeGreaterThan(p[1]![0]!)
+    expect(p[4]![1]).toBeLessThan(p[1]![1]!)
+    expect(p[1]![0]).toBe(p[7]![0])
+  })
+
+  it('does not stretch a sharp tip', () => {
+    const tip = makePath([on(0, 0), on(60, 0), on(60, 400), on(35, 600)])
+    const { paths } = changePartWeight([tip, bar(300, 0, 360, 600)], {
+      x: 1.3,
+      y: 1.3,
+    })
+    expect(boxOf(paths)).toEqual([0, 0, 360, 600])
+    expect(boxOf([paths[0]!])[3]).toBeGreaterThan(590)
+  })
+
+  it('refuses strokes of many weights and tells of narrow gaps', () => {
+    const wedge = (left: number) =>
+      makePath([
+        on(left, 0),
+        on(left + 8, 0),
+        on(left + 160, 700),
+        on(left, 700),
+      ])
+    const wedges = [wedge(0), wedge(300), wedge(600)]
+    expect(changePartWeight(wedges, { x: 1.8, y: 1.8 }).issue).not.toBeNull()
+
+    const near = [
+      bar(0, 0, 60, 600),
+      bar(90, 0, 150, 600),
+      bar(400, 0, 460, 600),
+    ]
+    expect(changePartWeight(near, { x: 1.33, y: 1 }).issue).toBe('tight')
+    expect(changePartWeight(near, { x: 1.1, y: 1 }).issue).toBeNull()
+  })
+
+  it('has no room for a stroke as wide as the part', () => {
+    expect(changePartWeight(sun(), { x: 80, y: 1 }).issue).toBe('noRoom')
+    expect(changePartWeight([bar(0, 0, 60, 600)], { x: 80, y: 80 }).issue).toBe(
+      'noRoom'
+    )
   })
 
   it('lets a direction without strokes follow the other one', () => {
@@ -184,15 +359,30 @@ describe('the weight of the font', () => {
     expect(findUsualWeight(samples.slice(0, 3), spacing)).toBeNull()
   })
 
-  it('is not offered when it is close or far off', () => {
+  it('says nothing for too few characters as dense as the part', () => {
+    const open = Array.from({ length: 8 }, () => sampleWeight(ladder(3))!)
+    const dense = measureSpacing(ladder(8))!
+    expect(findUsualWeight(open, dense)).toBeNull()
+    const close = Array.from({ length: 3 }, () => sampleWeight(ladder(8))!)
+    expect(findUsualWeight([...open, ...close], dense)).toBeNull()
+    expect(findUsualWeight([...open, ...close, close[0]!], dense)).toEqual({
+      x: 25,
+      y: 25,
+    })
+  })
+
+  it('is measured only from characters with strokes in both directions', () => {
+    expect(sampleWeight([bar(0, 0, 600, 40), bar(0, 300, 600, 340)])).toBeNull()
+  })
+
+  it('is offered only when it is clearly another one', () => {
     const weight = { x: 60, y: 40, has: { x: true, y: true } }
-    expect(offerWeight(weight, { x: 62, y: 39 })).toEqual({ kind: 'close' })
+    expect(offerWeight(weight, { x: 65, y: 39 })).toEqual({ kind: 'close' })
+    expect(offerWeight(weight, { x: 70, y: 40 })).toBeNull()
     expect(offerWeight(weight, { x: 80.4, y: 40 })).toEqual({
       kind: 'change',
       target: { x: 80, y: 40 },
     })
-    expect(offerWeight(weight, { x: 68, y: 40 })?.kind).toBe('change')
-    expect(offerWeight(weight, { x: 68, y: 40 }, 0.15)?.kind).toBe('close')
     expect(offerWeight(weight, { x: 200, y: 40 })).toBeNull()
   })
 })

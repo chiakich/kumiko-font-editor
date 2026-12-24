@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
@@ -9,10 +15,30 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
   loadProjectGlyphGeometryClosure: loadGeometry,
 }))
 
+type ChangePartWeight =
+  typeof import('@/lib/components/partWeight/changePartWeight')
+const changing = vi.hoisted(() => ({ fails: false }))
+vi.mock(
+  '@/lib/components/partWeight/changePartWeight',
+  async (importOriginal) => {
+    const original = await importOriginal<ChangePartWeight>()
+    return {
+      ...original,
+      changePartWeight: (
+        ...args: Parameters<typeof original.changePartWeight>
+      ) => {
+        if (changing.fails) throw new Error('No such point')
+        return original.changePartWeight(...args)
+      },
+    }
+  }
+)
+
 import { activeLayer, type GlyphData, type PathData } from '@/domain'
 import { stepHistory } from '@/features/common/stepHistory'
+import { useFontSample } from '@/features/editor/partWeight/fontSample'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
-import { measurePartWeight } from '@/lib/components/partWeight/changePartWeight'
+import { measurePartWeight } from '@/lib/components/partWeight/readWeight'
 import { listPoints, makePath, on } from '@/lib/curves/testOutlines'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { readStroke, type Stroke } from '@/lib/strokes/stroke'
@@ -36,6 +62,14 @@ const sun = (x: number, y: number, left = 100): PathData[] => {
     box(`upper${left}`, [inner, 350 + y / 2, right, 700 - y], true),
   ]
 }
+
+const movePoints =
+  (move: (point: { x: number; y: number }) => { x: number; y: number }) =>
+  (paths: PathData[]): PathData[] =>
+    paths.map((path) => ({
+      ...path,
+      nodes: path.nodes.map((node) => ({ ...node, ...move(node) })),
+    }))
 
 const BAR: Stroke = {
   line: [
@@ -85,12 +119,19 @@ const makeGlyph = (
 let projects = 0
 const FINISHED = [...'一二三四五']
 const open = (
-  { paths = sun(60, 40), bold = sun(90, 60), finished = FINISHED } = {},
+  {
+    paths = sun(60, 40),
+    bold = sun(90, 60),
+    finished = FINISHED,
+    shape = (drawn: PathData[]) => drawn,
+  } = {},
   weights = [80, 50] as const
 ) => {
   const glyphs = [
     makeGlyph('日', paths, bold),
-    ...finished.map((id) => makeGlyph(id, sun(...weights), sun(120, 80))),
+    ...finished.map((id) =>
+      makeGlyph(id, shape(sun(...weights)), shape(sun(120, 80)))
+    ),
   ]
   loadGeometry.mockImplementation((_: string, ids: string[]) =>
     Promise.resolve(glyphs.filter(({ id }) => ids.includes(id)))
@@ -143,7 +184,13 @@ const upright = () => field(/upright|vertical|直/i)
 const level = () => field(/level|horizontal|橫/i)
 const type = (input: HTMLInputElement, value: string) =>
   fireEvent.change(input, { target: { value } })
-const findMatch = () => screen.findByRole('button', { name: /Match|配合/ })
+const sampleNow = () => useFontSample.getState().byMaster
+const queryMatch = () => screen.queryByRole('button', { name: /Match|配合/ })
+const findMatch = () =>
+  screen.findByRole('button', { name: /Match|配合/ }, { timeout: 5000 })
+// Until the finished characters have been measured.
+const settleSample = () =>
+  waitFor(() => expect(sampleNow()).not.toBeNull(), { timeout: 5000 })
 
 beforeEach(() => open())
 afterEach(() => {
@@ -245,6 +292,62 @@ describe('the fields', () => {
     expect(steps()).toBe(0)
   })
 
+  it('refuse a number past any stroke as one without room', () => {
+    renderWithProviders(<Bar />)
+    select()
+    type(upright(), '70')
+    type(upright(), '5000')
+    expect(screen.getByRole('status')).toHaveTextContent(/merge|糊/)
+    expect(preview()).toBeNull()
+  })
+
+  it('never set an earlier number when the next one fails', () => {
+    renderWithProviders(<Bar />)
+    select()
+    const before = pathsNow()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    upright().focus()
+    type(upright(), '70')
+    expect(preview()).not.toBeNull()
+    changing.fails = true
+    type(upright(), '75')
+    changing.fails = false
+    expect(log).toHaveBeenCalled()
+    log.mockRestore()
+    expect(preview()).toBeNull()
+    fireEvent.keyDown(upright(), { key: 'Enter' })
+    expect(pathsNow()).toBe(before)
+    expect(steps()).toBe(0)
+  })
+
+  it('take full-width digits and leave Enter to the input method', () => {
+    renderWithProviders(<Bar />)
+    select()
+    upright().focus()
+    type(upright(), '７５')
+    fireEvent.keyDown(upright(), { key: 'Enter', isComposing: true })
+    expect(steps()).toBe(0)
+    expect(preview()).not.toBeNull()
+    fireEvent.keyDown(upright(), { key: 'Enter' })
+    expect(weightNow()).toEqual([75, 40])
+  })
+
+  it('leave a change alone that came in between', () => {
+    renderWithProviders(<Bar />)
+    select()
+    upright().focus()
+    type(upright(), '75')
+    const other = sun(66, 44)
+    act(() => {
+      // The very moment before the field is left.
+      useStore.setState((state) => {
+        activeLayer(state.fontData!.glyphs['日']!).paths = other
+      })
+      fireEvent.keyDown(upright(), { key: 'Enter' })
+    })
+    expect(weightNow()).toEqual([66, 44])
+  })
+
   it('take the holes along when only the outside is selected', () => {
     renderWithProviders(<Bar />)
     select(pathsNow().slice(0, 1))
@@ -260,6 +363,76 @@ describe('the fields', () => {
 })
 
 describe('the button', () => {
+  it('stays away from a part that fits about, and says so when close', async () => {
+    open({ paths: sun(72, 44) })
+    renderWithProviders(<Bar />)
+    select()
+    await settleSample()
+    expect(queryMatch()).toBeNull()
+    cleanup()
+    open({ paths: sun(77, 48) })
+    renderWithProviders(<Bar />)
+    select()
+    await settleSample()
+    expect(queryMatch()).toBeNull()
+    expect(screen.getByText(/About as|差不多粗/)).toBeVisible()
+    // Not next to another number.
+    type(upright(), '100')
+    expect(screen.queryByText(/About as|差不多粗/)).toBeNull()
+  })
+
+  it('is not there for a stroke on its own', async () => {
+    const [outer] = sun(60, 40)
+    const thin = movePoints(({ x, y }) => ({ x: x > 300 ? 160 : x, y }))([
+      outer!,
+    ])
+    open({ paths: [...sun(80, 50, 300), ...thin] })
+    renderWithProviders(<Bar />)
+    select(pathsNow().slice(3))
+    await settleSample()
+    expect(upright().value).toBe('60')
+    expect(queryMatch()).toBeNull()
+  })
+
+  it('does not count the character itself', async () => {
+    // With it there would be four.
+    open({ finished: ['一', '二', '三'] })
+    renderWithProviders(<Bar />)
+    select()
+    await settleSample()
+    expect(sampleNow()!.regular).toHaveLength(4)
+    expect(queryMatch()).toBeNull()
+  })
+
+  it('takes the weight of the master that is open', async () => {
+    renderWithProviders(<Bar />)
+    act(() =>
+      useStore.setState((state) => {
+        const glyph = state.fontData!.glyphs['日']!
+        state.fontData!.glyphs['日'] = { ...glyph, activeLayerId: 'bold' }
+      })
+    )
+    select()
+    expect(upright().value).toBe('90')
+    fireEvent.click(await findMatch())
+    expect(weightNow()).toEqual([120, 80])
+  })
+
+  it('has no weight of the font for a layer between masters', async () => {
+    renderWithProviders(<Bar />)
+    act(() =>
+      useStore.setState((state) => {
+        activeLayer(state.fontData!.glyphs['日']!).braceLocation = {
+          wght: 500,
+        }
+      })
+    )
+    select()
+    await settleSample()
+    expect(upright().value).toBe('60')
+    expect(queryMatch()).toBeNull()
+  })
+
   it('gives the weight of the font in this master only', async () => {
     renderWithProviders(<Bar />)
     select()
@@ -268,7 +441,7 @@ describe('the button', () => {
     expect(weightNow()).toEqual([80, 50])
     expect(glyphNow().layers!.bold!.paths).toBe(bold)
     expect(steps()).toBe(1)
-    expect(screen.queryByRole('button', { name: /Match|配合/ })).toBeNull()
+    expect(queryMatch()).toBeNull()
   })
 
   it('takes the place of a weight that is being typed', async () => {
@@ -285,27 +458,21 @@ describe('the button', () => {
   })
 
   it('goes as far as there is room and stays there', async () => {
-    // The counters are only 80 wide.
-    const narrow = sun(60, 40).map((path) => ({
-      ...path,
-      nodes: path.nodes.map((node) => ({
-        ...node,
-        x: node.x > 300 ? node.x - 200 : node.x,
-      })),
-    }))
-    open({ paths: narrow }, [120, 50])
+    // The counters are only 60 wide.
+    const narrowBy = (by: number) =>
+      movePoints(({ x, y }) => ({ x: x > 300 ? x - by : x, y }))
+    const paths = narrowBy(220)(sun(60, 40))
+    open({ paths, shape: narrowBy(170) }, [92, 50])
     renderWithProviders(<Bar />)
     select()
     fireEvent.click(await findMatch())
     const [x] = weightNow()
-    expect(x).toBeGreaterThan(85)
-    expect(x).toBeLessThan(100)
+    expect(x).toBeGreaterThan(70)
+    expect(x).toBeLessThan(90)
     expect(screen.getByRole('status')).toHaveTextContent(/stops|先調到/)
     expect(steps()).toBe(1)
-    const after = pathsNow()
-    fireEvent.click(await findMatch())
-    expect(pathsNow()).toBe(after)
-    expect(steps()).toBe(1)
+    // As good as it gets, so there is nothing more to offer.
+    expect(queryMatch()).toBeNull()
   })
 
   it('takes the other strokes while the font is nearly empty', async () => {
@@ -325,7 +492,12 @@ describe('the button', () => {
       ['one', 'two', 'three'].map((id, index) =>
         liveBar(id, 100 + 200 * index, weight)
       )
-    open({ paths: bars(), bold: bars({ x: 90, y: 70 }) })
+    // As far apart as the bars.
+    const wide = movePoints(({ x, y }) => ({
+      x: x > 300 ? x + 300 : x,
+      y: y > 200 ? y + (y > 500 ? 400 : 200) : y,
+    }))
+    open({ paths: bars(), bold: bars({ x: 90, y: 70 }), shape: wide })
     renderWithProviders(<Bar />)
     select()
     // The other bar has their numbers already.

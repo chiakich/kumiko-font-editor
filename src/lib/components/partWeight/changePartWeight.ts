@@ -2,143 +2,32 @@
 // keeps its outer size and every node stays.
 
 import type { PathData } from '@/domain'
-import { reverseNodes } from '@/domain/glyphGeometry'
-import {
-  areasOf,
-  findCrossings,
-  hasNewCrossing,
-  measureSpans,
-} from '@/lib/components/partScaling/checks'
-import {
-  type Edge,
-  type Outline,
-  type Point,
-  type Span,
-  AXIS_ALIGNED,
-  castRay,
-  faceNormal,
-  placeAnchor,
-  readOutline,
-  windingAt,
-} from '@/lib/components/partScaling/outline'
+import type { Outline, Point, Span } from '@/lib/components/partScaling/outline'
 import {
   type StemWidths,
   blendByDirection,
-  countNodes,
-  isStem,
   medianSize,
-  stemWidthsOf,
 } from '@/lib/components/partScaling/stems'
+import {
+  type Room,
+  type WeightIssue,
+  findRoom,
+  inspectWeight,
+  openingOf,
+  placeEdges,
+  rangeOf,
+} from '@/lib/components/partWeight/inspectWeight'
 import {
   type EndShares,
   moveSides,
 } from '@/lib/components/partWeight/moveSides'
-
-// Strokes that come too close are only told of, as that can be what is wanted.
-export type WeightIssue = 'noRoom' | 'uneven' | 'tooLarge' | 'tight'
-
-export interface PartWeight extends StemWidths {
-  // Whether there are upright and level strokes to measure at all.
-  has: { x: boolean; y: boolean }
-}
-
-interface Reading {
-  outline: Outline
-  stemSpans: Span[]
-  weight: PartWeight
-  // Contours that were read the other way round.
-  turned: Set<number>
-}
-
-// Each edge looks for the one facing it, so the time grows with the square.
-const MAX_NODES = 1000
-
-export const isTooLarge = (paths: PathData[]) => countNodes(paths) > MAX_NODES
-
-const BESIDE = 0.25
-const VOTERS = 9
-
-// A contour drawn the wrong way round looks right by itself, but its ink is on
-// the other side. Its longest edges tell.
-const listTurned = ({ edges }: Outline): Set<number> => {
-  const byPath = new Map<number, Edge[]>()
-  for (const edge of edges) {
-    const list = byPath.get(edge.path)
-    if (list) list.push(edge)
-    else byPath.set(edge.path, [edge])
-  }
-  const isInk = ({ from, to, normal }: Edge, side: 1 | -1) =>
-    windingAt(edges, {
-      x: (from.x + to.x) / 2 + normal.x * side * BESIDE,
-      y: (from.y + to.y) / 2 + normal.y * side * BESIDE,
-    }) !== 0
-  const isTurned = (own: Edge[]) =>
-    own
-      .sort((left, right) => right.length - left.length)
-      .slice(0, VOTERS)
-      .reduce(
-        (sum, edge) => sum + Number(isInk(edge, 1)) - Number(isInk(edge, -1)),
-        0
-      ) > 0
-  return new Set(
-    [...byPath].flatMap(([path, own]) => (isTurned(own) ? [path] : []))
-  )
-}
-
-const readTurned = (drawn: PathData[]) => {
-  const turned = listTurned(readOutline(drawn))
-  const outline = readOutline(
-    drawn.map((path, index) =>
-      turned.has(index)
-        ? { ...path, nodes: reverseNodes(path.nodes, true) }
-        : path
-    )
-  )
-  return { outline, turned }
-}
-
-const alignedWith = (spans: Span[], axis: 'x' | 'y') =>
-  spans.filter(({ edge }) => Math.abs(edge.normal[axis]) >= AXIS_ALIGNED)
-
-const measureStems = (edges: Edge[], measured: Edge[]) => {
-  const inkSpans = measured.flatMap((edge) => castRay(edges, edge, -1) ?? [])
-  const rough = stemWidthsOf(inkSpans)
-  if (!rough) return null
-  const isRoughStem = (span: Span) => isStem(span, rough)
-  // The long sides of strokes count as well at first, and in a narrow part
-  // there are more of them.
-  const stems = {
-    x: medianSize(alignedWith(inkSpans, 'x').filter(isRoughStem)) ?? rough.x,
-    y: medianSize(alignedWith(inkSpans, 'y').filter(isRoughStem)) ?? rough.y,
-  }
-  const stemSpans = inkSpans.filter((span) => isStem(span, stems))
-  const lengthOf = (spans: Edge[]) =>
-    spans.reduce((sum, { length }) => sum + length, 0)
-  const share = lengthOf(measured) / lengthOf(edges)
-  const hasAxis = (axis: 'x' | 'y') =>
-    lengthOf(alignedWith(stemSpans, axis).map(({ edge }) => edge)) >
-    // Both sides of a stroke longer than it is wide.
-    2 * stems[axis] * share
-  const weight = { ...stems, has: { x: hasAxis('x'), y: hasAxis('y') } }
-  return { stemSpans, weight }
-}
-
-const read = (drawn: PathData[]): Reading | null => {
-  const { outline, turned } = readTurned(drawn)
-  const measured = measureStems(outline.edges, outline.edges)
-  return measured && { outline, turned, ...measured }
-}
-
-// Enough for a number, which is measured again whenever a point is dragged.
-const MEASURED_EDGES = 500
-
-export const measurePartWeight = (paths: PathData[]): PartWeight | null => {
-  if (isTooLarge(paths)) return null
-  const { edges } = readTurned(paths).outline
-  const step = Math.ceil(edges.length / MEASURED_EDGES)
-  const measured = edges.filter((_, index) => index % step === 0)
-  return measureStems(edges, measured)?.weight ?? null
-}
+import {
+  type PartWeight,
+  type Reading,
+  alignedWith,
+  isTooLarge,
+  readWeight,
+} from '@/lib/components/partWeight/readWeight'
 
 const SHARE_RANGE = { min: 0.1, max: 1.25 }
 
@@ -159,44 +48,41 @@ const listShares = ({ outline, stemSpans, weight }: Reading): EndShares[] => {
     )
   return outline.segments.map((_, index) => {
     const spans = spansOf.get(index)
-    return spans ? [shareOf(spans[0]!), shareOf(spans.at(-1)!)] : [1, 1]
+    return spans ? [shareOf(spans[0]!), shareOf(spans.at(-1)!)] : null
   })
-}
-
-// A stroke on its own fills its box, which then has to give way.
-const MAX_STEM_SHARE = 0.8
-
-interface AxisChange {
-  growth: number
-  scale: number
-  // The middle of the box, which stays.
-  middle: number
 }
 
 const planAxis = (
   low: number,
   high: number,
   weight: number,
-  factor: number
-): AxisChange => {
+  factor: number,
+  hasRoom: boolean
+) => {
   const size = high - low
   const middle = (low + high) / 2
-  const share = weight / size
   const growth = weight * (factor - 1)
-  if (size === 0 || share > MAX_STEM_SHARE) return { growth, scale: 1, middle }
+  if (!hasRoom) return { growth, endGrowth: 0, scale: 1, middle }
   // Pressing the part into its box again takes some of the weight away.
-  const needed = growth / (1 - share)
-  return { growth: needed, scale: (size - needed) / size, middle }
+  const needed = growth / (1 - weight / size)
+  return {
+    growth: needed,
+    endGrowth: needed,
+    scale: (size - needed) / size,
+    middle,
+  }
 }
 
 const place = (
   { outline, weight }: Reading,
   shares: EndShares[],
-  factor: Point
+  factor: Point,
+  room: Room,
+  detailWeight: number
 ): Point[] => {
   const { xMin, xMax, yMin, yMax } = outline.bounds
-  const x = planAxis(xMin, xMax, weight.x, factor.x)
-  const y = planAxis(yMin, yMax, weight.y, factor.y)
+  const x = planAxis(xMin, xMax, weight.x, factor.x, room.x)
+  const y = planAxis(yMin, yMax, weight.y, factor.y, room.y)
   const press = (point: Point): Point => ({
     x: x.middle + (point.x - x.middle) * x.scale,
     y: y.middle + (point.y - y.middle) * y.scale,
@@ -212,150 +98,64 @@ const place = (
       })),
     })),
   }
-  return moveSides(pressed, shares, { x: x.growth, y: y.growth })
+  const detail = Math.sqrt(factor.x * factor.y)
+  return moveSides(pressed, {
+    shares,
+    growth: { x: x.growth, y: y.growth },
+    endGrowth: { x: x.endGrowth, y: y.endGrowth },
+    detailScale: { x: detail / x.scale, y: detail / y.scale },
+    detailWeight,
+    stemSize: Math.max(weight.x, weight.y),
+  })
 }
 
-const placeEdges = (edges: Edge[], positions: Point[]) =>
-  edges.map(({ path, segment, from, to }) => ({
-    path,
-    segment,
-    from: placeAnchor(from, positions),
-    to: placeAnchor(to, positions),
-  }))
-
-type PlacedEdges = ReturnType<typeof placeEdges>
-
-const rangeOf = (placed: PlacedEdges, axis: 'x' | 'y') => {
-  let [low, high] = [Infinity, -Infinity]
-  for (const { to } of placed) {
-    low = Math.min(low, to[axis])
-    high = Math.max(high, to[axis])
-  }
-  return { low, high }
-}
+// A short stroke may get this much shorter to grow less out of its box.
+const MAX_FIT = 0.08
 
 // Curves and sharp corners end up a bit off the box.
-const fitBox = ({ outline, weight }: Reading, points: Point[]): Point[] => {
+const fitBox = ({ outline }: Reading, points: Point[], room: Room): Point[] => {
   const placed = placeEdges(outline.edges, points)
   const { bounds } = outline
   const fitAxis = (axis: 'x' | 'y', low: number, high: number) => {
     const now = rangeOf(placed, axis)
-    const isAlone = weight[axis] > MAX_STEM_SHARE * (high - low)
-    if (isAlone || now.high - now.low < 1) return (value: number) => value
-    const scale = (high - low) / (now.high - now.low)
-    return (value: number) => low + (value - now.low) * scale
+    const exact = (high - low) / Math.max(1, now.high - now.low)
+    const scale = room[axis]
+      ? exact
+      : Math.min(1 + MAX_FIT, Math.max(1 - MAX_FIT, exact))
+    const middle = (low + high) / 2
+    const middleNow = (now.low + now.high) / 2
+    return (value: number) => middle + (value - middleNow) * scale
   }
   const toX = fitAxis('x', bounds.xMin, bounds.xMax)
   const toY = fitAxis('y', bounds.yMin, bounds.yMax)
   return points.map(({ x, y }) => ({ x: toX(x), y: toY(y) }))
 }
 
-const openingOf = ({ edge, start, end }: Span, positions: Point[]) => {
-  const along = faceNormal(edge, positions)
-  const from = placeAnchor(start, positions)
-  const to = placeAnchor(end, positions)
-  return (to.x - from.x) * along.x + (to.y - from.y) * along.y
-}
+const CORRECTIONS = 2
+// Past this it would not be the weight that was asked for.
+const MAX_MISS = { units: 1.5, share: 0.03 }
 
-// How much of the smaller of a counter and half a stroke has to stay open.
-const TIGHT = 0.35
-
-// The length of the sides of counters that may close, for each stem width.
-const MAX_FILLED = 2
-
-// Strokes this close, for each stem width, nearly touch already.
-const SLIVER = 0.35
-
-// How far strokes may start to overlap, for each stem width.
-const MAX_OVERLAP = 0.15
-const MAX_UNEVEN_SHARE = 0.15
-
-// Next to the square of a stroke's width. A few units come from corners that
-// were not quite closed.
-const TURNED = { usual: 0.02, most: 0.1 }
-
-const SCAN_STEP = 2
-
-// The area where the outline runs the wrong way round, as a counter does that
-// comes out of its stroke.
-const measureTurnedInk = (edges: Array<{ from: Point; to: Point }>) => {
-  const doubleArea = edges.reduce(
-    (sum, { from, to }) => sum + from.x * to.y - to.x * from.y,
-    0
-  )
-  const rows = new Map<number, Array<{ x: number; turn: number }>>()
-  for (const { from, to } of edges) {
-    const [low, high] = from.y < to.y ? [from, to] : [to, from]
-    const turn = (to.y > from.y ? -1 : 1) * Math.sign(doubleArea)
-    for (
-      let row = Math.ceil(low.y / SCAN_STEP - 0.5);
-      (row + 0.5) * SCAN_STEP < high.y;
-      row += 1
-    ) {
-      const share = ((row + 0.5) * SCAN_STEP - low.y) / (high.y - low.y)
-      const hits = rows.get(row) ?? []
-      hits.push({ x: low.x + (high.x - low.x) * share, turn })
-      rows.set(row, hits)
-    }
-  }
-  let area = 0
-  for (const hits of rows.values()) {
-    hits.sort((left, right) => left.x - right.x)
-    let winding = 0
-    hits.forEach(({ x, turn }, index) => {
-      winding += turn
-      if (winding < 0) area += (hits[index + 1]!.x - x) * SCAN_STEP
-    })
-  }
-  return area
-}
-
-const findIssue = (
-  { outline, stemSpans, weight }: Reading,
+// How far the strokes are from the weight they should get, for their own.
+const findMiss = (
+  { stemSpans, weight }: Reading,
   positions: Point[],
   factor: Point
-): WeightIssue | null => {
-  const { edges } = outline
-  const placed = placeEdges(edges, positions)
-  const stemSize = Math.max(weight.x, weight.y)
-  const areas = areasOf(edges)
-  const isFlipped = [...areasOf(placed)].some(
-    ([path, area]) => areas.get(path) !== 0 && area * areas.get(path)! <= 0
-  )
-  const crossings = findCrossings(edges)
-  const gaps = edges.flatMap((edge) => {
-    const span = castRay(edges, edge, 1)
-    if (!span) return []
-    const least = Math.min(span.size, stemSize / 2)
-    const share = openingOf(span, positions) / least
-    return [{ share, length: edge.length, size: span.size }]
-  })
-  const lengthBelow = (least: number, minSize = 0) =>
-    gaps.reduce(
-      (sum, { share, length, size }) =>
-        share < least && size >= minSize ? sum + length : sum,
-      0
+) => {
+  const missOf = (axis: 'x' | 'y') => {
+    const aligned = weight.has[axis] ? alignedWith(stemSpans, axis) : stemSpans
+    const now = medianSize(
+      aligned.map((span) => ({ ...span, size: -openingOf(span, positions) }))
     )
-  const turned = measureTurnedInk(placed) - measureTurnedInk(edges)
-  const usual = stemSize * stemSize
-  if (isFlipped || turned > usual * TURNED.most) return 'noRoom'
-  const { unevenShare } = measureSpans(
-    stemSpans,
-    [],
-    outline.points,
-    positions,
-    factor
-  )
-  if (unevenShare > MAX_UNEVEN_SHARE) return 'uneven'
-  if (lengthBelow(0, stemSize * SLIVER) > stemSize * MAX_FILLED) {
-    return 'noRoom'
+    return now === null ? 0 : factor[axis] - now / weight[axis]
   }
-  // Where two strokes meet, more weight always fills a bit between them.
-  return lengthBelow(TIGHT) > stemSize / 2 ||
-    turned > usual * TURNED.usual ||
-    hasNewCrossing(placed, crossings, stemSize * MAX_OVERLAP)
-    ? 'tight'
-    : null
+  const { x: hasX, y: hasY } = weight.has
+  const x = hasX || !hasY ? missOf('x') : 0
+  const y = hasY || !hasX ? missOf('y') : 0
+  return {
+    x: hasX || !hasY ? x : y,
+    y: hasY || !hasX ? y : x,
+    size: Math.max(Math.abs(x) * weight.x, Math.abs(y) * weight.y),
+  }
 }
 
 const withPositions = (
@@ -374,23 +174,82 @@ const withPositions = (
   })
 }
 
+// A stroke as thick as the part is wide and high.
+const isTooHeavy = ({ outline, weight }: Reading, factor: Point) => {
+  const { xMin, xMax, yMin, yMax } = outline.bounds
+  return (
+    Math.max(weight.x * factor.x, weight.y * factor.y) >=
+    Math.max(xMax - xMin, yMax - yMin)
+  )
+}
+
+// Corners keep their shape best with the first, and strokes with the last.
+const DETAIL_WEIGHTS = [1, 4, 0.25]
+
+const isRefused = (issue: WeightIssue | null) =>
+  issue !== null && issue !== 'tight'
+
+const rankOf = ({ issue, isSharper }: ReturnType<typeof inspectWeight>) =>
+  isRefused(issue) ? 2 : isSharper ? 1 : 0
+
 // All paths have to be closed.
 export const changePartWeight = (
   paths: PathData[],
   factor: Point
 ): { paths: PathData[]; issue: WeightIssue | null } => {
   if (isTooLarge(paths)) return { paths, issue: 'tooLarge' }
-  const reading = read(paths)
+  const reading = readWeight(paths)
   if (!reading) return { paths, issue: 'uneven' }
   if (factor.x === 1 && factor.y === 1) return { paths, issue: null }
+  if (isTooHeavy(reading, factor)) return { paths, issue: 'noRoom' }
+  const { weight } = reading
   const shares = listShares(reading)
-  const positions = fitBox(reading, place(reading, shares, factor)).map(
-    // Adding zero turns -0 into 0.
-    ({ x, y }) => ({ x: Math.round(x) + 0, y: Math.round(y) + 0 })
-  )
+  const room = findRoom(reading)
+  const placeBy = (by: Point, detailWeight: number) =>
+    fitBox(reading, place(reading, shares, by, room, detailWeight), room).map(
+      // Adding zero turns -0 into 0.
+      ({ x, y }) => ({ x: Math.round(x) + 0, y: Math.round(y) + 0 })
+    )
+  const heaviest = Math.max(weight.x * factor.x, weight.y * factor.y)
+  const missed = (size: number): WeightIssue | null =>
+    size <= Math.max(MAX_MISS.units, heaviest * MAX_MISS.share)
+      ? null
+      : factor.x > 1 || factor.y > 1
+        ? 'noRoom'
+        : 'uneven'
+  let by = factor
+  const attempt = (detailWeight: number) => {
+    let positions = placeBy(by, detailWeight)
+    let miss = findMiss(reading, positions, factor)
+    for (let round = 0; round < CORRECTIONS && miss.size > 0; round += 1) {
+      const next = { x: by.x + miss.x, y: by.y + miss.y }
+      const corrected = placeBy(next, detailWeight)
+      const missLeft = findMiss(reading, corrected, factor)
+      // Also where it went too far to give a number.
+      if (!(missLeft.size < miss.size)) break
+      by = next
+      positions = corrected
+      miss = missLeft
+    }
+    const found = inspectWeight(reading, positions, factor, room)
+    return {
+      positions,
+      ...found,
+      issue: isRefused(found.issue)
+        ? found.issue
+        : (missed(miss.size) ?? found.issue),
+    }
+  }
+  let best: ReturnType<typeof attempt> | null = null
+  for (const detailWeight of DETAIL_WEIGHTS) {
+    const next = attempt(detailWeight)
+    if (!best || rankOf(next) < rankOf(best)) best = next
+    if (rankOf(best) === 0) break
+  }
+  const { positions, issue } = best!
   return {
     paths: withPositions(paths, positions, reading.turned),
-    issue: findIssue(reading, positions, factor),
+    issue,
   }
 }
 

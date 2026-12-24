@@ -1,6 +1,6 @@
 import { HStack, Input, Text } from '@chakra-ui/react'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
+import { MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
 
 interface WeightFieldProps {
   label: string
@@ -14,8 +14,10 @@ interface WeightFieldProps {
   onStepHistory: (step: 'undo' | 'redo') => void
 }
 
-const clamp = (value: number) =>
-  Math.min(MAX_WEIGHT, Math.max(MIN_WEIGHT, Math.round(value)))
+const clamp = (value: number) => Math.max(MIN_WEIGHT, Math.round(value))
+
+// Chinese input methods also give full-width digits.
+const parse = (text: string) => Number.parseFloat(text.normalize('NFKC'))
 
 export function WeightField({
   label,
@@ -67,7 +69,7 @@ export function WeightField({
         onChange={(event) => {
           const text = event.target.value
           setTyped(text)
-          const next = Number.parseFloat(text)
+          const next = parse(text)
           if (next >= MIN_WEIGHT) onShow(clamp(next))
           else onCancel()
         }}
@@ -77,9 +79,11 @@ export function WeightField({
         }}
         onKeyDown={(event) => {
           const { key, shiftKey } = event
+          // Enter and Escape belong to the input method.
+          if (event.nativeEvent.isComposing) return
           if (key === 'ArrowUp' || key === 'ArrowDown') {
             event.preventDefault()
-            const from = Number.parseFloat(typed ?? '') || shown
+            const from = parse(typed ?? '') || shown
             const step = (shiftKey ? 10 : 1) * (key === 'ArrowUp' ? 1 : -1)
             const next = clamp(from + step)
             setTyped(String(next))

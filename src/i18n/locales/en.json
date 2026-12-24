@@ -296,6 +296,7 @@
     "partWeightIssue": {
       "noRoom": "Strokes would merge or break at this weight, so nothing was changed",
       "uneven": "These strokes vary too much in weight and would lose their shape, so nothing was changed",
+      "distorted": "This weight would bend lines or corners, so nothing was changed",
       "tooLarge": "Too many nodes. Please select fewer strokes",
       "limited": "Strokes would merge beyond this, so it stops here",
       "tight": "Some strokes are very close to each other. Please check them"
