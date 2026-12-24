@@ -354,6 +354,8 @@
     "strokePut": "Added to {{masters}}",
     "strokeNotPut": "{{masters}}: a stroke was left out, as an ordinary contour is already there",
     "strokeToMastersHint": "Adds the same stroke to the other masters with the weight of their characters. Strokes added before are updated",
+    "addStrokePoint": "Add a point",
+    "addStrokePointHint": "In the middle of the part after the selected point, or of the longest part when no point is selected",
     "strokeSelectedHint": "This is a stroke. Drag the points of its centre line on the canvas to change its shape. Click a point in the middle of the line to make it a corner or smooth here. Its weight is set below the canvas.",
     "partWeight": "Stroke weight",
     "partWeightUpright": "Vertical",
@@ -936,7 +938,6 @@
     "selected": "Selected",
     "selection": {
       "transform": "Transform",
-      "rotate": "Rotate",
       "badge": "Selection",
       "selectedGlyphs": "{{count}} glyph(s) selected",
       "description": "Check this group of glyphs or place them in the glyph editor together.",

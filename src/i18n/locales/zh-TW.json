@@ -354,6 +354,8 @@
     "strokePut": "已放進 {{masters}}",
     "strokeNotPut": "{{masters}} 有筆畫沒有放進去，因為那裡已經有一般輪廓",
     "strokeToMastersHint": "在其他主板加上同樣的筆畫，粗細依各主板的字調整；已經放過的會更新",
+    "addStrokePoint": "加一個點",
+    "addStrokePointHint": "加在選取的點後面那一段的中間；沒有選取點時，加在最長的一段",
     "strokeSelectedHint": "選取的是筆畫。在畫布上拖曳中心線的點來改形狀；點一下中間的點，可以在這裡改成折線或平滑。粗細在畫布下方調整。",
     "partWeight": "筆畫粗細",
     "partWeightUpright": "直畫",
@@ -930,7 +932,6 @@
     "selected": "已選",
     "selection": {
       "transform": "變形",
-      "rotate": "旋轉",
       "badge": "Selection",
       "selectedGlyphs": "已選取 {{count}} 個字符",
       "description": "對這組字進行檢查，或一起放進字符編輯器。",

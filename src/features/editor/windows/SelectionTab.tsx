@@ -9,6 +9,7 @@ import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { NodeSection } from '@/features/editor/rightPanel/components/NodeSection'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import { isStrokeSelected } from '@/features/editor/strokes/selectedStrokes'
+import { useIsPointActive } from '@/features/editor/strokes/strokePoint'
 import { FoldedRow } from '@/features/editor/windows/FoldedRow'
 import { SectionList } from '@/features/editor/windows/SectionList'
 import { keepExisting } from '@/lib/curves/editGlyphCurves'
@@ -41,6 +42,9 @@ export const SelectionTab = memo(function SelectionTab({
     }),
     [activeLayer, lockedPathIds, selectedNodeIds, selectedSegment]
   )
+  const isPointActive = useIsPointActive(glyph.id)
+  const nodeType =
+    selectedNodeIds.length === 1 ? panel.effectiveNodeType : undefined
   const hasSelection = selectedNodeIds.length > 0 || selectedSegment !== null
 
   return (
@@ -62,15 +66,14 @@ export const SelectionTab = memo(function SelectionTab({
       <TransformCard
         glyph={glyph}
         selectedNodeIds={selectedNodeIds}
+        isAboutPoint={isPointActive || nodeType !== undefined}
         onMoveSelection={panel.handleMoveSelection}
         onPathOperation={panel.handlePathOperation}
         onOutlineOffset={panel.handleOutlineOffset}
       >
         <NodeSection
           glyph={glyph}
-          nodeType={
-            selectedNodeIds.length === 1 ? panel.effectiveNodeType : undefined
-          }
+          nodeType={nodeType}
           isEndpointNode={panel.isEndpointNode}
           isStroke={isStrokeSelected(glyph, selectedNodeIds)}
           segmentType={

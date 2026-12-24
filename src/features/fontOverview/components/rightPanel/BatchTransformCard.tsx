@@ -252,6 +252,23 @@ export function BatchTransformCard({
             onLeft={() => applyRotationStep(-1)}
             onRight={() => applyRotationStep(1)}
           />
+          <Tooltip content={t('editor.rotate90Degrees')}>
+            <Button
+              aria-label={t('editor.rotate90Degrees')}
+              size="sm"
+              variant="outline"
+              w="100%"
+              disabled={isDisabled}
+              onClick={() =>
+                applyToAll((nodes, bounds) =>
+                  buildRotatedUpdates(nodes, bounds, 90, origin)
+                )
+              }
+            >
+              <Refresh width={16} height={16} />
+              {t('editor.rotateNinety')}
+            </Button>
+          </Tooltip>
           <TransformActionRow
             label={t('editor.skewX')}
             value={actionDrafts.skewX}
@@ -295,33 +312,6 @@ export function BatchTransformCard({
             onEmbolden={() => applyOffset(1)}
             onCleanupToggle={() => setCleanupOverlaps((current) => !current)}
           />
-
-          <Box>
-            <Text
-              fontSize="xs"
-              color="mutedForeground"
-              mb={1}
-              fontFamily="mono"
-            >
-              {t('fontOverview.selection.rotate')}
-            </Text>
-            <Tooltip content={t('editor.rotate90Degrees')}>
-              <Button
-                aria-label={t('editor.rotate90Degrees')}
-                size="sm"
-                w="100%"
-                disabled={isDisabled}
-                onClick={() =>
-                  applyToAll((nodes, bounds) =>
-                    buildRotatedUpdates(nodes, bounds, 90, origin)
-                  )
-                }
-              >
-                <Refresh width={16} height={16} />
-                {t('editor.rotateNinety')}
-              </Button>
-            </Tooltip>
-          </Box>
         </Stack>
 
         <Separator borderColor="muted" />
