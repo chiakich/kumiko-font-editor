@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { SceneModel } from '@/sceneView/SceneView'
 import type { BaseTool, ToolEvent } from '@/features/editor/tools/BaseTool'
+import { drawWithFingers } from '@/features/editor/tools/penInput'
 import { SceneController } from '@/features/editor/tools/SceneController'
 
 interface Stroke {
   start: ToolEvent
   moves: Array<[number, number]>
   hasEnded: boolean
+  isCancelled?: boolean
 }
 
 const makeCanvas = () =>
@@ -39,13 +41,15 @@ describe('SceneController pointers', () => {
   let model: SceneModel
   let strokes: Stroke[]
   let time: number
+  let pans: Array<[number, number]>
 
   const send = (
     type: string,
     pointerType: string,
     pointerId: number,
     x: number,
-    y: number
+    y: number,
+    more: Partial<PointerEvent> = {}
   ) =>
     canvas.dispatchEvent(
       Object.assign(new Event(type, { cancelable: true }), {
@@ -57,6 +61,7 @@ describe('SceneController pointers', () => {
         pageY: y,
         pointerId,
         pointerType,
+        ...more,
       })
     )
   const click = (x: number, y: number) => {
@@ -72,12 +77,14 @@ describe('SceneController pointers', () => {
     canvas = makeCanvas()
     model = modelOf('A')
     strokes = []
+    pans = []
     controller = new SceneController({
       canvasController: {
         canvas,
         isTouching: false,
         localPoint: (point: { x: number; y: number }) => point,
         magnification: 1,
+        panBy: (x: number, y: number) => pans.push([x, y]),
         pinch: () => undefined,
         requestUpdate: () => undefined,
       } as unknown as CanvasController,
@@ -88,7 +95,10 @@ describe('SceneController pointers', () => {
       deactivate: () => undefined,
       handleHover: () => undefined,
       handleDrag: async (
-        stream: { next: () => Promise<ToolEvent | undefined> },
+        stream: {
+          next: () => Promise<ToolEvent | undefined>
+          isCancelled?: boolean
+        },
         start: ToolEvent
       ) => {
         const stroke: Stroke = { start, moves: [], hasEnded: false }
@@ -99,6 +109,7 @@ describe('SceneController pointers', () => {
           stroke.moves.push([event.x, event.y])
         }
         stroke.hasEnded = true
+        stroke.isCancelled = stream.isCancelled
       },
     }
     ;(controller as unknown as { activeTool: BaseTool }).activeTool =
@@ -106,6 +117,7 @@ describe('SceneController pointers', () => {
   })
 
   afterEach(() => {
+    drawWithFingers()
     controller.destroy()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -195,5 +207,122 @@ describe('SceneController pointers', () => {
     time += 100
     click(100, 100)
     expect(tapCounts()).toEqual([1, 1])
+  })
+
+  describe('with a drawing tool', () => {
+    beforeEach(() => {
+      controller.activeToolIdentifier = 'brush'
+    })
+
+    const dragFinger = async (id = 2) => {
+      send('pointerdown', 'touch', id, 100, 100)
+      await vi.advanceTimersByTimeAsync(200)
+      send('pointermove', 'touch', id, 130, 100)
+      send('pointermove', 'touch', id, 150, 120)
+      send('pointerup', 'touch', id, 150, 120)
+      await vi.advanceTimersByTimeAsync(0)
+    }
+
+    it('draws with a finger as long as there is no pen', async () => {
+      await dragFinger()
+      expect(strokes).toHaveLength(1)
+      expect(pans).toEqual([])
+    })
+
+    it('moves the canvas with a finger once a pen came near', async () => {
+      send('pointermove', 'pen', 1, 300, 300)
+      await dragFinger()
+      expect(strokes).toHaveLength(0)
+      expect(pans.reduce(([x, y], [dx, dy]) => [x + dx, y + dy])).toEqual([
+        50, 20,
+      ])
+      drawWithFingers()
+      await dragFinger(3)
+      expect(strokes).toHaveLength(1)
+    })
+
+    it('still selects with a finger beside a pen', async () => {
+      controller.activeToolIdentifier = 'pointer'
+      send('pointermove', 'pen', 1, 300, 300)
+      await dragFinger()
+      expect(strokes).toHaveLength(1)
+    })
+
+    it('drops what a palm drew before the pen came down', async () => {
+      send('pointerdown', 'touch', 2, 700, 700)
+      await vi.advanceTimersByTimeAsync(200)
+      send('pointermove', 'touch', 2, 720, 700)
+      send('pointerdown', 'pen', 1, 300, 300)
+      await vi.advanceTimersByTimeAsync(0)
+      send('pointermove', 'touch', 2, 740, 700)
+      send('pointermove', 'pen', 1, 310, 300)
+      send('pointerup', 'touch', 2, 740, 700)
+      send('pointerup', 'pen', 1, 320, 300)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(strokes.map(({ isCancelled }) => isCancelled)).toEqual([
+        true,
+        false,
+      ])
+      expect(strokes[1]!.moves).toEqual([
+        [310, 300],
+        [320, 300],
+      ])
+      expect(pans).toEqual([])
+    })
+
+    it('does not begin when the pen is up again before the palm is over', async () => {
+      send('pointerdown', 'touch', 2, 700, 700)
+      await vi.advanceTimersByTimeAsync(200)
+      send('pointerdown', 'pen', 1, 300, 300)
+      send('pointerup', 'pen', 1, 300, 300)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(strokes).toHaveLength(1)
+      expect(controller.isDragging).toBe(false)
+    })
+
+    it('drops a touch that the tablet takes back', async () => {
+      send('pointerdown', 'touch', 2, 700, 700)
+      await vi.advanceTimersByTimeAsync(200)
+      send('pointercancel', 'touch', 2, 0, 0)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(strokes[0]!.isCancelled).toBe(true)
+    })
+
+    it('keeps what a pen drew before the system took over', async () => {
+      send('pointerdown', 'pen', 1, 300, 300)
+      send('pointermove', 'pen', 1, 330, 300)
+      send('pointercancel', 'pen', 1, 0, 0)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(strokes[0]!.isCancelled).toBe(false)
+    })
+
+    it.each([
+      ['eraser', 5, 32],
+      ['side button', 2, 2],
+    ])('does not draw with the %s', (_, button, buttons) => {
+      send('pointerdown', 'pen', 1, 300, 300, { button, buttons })
+      send('pointerup', 'pen', 1, 330, 300, { button })
+      expect(strokes).toHaveLength(0)
+      expect(controller.isDragging).toBe(false)
+    })
+
+    it('opens no menu in the middle of a stroke of the pen', () => {
+      const opened = vi.fn()
+      canvas.addEventListener('contextmenu', opened)
+      const openMenu = () =>
+        canvas.dispatchEvent(new Event('contextmenu', { cancelable: true }))
+      send('pointerdown', 'pen', 1, 300, 300)
+      openMenu()
+      expect(opened).not.toHaveBeenCalled()
+      send('pointerup', 'pen', 1, 330, 300)
+      openMenu()
+      expect(opened).toHaveBeenCalledTimes(1)
+    })
+
+    it('tells tools the pressure of a pen, but not where it is lifted', () => {
+      send('pointerdown', 'pen', 1, 300, 300, { pressure: 0.3 })
+      expect(strokes[0]!.start.pressure).toBe(0.3)
+      expect(strokes[0]!.start.time).toBe(1000)
+    })
   })
 })

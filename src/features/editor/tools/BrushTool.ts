@@ -65,6 +65,10 @@ export class BrushTool extends BaseTool {
     }
 
     this.sceneModel.brushPreviewPath = undefined
+    if (eventStream.isCancelled) {
+      this.canvasController.requestUpdate()
+      return
+    }
     const path = this.buildPath(samples)
     const store = useStore.getState()
     store.createPath(glyphId, path)

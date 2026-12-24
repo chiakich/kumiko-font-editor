@@ -254,6 +254,8 @@
     "penOutlineHint": "Draw an outline with points and curves",
     "penStroke": "Stroke",
     "penStrokeHint": "Drag to write a stroke in one go, or click its centre line point by point. Hold Shift for level or upright, Enter to finish",
+    "fingersMoveCanvas": "While you use a pen, fingers only move the canvas",
+    "drawWithFingers": "Draw with fingers",
     "strokeFirst": "Drag to write a stroke, or click point by point and press Enter",
     "strokeFirstTouch": "Drag to write a stroke, or tap point by point, then “Finish”",
     "strokeMore": "More",

@@ -13,6 +13,7 @@ export interface ToolEvent {
   detail?: number
   myTapCount?: number
   pressure?: number
+  time?: number
   pointerType?: string
   altKey: boolean
   ctrlKey: boolean
@@ -25,6 +26,8 @@ export interface ToolEvent {
 export interface EventStream {
   next(): Promise<ToolEvent | undefined>
   done(): void
+  // What was drawn was not meant to be, as by a palm.
+  readonly isCancelled?: boolean
 }
 
 export interface SceneControllerInterface {

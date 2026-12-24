@@ -254,6 +254,8 @@
     "penOutlineHint": "用節點和曲線畫出輪廓",
     "penStroke": "寫筆畫",
     "penStrokeHint": "拖曳一筆寫完，或逐點點出中心線；按住 Shift 走水平或垂直，Enter 結束",
+    "fingersMoveCanvas": "正在使用觸控筆，手指只會移動畫面",
+    "drawWithFingers": "改用手指畫",
     "strokeFirst": "拖曳寫一筆，或逐點點出中心線，按 Enter 結束",
     "strokeFirstTouch": "用手指拖曳寫一筆，或逐點點出中心線，再按「完成這一筆」",
     "strokeMore": "更多",
