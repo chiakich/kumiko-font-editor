@@ -70,10 +70,14 @@ const read = (
   }
 }
 
-const isSamePlace = (paths: PathData[], model: SceneModel) => {
+// Null while the canvas shows other points than the store has.
+export const readShownPaths = (model: SceneModel): PathData[] | null => {
+  const glyph = useStore.getState().fontData?.glyphs[model.glyph?.glyphId ?? '']
+  if (!glyph || !model.canEdit) return null
+  const { paths } = activeLayer(glyph)
   const refs = model.glyph?.pointRefs ?? []
   let index = 0
-  return (
+  const isSame =
     paths.every(({ id, nodes }) =>
       nodes.every((node) => {
         const ref = refs[index]
@@ -81,7 +85,7 @@ const isSamePlace = (paths: PathData[], model: SceneModel) => {
         return ref?.pathId === id && ref.nodeId === node.id
       })
     ) && index === refs.length
-  )
+  return isSame ? paths : null
 }
 
 let last: { inputs: unknown[]; result: WholeSelection } | null = null
@@ -100,7 +104,7 @@ export const readWholeSelection = (
     last = {
       inputs,
       result:
-        pointRefs && isSamePlace(paths, model)
+        pointRefs && readShownPaths(model)
           ? read(paths, pointRefs, selection, model.lockedPathIds)
           : NOTHING,
     }

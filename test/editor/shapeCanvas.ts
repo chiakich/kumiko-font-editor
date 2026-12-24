@@ -17,6 +17,7 @@ import { parsePointSelection } from '@/lib/glyph/glyphSelection'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { SceneModel } from '@/sceneView/SceneView'
 import { useStore } from '@/store'
+import { useContourLocks } from '@/store/contourLocks'
 
 // Near enough to a path for boxes.
 class BoxPath {
@@ -206,7 +207,10 @@ export const openCanvas = (magnification = 1) => {
     controller.selection = model.selection
   }
   sync()
-  const unsubscribe = useStore.subscribe(sync)
+  const unsubscribers = [
+    useStore.subscribe(sync),
+    useContourLocks.subscribe(sync),
+  ]
 
   const settle = () => new Promise((resolve) => setTimeout(resolve))
   let pressId = 0
@@ -256,7 +260,7 @@ export const openCanvas = (magnification = 1) => {
       await settle()
     },
     close: () => {
-      unsubscribe()
+      unsubscribers.forEach((unsubscribe) => unsubscribe())
       controller.destroy()
       vi.unstubAllGlobals()
     },

@@ -5,7 +5,16 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { activeLayer, type FontData, type PathData } from '@/domain'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { useStore } from '@/store'
+import type { GlyphwikiPartPlacement } from '@/lib/glyph/glyphwikiComposition'
 import { renderWithProviders } from './renderWithProviders'
+
+const { composition } = vi.hoisted(() => ({
+  composition: { map: new Map<string, GlyphwikiPartPlacement[]>() },
+}))
+vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getGlyphwikiCompositionMap: async () => composition.map,
+}))
 
 vi.hoisted(() => {
   const nothing = () => undefined
@@ -141,4 +150,37 @@ it('duplicates from the menu', () => {
   fireEvent.click(ofMenu!)
   expect(paths()).toHaveLength(4)
   expect(screen.getAllByRole('button', { name: '再製' })).toEqual([ofBar])
+})
+
+it('selects the part that the selected contour belongs to', async () => {
+  const place = (char: string, x1: number, x2: number) => ({
+    char,
+    box: { x1, y1: 156, x2, y2: 176 },
+    variant: null,
+  })
+  // Two boxes on the left, one on the right.
+  composition.map = new Map([
+    ['湖', [place('氵', 0, 120), place('胡', 160, 200)]],
+  ])
+  act(() =>
+    useStore.setState((state) => {
+      state.fontData!.glyphs.A!.unicodes = ['6E56']
+    })
+  )
+  select('left')
+  openMenu()
+  const item = await screen.findByRole('button', { name: '選取部件「氵」' })
+  fireEvent.click(item)
+  expect(selectedPaths()).toEqual(['left', 'middle'])
+  expect(screen.queryByRole('button', { name: /選取部件/ })).toBeNull()
+
+  // Without its right half it is not clear any more.
+  act(() =>
+    useStore.setState((state) => {
+      activeLayer(state.fontData!.glyphs.A!).paths.pop()
+    })
+  )
+  openMenu()
+  await act(() => new Promise((resolve) => setTimeout(resolve)))
+  expect(screen.queryByRole('button', { name: /選取部件/ })).toBeNull()
 })

@@ -39,6 +39,8 @@ export interface PointerDragState {
   handleNodeIndices?: number[]
   // The press was in the ink of selected contours.
   isInside?: boolean
+  // A marquee takes all contours that it touches.
+  takesWhole?: boolean
   didMove: boolean
   altKey: boolean
   transformHandle?: TransformHandleId

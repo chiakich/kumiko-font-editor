@@ -18,6 +18,7 @@ interface CanvasContextMenuProps {
   fontData: FontData | null
   lockItems: LockMenuItem[]
   shapeItems: LockMenuItem[]
+  partItems: LockMenuItem[]
   pasteSelection: () => Promise<void>
   position: { x: number; y: number }
   reconnectSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
@@ -38,6 +39,7 @@ export function CanvasContextMenu({
   fontData,
   lockItems,
   shapeItems,
+  partItems,
   pasteSelection,
   position,
   reconnectSelectedNodes,
@@ -263,6 +265,9 @@ export function CanvasContextMenu({
           >
             {t('editor.comments.addHere')}
           </ContextMenuButton>
+          {/* They can come late and must not move the others. */}
+          {partItems.length > 0 ? <Box h="1px" my="4px" bg="muted" /> : null}
+          {showItems(partItems)}
         </Box>
       </Flex>
     </Flex>

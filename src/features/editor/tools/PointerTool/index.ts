@@ -70,6 +70,11 @@ import {
   selectWholeStrokes,
 } from '@/lib/strokes/shownStrokes'
 import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
+import {
+  clearMarqueeOffer,
+  offerTouched,
+  selectTouched,
+} from '@/features/editor/wholeShapes/touchedMarquee'
 import { DragCopy } from '@/features/editor/wholeShapes/dragCopy'
 import {
   isGrabbingInside,
@@ -94,6 +99,7 @@ export class PointerTool extends BaseTool {
     this.canvasController,
     (event) => this.localPoint(event)
   )
+  private pointerType: string | undefined
   private draggedGlyph: PositionedGlyph | undefined
   private pointsAtStart = new Map<number, Point>()
   private doubleClickSelectionBase:
@@ -207,6 +213,8 @@ export class PointerTool extends BaseTool {
     initialEvent: ToolEvent
   ): Promise<void> {
     initialEvent.preventDefault()
+    this.pointerType = initialEvent.pointerType
+    clearMarqueeOffer()
     if (!this.sceneModel.canEdit) {
       eventStream.done()
       this.sceneController.setSelection(new Set())
@@ -339,7 +347,8 @@ export class PointerTool extends BaseTool {
     if (
       !transformHandle &&
       !this.dragState.isInside &&
-      (hit.type === 'point' || hit.type === 'handle')
+      (hit.type === 'point' || hit.type === 'handle') &&
+      (!initialEvent.altKey || this.isOfSelection(hit))
     ) {
       this.preparePointInteraction(hit)
     }
@@ -377,6 +386,7 @@ export class PointerTool extends BaseTool {
   private handleDragMove(event: ToolEvent) {
     const currentPoint = this.localPoint(event)
     this.dragState.currentPoint = currentPoint
+    this.dragState.takesWhole = event.altKey
 
     if (
       this.dragState.mode === 'pending' &&
@@ -403,7 +413,7 @@ export class PointerTool extends BaseTool {
     this.dragState.didMove = true
 
     if (this.dragState.mode === 'rect-select') {
-      this.updateRectSelection(currentPoint)
+      this.updateRectSelection()
       this.canvasController.requestUpdate()
       return
     }
@@ -552,7 +562,7 @@ export class PointerTool extends BaseTool {
     this.strokeKeeping = null
     let finalRectSelection: Set<string> | undefined
     if (this.dragState.mode === 'rect-select') {
-      finalRectSelection = this.getSelectionInRect(this.dragState.currentPoint)
+      finalRectSelection = this.getMarqueeSelection()
       this.sceneModel.selectionRect = undefined
     }
 
@@ -768,6 +778,10 @@ export class PointerTool extends BaseTool {
       return 'point-drag'
     }
 
+    if (this.dragState.altKey && !this.isOfSelection(hit)) {
+      return 'rect-select'
+    }
+
     if (hit.type === 'point' || hit.type === 'handle') {
       return 'point-drag'
     }
@@ -803,7 +817,7 @@ export class PointerTool extends BaseTool {
     if (this.dragState.mode === 'rect-select') {
       this.sceneController.setSelectedPathHit(undefined)
       this.sceneModel.selectionTransformBounds = undefined
-      this.updateRectSelection(this.dragState.currentPoint)
+      this.updateRectSelection()
       return
     }
 
@@ -905,51 +919,48 @@ export class PointerTool extends BaseTool {
     this.sceneController.setSelectedPathHit(undefined)
   }
 
-  private updateRectSelection(
-    currentPoint: { x: number; y: number },
-    event?: ToolEvent
-  ) {
-    const selection = this.getSelectionInRect(currentPoint)
+  private get marqueeRect() {
+    const { anchorPoint, currentPoint } = this.dragState
+    return {
+      xMin: Math.min(anchorPoint.x, currentPoint.x),
+      yMin: Math.min(anchorPoint.y, currentPoint.y),
+      xMax: Math.max(anchorPoint.x, currentPoint.x),
+      yMax: Math.max(anchorPoint.y, currentPoint.y),
+    }
+  }
+
+  private updateRectSelection() {
+    const selection = this.getMarqueeSelection()
     if (!selection) {
       return
     }
 
-    const selectionRect = {
-      xMin: Math.min(this.dragState.anchorPoint.x, currentPoint.x),
-      yMin: Math.min(this.dragState.anchorPoint.y, currentPoint.y),
-      xMax: Math.max(this.dragState.anchorPoint.x, currentPoint.x),
-      yMax: Math.max(this.dragState.anchorPoint.y, currentPoint.y),
+    this.sceneModel.selectionRect = {
+      ...this.marqueeRect,
       owner: 'pointer' as const,
     }
-    this.sceneModel.selectionRect = selectionRect
-
-    const selectionMode = event
-      ? getPointerSelectionMode(event)
-      : this.dragState.selectionMode
-    this.sceneController.previewSelection(
-      this.applySelectionMode(selection, selectionMode)
-    )
+    this.sceneController.previewSelection(selection)
     this.sceneModel.selectionTransformBounds = undefined
   }
 
-  private getSelectionInRect(currentPoint: {
-    x: number
-    y: number
-  }): Set<string> | undefined {
-    if (!this.sceneModel.glyph?.glyph.path) {
+  private getMarqueeSelection(): Set<string> | undefined {
+    const path = this.sceneModel.glyph?.glyph.path
+    if (!path) {
       return undefined
     }
-
-    const selectionRect = {
-      xMin: Math.min(this.dragState.anchorPoint.x, currentPoint.x),
-      yMin: Math.min(this.dragState.anchorPoint.y, currentPoint.y),
-      xMax: Math.max(this.dragState.anchorPoint.x, currentPoint.x),
-      yMax: Math.max(this.dragState.anchorPoint.y, currentPoint.y),
-    }
-
-    return getIndexedPointSelectionInRect(
-      this.sceneModel.glyph.glyph.path.iterPoints(),
-      selectionRect
+    const touched =
+      this.dragState.takesWhole &&
+      selectTouched(
+        this.sceneModel,
+        this.marqueeRect,
+        this.dragState.initialSelection,
+        this.dragState.selectionMode
+      )
+    return (
+      touched ||
+      this.applySelectionMode(
+        getIndexedPointSelectionInRect(path.iterPoints(), this.marqueeRect)
+      )
     )
   }
 
@@ -970,11 +981,11 @@ export class PointerTool extends BaseTool {
 
   private restoreSelectionAfterDrag(finalRectSelection?: Set<string>) {
     if (this.dragState.mode === 'rect-select') {
-      this.sceneController.setSelection(
-        finalRectSelection
-          ? this.applySelectionMode(finalRectSelection)
-          : new Set()
-      )
+      this.sceneController.setSelection(finalRectSelection ?? new Set())
+      // Without a mouse there may be no Alt key.
+      if (this.pointerType !== 'mouse' && !this.dragState.takesWhole) {
+        offerTouched(this.sceneModel, this.marqueeRect)
+      }
       return
     }
 
@@ -1011,6 +1022,20 @@ export class PointerTool extends BaseTool {
         this.sceneController.selectedPathHit
       )
     }
+  }
+
+  // With Alt, a drag from anything else starts a marquee.
+  private isOfSelection(hit: HitTestResult) {
+    if (hit.type === 'line-segment' || hit.type === 'curve-segment') {
+      return (
+        this.shouldDragCurrentSelection(hit.pathHit) ||
+        isSameSegment(hit.pathHit, this.dragState.initialSelectedPathHit)
+      )
+    }
+    return hit.type === 'point'
+      ? this.isStroke(hit) ||
+          this.sceneController.selection.has(pointSelectionKey(hit.pointIndex))
+      : hit.type === 'handle'
   }
 
   private shouldDragCurrentSelection(pathHit: PathHitInfo) {
