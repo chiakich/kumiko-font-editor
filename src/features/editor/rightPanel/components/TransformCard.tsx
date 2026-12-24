@@ -53,8 +53,9 @@ interface TransformCardProps {
   selectedNodeIds: string[]
   onMoveSelection: (updates: NodePositionUpdate[]) => void
   onPathOperation: (operation: PathBooleanOperation, pathIds: string[]) => void
-  // Stands below the place and size.
+  // Stands below the place and size, but on a phone above them for a point.
   children?: ReactNode
+  isAboutPoint?: boolean
   onOutlineOffset: (
     distance: number,
     cleanup: boolean,
@@ -72,6 +73,7 @@ export function TransformCard({
   onPathOperation,
   onOutlineOffset,
   children,
+  isAboutPoint = false,
 }: TransformCardProps) {
   const { t } = useTranslation()
 
@@ -343,6 +345,7 @@ export function TransformCard({
 
   const isDisabled = selectedNodes.length === 0
   const isWide = useIsWide()
+  const isPointFirst = isAboutPoint && !isWide
   const selectedContourCount = new Set(
     selectedNodes.map(({ pathId }) => pathId)
   ).size
@@ -350,6 +353,7 @@ export function TransformCard({
 
   return (
     <>
+      {isPointFirst ? children : null}
       {/* In sight above the keyboard of a phone. */}
       {isWide ? null : <PartWeightSection />}
       {isDisabled ? null : (
@@ -384,7 +388,7 @@ export function TransformCard({
           />
         </Section>
       )}
-      {children}
+      {isPointFirst ? null : children}
       {isWide ? <PartWeightSection /> : null}
       {isDisabled ? null : (
         <AlignControls

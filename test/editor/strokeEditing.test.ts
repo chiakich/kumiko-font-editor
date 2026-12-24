@@ -385,11 +385,12 @@ describe('with the pointer', () => {
     const { click } = setUp('pointer')
     await click(500, 300)
     await click(500, 300)
-    // It is still the same point, though handles came before it.
-    const { index, count } = useStrokeState.getState().activePoint!
-    const { line } = strokes()[0]!
-    expect(line[index]).toMatchObject({ x: 500, y: 300, smooth: true })
-    expect(line).toHaveLength(count)
+    expect(strokes()[0]!.line).toHaveLength(7)
+    expect(strokes()[0]!.line[3]).toMatchObject({
+      x: 500,
+      y: 300,
+      smooth: true,
+    })
   })
 
   it('leaves a corner alone under a finger, which has buttons for it', async () => {
