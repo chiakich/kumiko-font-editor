@@ -16,7 +16,7 @@ import {
   copyToMasters,
   listOtherMasterLayers,
 } from '@/features/editor/strokes/copyToMasters'
-import { getNextWeight } from '@/features/editor/strokes/drawing'
+import { getNextCut, getNextWeight } from '@/features/editor/strokes/drawing'
 import { isPenMode } from '@/features/editor/strokes/penMode'
 import { listSelectedStrokes } from '@/features/editor/strokes/selectedStrokes'
 import { StrokeCutIcon } from '@/features/editor/strokes/StrokeCutIcon'
@@ -74,8 +74,9 @@ export function StrokeOptions({
   const hasDrawn = useHasDrawnStroke()
   const next = useStrokeState((state) => state.next)
   const drawing = useStrokeState((state) => state.drawing)
-  // The weight for the next stroke is read from it.
+  // The weight and the ends for the next stroke are read from them.
   useStrokeState((state) => state.fontWeights)
+  useStrokeState((state) => state.fontEnd)
   const isUsed = canEdit && (toolId === 'pointer' || toolId === 'stroke')
   const selected = useMemo(
     () => (glyph && isUsed ? listSelectedStrokes(glyph, selectedNodeIds) : []),
@@ -119,7 +120,7 @@ export function StrokeOptions({
   const isAll = (axis: 'level' | 'upright') =>
     directions.length > 0 && directions.every((ways) => ways[axis] >= ONE_WAY)
   const cut =
-    strokes.length > 0 ? sharedValue(strokes.map((s) => s.cut)) : next.cut
+    strokes.length > 0 ? sharedValue(strokes.map((s) => s.cut)) : getNextCut()
   const hasStrokeControls = isDrawingTool || strokes.length > 0
   const isInProgress = isDrawingTool && drawing !== null
   const hasEnds = strokes.length > 0 && !isInProgress

@@ -13,7 +13,10 @@ import {
 } from '@/features/editor/windows/touchSizes'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
-import { getBrushWeight } from '@/features/editor/strokes/drawing'
+import {
+  getBrushWeight,
+  getIsBrushFlat,
+} from '@/features/editor/strokes/drawing'
 import { StrokeCutIcon } from '@/features/editor/strokes/StrokeCutIcon'
 import { StrokeNumber } from '@/features/editor/strokes/StrokeNumber'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
@@ -22,8 +25,8 @@ import { usePenInput } from '@/features/editor/tools/penInput'
 import {
   setIsBrushEven,
   setIsBrushFlat,
+  useBrushFlatChoice,
   useIsBrushEven,
-  useIsBrushFlat,
 } from '@/lib/preferences/brushPreference'
 import { useStore } from '@/store'
 
@@ -37,12 +40,14 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
   const { t } = useTranslation()
   const hasPressure = usePenInput((state) => state.hasPressure)
   const isEven = useIsBrushEven()
-  const isFlat = useIsBrushFlat()
-  // The weight is read from all of these.
+  // The weight and the ends are read from all of these.
   const next = useStrokeState((state) => state.next)
   useStrokeState((state) => state.fontWeights)
+  useStrokeState((state) => state.fontEnd)
+  useBrushFlatChoice()
   useStore((state) => state.fontData?.glyphs[glyphId])
   const weight = getBrushWeight(glyphId)
+  const isFlat = getIsBrushFlat()
   const setWeight = (axis: 'x' | 'y', value: number) =>
     useStrokeState.setState({
       next: { ...next, weight: { ...weight, [axis]: value } },

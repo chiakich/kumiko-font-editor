@@ -17,10 +17,14 @@ export interface StrokeDrawing {
 
 interface StrokeState {
   penMode: PenMode
-  // Null leaves the weight to the character and the font.
-  next: { weight: StrokeWeight | null; cut: StrokeCut }
+  // Whose ends were chosen and measured.
+  projectId: string | null
+  // Null leaves the weight to the character and the font, the cut to the font.
+  next: { weight: StrokeWeight | null; cut: StrokeCut | null }
   // By master.
   fontWeights: Record<string, StrokeWeight> | null
+  // Null while it is not known, and where the font has no usual one.
+  fontEnd: 'flat' | 'round' | null
   // What the brush drew last. Measured from its uneven strokes, the weight
   // would drift from one to the next.
   brushed: { glyphId: string; weight: StrokeWeight } | null
@@ -32,8 +36,10 @@ interface StrokeState {
 
 export const useStrokeState = create<StrokeState>(() => ({
   penMode: 'pen',
-  next: { weight: null, cut: 'square' },
+  projectId: null,
+  next: { weight: null, cut: null },
   fontWeights: null,
+  fontEnd: null,
   brushed: null,
   activePoint: null,
   drawing: null,
