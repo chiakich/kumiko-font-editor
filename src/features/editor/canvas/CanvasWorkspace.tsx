@@ -589,6 +589,7 @@ export function CanvasWorkspace() {
   }, [hydrateGlyphGeometry, lineGlyphIds, projectId])
 
   useColumnViewport({
+    fontData,
     canvasControllerRef,
     isInColumn,
     activeIndex: editorActiveGlyphIndex,

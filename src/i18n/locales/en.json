@@ -176,6 +176,7 @@
     "verticalBottom": "Below",
     "verticalCentre": "Centre",
     "verticalCentreHint": "Leave as much room above as below",
+    "kerningVerticalForm": "Vertical text sets “{{form}}” for “{{glyph}}”, so the kerning is kept on “{{form}}”.",
     "verticalMetricsHint": "Only the place in vertical text changes, not the outline or horizontal text. You can also drag Top and Btm on the canvas.",
     "mirror": "Mirror",
     "mirrorHorizontally": "Mirror horizontally",

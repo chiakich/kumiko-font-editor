@@ -25,7 +25,7 @@ import {
   type GlyphsSourceDocument,
 } from '@/lib/fontFormats/glyphsMasters'
 import {
-  readGlyphsAscender,
+  readGlyphsOriginLine,
   writeGlyphsVerticalMetrics,
 } from '@/lib/fontFormats/glyphsVerticalMetrics'
 import {
@@ -501,7 +501,7 @@ export const applyLayerEdits = (
   writeGlyphsVerticalMetrics(
     targetLayer,
     layer,
-    context?.ascenders.get(layer.associatedMasterId ?? layer.id)
+    context?.originLines.get(layer.associatedMasterId ?? layer.id)
   )
   if (targetLayer.color === undefined) {
     assignOptional(
@@ -651,6 +651,20 @@ const writeMasterGuides = (
   return next
 }
 
+const buildMasters = (input: Parameters<typeof buildGlyphsMasterFields>[0]) => {
+  const { fields, masterIds } = buildGlyphsMasterFields(input)
+  const { fontMasters } = input.metadata
+  const parameters = writeGlyphsParameters(
+    fields as Record<string, unknown>,
+    fields.fontMaster as Record<string, unknown>[],
+    input.fontData.fontInfo,
+    Array.isArray(fontMasters)
+      ? (fontMasters[0] as Record<string, unknown> | undefined)
+      : undefined
+  )
+  return { fields, masterIds, parameters }
+}
+
 export const createBaseGlyphsDocument = (
   fontData: FontData,
   projectMetadata: Record<string, unknown> | null,
@@ -664,20 +678,12 @@ export const createBaseGlyphsDocument = (
     source?.formatVersion === formatVersion
       ? (source.fields as GlyphsDocument)
       : {}
-  const { fields, masterIds } = buildGlyphsMasterFields({
+  const { fields, masterIds, parameters } = buildMasters({
     fontData,
     metadata,
     formatVersion,
     source,
   })
-  const parameters = writeGlyphsParameters(
-    fields as Record<string, unknown>,
-    fields.fontMaster as Record<string, unknown>[],
-    fontData.fontInfo,
-    Array.isArray(metadata.fontMasters)
-      ? (metadata.fontMasters[0] as Record<string, unknown> | undefined)
-      : undefined
-  )
   return {
     ...sameVersionFields,
     '.formatVersion': formatVersion === 3 ? 3 : undefined,
@@ -728,8 +734,8 @@ export interface GlyphsRecordContext {
   // Where each master is on the axes.
   locations: ReadonlyMap<string, Record<string, number>>
   defaults: Record<string, number>
-  // As written in the file, by master.
-  ascenders: ReadonlyMap<string, number | undefined>
+  // From where the file counts vertical origins, by master.
+  originLines: ReadonlyMap<string, number | undefined>
   // Of older projects: from the project's names to those of the file.
   renamedAxes: Record<string, string>
   place: Omit<GlyphsPlaceContext, 'masterLocation'>
@@ -747,7 +753,7 @@ export const makeGlyphsRecordContext = (
     source,
   }
   const info = describeGlyphsAxes(input)
-  const { fields, masterIds } = buildGlyphsMasterFields(input)
+  const { fields, masterIds, parameters } = buildMasters(input)
   const { axisNames, isFromG2, defaults, renamed } = info
   return {
     groupFields: makeGlyphsKerningGroupFields(fontData, formatVersion),
@@ -759,10 +765,10 @@ export const makeGlyphsRecordContext = (
       ])
     ),
     defaults,
-    ascenders: new Map(
+    originLines: new Map(
       masterIds.map((id, index) => [
         id,
-        readGlyphsAscender(fields.fontMaster?.[index], fields.metrics),
+        readGlyphsOriginLine(parameters.fontMaster[index], fields.metrics),
       ])
     ),
     place: { axisNames, formatVersion, isFromG2 },

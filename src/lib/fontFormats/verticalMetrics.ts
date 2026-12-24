@@ -70,6 +70,25 @@ export interface GlyphVerticalPlace {
   origin: number
 }
 
+export type FontLines = Pick<
+  FontData,
+  'unitsPerEm' | 'lineMetricsHorizontalLayout'
+>
+
+// Of glyphs that say nothing of their own.
+export const getUsualVerticalPlace = (
+  fontLines: FontLines | undefined
+): GlyphVerticalPlace => {
+  const advance = fontLines?.unitsPerEm ?? 1000
+  return {
+    advance,
+    origin: getDefaultVerticalOrigin(
+      fontLines?.lineMetricsHorizontalLayout,
+      advance
+    ),
+  }
+}
+
 const clamp = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, Math.round(value)))
 

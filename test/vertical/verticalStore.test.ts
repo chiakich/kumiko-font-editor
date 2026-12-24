@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { FontData } from '@/domain'
 import { centreCell, editCell, getCell } from '@/features/editor/vertical/cell'
@@ -9,6 +10,7 @@ import {
   isSetInColumns,
   setSetInColumns,
 } from '@/lib/preferences/writingDirection'
+import { deleteKumikoProject } from '@/lib/project/projectRepository'
 import { useStore } from '@/store'
 import { makeFont, makeGlyph } from './verticalTestFont'
 
@@ -121,4 +123,12 @@ it('keeps a line that was not typed', () => {
   switchWritingDirection(true)
   switchWritingDirection(false)
   expect(store().editorGlyphIds).toEqual(['comma', 'comma.vert'])
+})
+
+it('forgets the direction of a deleted project', async () => {
+  setSetInColumns('gone', true)
+  await deleteKumikoProject('other')
+  expect(isSetInColumns('gone')).toBe(true)
+  await deleteKumikoProject('gone')
+  expect(isSetInColumns('gone')).toBe(false)
 })

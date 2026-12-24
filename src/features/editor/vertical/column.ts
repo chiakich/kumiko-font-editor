@@ -12,15 +12,17 @@ export const listColumnRuns = (
   glyphIds: string[],
   editedIndex: number | null
 ) =>
-  glyphIds.map((glyphId, index) => ({
-    glyphId:
-      index === editedIndex
-        ? glyphId
-        : (findVerticalAlternate(fontData, glyphId) ?? glyphId),
-    sourceGlyphIds: [glyphId],
-    sourceStartIndex: index,
-    sourceLength: 1,
-  }))
+  glyphIds.map((glyphId, index) => {
+    const setGlyphId = findVerticalAlternate(fontData, glyphId) ?? glyphId
+    return {
+      glyphId: index === editedIndex ? glyphId : setGlyphId,
+      // Fonts kern what they set, also where another form is being edited.
+      kernedGlyphId: setGlyphId,
+      sourceGlyphIds: [glyphId],
+      sourceStartIndex: index,
+      sourceLength: 1,
+    }
+  })
 
 // Sets glyphs one below the other, each in the middle of the column.
 export class ColumnPen {

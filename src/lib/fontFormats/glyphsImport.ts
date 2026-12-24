@@ -15,7 +15,7 @@ import {
   type GlyphsDocument,
 } from '@/lib/fontFormats/glyphsDocument'
 import {
-  readGlyphsAscender,
+  readGlyphsOriginLine,
   readGlyphsVerticalMetrics,
 } from '@/lib/fontFormats/glyphsVerticalMetrics'
 import { readGlyphsKerning } from '@/lib/fontFormats/glyphsKerning'
@@ -1263,10 +1263,10 @@ export const buildFontDataFromGlyphsDocument = (
     contentByMaster.set(id, new Map())
   }
 
-  const ascenders = new Map<string | null, number | undefined>(
+  const originLines = new Map<string | null, number | undefined>(
     masterEntries.map(({ id, master }) => [
       id,
-      readGlyphsAscender(master, (document as Raw).metrics),
+      readGlyphsOriginLine(master, (document as Raw).metrics),
     ])
   )
 
@@ -1320,7 +1320,7 @@ export const buildFontDataFromGlyphsDocument = (
         sourceData: glyphsSourceData(
           extractGlyphsSourceFields(rawLayer, GLYPHS_LAYER_CANONICAL_KEYS)
         ),
-        ...readGlyphsVerticalMetrics(rawLayer, ascenders.get(associated)),
+        ...readGlyphsVerticalMetrics(rawLayer, originLines.get(associated)),
         content,
       })
       if (isMaster) {

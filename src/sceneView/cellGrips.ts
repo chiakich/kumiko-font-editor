@@ -1,3 +1,4 @@
+import { getShownBearings } from '@/sceneView/cellBearings'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { PositionedGlyph } from '@/sceneView/types'
 
@@ -42,12 +43,12 @@ export const findCellGrip = (
 ): CellGrip | null => {
   if (!glyph?.vertical || !glyph.isEditing) return null
   const unit = 1 / canvas.magnification
-  return (
-    listCellGrips(glyph, canvas).find(
-      ({ x, y }) =>
-        point.x >= x - reach * unit &&
-        point.x <= x + (GRIP_WIDTH + reach) * unit &&
-        Math.abs(point.y - y) <= (GRIP_HEIGHT / 2 + reach) * unit
-    ) ?? null
+  const grip = listCellGrips(glyph, canvas).find(
+    ({ x, y }) =>
+      point.x >= x - reach * unit &&
+      point.x <= x + (GRIP_WIDTH + reach) * unit &&
+      Math.abs(point.y - y) <= (GRIP_HEIGHT / 2 + reach) * unit
   )
+  // An empty glyph has none to show.
+  return grip && getShownBearings(glyph) ? grip : null
 }

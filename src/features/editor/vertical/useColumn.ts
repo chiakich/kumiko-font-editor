@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { FontData } from '@/domain'
+import { getUnitsPerEm } from '@/features/editor/vertical/cell'
 import { getCellBox, getColumnCursorY } from '@/features/editor/vertical/column'
 import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
 import type { CanvasController, PositionedGlyph } from '@/sceneView'
@@ -67,6 +68,47 @@ const showCursor = (
   if (move !== 0) controller.panBy(0, move * zoom)
 }
 
+// Into the middle, as the edges are under buttons and panels.
+const getMoveInto = (
+  { min, max }: { min: number; max: number },
+  view: { min: number; max: number }
+) => {
+  const isLarger = max - min > view.max - view.min
+  const isSeen = isLarger
+    ? max > view.min && min < view.max
+    : min >= view.min && max <= view.max
+  return isSeen ? 0 : (view.min + view.max - min - max) / 2
+}
+
+const getLineBox = ({ x, y, glyph }: PositionedGlyph, fontData: FontData) => {
+  const { ascender, descender } = fontData.lineMetricsHorizontalLayout ?? {}
+  const unitsPerEm = getUnitsPerEm(fontData)
+  return {
+    xMin: x,
+    xMax: x + glyph.xAdvance,
+    yMin: y + (descender?.value ?? unitsPerEm * -0.12),
+    yMax: y + (ascender?.value ?? unitsPerEm * 0.88),
+  }
+}
+
+// A line runs elsewhere than a column, so the edited glyph can end up outside.
+const showActive = (
+  controller: CanvasController,
+  box: ReturnType<typeof getCellBox>
+) => {
+  const zoom = controller.magnification
+  const view = controller.getViewBox()
+  const moveX = getMoveInto(
+    { min: box.xMin, max: box.xMax },
+    { min: view.xMin, max: view.xMax }
+  )
+  const moveY = getMoveInto(
+    { min: box.yMin, max: box.yMax },
+    { min: view.yMin + BOTTOM_ROOM / zoom, max: view.yMax - TOP_ROOM / zoom }
+  )
+  if (moveX || moveY) controller.panBy(moveX * zoom, -moveY * zoom)
+}
+
 interface Shown {
   cursorIndex: number | null
   length: number
@@ -80,6 +122,7 @@ interface Shown {
 
 // Lets the line move around the edited glyph, not the glyph under the hand.
 export const useColumnViewport = ({
+  fontData,
   canvasControllerRef,
   isInColumn,
   activeIndex,
@@ -88,6 +131,7 @@ export const useColumnViewport = ({
   positionedGlyph,
   positionedGlyphs,
 }: {
+  fontData: FontData | null
   canvasControllerRef: RefObject<CanvasController | null>
   isInColumn: boolean
   activeIndex: number
@@ -115,7 +159,9 @@ export const useColumnViewport = ({
         : null
     shownRef.current = now
     const controller = canvasControllerRef.current
-    if (!controller || !positionedGlyph || !before || !now) return
+    if (!controller || !positionedGlyph || !before || !now || !fontData) {
+      return
+    }
     const hasTurned = before.isInColumn !== isInColumn
     const isSame = hasTurned
       ? before.typedGlyphId === now.typedGlyphId
@@ -128,8 +174,16 @@ export const useColumnViewport = ({
       }
       if (move.x !== 0 || move.y !== 0) controller.panBy(move.x, move.y)
     }
-    if (hasTurned && isInColumn) {
-      showNeighbours(controller, positionedGlyph, positionedGlyphs)
+    if (hasTurned) {
+      if (isInColumn) {
+        showNeighbours(controller, positionedGlyph, positionedGlyphs)
+      }
+      showActive(
+        controller,
+        isInColumn
+          ? getCellBox(positionedGlyph)
+          : getLineBox(positionedGlyph, fontData)
+      )
     }
     if (
       isInColumn &&
@@ -146,6 +200,7 @@ export const useColumnViewport = ({
     activeIndex,
     canvasControllerRef,
     cursorIndex,
+    fontData,
     isInColumn,
     positionedGlyph,
     positionedGlyphs,

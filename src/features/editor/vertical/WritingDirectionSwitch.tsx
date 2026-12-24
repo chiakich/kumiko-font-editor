@@ -22,7 +22,7 @@ export function WritingDirectionSwitch() {
           h={7}
           px={2.5}
           variant={isInColumn === isColumn ? 'solid' : 'ghost'}
-          color={isInColumn === isColumn ? undefined : 'fg'}
+          color={isInColumn === isColumn ? undefined : 'inherit'}
           aria-pressed={isInColumn === isColumn}
           // Typing goes on where it was.
           onMouseDown={(event) => event.preventDefault()}

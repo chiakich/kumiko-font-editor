@@ -56,7 +56,11 @@ beforeEach(() => {
     localPoint: ({ x, y }: { x: number; y: number }) => ({ x, y }),
     requestUpdate: () => undefined,
   } as unknown as CanvasController
-  controller = new SceneController({ canvasController: view, model })
+  controller = new SceneController({
+    canvasController: view,
+    model,
+    onPreviewGlyphMetrics: store().setPreviewGlyphMetrics,
+  })
 })
 afterEach(() => {
   controller.destroy()
@@ -137,4 +141,60 @@ it('offers no grip that cannot be used', () => {
   // On a narrow canvas the grips stay on it.
   const narrow = { ...view, getViewBox: () => ({ xMax: 700 }) } as never
   expect(listCellGrips(model.glyph!, narrow)[0].x).toBeLessThan(700 - 128)
+})
+
+it('leaves the press to an empty glyph, which shows no grips', () => {
+  const [grip] = listCellGrips(model.glyph!, view)
+  const [empty] = buildPositionedGlyphs({
+    activeToolId: 'pointer',
+    editLocation: {},
+    editorActiveGlyphIndex: 0,
+    editorGlyphIds: ['space'],
+    fontData: makeFont([makeGlyph('space', null)]),
+    selectedLayerId: null,
+    layerGeometryCache: new Map(),
+    isInColumn: true,
+  })
+  expect(empty.isEditing).toBe(true)
+  const point = { x: grip.x + 5, y: grip.y }
+  expect(findCellGrip(model.glyph, view, point)).not.toBeNull()
+  expect(findCellGrip(empty, view, point)).toBeNull()
+})
+
+it('tells the sides while a point is dragged', async () => {
+  // The upper right corner, of a glyph in the middle of the column.
+  const { x, y } = model.glyph!
+  send('pointerdown', x + 900, y + 700)
+  await settle()
+  send('pointermove', x + 900, y + 750, { ctrlKey: true })
+  await settle()
+  expect(store().previewGlyphMetrics?.metrics.vertical).toEqual({
+    top: 130,
+    bottom: 60,
+  })
+  send('pointerup', x + 900, y + 750, { ctrlKey: true })
+})
+
+it('snaps a point to the middle of the cell, not to the ascender', async () => {
+  const { x, y } = model.glyph!
+  model.glyph!.vertical = {
+    ...model.glyph!.vertical!,
+    top: 820,
+    height: 1000,
+  }
+  model.lineMetricsHorizontalLayout = { ascender: { value: 880 } } as never
+  const pull = async (to: number) => {
+    send('pointerdown', x + 900, y + 700)
+    await settle()
+    send('pointermove', x + 900, y + to)
+    await settle()
+    const shown = [...model.glyph!.glyph.path.iterPoints()][2].y
+    send('pointermove', x + 900, y + 700)
+    send('pointerup', x + 900, y + 700)
+    await settle()
+    return shown
+  }
+  expect(await pull(817)).toBe(820)
+  expect(await pull(877)).toBe(877)
+  expect(await pull(323)).toBe(320)
 })

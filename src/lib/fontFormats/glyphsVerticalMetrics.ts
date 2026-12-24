@@ -1,3 +1,4 @@
+import { findCustomParameter } from '@/lib/fontFormats/glyphsAxes'
 import type { GlyphLayerData, GlyphVerticalMetrics } from '@/domain'
 import { copyVerticalMetrics } from '@/lib/fontFormats/verticalMetrics'
 
@@ -7,10 +8,7 @@ const toNumber = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
 
 // Glyphs 3 lists the values of a master in the order of the metrics of the font.
-export const readGlyphsAscender = (
-  master: Raw | undefined,
-  metrics: unknown
-) => {
+const readAscender = (master: Raw | undefined, metrics: unknown) => {
   if (!Array.isArray(master?.metricValues)) return toNumber(master?.ascender)
   const index = Array.isArray(metrics)
     ? metrics.findIndex(
@@ -22,17 +20,31 @@ export const readGlyphsAscender = (
     : toNumber((master.metricValues[index] as Raw | undefined)?.pos ?? 0)
 }
 
-// Glyphs counts the origin downwards from the ascender of the master.
+// Vertical origins are counted downwards from this height of the master.
+export const readGlyphsOriginLine = (
+  master: Raw | undefined,
+  metrics: unknown
+) => {
+  const value = master && findCustomParameter(master, 'typoAscender')?.value
+  return (
+    toNumber(typeof value === 'string' && value.trim() ? +value : value) ??
+    readAscender(master, metrics)
+  )
+}
+
+// Heights of file values can have decimals, which sums do not keep exactly.
+const roundOff = (value: number) => Math.round(value * 1e4) / 1e4
+
 export const readGlyphsVerticalMetrics = (
   layer: Raw,
-  ascender: number | undefined
+  originLine: number | undefined
 ): { verticalMetrics?: GlyphVerticalMetrics } => {
   const height = toNumber(layer.vertWidth)
-  const fromAscender = toNumber(layer.vertOrigin)
+  const fromLine = toNumber(layer.vertOrigin)
   const origin =
-    fromAscender === undefined || ascender === undefined
+    fromLine === undefined || originLine === undefined
       ? undefined
-      : ascender - fromAscender
+      : roundOff(originLine - fromLine)
   return height === undefined && origin === undefined
     ? {}
     : {
@@ -46,11 +58,13 @@ export const readGlyphsVerticalMetrics = (
 export const writeGlyphsVerticalMetrics = (
   target: Raw,
   layer: GlyphLayerData,
-  ascender: number | undefined
+  originLine: number | undefined
 ) => {
   const { height, origin } = copyVerticalMetrics(layer).verticalMetrics ?? {}
   if (height) target.vertWidth = height
-  if (typeof origin === 'number' && ascender !== undefined) {
-    target.vertOrigin = ascender - origin
+  if (typeof origin !== 'number' || originLine === undefined) return
+  const own = toNumber(target.vertOrigin)
+  if (own === undefined || roundOff(originLine - own) !== roundOff(origin)) {
+    target.vertOrigin = roundOff(originLine - origin)
   }
 }

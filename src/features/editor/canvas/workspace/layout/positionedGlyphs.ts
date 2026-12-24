@@ -130,6 +130,7 @@ const resolveGlyphLayerForLocation = (
       axes: fontData.axes,
       sources: fontData.sources,
       location: editLocation,
+      fontLines: fontData,
     })
     if (!result.layer) {
       return result.baseLayer
@@ -252,7 +253,9 @@ export const buildPositionedGlyphs = ({
   }
   pruneStaleLayerGeometryCache(fontData, layerGeometryCache)
 
-  const glyphRuns = isInColumn
+  const glyphRuns: Array<
+    ReturnType<typeof shapeGlyphRuns>[number] & { kernedGlyphId?: string }
+  > = isInColumn
     ? listColumnRuns(
         fontData,
         editorGlyphIds,
@@ -300,7 +303,7 @@ export const buildPositionedGlyphs = ({
       const kerningWithPrevious = getTextKerningValue(
         fontData,
         previousGlyphId,
-        glyph.id,
+        run.kernedGlyphId ?? glyph.id,
         kerningMasterId,
         column ? 'vertical' : 'horizontal'
       )
@@ -433,7 +436,7 @@ export const buildPositionedGlyphs = ({
         isEmpty: activeLayer.paths.length === 0,
         ...(place && { vertical: place.vertical }),
       }
-      previousGlyphId = glyph.id
+      previousGlyphId = run.kernedGlyphId ?? glyph.id
       previousAdvanceEndX = cursorX + activeLayer.metrics.width
       cursorX = previousAdvanceEndX
       return positionedGlyph

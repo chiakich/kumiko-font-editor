@@ -130,6 +130,11 @@ it('kerns the pair as the canvas sets it', async () => {
   const { container } = renderWithProviders(<Kerning />)
   act(() => setSetInColumns('p', true))
   expect(screen.getByText(/^Kerning Pairs · 直排$/)).toBeInTheDocument()
+  expect(
+    screen.getByText(
+      '「comma」在直排時會換成「comma.vert」，字距記在「comma.vert」上。'
+    )
+  ).toBeInTheDocument()
   const value = within(container).getAllByRole<HTMLInputElement>('textbox')[0]
   await user.clear(value)
   await user.type(value, '-40')

@@ -46,6 +46,21 @@ interface KerningPairInspectorProps {
   fontData: FontData
 }
 
+const SetGlyphNote = ({
+  typedId,
+  setId,
+}: {
+  typedId: string | null
+  setId: string
+}) => {
+  const { t } = useTranslation()
+  return typedId === setId ? null : (
+    <Text fontSize="xs" color="mutedForeground">
+      {t('editor.kerningVerticalForm', { glyph: typedId, form: setId })}
+    </Text>
+  )
+}
+
 export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
   const { t } = useTranslation()
 
@@ -69,15 +84,14 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
     editorGlyphIds.length - 1
   )
   const orientation = useKerningOrientation()
-  const findShownGlyph = (index: number) => {
-    const glyphId = editorGlyphIds[index]
-    if (!glyphId) return null
-    return orientation === 'vertical'
+  const leftTypedId = editorGlyphIds[pairIndex - 1] ?? null
+  const rightTypedId = editorGlyphIds[pairIndex] ?? null
+  const findSetGlyph = (glyphId: string | null) =>
+    glyphId && orientation === 'vertical'
       ? (findVerticalAlternate(fontData, glyphId) ?? glyphId)
       : glyphId
-  }
-  const leftGlyphId = findShownGlyph(pairIndex - 1)
-  const rightGlyphId = findShownGlyph(pairIndex)
+  const leftGlyphId = findSetGlyph(leftTypedId)
+  const rightGlyphId = findSetGlyph(rightTypedId)
 
   const maps = useMemo(
     () => buildKerningGroupMaps(fontData.kerningGroups),
@@ -209,6 +223,11 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
             <NavArrowRight width={14} height={14} aria-hidden="true" />
           </IconButton>
         </HStack>
+
+        <SetGlyphNote typedId={leftTypedId} setId={leftGlyphId} />
+        {rightTypedId !== leftTypedId && (
+          <SetGlyphNote typedId={rightTypedId} setId={rightGlyphId} />
+        )}
 
         <HStack gap={2} align="center">
           <Box flex="1" onKeyDown={handleValueKeyDown}>

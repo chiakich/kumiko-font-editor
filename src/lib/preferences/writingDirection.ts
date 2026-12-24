@@ -22,11 +22,12 @@ export const isSetInColumns = (projectId: string | null) =>
   (verticalIds ??= new Set(read())).has(projectId ?? '')
 
 export const setSetInColumns = (projectId: string | null, isOn: boolean) => {
-  if (isSetInColumns(projectId) === isOn) return
   // Another tab may have saved the direction of another project.
   const next = new Set(read())
-  if (isOn) next.add(projectId ?? '')
-  else next.delete(projectId ?? '')
+  const id = projectId ?? ''
+  if (isSetInColumns(projectId) === isOn && next.has(id) === isOn) return
+  if (isOn) next.add(id)
+  else next.delete(id)
   verticalIds = next
   try {
     globalThis.localStorage?.setItem(

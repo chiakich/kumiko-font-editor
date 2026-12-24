@@ -1,14 +1,13 @@
-import type { FontData, GlyphLayerData } from '@/domain'
+import type { GlyphLayerData } from '@/domain'
 import {
-  getDefaultVerticalOrigin,
   getLayerVerticalPlace,
+  getUsualVerticalPlace,
+  type FontLines,
 } from '@/lib/fontFormats/verticalMetrics'
 import type { CellBearings } from '@/sceneView/cellBearings'
 import type { VerticalCell } from '@/sceneView/types'
 
 const DEFAULT_UNITS_PER_EM = 1000
-
-type FontLines = Pick<FontData, 'unitsPerEm' | 'lineMetricsHorizontalLayout'>
 
 export const getUnitsPerEm = (fontData: FontLines | null | undefined) =>
   fontData?.unitsPerEm ?? DEFAULT_UNITS_PER_EM
@@ -18,11 +17,11 @@ export const getCell = (
   fontData: FontLines,
   layer: GlyphLayerData
 ): Pick<VerticalCell, 'top' | 'height'> => {
-  const unitsPerEm = getUnitsPerEm(fontData)
+  const usual = getUsualVerticalPlace(fontData)
   const { advance, origin } = getLayerVerticalPlace(
     layer,
-    getDefaultVerticalOrigin(fontData.lineMetricsHorizontalLayout, unitsPerEm),
-    unitsPerEm
+    usual.origin,
+    usual.advance
   )
   return { top: origin, height: advance }
 }

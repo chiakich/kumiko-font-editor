@@ -176,6 +176,7 @@
     "verticalBottom": "下邊距",
     "verticalCentre": "上下置中",
     "verticalCentreHint": "讓上下留白一樣多",
+    "kerningVerticalForm": "「{{glyph}}」在直排時會換成「{{form}}」，字距記在「{{form}}」上。",
     "verticalMetricsHint": "只調整直排時的位置，字的外形和橫排都不會變。也可以在畫布上拖曳「上」「下」。",
     "mirror": "Mirror",
     "mirrorHorizontally": "Mirror horizontally",

@@ -5,11 +5,11 @@ import {
   getGlyphFrameAtPoint,
 } from '@/features/editor/canvas/workspace/layout/positionedGlyphs'
 import { getColumnCursorY } from '@/features/editor/vertical/column'
+import { bakeStaticInstanceGlyphs } from '@/font/staticInstance'
 import { buildExportSfntBuffer } from '@/lib/fontFormats/fontBinaryFormat'
-import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
 import { shapeTextWithHarfBuzz } from '@/lib/openTypeFeatures/shapeTextWithHarfBuzz'
 import { getShownBearings } from '@/sceneView/cellBearings'
-import { makeFont, makeGlyph, vertRule } from './verticalTestFont'
+import { makeFont, makeGlyph } from './verticalTestFont'
 
 vi.stubGlobal(
   'Path2D',
@@ -124,17 +124,26 @@ it('shows the vertical form of all glyphs but the one being edited', () => {
   expect(shown({ isInColumn: false })).toEqual(['comma', 'comma'])
 })
 
-it('takes the vertical form from the feature first', () => {
-  const glyphs = [...COMMA, makeGlyph('other', [0, 0, 10, 10])]
-  const find = (rules: FontData['openTypeFeatures']) =>
-    findVerticalAlternate(
-      makeFont(glyphs, { openTypeFeatures: rules }),
-      'comma'
-    )
-  expect(find(vertRule('comma', 'other'))).toBe('other')
-  expect(find(vertRule('comma', 'missing'))).toBeNull()
-  expect(find(vertRule('comma', 'other', false))).toBeNull()
-  expect(find(undefined)).toBe('comma.vert')
+it('kerns what the font sets, also around the glyph being edited', () => {
+  const pair = (left: string, right: string, value: number) => ({
+    id: `${left} ${right}`,
+    left: { kind: 'glyph' as const, glyph: left },
+    right: { kind: 'glyph' as const, glyph: right },
+    value,
+  })
+  const fontData = makeFont([...GLYPHS, ...COMMA], {
+    verticalKerningPairs: [
+      pair('ri', 'comma.vert', -300),
+      pair('comma.vert', 'ri', -200),
+      pair('ri', 'comma', 77),
+    ],
+  })
+  for (const at of [0, 1, 2]) {
+    const column = lay(fontData, ['ri', 'comma', 'ri'], {
+      editorActiveGlyphIndex: at,
+    })
+    expect(column.map(({ y }) => y)).toEqual([0, -700, -1500])
+  }
 })
 
 it('measures the room above and below, with components', () => {
@@ -193,4 +202,56 @@ it('takes the metrics of the master that is shown', () => {
     false,
     false,
   ])
+})
+
+it('interpolates the cells between masters', () => {
+  const masters = ['Light', 'Bold']
+  const glyph = makeGlyph('A', [100, 0, 900, 700], { masters })
+  glyph.layers!.Light.verticalMetrics = { height: 1100, origin: 800 }
+  glyph.layers!.Bold.verticalMetrics = { height: 1300, origin: 700 }
+  const partial = makeGlyph('B', [100, 0, 900, 700], { masters })
+  partial.layers!.Bold.verticalMetrics = { origin: 700 }
+  const plain = makeGlyph('C', [100, 0, 900, 700], { masters })
+  const fontData = makeFont([glyph, partial, plain], {
+    lineMetricsHorizontalLayout: {
+      ascender: { value: 860 },
+      descender: { value: -140 },
+    },
+    axes: {
+      axes: [
+        {
+          name: 'Weight',
+          tag: 'wght',
+          minValue: 0,
+          defaultValue: 0,
+          maxValue: 100,
+        },
+      ],
+    } as FontData['axes'],
+    sources: {
+      Light: { id: 'Light', name: 'Light', location: { Weight: 0 } },
+      Bold: { id: 'Bold', name: 'Bold', location: { Weight: 100 } },
+    },
+  })
+  const { glyphs, errors } = bakeStaticInstanceGlyphs({
+    fontData,
+    glyphs: Object.values(fontData.glyphs),
+    instance: {
+      id: 'i',
+      name: 'Medium',
+      styleName: 'Medium',
+      location: { Weight: 50 },
+      export: true,
+    },
+  })
+  expect(errors).toEqual([])
+  expect(
+    glyphs.map((item) => Object.values(item.layers!)[0].verticalMetrics)
+  ).toEqual([
+    { height: 1200, origin: 750 },
+    { height: 1000, origin: 780 },
+    undefined,
+  ])
+  const [shown] = lay(fontData, ['A'], { editLocation: { Weight: 50 } })
+  expect(shown.vertical).toMatchObject({ top: 750, height: 1200 })
 })
