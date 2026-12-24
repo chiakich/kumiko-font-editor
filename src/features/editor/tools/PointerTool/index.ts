@@ -304,7 +304,11 @@ export class PointerTool extends BaseTool {
       eventStream.done()
       const selectionBase = this.doubleClickSelectionBase
       if (
-        this.strokeEditing.handleDoublePress(point, selectionBase?.selection)
+        this.strokeEditing.handleDoublePress(
+          point,
+          selectionBase?.selection,
+          this.pointerType === 'touch'
+        )
       ) {
         return
       }

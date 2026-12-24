@@ -10,23 +10,26 @@ export interface PartDatasets {
   variantMap: Map<string, string>
 }
 
+let loaded: PartDatasets | null = null
+
 export const usePartDatasets = () => {
-  const [datasets, setDatasets] = useState<PartDatasets | null>(null)
+  const [datasets, setDatasets] = useState(loaded)
   useEffect(() => {
+    if (datasets) return
     let cancelled = false
     void Promise.all([
       getGlyphwikiCompositionMap(),
-      getGlyphwikiVariantMap().catch(() => new Map<string, string>()),
+      getGlyphwikiVariantMap().catch(() => null),
     ])
       .then(([compositionMap, variantMap]) => {
-        if (!cancelled) {
-          setDatasets({ compositionMap, variantMap })
-        }
+        const next = { compositionMap, variantMap: variantMap ?? new Map() }
+        if (variantMap) loaded = next
+        if (!cancelled) setDatasets(next)
       })
       .catch(() => undefined)
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [datasets])
   return datasets
 }
