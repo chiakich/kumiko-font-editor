@@ -5,11 +5,16 @@ import {
   subscribeEditorViewTransitionLanding,
 } from '@/features/common/viewTransition/editorViewTransitionLandingStore'
 import { GlyphPreview } from '@/features/common/glyphPreview/GlyphPreview'
-import { useFreeBox } from '@/features/editor/windows/freeArea'
+import { useFitBox } from '@/features/editor/windows/freeArea'
+import {
+  buildGlyphPreviewData,
+  buildGlyphPreviewFontRect,
+} from '@/lib/glyph/glyphPreviewData'
 import { useStore } from '@/store'
 
 export function EditorViewTransitionLanding() {
   const fontData = useStore((state) => state.fontData)
+  const activeMasterId = useStore((state) => state.activeMasterId)
   const glyphMap = useMemo(() => fontData?.glyphs ?? {}, [fontData?.glyphs])
   const landingGlyphId = useSyncExternalStore(
     subscribeEditorViewTransitionLanding,
@@ -20,7 +25,20 @@ export function EditorViewTransitionLanding() {
     ? (glyphMap[landingGlyphId] ?? null)
     : null
 
-  const { top, left, width, height } = useFreeBox()
+  const frame = landingGlyph
+    ? buildGlyphPreviewFontRect(
+        buildGlyphPreviewData(
+          landingGlyph,
+          glyphMap,
+          fontData?.unitsPerEm,
+          activeMasterId
+        )
+      )
+    : null
+  const content = frame
+    ? { width: frame.xMax - frame.xMin, height: frame.yMax - frame.yMin }
+    : undefined
+  const { top, left, width, height } = useFitBox(content)
 
   return (
     <Box

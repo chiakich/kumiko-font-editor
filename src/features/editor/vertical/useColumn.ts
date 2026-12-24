@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { FontData } from '@/domain'
 import { getUnitsPerEm } from '@/features/editor/vertical/cell'
 import { getCellBox, getColumnCursorY } from '@/features/editor/vertical/column'
-import { getInsets } from '@/features/editor/windows/freeArea'
+import { getFitInsets, getInsets } from '@/features/editor/windows/freeArea'
 import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
 import type { CanvasController, PositionedGlyph } from '@/sceneView'
 
@@ -10,8 +10,10 @@ import type { CanvasController, PositionedGlyph } from '@/sceneView'
 const TOP_ROOM = 64
 const BOTTOM_ROOM = 130
 
-const getSideRooms = ({ canvasWidth, canvasHeight }: CanvasController) =>
-  getInsets({ width: canvasWidth, height: canvasHeight })
+const getSize = ({ canvasWidth, canvasHeight }: CanvasController) => ({
+  width: canvasWidth,
+  height: canvasHeight,
+})
 
 // The glyphs whose outlines the line needs.
 export const useLineGlyphIds = (
@@ -46,15 +48,16 @@ const showNeighbours = (
   const room = controller.canvasHeight - TOP_ROOM - BOTTOM_ROOM
   const zoom = room / (top - bottom)
   if (boxes.length < 2 || room <= 0 || zoom >= controller.magnification) return
-  const { left, right } = getSideRooms(controller)
+  const xMin = Math.min(...boxes.map((box) => box.xMin))
+  const xMax = Math.max(...boxes.map((box) => box.xMax))
+  const size = getSize(controller)
   controller.fitRect(
-    {
-      xMin: Math.min(...boxes.map(({ xMin }) => xMin)),
-      xMax: Math.max(...boxes.map(({ xMax }) => xMax)),
-      yMin: bottom,
-      yMax: top,
-    },
-    { top: TOP_ROOM, bottom: BOTTOM_ROOM, left, right }
+    { xMin, xMax, yMin: bottom, yMax: top },
+    getFitInsets(
+      size,
+      { width: xMax - xMin, height: top - bottom },
+      { ...getInsets(size), top: TOP_ROOM, bottom: BOTTOM_ROOM }
+    )
   )
 }
 
@@ -106,7 +109,7 @@ const showActive = (
 ) => {
   const zoom = controller.magnification
   const view = controller.getViewBox()
-  const { left, right } = getSideRooms(controller)
+  const { left, right } = getInsets(getSize(controller))
   const moveX = getMoveInto(
     { min: box.xMin, max: box.xMax },
     { min: view.xMin + left / zoom, max: view.xMax - right / zoom }

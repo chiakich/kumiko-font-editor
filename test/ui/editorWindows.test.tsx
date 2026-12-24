@@ -304,25 +304,34 @@ const centre = () => {
   return width / 2 + pan.x + 500 * zoom
 }
 
-it('fits a character into what the windows leave free', async () => {
+it('fits a character once, at the place where the last one was', async () => {
   await show('沐')
   const { zoom } = store().viewport
-  expect(centre()).toBeCloseTo((width - 304) / 2)
+  expect(centre()).toBeCloseTo(width / 2)
   // Then the view is the user's, until the next character.
   act(() => store().setSelectedNodeIds(POINTS))
   press('放大')
   expect(store().viewport.zoom).toBeGreaterThan(zoom)
   await open('枯')
   expect(store().viewport.zoom).toBeCloseTo(zoom)
-  expect(centre()).toBeCloseTo((width - 304) / 2)
-
-  // The parts come up for one and go again for the next.
+  expect(centre()).toBeCloseTo(width / 2)
   await open('沽')
   expect(parts()).toBeInTheDocument()
   expect(centre()).toBeCloseTo(width / 2)
+})
+
+it('follows the parts where there is no room for them otherwise', async () => {
+  width = 1100
+  await show('沐')
+  pressFolded('這個字')
+  await open('枯')
+  const before = centre()
+  await open('沽')
+  expect(parts()).toBeInTheDocument()
+  expect(centre()).toBeGreaterThan(before + 50)
   await open('沐')
   expect(parts()).toBeNull()
-  expect(centre()).toBeCloseTo((width - 304) / 2)
+  expect(centre()).toBeCloseTo(before)
 })
 
 it('starts with the right window folded where both do not fit', async () => {

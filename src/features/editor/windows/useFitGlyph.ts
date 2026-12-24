@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { FontData } from '@/domain'
 import { consumePendingEditorViewportRect } from '@/features/common/viewTransition/pendingEditorViewport'
 import { getCellBox } from '@/features/editor/vertical/column'
-import { getInsets } from '@/features/editor/windows/freeArea'
+import { getFitInsets } from '@/features/editor/windows/freeArea'
 import { movesFreeArea } from '@/features/editor/windows/partsRules'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
 import { useStableCallback } from '@/hooks/useStableCallback'
@@ -76,10 +76,10 @@ export const useFitGlyph = ({
         : getGlyphFrame(positionedGlyph, fontData?.unitsPerEm)
     controller.fitRect(
       frame,
-      getInsets({
-        width: controller.canvasWidth,
-        height: controller.canvasHeight,
-      })
+      getFitInsets(
+        { width: controller.canvasWidth, height: controller.canvasHeight },
+        { width: frame.xMax - frame.xMin, height: frame.yMax - frame.yMin }
+      )
     )
     fittedView.current = controller.viewport
   })

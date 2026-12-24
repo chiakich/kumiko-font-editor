@@ -14,7 +14,11 @@ import { TracingSwitch } from '@/features/editor/tracingImage/TracingSwitch'
 import { CornerCard } from '@/features/editor/windows/CornerCard'
 import { shareDockSize } from '@/features/editor/windows/dockSize'
 import { DockSwitch } from '@/features/editor/windows/DockSwitch'
-import { EDGE, WINDOW_TOP } from '@/features/editor/windows/freeArea'
+import {
+  CARD_WIDTH,
+  EDGE,
+  WINDOW_TOP,
+} from '@/features/editor/windows/freeArea'
 import { ReferenceFontSwitch } from '@/features/editor/windows/ReferenceFontSwitch'
 import { WindowFrame } from '@/features/editor/windows/WindowFrame'
 import { useIsWide } from '@/features/editor/windows/windowSize'
@@ -29,7 +33,7 @@ function OptionCard({ children, ...props }: BoxProps) {
   return (
     <Box
       flexShrink={0}
-      w="340px"
+      w={`${CARD_WIDTH}px`}
       maxW="100%"
       px={3}
       py={2}
@@ -138,7 +142,7 @@ export function CompareDock({
         {isComparing && editedGlyphId ? (
           <OptionCard
             w="fit-content"
-            maxW="340px"
+            maxW={`${CARD_WIDTH}px`}
             pl={4}
             pr={1.5}
             py={1.5}

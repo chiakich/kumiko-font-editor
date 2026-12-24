@@ -1,12 +1,12 @@
 import { useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { startOverviewReturnHeroOverlay } from '@/features/common/viewTransition/overviewReturnHeroOverlayStore'
-import { getFreeBox } from '@/features/editor/windows/freeArea'
+import { getFitBox } from '@/features/editor/windows/freeArea'
 import { useStore } from '@/store'
 
 const getSourceRect = () => {
-  const { top, left, width, height } = getFreeBox()
-  const size = Math.min(width, height)
+  const { top, left, width, height } = getFitBox()
+  const size = Math.max(width, height)
   return {
     height: size,
     width: size,

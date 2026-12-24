@@ -1,3 +1,4 @@
+import { proofOpened } from '@/features/editor/proof/proofOpened'
 import { DOCK_WIDTH } from '@/features/editor/windows/dockSize'
 import {
   isDetailsFolded,
@@ -28,6 +29,9 @@ export const WINDOW_WIDTH = 288
 export const WINDOW_TOP = 76
 const SIDE = EDGE + WINDOW_WIDTH
 const TOOLBAR = 76
+export const CARD_WIDTH = 340
+// The part of the frame at each side that is empty.
+const AIR = 0.055
 
 export const PHONE_BAR_HEIGHT = 52
 export const PHONE_NAV_HEIGHT = 64
@@ -73,19 +77,49 @@ export const useInsets = (size: Size) => {
   return getInsets(size)
 }
 
+const getFitZoom = (size: Size, content: Size, rooms: Insets) =>
+  Math.min(
+    (size.width - rooms.left - rooms.right) / content.width,
+    (size.height - rooms.top - rooms.bottom) / content.height
+  )
+
+// The middle of the canvas, or as near to it as the windows allow, also those
+// at the left that are closed now: most characters stay where the last one was.
+export const getFitInsets = (
+  size: Size,
+  content: Size,
+  rooms: Insets = getInsets(size)
+): Insets => {
+  if (!isWideWindow()) return rooms
+  const width = content.width * getFitZoom(size, content, rooms)
+  const middle = (size.width - width) / 2
+  const air = width * AIR
+  const last = size.width - rooms.right - width + air
+  const place = (left: number) => Math.min(Math.max(middle, left - air), last)
+  const besideCards = place(proofOpened.get() ? EDGE + CARD_WIDTH : SIDE)
+  const left = besideCards >= SIDE - air ? besideCards : place(rooms.left)
+  return { ...rooms, left, right: size.width - left - width }
+}
+
+// Of a character in full width, with the margins of its preview.
+const FULL_WIDTH = { width: 1.16, height: 1.22 }
+
 // Where a character is drawn when it is opened, on the page.
-export const getFreeBox = () => {
+export const getFitBox = (content: Size = FULL_WIDTH) => {
   const size = { width: window.innerWidth, height: window.innerHeight }
-  const { top, right, bottom, left } = getInsets(size)
+  const rooms = getFitInsets(size, content)
+  const zoom = getFitZoom(size, content, rooms)
+  const width = content.width * zoom
+  const height = content.height * zoom
   return {
-    top,
-    left,
-    width: size.width - left - right,
-    height: size.height - top - bottom,
+    top: (size.height + rooms.top - rooms.bottom - height) / 2,
+    left: (size.width + rooms.left - rooms.right - width) / 2,
+    width,
+    height,
   }
 }
 
-export const useFreeBox = () => {
+export const useFitBox = (content?: Size) => {
   useInsets({ width: window.innerWidth, height: window.innerHeight })
-  return getFreeBox()
+  return getFitBox(content)
 }
