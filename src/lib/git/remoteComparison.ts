@@ -508,9 +508,8 @@ export const createIncorporatedCommit = async (input: {
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
   const settledNames = settleNames(comparison.entries, resolutions)
-  const hasSettledNames = Object.values(settledNames).some(
-    (names) => names.size > 0
-  )
+  const { returned, kept, refused } = settledNames
+  const hasSettledNames = returned.size + kept.size + refused.size > 0
   const blobCache = {}
   const textStyleOf = (path: string) =>
     project

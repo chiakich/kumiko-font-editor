@@ -340,25 +340,38 @@ describe('a file that upstream gave to a new glyph', () => {
     ...inBoth('glyphs/D.glif', (master) => glif('N', 800 + master)),
     ...inBoth('glyphs/moved.glif', (master) => glif('D', 500 + master * 100)),
     ...listed({ ...REST, D: 'moved.glif', N: 'D.glif' }),
+    ...inBoth('lib.plist', () =>
+      lib(['A', 'N', 'B', 'C', 'D'], { D: 'D.theirs', N: 'N.prod' })
+    ),
   }
   it.each([
-    ['keepLocal', 331],
-    ['takeRemote', 500],
-  ] as const)('leaves room for both: %s', async (choice, width) => {
-    const id = `room ${choice}`
-    const project = await setup(id, {})
-    await project.setWidth('D', 'Light', 331)
-    await pushUpstream(project, MOVED)
-    const { conflictGroups } = await reportOf(project, id)
-    expect(conflictGroups).toMatchObject([
-      { glyphNames: ['D', 'N'], here: 'changed', upstream: 'changed' },
-    ])
-    await chooseAll(project, id, choice)
-    const { glyphs } = await expectSettled(project, id)
-    expect(Object.keys(glyphs).sort()).toEqual(['A', 'B', 'C', 'D', 'N'])
-    expect(glyphs.D!.layers.Light!.metrics.width).toBe(width)
-    expect(glyphs.N!.layers.Light!.metrics.width).toBe(800)
-  })
+    ['keepLocal', 331, 'before a send'],
+    ['keepLocal', 331, 'after a send'],
+    ['takeRemote', 500, 'before a send'],
+    ['takeRemote', 500, 'after a send'],
+  ] as const)(
+    'leaves room for both: %s, %s, %s',
+    async (choice, width, when) => {
+      const id = `room ${choice} ${when}`
+      const project = await setup(id, {})
+      await project.setWidth('D', 'Light', 331)
+      if (when === 'after a send') await project.send()
+      await pushUpstream(project, MOVED)
+      const { conflictGroups } = await reportOf(project, id)
+      expect(conflictGroups).toMatchObject([
+        { glyphNames: ['D', 'N'], here: 'changed', upstream: 'changed' },
+      ])
+      await chooseAll(project, id, choice)
+      const { glyphs } = await expectSettled(project, id)
+      expect(Object.keys(glyphs).sort()).toEqual(['A', 'B', 'C', 'D', 'N'])
+      expect(glyphs.D!.layers.Light!.metrics.width).toBe(width)
+      expect(glyphs.N!.layers.Light!.metrics.width).toBe(800)
+      // Only upstream changed the names, so they come along either way.
+      expect(glyphs.D!.production).toBe('D.theirs')
+      expect(glyphs.N!.production).toBe('N.prod')
+      expect((await project.summary()).order).toEqual(['A', 'N', 'B', 'C', 'D'])
+    }
+  )
 
   it('keeps the background with its glyph', async () => {
     const project = await setup('room below', {})
@@ -407,6 +420,51 @@ describe('a file that upstream gave to a new glyph', () => {
       )
     }
   )
+
+  it('keeps the new glyph out of a master that has room as well', async () => {
+    const project = await setup('half room', {})
+    await project.setWidth('D', 'Light', 331)
+    await pushUpstream(project, {
+      ...inBoth('glyphs/D.glif', () => glif('N', 800)),
+      'Bold.ufo/glyphs/contents.plist': fileMap({ ...REST, N: 'D.glif' }),
+      'Light.ufo/glyphs/moved.glif': glif('D', 700),
+      'Light.ufo/glyphs/contents.plist': fileMap({
+        ...REST,
+        D: 'moved.glif',
+        N: 'D.glif',
+      }),
+    })
+    await chooseAll(project, 'half room', 'keepLocal')
+    const { glyphs } = await expectSettled(project, 'half room')
+    expect(Object.keys(glyphs).sort()).toEqual(['A', 'B', 'C', 'D'])
+    expect(glyphs.D!.layers.Light!.metrics.width).toBe(331)
+  })
+
+  it('keeps a row of glyphs whose files upstream passed on', async () => {
+    const project = await setup('row', {})
+    for (const [name, width] of [
+      ['A', 301],
+      ['B', 302],
+      ['C', 303],
+      ['D', 304],
+    ] as const) {
+      await project.setWidth(name, 'Light', width)
+    }
+    await pushUpstream(project, {
+      ...inBoth('glyphs/A.glif', () => null),
+      ...inBoth('glyphs/B.glif', () => glif('A', 700)),
+      ...inBoth('glyphs/C.glif', () => glif('B', 700)),
+      ...inBoth('glyphs/D.glif', () => glif('C', 700)),
+      ...listed({ A: 'B.glif', B: 'C.glif', C: 'D.glif' }),
+    })
+    await chooseAll(project, 'row', 'keepLocal')
+    const { glyphs } = await expectSettled(project, 'row')
+    expect(
+      ['A', 'B', 'C', 'D'].map(
+        (name) => glyphs[name]!.layers.Light!.metrics.width
+      )
+    ).toEqual([301, 302, 303, 304])
+  })
 
   it.each(CHOICES)('settles a chain of them: %s', async (choice) => {
     const id = `chain ${choice}`
@@ -483,18 +541,31 @@ describe('a pull that was interrupted', () => {
     }
   )
 
-  it('leaves a deleted glyph the same on both sides', async () => {
-    const id = 'interrupted deletion'
-    const project = await setup(id, {})
-    await project.setWidth('D', 'Light', 331)
-    await pushUpstream(project, DELETED)
-    interruption.isDue = true
-    await expect(chooseAll(project, id, 'takeRemote')).rejects.toThrow()
-    interruption.isDue = false
-    await chooseAll(project, id, 'keepLocal')
-    const { glyphs } = await expectSettled(project, id)
-    expect(glyphs.D).toBeUndefined()
-  })
+  it.each([
+    ['deleted', 'before a send', DELETED, undefined],
+    ['deleted', 'after a send', DELETED, undefined],
+    [
+      'edited',
+      'after a send',
+      { 'Light.ufo/glyphs/D.glif': glif('D', 777) },
+      777,
+    ],
+  ] as [string, string, Files, number | undefined][])(
+    'leaves a glyph that upstream %s the same on both sides, %s',
+    async (what, when, changes, width) => {
+      const id = `interrupted ${what} ${when}`
+      const project = await setup(id, {})
+      await project.setWidth('D', 'Light', 331)
+      if (when === 'after a send') await project.send()
+      await pushUpstream(project, changes)
+      interruption.isDue = true
+      await expect(chooseAll(project, id, 'takeRemote')).rejects.toThrow()
+      interruption.isDue = false
+      await chooseAll(project, id, 'keepLocal')
+      const { glyphs } = await expectSettled(project, id)
+      expect(glyphs.D?.layers.Light?.metrics.width).toBe(width)
+    }
+  )
 })
 
 it('sends and asks about project files only where there is a reason to', async () => {
@@ -758,6 +829,45 @@ it('keeps ours where upstream passed the files of two glyphs on', async () => {
   expect(glyphs.D!.layers.Light!.metrics.width).toBe(332)
 })
 
+it('merges a background removed here with an outline edited upstream', async () => {
+  const project = await setup('background gone', {})
+  await setBackground(project, 'A', false)
+  await pushUpstream(project, {
+    'Light.ufo/glyphs/A.glif': glif('A', 777),
+    'Bold.ufo/glyphs/A.glif': glif('A', 778),
+  })
+  expect((await reportOf(project, 'background gone')).conflictGroups).toEqual(
+    []
+  )
+  await project.pull({})
+  const { glyphs } = await expectSettled(project, 'background gone')
+  expect(glyphs.A!.layers.Light!.metrics.width).toBe(777)
+  expect(glyphs.A!.layers.Bold!.background).toBeFalsy()
+})
+
+it.each(WHEN)(
+  'takes the outline of a glyph that upstream only renamed, %s',
+  async (when) => {
+    const project = await setup(when, {})
+    const width = (await project.summary()).glyphs.D!.layers.Light!.metrics
+      .width
+    await project.setWidth('D', 'Light', 331)
+    if (when === 'after a send') await project.send()
+    await pushUpstream(project, {
+      ...Object.fromEntries(
+        ['Light.ufo/glyphs/D.glif', 'Bold.ufo/glyphs/D.glif'].map((path) => [
+          path,
+          BASE[path]!.replace('name="D"', 'name="D2"'),
+        ])
+      ),
+      ...listed({ ...REST, D2: 'D.glif' }),
+    })
+    await chooseAll(project, when, 'takeRemote')
+    const { glyphs } = await expectSettled(project, when)
+    expect(glyphs.D2!.layers.Light!.metrics.width).toBe(width)
+  }
+)
+
 it('asks about a glyph that was deleted before another one got its name', async () => {
   const project = await setup('renamed over', {})
   await removeGlyph('renamed over', 'C')
@@ -777,6 +887,29 @@ it('asks about a glyph that was deleted before another one got its name', async 
   const { glyphs } = await expectSettled(project, 'renamed over')
   expect(glyphs.C!.layers.Light!.background).toBeFalsy()
 })
+
+it.each([
+  ['edits', {}],
+  ['edits and adds a background to', BACKGROUND_ADDED],
+] as [string, Files][])(
+  'is one row when upstream %s a glyph renamed here',
+  async (id, changes) => {
+    const project = await setup(id, {})
+    await renameGlyph(project, id, 'D', 'L')
+    await pushUpstream(project, {
+      ...changes,
+      ...inBoth('glyphs/D.glif', () => glif('D', 777)),
+    })
+    const { conflictGroups } = await reportOf(project, id)
+    expect(conflictGroups).toMatchObject([
+      { here: 'renamed', formerName: 'D', upstream: 'changed' },
+    ])
+    expect(conflictGroups[0]!.upstreamName).toBeUndefined()
+    await chooseAll(project, id, 'keepLocal')
+    const { glyphs } = await expectSettled(project, id)
+    expect(Object.keys(glyphs).sort()).toEqual(['A', 'B', 'C', 'L'])
+  }
+)
 
 it('decides a new background along with its renamed glyph', async () => {
   const project = await setup('renamed with background', {})

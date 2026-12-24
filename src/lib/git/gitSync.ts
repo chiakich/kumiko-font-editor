@@ -833,18 +833,24 @@ const flagSettledNames = async (
   if (!project || !ufo) return
   const ufos = ufo.ufos?.map((source) => {
     const contents = { ...source.contents }
-    const usedFiles = new Set(Object.values(contents))
+    const nameByFile = new Map(
+      Object.entries(contents).map(([name, fileName]) => [fileName, name])
+    )
     const dir = `${source.relativePath}/${getUfoSource(project, source.ufoId, source).defaultLayer.glyphDir}/`
-    for (const { path, fileName, glyphName, upstreamName } of entries) {
-      const name = upstreamName ?? glyphName ?? ''
+    const files = entries.flatMap(
+      ({ path, fileName, glyphName, upstreamName, renamedFrom, remoteSha }) =>
+        path === `${dir}${fileName}` && remoteSha !== null
+          ? [{ fileName, name: upstreamName ?? renamedFrom ?? glyphName ?? '' }]
+          : []
+    )
+    for (const { fileName, name } of files) {
+      if (!refused.has(name)) continue
+      const holder = nameByFile.get(fileName)
+      const moved = holder && files.find((file) => file.name === holder)
+      if (holder && (!moved || nameByFile.has(moved.fileName))) continue
+      if (moved) contents[holder] = moved.fileName
       // Only the listing tells the next send that the file is not wanted.
-      if (
-        refused.has(name) &&
-        path === `${dir}${fileName}` &&
-        !usedFiles.has(fileName)
-      ) {
-        contents[name] ??= fileName
-      }
+      contents[name] ??= fileName
     }
     return { ...source, contents }
   })
