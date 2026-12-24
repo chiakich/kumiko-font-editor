@@ -26,6 +26,8 @@ export interface SideMoves {
   // everything was made for it before.
   factor: Point
   pressed: Point
+  // Whether both directions change alike, but for small corrections.
+  isAlike: boolean
   // How much they keep their shape.
   detailWeight: number
   stemSize: number
@@ -240,12 +242,12 @@ const listDetailScales = (
   segments: Segment[],
   isShaped: boolean[],
   next: number[],
-  { factor, pressed }: SideMoves
+  { factor, pressed, isAlike }: SideMoves
 ): Point[] => {
   const scaleBy = (by: number) => ({ x: by / pressed.x, y: by / pressed.y })
   const usual = scaleBy(Math.sqrt(factor.x * factor.y))
   const scales = segments.map(() => usual)
-  if (factor.x === factor.y) return scales
+  if (isAlike) return scales
   const isFirst = [...isShaped]
   next.forEach((after, index) => {
     if (isShaped[index]) isFirst[after] = false
