@@ -84,7 +84,7 @@ export const markContestedGlyphs = (
       const key = `${dirOf(entry.path)}${name}`
       const own = entryHere.get(key)
       if (name === undefined || entry.substitute) return []
-      if (!own || own === entry || own.localOid === null) return []
+      if (!own || own === entry) return []
       const isNew = entry.localOid === null || !base.nameByPath.has(own.path)
       return isNew && own !== entryThere.get(key) ? [name] : []
     })
