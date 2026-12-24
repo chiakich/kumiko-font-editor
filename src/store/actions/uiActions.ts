@@ -3,8 +3,8 @@
  * overview panel, viewport, and preview glyph metrics.
  */
 import type { StateCreator } from 'zustand'
-import type { GlyphMetrics, PathData } from '@/domain'
-import type { GlobalState } from '@/store/types'
+import type { PathData } from '@/domain'
+import type { GlobalState, PreviewMetrics } from '@/store/types'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import {
   clampEditorActiveGlyphIndex,
@@ -426,14 +426,16 @@ export const buildUiActions = (set: ImmerSet) => ({
       state.viewport.pan = { x: panX, y: panY }
     }),
 
-  setPreviewGlyphMetrics: (glyphId: string, metrics: GlyphMetrics) =>
+  setPreviewGlyphMetrics: (glyphId: string, metrics: PreviewMetrics) =>
     set((state) => {
       const current = state.previewGlyphMetrics
       if (
         current?.glyphId === glyphId &&
         current.metrics.lsb === metrics.lsb &&
         current.metrics.rsb === metrics.rsb &&
-        current.metrics.width === metrics.width
+        current.metrics.width === metrics.width &&
+        current.metrics.vertical?.top === metrics.vertical?.top &&
+        current.metrics.vertical?.bottom === metrics.vertical?.bottom
       ) {
         return
       }

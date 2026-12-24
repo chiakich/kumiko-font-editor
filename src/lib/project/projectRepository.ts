@@ -18,6 +18,7 @@ import {
   kumikoGlyphRecordToGlyphMetadata,
   kumikoRecordsToFontData,
 } from '@/lib/project/kumikoFontDataAdapter'
+import { setSetInColumns } from '@/lib/preferences/writingDirection'
 import { repairStoredFirstMaster } from '@/lib/project/repairStoredFirstMaster'
 import {
   PROJECT_UI_STATE_KEY,
@@ -299,6 +300,7 @@ export const renameKumikoProject = async (projectId: string, title: string) => {
 
 export const deleteKumikoProject = async (projectId: string) => {
   await deleteKumikoProjectRecord(projectId)
+  setSetInColumns(projectId, false)
 }
 
 export type { KumikoProjectDraft, KumikoProjectSummary }

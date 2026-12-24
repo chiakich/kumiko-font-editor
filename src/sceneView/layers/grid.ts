@@ -3,6 +3,7 @@ import {
   glyphSelector,
 } from '@/sceneView/SceneView'
 import type { CanvasController } from '@/sceneView/CanvasController'
+import { getLocalViewBox } from '@/sceneView/localViewBox'
 import type { PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
 
 function strokeLine(
@@ -31,7 +32,7 @@ registerVisualizationLayerDefinition({
   colorsDarkMode: { fillColor: '#FFF3' },
   draw: (
     canvasController: CanvasController,
-    _positionedGlyph: PositionedGlyph,
+    positionedGlyph: PositionedGlyph,
     parameters: Record<string, number | number[] | string>,
     _model: SceneModel,
     controller: CanvasController
@@ -43,7 +44,10 @@ registerVisualizationLayerDefinition({
     const context = canvasController.context
     context.fillStyle = parameters.fillColor as string
 
-    const { xMin, yMin, xMax, yMax } = controller.getViewBox()
+    const { xMin, yMin, xMax, yMax } = getLocalViewBox(
+      controller,
+      positionedGlyph
+    )
     const dotSize = parameters.dotSize as number
     const gridStep = parameters.gridStep as number
 
@@ -78,7 +82,7 @@ registerVisualizationLayerDefinition({
   colorsDarkMode: { strokeColor: '#FFF2' },
   draw: (
     canvasController: CanvasController,
-    _positionedGlyph: PositionedGlyph,
+    positionedGlyph: PositionedGlyph,
     parameters: Record<string, number | number[] | string>,
     _model: SceneModel,
     controller: CanvasController
@@ -91,7 +95,10 @@ registerVisualizationLayerDefinition({
     context.strokeStyle = parameters.strokeColor as string
     context.lineWidth = parameters.strokeWidth as number
 
-    const { xMin, yMin, xMax, yMax } = controller.getViewBox()
+    const { xMin, yMin, xMax, yMax } = getLocalViewBox(
+      controller,
+      positionedGlyph
+    )
     const gridStep = parameters.gridStep as number
 
     // Draw vertical lines

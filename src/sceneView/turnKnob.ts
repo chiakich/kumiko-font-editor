@@ -18,6 +18,7 @@ const COVERED = { top: 104, bottom: 128, side: 20 }
 // There the bars at the top take two rows.
 const NARROW = 600
 const NARROW_TOP = 140
+const COMPARE_BAR = 60
 
 // Null when only some points of a contour are selected.
 const readWholeBox = (model: SceneModel): Rect | null => {
@@ -88,7 +89,9 @@ export const findTurnKnob = (
     Math.max(size / 2 + FROM_BOX / magnification, FROM_MIDDLE / magnification)
   const [awayX, awayY] = [away(box.xMax - box.xMin), away(box.yMax - box.yMin)]
   const { x: left, y: top } = model.glyph!
-  const coveredTop = canvas.canvasWidth < NARROW ? NARROW_TOP : COVERED.top
+  const coveredTop =
+    (canvas.canvasWidth < NARROW ? NARROW_TOP : COVERED.top) +
+    (model.comparedGlyph ? COMPARE_BAR : 0)
   const isInView = ({ x, y }: Point) => {
     const place = canvas.canvasPoint({ x: x + left, y: y + top })
     return (

@@ -1,5 +1,8 @@
 import { packPaths } from '@/font/packPaths'
 import { useEffect, useMemo, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { getUnitsPerEm } from '@/features/editor/vertical/cell'
+import { getCellBox, getColumnCursorY } from '@/features/editor/vertical/column'
 import type { CanvasController, PositionedGlyph } from '@/sceneView'
 import { SceneController } from '@/features/editor/tools'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
@@ -26,6 +29,28 @@ const hexColorToRgba = (hexColor: string, opacity: number) => {
 
 const buildPath2DFromPaths = (paths: PathData[]) =>
   new Path2D(packPaths(paths).toSVGPath())
+
+// The opened glyph as large as a line shows it, or as the overview left it.
+const getColumnStart = (glyph: PositionedGlyph) => {
+  const pending = consumePendingEditorViewportRect()
+  if (pending) {
+    return {
+      xMin: pending.xMin + glyph.x,
+      xMax: pending.xMax + glyph.x,
+      yMin: pending.yMin + glyph.y,
+      yMax: pending.yMax + glyph.y,
+    }
+  }
+  const box = getCellBox(glyph)
+  const paddingX = Math.max(80, (box.xMax - box.xMin) * 0.18)
+  const paddingY = Math.max(120, (box.yMax - box.yMin) * 0.12)
+  return {
+    xMin: box.xMin - paddingX,
+    xMax: box.xMax + paddingX,
+    yMin: box.yMin - paddingY,
+    yMax: box.yMax + paddingY,
+  }
+}
 
 interface CanvasSceneModelSyncOptions {
   activeEditorGlyphId: string | null
@@ -111,6 +136,11 @@ export function useCanvasSceneModelSync({
     sceneControllerRef,
   ])
 
+  const { t } = useTranslation()
+  const cellLabels = useMemo(
+    () => ({ top: t('editor.cellTop'), bottom: t('editor.cellBottom') }),
+    [t]
+  )
   const insight = useGlyphInsight()
   const structureGuide = useMemo(
     () =>
@@ -218,11 +248,22 @@ export function useCanvasSceneModelSync({
       const metrics = fontData?.lineMetricsHorizontalLayout
       const yMin = metrics?.descender?.value ?? -220
       const yMax = metrics?.ascender?.value ?? 900
-      const cursorX = getCursorX(editorTextCursorIndex)
-      sceneController.sceneModel.textCursor = { x: cursorX, yMin, yMax }
+      const columnY = positionedGlyphs[0]?.vertical
+        ? getColumnCursorY(positionedGlyphs, editorTextCursorIndex)
+        : null
+      sceneController.sceneModel.textCursor =
+        columnY === null
+          ? { x: getCursorX(editorTextCursorIndex), yMin, yMax }
+          : undefined
+      sceneController.sceneModel.columnCursor =
+        columnY === null
+          ? undefined
+          : { y: columnY, xMin: 0, xMax: getUnitsPerEm(fontData) }
     } else {
       sceneController.sceneModel.textCursor = undefined
+      sceneController.sceneModel.columnCursor = undefined
     }
+    sceneController.sceneModel.cellLabels = cellLabels
     sceneController.sceneModel.unitsPerEm = fontData?.unitsPerEm
     sceneController.sceneModel.lineMetricsHorizontalLayout =
       fontData?.lineMetricsHorizontalLayout
@@ -259,6 +300,7 @@ export function useCanvasSceneModelSync({
     activeToolId,
     canEdit,
     canvasControllerRef,
+    cellLabels,
     editorTextCursorIndex,
     fontData,
     getCursorX,
@@ -293,6 +335,11 @@ export function useCanvasSceneModelSync({
       )
     const yMin = Math.min(bounds?.yMin ?? fallbackYMin, fallbackYMin)
     const yMax = Math.max(bounds?.yMax ?? fallbackYMax, fallbackYMax)
+    if (positionedGlyph.vertical) {
+      didCenterInitialGlyphRef.current = true
+      controller.fitRect(getColumnStart(positionedGlyph))
+      return
+    }
     const paddingX = Math.max(80, (xMax - xMin) * 0.18)
     const paddingY = Math.max(120, (yMax - yMin) * 0.12)
 

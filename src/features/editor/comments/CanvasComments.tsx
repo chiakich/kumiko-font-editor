@@ -112,7 +112,8 @@ export function CanvasComments({
         <Box
           role="status"
           position="absolute"
-          top="64px"
+          // Clear of the bar of a comparison.
+          top={{ base: '64px', md: '116px' }}
           left="50%"
           transform="translateX(-50%)"
           px={3}

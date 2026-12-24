@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { isOnEditPoint } from '@/features/editor/canvas/utils/isOnEditPoint'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import {
   commentDraftKey,
@@ -15,37 +16,10 @@ import {
   type Point,
 } from '@/features/editor/comments/commentPlaces'
 import type { SceneController } from '@/features/editor/tools'
-import { getTransformHandleAtPoint } from '@/features/editor/tools/PointerTool/transform'
 import { useStableCallback } from '@/hooks/useStableCallback'
-import {
-  findStrokeOfPoint,
-  findStrokeTarget,
-  getEditableStrokes,
-  getOnlySelectedStroke,
-} from '@/lib/strokes/shownStrokes'
-import { isOnTurnKnob } from '@/sceneView/turnKnob'
 import { useStore } from '@/store'
 
-// How near a point keeps a press from opening the pin over it.
-const POINT_MARGIN = 10
-
-const isOnPoint = (controller: SceneController, point: Point) => {
-  const strokes = getEditableStrokes(controller.sceneModel)
-  const selected = getOnlySelectedStroke(strokes, controller.selection)
-  const { magnification } = controller.canvasController
-  const reach = POINT_MARGIN / magnification
-  const target =
-    selected && findStrokeTarget(selected.stroke, point, reach, magnification)
-  if (target?.kind === 'point') return true
-  const hit = controller.hitTestAtPoint(point, POINT_MARGIN)
-  return (
-    (hit.type === 'point' || hit.type === 'handle') &&
-    // All of a stroke answers as if it were a point.
-    !findStrokeOfPoint(strokes, hit.pointIndex)
-  )
-}
-
-const isReadingTool = (toolId: ToolId) =>
+export const isReadingTool = (toolId: ToolId) =>
   toolId === 'pointer' || toolId === 'hand'
 
 interface UseCanvasCommentsOptions {
@@ -138,20 +112,7 @@ export const useCanvasComments = ({
     )
     if (!pin || activeToolId === 'hand' || !canAdd) return pin ?? null
     const local = toGlyphPoint(point, view)
-    return isOnPoint(controller, local) ||
-      isOnTurnKnob(
-        controller.sceneModel,
-        controller.canvasController,
-        local,
-        isTouch
-      ) ||
-      getTransformHandleAtPoint(
-        local,
-        controller.sceneModel.selectionTransformBounds,
-        controller.canvasController.magnification
-      )
-      ? null
-      : pin
+    return isOnEditPoint(controller, local, isTouch) ? null : pin
   }
 
   const addAt = (point: Point) => {

@@ -5,6 +5,7 @@ import {
   glyphSelector,
 } from '@/sceneView/SceneView'
 import type { Point, PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
+import { getLocalViewBox } from '@/sceneView/localViewBox'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import {
   hasLocks,
@@ -134,7 +135,8 @@ registerVisualizationLayerDefinition({
       (model.activeToolIdentifier !== 'text' && !positionedGlyph.isEditing) ||
       !positionedGlyph.isEmpty ||
       !positionedGlyph.displayCharacter ||
-      (positionedGlyph.isEditing && (model.referencePath || model.tracingImage))
+      (positionedGlyph.isEditing &&
+        (model.referencePath || model.tracingImage || model.comparedGlyph))
     ) {
       return
     }
@@ -601,7 +603,11 @@ registerVisualizationLayerDefinition({
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (model.activeToolIdentifier !== 'text' || !model.textCursor) {
+    const { textCursor, columnCursor } = model
+    if (
+      model.activeToolIdentifier !== 'text' ||
+      (!textCursor && !columnCursor)
+    ) {
       return
     }
 
@@ -611,12 +617,17 @@ registerVisualizationLayerDefinition({
       canvasController,
       parameters.strokeWidth as number
     )
+    if (columnCursor) {
+      const { y, xMin, xMax } = columnCursor
+      strokeLine(context, xMin, y, xMax, y)
+    }
+    if (!textCursor) return
     strokeLine(
       context,
-      model.textCursor.x,
-      model.textCursor.yMin,
-      model.textCursor.x,
-      model.textCursor.yMax
+      textCursor.x,
+      textCursor.yMin,
+      textCursor.x,
+      textCursor.yMax
     )
   },
 })
@@ -979,7 +990,10 @@ registerVisualizationLayerDefinition({
       screenArray(canvasController, parameters.lineDash as number[])
     )
 
-    const { xMin, yMin, xMax, yMax } = controller.getViewBox()
+    const { xMin, yMin, xMax, yMax } = getLocalViewBox(
+      controller,
+      positionedGlyph
+    )
 
     strokeLine(context, pt.x, yMin, pt.x, yMax)
     strokeLine(context, xMin, pt.y, xMax, pt.y)

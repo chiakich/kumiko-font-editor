@@ -56,6 +56,8 @@ import { useReferenceFontRestoration } from '@/features/editor/canvas/workspace/
 import { useCanvasLongPress } from '@/features/editor/canvas/hooks/useCanvasLongPress'
 import { CanvasComments } from '@/features/editor/comments/CanvasComments'
 import { useCanvasComments } from '@/features/editor/comments/useCanvasComments'
+import { CanvasOutlineMarks } from '@/features/editor/outlineMarks/CanvasOutlineMarks'
+import { useCanvasOutlineMarks } from '@/features/editor/outlineMarks/useCanvasOutlineMarks'
 import { useCanvasGuidelines } from '@/features/editor/canvas/hooks/useCanvasGuidelines'
 import { CanvasTracingImage } from '@/features/editor/tracingImage/CanvasTracingImage'
 import {
@@ -63,12 +65,21 @@ import {
   moveTracingImage,
 } from '@/features/editor/tracingImage/tracingImageStore'
 import { useCanvasTracingImage } from '@/features/editor/tracingImage/useCanvasTracingImage'
+import { CompareBar } from '@/features/editor/compare/CompareBar'
+import { useComparison } from '@/features/editor/compare/useComparison'
 import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphOverview'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
+import { ColumnStrip } from '@/features/editor/vertical/ColumnStrip'
+import {
+  useColumnViewport,
+  useLineGlyphIds,
+} from '@/features/editor/vertical/useColumn'
+import { openInColumn } from '@/features/editor/vertical/writingDirection'
+import { useIsSetInColumns } from '@/lib/preferences/writingDirection'
 import type { GlyphData } from '@/domain'
 
 export function CanvasWorkspace() {
@@ -162,6 +173,8 @@ export function CanvasWorkspace() {
   const referenceFontOpacity = useStore((state) => state.referenceFontOpacity)
   const projectId = useStore((state) => state.projectId)
   const hydrateGlyphGeometry = useStore((state) => state.hydrateGlyphGeometry)
+  const isInColumn = useIsSetInColumns(projectId)
+  const lineGlyphIds = useLineGlyphIds(fontData, editorGlyphIds, isInColumn)
   const setReferenceFontName = useStore((state) => state.setReferenceFontName)
   const setReferenceFontVisible = useStore(
     (state) => state.setReferenceFontVisible
@@ -312,6 +325,7 @@ export function CanvasWorkspace() {
         selectedLayerId,
         layerGeometryCache,
         showGuidelines,
+        isInColumn,
       }),
     [
       activeMasterId,
@@ -320,6 +334,7 @@ export function CanvasWorkspace() {
       editorActiveGlyphIndex,
       editorGlyphIds,
       fontData,
+      isInColumn,
       layerGeometryCache,
       outlinePreview,
       selectedLayerId,
@@ -343,6 +358,7 @@ export function CanvasWorkspace() {
     handleTextInputCompositionEnd,
     handleTextInputCompositionStart,
     handleTextInputCompositionUpdate,
+    handleTextInputKeyDown,
     handleTextInputSelect,
     textInputValue,
   } = useCanvasTextInput({
@@ -354,12 +370,24 @@ export function CanvasWorkspace() {
     editorTextCursorIndex,
     fontData,
     inputRef: hiddenTextInputRef,
+    isInColumn,
     positionedGlyphs,
     setEditorActiveGlyphIndex,
     setEditorTextCursorIndex,
     setEditorTextState,
     viewport,
   })
+
+  const openGlyphAt = useCallback(
+    (index: number, shownGlyphId: string) => {
+      if (isInColumn) {
+        openInColumn(index, shownGlyphId)
+      } else {
+        setEditorActiveGlyphIndex(index)
+      }
+    },
+    [isInColumn, setEditorActiveGlyphIndex]
+  )
 
   const positionedGlyph = useMemo(
     () =>
@@ -547,12 +575,12 @@ export function CanvasWorkspace() {
   })
 
   useEffect(() => {
-    if (!projectId || editorGlyphIds.length === 0) {
+    if (!projectId || lineGlyphIds.length === 0) {
       return
     }
 
     const currentGlyphs = useStore.getState().fontData?.glyphs ?? {}
-    const missingGlyphIds = [...new Set(editorGlyphIds)]
+    const missingGlyphIds = [...new Set(lineGlyphIds)]
       .filter((glyphId) => {
         const glyph = currentGlyphs[glyphId]
         return glyph && !isGlyphGeometryLoaded(glyph)
@@ -583,8 +611,18 @@ export function CanvasWorkspace() {
         hydrateGlyphGeometry(loadedGlyphs, { geometryOnly: true })
       }
     })
-  }, [editorGlyphIds, hydrateGlyphGeometry, projectId])
+  }, [hydrateGlyphGeometry, lineGlyphIds, projectId])
 
+  useColumnViewport({
+    fontData,
+    canvasControllerRef,
+    isInColumn,
+    activeIndex: editorActiveGlyphIndex,
+    activeGlyphId: activeEditorGlyphId,
+    cursorIndex: activeToolId === 'text' ? editorTextCursorIndex : null,
+    positionedGlyph,
+    positionedGlyphs,
+  })
   const { settleTool } = useCanvasTracingImage({
     projectId,
     glyphId: activeEditorGlyphId,
@@ -606,6 +644,17 @@ export function CanvasWorkspace() {
     settleTool,
   })
   const { handlePress: pressComment, handleClick: clickComment } = comments
+  const outlineMarks = useCanvasOutlineMarks({
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    canvasRef,
+    canvasSize,
+    comments,
+    origin: positionedGlyph,
+    sceneControllerRef,
+    viewport,
+  })
+  const { handlePress: pressMark, handleClick: clickMark } = outlineMarks
   useCanvasLongPress({
     canvasRef,
     isEnabled: activeToolId === 'pointer' || activeToolId === 'hand',
@@ -618,6 +667,7 @@ export function CanvasWorkspace() {
     sceneControllerRef,
   })
   useStrokeWorkspace(activeEditorGlyphId, activeToolId, sceneControllerRef)
+  const comparison = useComparison(activeEditorGlyphId, sceneControllerRef)
   const { handleLockKey } = useContourLocking({
     glyph: activeEditorGlyph,
     toolId: activeToolId,
@@ -659,7 +709,8 @@ export function CanvasWorkspace() {
     referenceFontColor,
     referenceFontName,
     referenceFontOpacity,
-    referenceFontVisible,
+    // Two characters of two fonts at once cannot be told apart.
+    referenceFontVisible: referenceFontVisible && !comparison.isShown,
     sceneControllerRef,
     selectedNodeIds,
     visibleBackdropLayerIds,
@@ -674,6 +725,7 @@ export function CanvasWorkspace() {
 
     const handlePointerDown = (event: PointerEvent) => {
       pressComment(event)
+      pressMark(event)
       pressPointRef.current = {
         x: event.pageX,
         y: event.pageY,
@@ -692,7 +744,7 @@ export function CanvasWorkspace() {
       ) {
         return
       }
-      if (clickComment(event)) {
+      if (clickComment(event) || clickMark()) {
         return
       }
       const localPoint = controller.localPoint({
@@ -707,9 +759,11 @@ export function CanvasWorkspace() {
       if (activeToolId === 'text') {
         event.preventDefault()
         event.stopPropagation()
-        const midpoint = (hit.xMin + hit.xMax) / 2
-        const cursorIndex =
-          localPoint.x < midpoint ? hit.glyphIndex : hit.glyphCursorEndIndex
+        const isBefore =
+          'yMin' in hit
+            ? localPoint.y > (hit.yMin + hit.yMax) / 2
+            : localPoint.x < (hit.xMin + hit.xMax) / 2
+        const cursorIndex = isBefore ? hit.glyphIndex : hit.glyphCursorEndIndex
         setEditorActiveGlyphIndex(
           Math.max(0, Math.min(cursorIndex - 1, editorGlyphIds.length - 1))
         )
@@ -723,7 +777,7 @@ export function CanvasWorkspace() {
       if (hit.glyphId !== activeEditorGlyphId) {
         event.preventDefault()
         event.stopPropagation()
-        setEditorActiveGlyphIndex(hit.glyphIndex)
+        openGlyphAt(hit.glyphIndex, hit.glyphId)
       }
     }
 
@@ -740,7 +794,7 @@ export function CanvasWorkspace() {
       event.preventDefault()
       event.stopPropagation()
       if (hit.glyphId !== activeEditorGlyphId) {
-        setEditorActiveGlyphIndex(hit.glyphIndex)
+        openGlyphAt(hit.glyphIndex, hit.glyphId)
       }
       if (activeToolId === 'text') {
         handleToolSelect('pointer')
@@ -759,9 +813,12 @@ export function CanvasWorkspace() {
     activeEditorGlyphId,
     activeToolId,
     clickComment,
+    clickMark,
     editorGlyphIds.length,
     handleToolSelect,
+    openGlyphAt,
     pressComment,
+    pressMark,
     resolveGlyphFrameAtPoint,
     setEditorActiveGlyphIndex,
     setEditorTextCursorIndex,
@@ -884,6 +941,7 @@ export function CanvasWorkspace() {
         onCompositionEnd={handleTextInputCompositionEnd}
         onCompositionStart={handleTextInputCompositionStart}
         onCompositionUpdate={handleTextInputCompositionUpdate}
+        onKeyDown={handleTextInputKeyDown}
         onSelect={handleTextInputSelect}
       />
 
@@ -947,7 +1005,16 @@ export function CanvasWorkspace() {
         onSelectTool={handleToolSelect}
         onUndo={handleUndo}
       />
+      <ColumnStrip
+        toolId={activeToolId}
+        glyphId={activeEditorGlyphId}
+        glyphIndex={editorActiveGlyphIndex}
+        isInColumn={isInColumn}
+        hasSelection={selectedNodeIds.length > 0}
+      />
+      <CompareBar editedGlyphId={activeEditorGlyphId} comparison={comparison} />
       <CanvasTracingImage glyphId={activeEditorGlyphId} />
+      <CanvasOutlineMarks {...outlineMarks} />
       <CanvasComments {...comments} />
     </Box>
   )

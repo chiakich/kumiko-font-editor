@@ -4,6 +4,7 @@ import {
   isControlInput,
   shouldIgnoreGlobalShortcut,
 } from '@/features/common/keyboardShortcutTargets'
+import { stepComparison } from '@/features/editor/compare/compareStore'
 import { getNextPenTool } from '@/features/editor/strokes/penMode'
 import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
 import { getLockedPathIds } from '@/features/editor/locks/contourLocks'
@@ -325,9 +326,11 @@ export function useCanvasKeyboardShortcuts({
       }
       if (
         isCommentInFrontRef?.current &&
-        (event.key === 'Backspace' || event.key === 'Delete')
+        !isCommand &&
+        EDITING_KEYS.has(event.key)
       ) {
-        event.preventDefault()
+        // The arrows may still scroll it.
+        if (!(event.key in NUDGES)) event.preventDefault()
         return
       }
       // The hand tool hides the nodes these keys would change.
@@ -406,6 +409,9 @@ export function useCanvasKeyboardShortcuts({
         selectToolByKey(event, 'hand')
       } else if (event.key === 't' || event.key === 'T') {
         selectToolByKey(event, 'text')
+      } else if (event.key === 'c' || event.key === 'C') {
+        event.preventDefault()
+        stepComparison(event.shiftKey ? -1 : 1)
       } else if (selectedNodeIds.length > 0 && event.key in NUDGES) {
         event.preventDefault()
         event.stopPropagation()

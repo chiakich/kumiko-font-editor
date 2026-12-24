@@ -46,6 +46,22 @@ export const getMetricSnapTargets = (
   model: Pick<SceneModel, 'glyph' | 'lineMetricsHorizontalLayout'>
 ): SnapTargets => {
   const width = model.glyph?.glyph.xAdvance ?? 0
+  const vertical = model.glyph?.vertical
+  if (vertical) {
+    const { top, height } = vertical
+    return {
+      x: [0, Math.round(width / 2), width].map((value) => ({
+        value,
+        from: top - height,
+        to: top,
+      })),
+      y: [top, Math.round(top - height / 2), top - height].map((value) => ({
+        value,
+        from: 0,
+        to: width,
+      })),
+    }
+  }
   const heights = [
     0,
     ...Object.values(model.lineMetricsHorizontalLayout ?? {}).map(
