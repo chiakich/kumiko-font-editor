@@ -929,7 +929,6 @@
     "selected": "已選",
     "selection": {
       "transform": "變形",
-      "rotate": "旋轉",
       "badge": "Selection",
       "selectedGlyphs": "已選取 {{count}} 個字符",
       "description": "對這組字進行檢查，或一起放進字符編輯器。",

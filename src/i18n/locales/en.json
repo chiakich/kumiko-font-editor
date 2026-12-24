@@ -935,7 +935,6 @@
     "selected": "Selected",
     "selection": {
       "transform": "Transform",
-      "rotate": "Rotate",
       "badge": "Selection",
       "selectedGlyphs": "{{count}} glyph(s) selected",
       "description": "Check this group of glyphs or place them in the glyph editor together.",
