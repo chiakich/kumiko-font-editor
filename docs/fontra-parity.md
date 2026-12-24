@@ -68,9 +68,9 @@ fontra 的原生 `.fontra` 格式目前不支援。是否實作取決於目標�
 
 編輯工具同理：fontra 的工具以 `views-editor/src/edit-tools-*.js` 實作，Kumiko 為 `features/editor/tools/`。行為（拖拉語意、量測數學）可參照移植，但 UI 接線（toolbar、快捷鍵、圖層註冊）為 Kumiko 自有。已對照實作的工具如下表；量測 / 幾何數學抽為 `src/font/` 下的純函式，與 fontra 的 hit-tester 行為對齊但非逐行移植。
 
-| fontra 來源                                  | Kumiko 對應                                                                  | 備註                                                                                   |
-| -------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `views-editor/src/edit-tools-power-ruler.js` | `features/editor/tools/PowerRulerTool.ts` + `sceneView/layers/powerRuler.ts` | 量測數學見 `src/font/powerRuler.ts`（純函式、單元測試）；以 sidebearing 線量字寬與邊距 |
+| fontra 來源                                  | Kumiko 對應                                                                  | 備註                                                                                |
+| -------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `views-editor/src/edit-tools-power-ruler.js` | `features/editor/measure/MeasureTool.ts` + `sceneView/layers/measurement.ts` | 改成指著就量粗細和間隔，見 [量粗細和間隔](measure-strokes.md)；只保留拖曳畫線的用法 |
 
 ## Baseline 版本
 

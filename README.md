@@ -46,8 +46,9 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 
 ### Drawing and type design
 
-- **Drawing tools**: pen, brush, knife, shapes and measuring, plus boolean operations and outline offset. Works on phones and tablets too.
+- **Drawing tools**: pen, brush, knife and shapes, plus boolean operations and outline offset. Works on phones and tablets too.
 - **Pen pressure**: the brush gets wider and thinner with an Apple Pencil, a Wacom or another pressure pen, and simulates it for a mouse or a finger. The outline has few points, so it is easy to edit.
+- **Measure strokes and gaps**: hold `M` and point at a stroke to see how thick it is and how thick strokes usually are in this font, or at white for the width of the gap. Compare the two numbers; only gross mistakes are marked, and not all of them.
 - **Trace a drawing**: drop, paste or photograph a sheet and tap a character on it. The paper is removed and the ink is placed where the glyph goes. Pictures stay in your browser.
 - **Move whole strokes**: select a whole contour, then press anywhere inside it and drag. Hold Alt to drag a copy, which your other masters get too. Hold Alt with a marquee to take every contour it touches, or pick a part such as 氵 in the right-click menu. Turn it with the handle above the selection; turning again and again does not wear the shape down.
 - **Edit only this**: lock the other contours, so you no longer catch or drag the part that is already right. One click unlocks them all.
@@ -55,6 +56,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Even spacing**: select three or more strokes and make the white between them equal in one step. A dragged stroke also snaps to where the white on both sides is the same.
 - **Vertical text**: edit in a column with vertical metrics, kerning and vertical forms, and centre a character or drag its place in the column.
 - **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font.
+- **Weight of a part**: when a part taken from another character looks too heavy or too light, match it to your font in one click, or type the weight of its upright and level strokes. The strokes stay where they are.
 - **Several masters and variable fonts**: edit axes and masters, and preview any position between them. Adding or deleting a point changes all masters, and masters that no longer match can be repaired.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.
 - **OpenType features**: edit rules and glyph classes in a workspace of its own, with a live preview shaped by HarfBuzz. `.fea` files can be added there, and `.fea` text is edited in the font settings.

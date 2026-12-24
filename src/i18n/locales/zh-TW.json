@@ -120,6 +120,12 @@
       "noNeighbours": "字型裡還沒有其他畫好的字，畫好後會出現在旁邊。"
     },
     "pointerHint": "選取整個輪廓後，按在裡面就能拖走，按住 Alt 會拖出一份複本；從其他地方按住 Alt 框選，碰到的輪廓都會整個選取。拖曳選取框旁的圓形把手可以旋轉，按住 Shift 每 15° 一格。拖曳時按住 Shift 鎖定方向或等比縮放，按住 Ctrl 暫停吸附；Alt+Delete 刪除節點時不補形狀",
+    "rulerHint": "指著筆畫看粗細，指著空白看間隔；拖曳可以拉出一條線來量。按住 M 臨時使用，放開就回到原來的工具",
+    "measureLevel": "橫 {{size}}",
+    "measureUpright": "直 {{size}}",
+    "measureUsual": "{{size}} · 常見 {{usual}}",
+    "measureThick": "{{size}} · 常見 {{usual}}，偏粗",
+    "measureThin": "{{size}} · 常見 {{usual}}，偏細",
     "addAnchor": "新增錨點",
     "addThisPairToEditor": "Add this pair to editor",
     "addToEditor": "加入編輯器",
@@ -355,6 +361,30 @@
     "strokeNotPut": "{{masters}} 有筆畫沒有放進去，因為那裡已經有一般輪廓",
     "strokeToMastersHint": "在其他主板加上同樣的筆畫，粗細依各主板的字調整；已經放過的會更新",
     "strokeSelectedHint": "選取的是筆畫。在畫布上拖曳中心線的點來改形狀，粗細在畫布下方調整。",
+    "partWeight": "筆畫粗細",
+    "partWeightSlanted": "粗細",
+    "partWeightUnknown": "量不出這裡的筆畫粗細",
+    "partWeightMatch": {
+      "font": "配合字型",
+      "character": "配合這個字"
+    },
+    "partWeightHint": {
+      "font": "調成字型裡筆畫差不多密的字的粗細，筆畫的位置不變",
+      "character": "調成這個字其他筆畫的粗細，筆畫的位置不變"
+    },
+    "partWeightClose": {
+      "font": "和字型差不多粗",
+      "character": "和其他筆畫差不多粗"
+    },
+    "partWeightIssue": {
+      "noRoom": "這個粗細會讓筆畫糊在一起或破掉，沒有套用",
+      "uneven": "這些筆畫的粗細變化太大，調了會變形，沒有套用",
+      "distorted": "調到這個粗細會讓線條或轉角變形，沒有套用",
+      "tooLarge": "節點太多，請少選一些筆畫",
+      "limited": "再調下去筆畫會變形，先調到這裡",
+      "tight": "有些筆畫靠得很近或碰在一起，請檢查一下",
+      "loose": "有些筆畫的接點變得很細或斷開了，請檢查一下"
+    },
     "keepStrokeWeight": "保持筆畫粗細",
     "keepStrokeWeightHint": "縮放整個輪廓時，只改變筆畫之間的空間，粗細不變。拖曳畫布上的選取框，或在右側面板調整寬、高與縮放時都適用。",
     "keepStrokeWeightPartial": "選取整個輪廓才有作用，現在是一般縮放",
