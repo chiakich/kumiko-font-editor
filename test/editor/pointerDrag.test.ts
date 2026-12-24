@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VarPackedPath } from '@/font/VarPackedPath'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { Point, SceneModel } from '@/sceneView/SceneView'
@@ -86,6 +86,7 @@ const open = (points: Point[], magnification = 1) => {
 }
 
 interface Keys {
+  pointerType?: string
   id?: string
   altKey?: boolean
   ctrlKey?: boolean
@@ -141,6 +142,26 @@ const select = (...indices: number[]) =>
 
 beforeEach(() => open(BOX))
 afterEach(() => controller.destroy())
+
+it.each([
+  ['mouse', 1, 1],
+  // It could be meant for the thin stroke that the point ends.
+  ['touch', 0, 4],
+])(
+  'takes two taps on a point with a %s',
+  async (pointerType, changes, chosen) => {
+    const onUpdateNodeType = vi.fn()
+    controller.onUpdateNodeType = onUpdateNodeType
+    for (let tap = 0; tap < 2; tap += 1) {
+      send('pointerdown', [206, 202], { pointerType })
+      await settle()
+      send('pointerup', [206, 202], { pointerType })
+      await settle()
+    }
+    expect(onUpdateNodeType).toHaveBeenCalledTimes(changes)
+    expect(controller.selection.size).toBe(chosen)
+  }
+)
 
 describe('dragging nodes', () => {
   it('keeps to one direction while Shift is held', async () => {
