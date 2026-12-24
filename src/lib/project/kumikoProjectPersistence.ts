@@ -5,6 +5,7 @@ import {
   openDatabase,
 } from '@/lib/project/persistence'
 import { readStoredGuidelines } from '@/lib/project/storedGuidelines'
+import { readStoredVerticalMetrics } from '@/lib/project/storedVerticalMetrics'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
 import {
   createKumikoGlyphDigest,
@@ -89,9 +90,6 @@ const putKumikoGlyphRecord = (
   store.put(normalizeKumikoGlyphRecord(record))
 }
 
-const normalizeLoadedGlyphRecord = (record: KumikoGlyphRecord | undefined) =>
-  record ? normalizeKumikoGlyphRecord(record) : undefined
-
 export const saveKumikoProjectRecord = async (record: KumikoProjectRecord) => {
   const database = await openDatabase()
   const transaction = database.transaction(KUMIKO_PROJECTS_STORE, 'readwrite')
@@ -99,12 +97,16 @@ export const saveKumikoProjectRecord = async (record: KumikoProjectRecord) => {
   await transactionDone(transaction)
 }
 
-export const loadKumikoProjectRecord = async (projectId: string) => {
+const getStoredProject = async (projectId: string) => {
   const database = await openDatabase()
   const transaction = database.transaction(KUMIKO_PROJECTS_STORE, 'readonly')
-  const project = (await requestToPromise(
+  return (await requestToPromise(
     transaction.objectStore(KUMIKO_PROJECTS_STORE).get(projectId)
   )) as KumikoProjectRecord | undefined
+}
+
+export const loadKumikoProjectRecord = async (projectId: string) => {
+  const project = await getStoredProject(projectId)
   return (
     project &&
     readStoredGuidelines(project, () =>
@@ -331,14 +333,10 @@ export const saveKumikoGlyphRecordBatch = async (
   await transactionDone(transaction)
 }
 
-export const loadKumikoGlyphRecord = async (key: KumikoGlyphPrimaryKey) => {
-  const database = await openDatabase()
-  const transaction = database.transaction(KUMIKO_GLYPHS_STORE, 'readonly')
-  const record = (await requestToPromise(
-    transaction.objectStore(KUMIKO_GLYPHS_STORE).get(key)
-  )) as KumikoGlyphRecord | undefined
-  return normalizeLoadedGlyphRecord(record)
-}
+export const loadKumikoGlyphRecord = async (
+  key: KumikoGlyphPrimaryKey
+): Promise<KumikoGlyphRecord | undefined> =>
+  (await loadKumikoGlyphRecords([key]))[0]
 
 export const loadKumikoGlyphRecords = async (keys: KumikoGlyphPrimaryKey[]) => {
   if (keys.length === 0) {
@@ -358,9 +356,13 @@ export const loadKumikoGlyphRecords = async (keys: KumikoGlyphPrimaryKey[]) => {
     )
   )
   await done
-  return records
-    .filter((record): record is KumikoGlyphRecord => Boolean(record))
-    .map(normalizeKumikoGlyphRecord)
+  const [[projectId]] = keys
+  return readStoredVerticalMetrics(
+    records
+      .filter((record): record is KumikoGlyphRecord => Boolean(record))
+      .map(normalizeKumikoGlyphRecord),
+    () => getStoredProject(projectId)
+  )
 }
 
 const patchGlyphMetadataInStore = async (

@@ -25,6 +25,12 @@ import {
   getTextKerningValue,
 } from '@/features/editor/canvas/workspace/layout/textKerning'
 import { shapeGlyphRuns } from '@/features/editor/canvas/workspace/layout/textShaping'
+import {
+  ColumnPen,
+  getColumnFrameAtPoint,
+  listColumnRuns,
+} from '@/features/editor/vertical/column'
+import { getComponentsExtent } from '@/font/inkExtent'
 
 export interface LayerGeometryCacheEntry {
   glyphId: string
@@ -47,6 +53,7 @@ interface BuildPositionedGlyphsOptions {
   layerGeometryCache: Map<string, LayerGeometryCacheEntry>
   outlinePreview?: OutlinePreview | null
   showGuidelines?: boolean
+  isInColumn?: boolean
 }
 
 interface ResolvedLayer {
@@ -123,6 +130,7 @@ const resolveGlyphLayerForLocation = (
       axes: fontData.axes,
       sources: fontData.sources,
       location: editLocation,
+      fontLines: fontData,
     })
     if (!result.layer) {
       return result.baseLayer
@@ -237,6 +245,7 @@ export const buildPositionedGlyphs = ({
   layerGeometryCache,
   outlinePreview = null,
   showGuidelines = true,
+  isInColumn = false,
 }: BuildPositionedGlyphsOptions): PositionedGlyph[] => {
   if (!fontData) {
     layerGeometryCache.clear()
@@ -244,8 +253,15 @@ export const buildPositionedGlyphs = ({
   }
   pruneStaleLayerGeometryCache(fontData, layerGeometryCache)
 
-  const glyphRuns =
-    activeToolId === 'text'
+  const glyphRuns: Array<
+    ReturnType<typeof shapeGlyphRuns>[number] & { kernedGlyphId?: string }
+  > = isInColumn
+    ? listColumnRuns(
+        fontData,
+        editorGlyphIds,
+        activeToolId === 'text' ? null : editorActiveGlyphIndex
+      )
+    : activeToolId === 'text'
       ? shapeGlyphRuns(fontData, editorGlyphIds)
       : editorGlyphIds.map((glyphId, index) => ({
           glyphId,
@@ -254,6 +270,7 @@ export const buildPositionedGlyphs = ({
           sourceLength: 1,
         }))
 
+  const column = isInColumn ? new ColumnPen(fontData) : null
   let cursorX = 0
   let previousGlyphId: string | null = null
   let previousAdvanceEndX = 0
@@ -286,10 +303,11 @@ export const buildPositionedGlyphs = ({
       const kerningWithPrevious = getTextKerningValue(
         fontData,
         previousGlyphId,
-        glyph.id,
-        kerningMasterId
+        run.kernedGlyphId ?? glyph.id,
+        kerningMasterId,
+        column ? 'vertical' : 'horizontal'
       )
-      cursorX += kerningWithPrevious
+      if (!column) cursorX += kerningWithPrevious
 
       const cacheKey = resolvedLayer.cacheKey
       const cachedGeometry = layerGeometryCache.get(cacheKey)
@@ -370,6 +388,21 @@ export const buildPositionedGlyphs = ({
         editorActiveGlyphIndex < run.sourceStartIndex + run.sourceLength
       const isEditing =
         !resolvedLayer.isInterpolated && activeToolId !== 'text' && isAtCursor
+      const place = column?.place(activeLayer, kerningWithPrevious)
+      if (place && isAtCursor) {
+        place.vertical.componentsExtent = getComponentsExtent(
+          activeLayer,
+          (glyphId) =>
+            resolveGlyphLayerForLocation(
+              fontData,
+              glyphId,
+              selectedLayerId,
+              editLocation,
+              activeMasterId,
+              false
+            )?.layer
+        )
+      }
       const guidelineSource = isEditing
         ? findGuidelineSource(fontData, activeLayer, kerningMasterId)
         : null
@@ -379,7 +412,7 @@ export const buildPositionedGlyphs = ({
           xAdvance: activeLayer.metrics.width,
           metrics: activeLayer.metrics,
           inkBounds: getGlyphInkBounds(activeLayer),
-          kerningWithPrevious,
+          kerningWithPrevious: column ? 0 : kerningWithPrevious,
           previousAdvanceEndX,
           components,
           guidelines: showGuidelines
@@ -391,8 +424,8 @@ export const buildPositionedGlyphs = ({
         glyphId: glyph.id,
         layerId: activeLayer.id,
         displayCharacter: getGlyphUnicodeChar(glyph) ?? glyph.name ?? glyph.id,
-        x: cursorX,
-        y: 0,
+        x: place?.x ?? cursorX,
+        y: place?.y ?? 0,
         pointRefs: resolvedLayer.isInterpolated ? [] : pointRefs,
         strokes: isEditing ? listShownStrokes(activeLayer.paths) : undefined,
         sourceGlyphIds: run.sourceGlyphIds,
@@ -401,8 +434,9 @@ export const buildPositionedGlyphs = ({
         isEditing,
         isSelected: isAtCursor,
         isEmpty: activeLayer.paths.length === 0,
+        ...(place && { vertical: place.vertical }),
       }
-      previousGlyphId = glyph.id
+      previousGlyphId = run.kernedGlyphId ?? glyph.id
       previousAdvanceEndX = cursorX + activeLayer.metrics.width
       cursorX = previousAdvanceEndX
       return positionedGlyph
@@ -418,6 +452,9 @@ export const getGlyphFrameAtPoint = (
   const metrics = fontData?.lineMetricsHorizontalLayout
   const yMin = metrics?.descender?.value ?? -220
   const yMax = metrics?.ascender?.value ?? 900
+  if (positionedGlyphs[0]?.vertical) {
+    return getColumnFrameAtPoint(point, positionedGlyphs)
+  }
 
   for (let index = positionedGlyphs.length - 1; index >= 0; index -= 1) {
     const positionedGlyph = positionedGlyphs[index]
