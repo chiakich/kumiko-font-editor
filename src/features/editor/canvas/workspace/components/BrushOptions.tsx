@@ -1,6 +1,16 @@
 import { Button, Flex, HStack } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import type { StrokeCut } from '@/domain'
+import {
+  ABOVE_TOOLBAR,
+  TOOLBAR_CENTER,
+} from '@/features/editor/windows/freeArea'
+import {
+  ONE_ROW,
+  SCROLLING_ROW,
+  TOUCH_BAR,
+} from '@/features/editor/windows/touchSizes'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
 import { getBrushWeight } from '@/features/editor/strokes/drawing'
@@ -66,19 +76,19 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
       className="dark"
       colorPalette="gray"
       position="absolute"
-      left="50%"
-      bottom="74px"
+      left={TOOLBAR_CENTER}
+      bottom={ABOVE_TOOLBAR}
+      css={{ ...ROUND_CONTROLS, ...TOUCH_BAR, ...SCROLLING_ROW }}
       transform="translateX(-50%)"
       w="max-content"
+      {...ONE_ROW}
       maxW="calc(100% - 8px)"
-      wrap="wrap"
       align="center"
-      justify="center"
       columnGap={{ base: 2, md: 3 }}
       rowGap={1}
       px={2}
       py={1}
-      borderRadius="sm"
+      borderRadius={BAR_RADIUS}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"

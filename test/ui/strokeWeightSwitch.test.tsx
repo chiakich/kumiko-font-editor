@@ -7,6 +7,7 @@ vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 import { activeLayer, type PathData, type PathNode } from '@/domain'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
+import { toggleRow } from '@/features/editor/windows/windowStore'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import { toaster } from '@/components/ui/toaster'
 import { measureStemWidths } from '@/lib/components/partScaling/stems'
@@ -48,15 +49,18 @@ const useGlyph = () => useStore((state) => state.fontData!.glyphs['口']!)
 
 function Card() {
   return (
-    <TransformCard
-      glyph={useGlyph()}
-      selectedNodeIds={useStore((state) => state.selectedNodeIds)}
-      onMoveSelection={(updates) =>
-        useStore.getState().updateNodePositions('口', updates)
-      }
-      onPathOperation={() => undefined}
-      onOutlineOffset={() => undefined}
-    />
+    <>
+      <CanvasOptions />
+      <TransformCard
+        glyph={useGlyph()}
+        selectedNodeIds={useStore((state) => state.selectedNodeIds)}
+        onMoveSelection={(updates) =>
+          useStore.getState().updateNodePositions('口', updates)
+        }
+        onPathOperation={() => undefined}
+        onOutlineOffset={() => undefined}
+      />
+    </>
   )
 }
 
@@ -107,12 +111,14 @@ afterEach(() => {
   useStore.getState().closeProjectState()
 })
 
-describe('the panel', () => {
+describe('the numbers of the selection', () => {
+  beforeEach(() => toggleRow('turn', true))
+
   it('scales plainly until the switch is on, in one undo step', async () => {
     const user = userEvent.setup()
     renderWithProviders(<Card />)
     select(WHOLE)
-    const enlarge = screen.getByRole('button', { name: 'Scale up X' })
+    const enlarge = screen.getByRole('button', { name: '放寬' })
 
     await user.click(enlarge)
     expect(measureStemWidths(pathsNow())!.x).toBe(66)
@@ -183,11 +189,11 @@ describe('the panel', () => {
       )
 
     // The box of the points is 300 by 200, and its middle is at 150, 100.
-    press('X')
+    press('左右')
     expectMoved((x, y) => [300 - x, y])
-    press('Rotate 90 degrees')
+    press('順時針轉 90 度')
     expectMoved((x, y) => [150 + (y - 100), 100 - (x - 150)])
-    press('Skew X positive')
+    press('往右傾斜')
     expectMoved((x, y) => [x + Math.tan(Math.PI / 18) * (y - 100), y])
     const left = screen.getAllByDisplayValue('0')[0]!
     fireEvent.focus(left)
@@ -217,7 +223,7 @@ describe('the panel', () => {
     renderWithProviders(<Card />)
     select(['outer:n0', 'outer:n1'])
     expect(screen.getByRole('status')).toHaveTextContent('選取整個輪廓才有作用')
-    await user.click(screen.getByRole('button', { name: 'Scale up X' }))
+    await user.click(screen.getByRole('button', { name: '放寬' }))
     expect(pathsNow()[0]!.nodes.map(({ x }) => x)).toEqual([75, 625, 600, 100])
   })
 

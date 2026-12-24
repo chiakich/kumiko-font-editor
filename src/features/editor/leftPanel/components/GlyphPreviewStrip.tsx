@@ -91,14 +91,7 @@ export function GlyphPreviewStrip({
   const { t } = useTranslation()
 
   return (
-    <Box
-      bg="muted"
-      borderRadius="sm"
-      p="5px"
-      flex="1 0 88px"
-      minH="88px"
-      overflow="hidden"
-    >
+    <Box bg="muted" borderRadius="sm" p="5px" h="118px" overflow="hidden">
       {resultGlyphs.length > 0 ? (
         <VirtuosoGrid
           style={{ height: '100%', width: '100%' }}

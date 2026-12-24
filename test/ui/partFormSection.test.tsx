@@ -27,6 +27,7 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
 
 import type { GlyphData, PathData } from '@/domain'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
+import { rememberPlacedPart } from '@/features/editor/leftPanel/utils/placedParts'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -279,4 +280,29 @@ it('does not touch a glyph that changed after it was compared', () => {
   ])
   expect(changed).toEqual([])
   expect(useStore.getState().dirtyGlyphIds).toEqual([])
+})
+
+it('says why nothing can be put into an interpolated view', async () => {
+  useStore.getState().setDesignspaceScrubbing(true)
+  renderWithProviders(<Section />)
+  expect(await screen.findByText(/這是內插出來的樣子/)).toBeVisible()
+  act(() => useStore.getState().setDesignspaceScrubbing(false))
+  expect(await screen.findByRole('button', { name: /亻/ })).toBeVisible()
+})
+
+it('offers a part beside one that was put in too wide', async () => {
+  act(() =>
+    useStore
+      .getState()
+      .replacePaths('休', ['ren', 'mu'], [rect('wide', 60, -40, 910, 805)])
+  )
+  rememberPlacedPart(
+    ['p', '休', 'm'],
+    { x1: 58, y1: 14, x2: 182, y2: 185 },
+    { form: '木', pathIds: pathsOfTarget().map(({ id }) => id) }
+  )
+  renderWithProviders(<Section />)
+  expect(
+    await screen.findByRole('button', { name: '放進來' })
+  ).toBeInTheDocument()
 })

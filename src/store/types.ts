@@ -77,6 +77,8 @@ export interface ViewportState {
 }
 
 export type WorkspaceView = 'overview' | 'editor' | 'features'
+// A page of the editor that another screen can ask for.
+export type EditorPage = 'features' | 'kerning'
 export type OverviewGroupByState = 'none' | 'script' | 'block'
 export interface OverviewSearchOptionsState {
   fields: OverviewSearchField[]
@@ -282,8 +284,8 @@ export interface GlobalState {
   masterEdit: MasterEdit | null
   workspaceView: WorkspaceView
   // One-shot request from other screens (e.g. the feature workspace) to open
-  // a specific editor right-panel tab; the panel consumes and clears it.
-  editorRightPanelTabRequest: number | null
+  // a place in the window at the right of the editor, which clears it.
+  editorPageRequest: EditorPage | null
   // Last feature-workspace UI state so leaving and returning does not reset
   // the preview text, direction, or open view. Session-only.
   featureWorkspaceSnapshot: {
@@ -330,7 +332,7 @@ export interface GlobalState {
     activeGlyphIndex?: number
   ) => void
   setWorkspaceView: (view: WorkspaceView) => void
-  requestEditorRightPanelTab: (index: number | null) => void
+  requestEditorPage: (page: EditorPage | null) => void
   requestFeatureWorkspace: (
     request: GlobalState['featureWorkspaceRequest']
   ) => void

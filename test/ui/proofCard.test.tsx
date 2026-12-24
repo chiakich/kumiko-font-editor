@@ -171,8 +171,6 @@ const user = () =>
   userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
 const renderOpen = async () => {
   const view = renderWithProviders(<ProofCard />)
-  const title = screen.getByRole('button', { name: /試排/ })
-  if (title.getAttribute('aria-expanded') === 'false') fireEvent.click(title)
   await settle()
   // What an effect starts within act has its timers after it.
   await settle()
@@ -201,15 +199,9 @@ const TEN = Array.from('語天地玄黃宇宙洪荒日').map((character, index) 
   glyph(character, { m: layer('m', 100 + index) })
 )
 
-it('shows the glyph among eight others, and one line while closed', async () => {
+it('shows the glyph among eight others, at several sizes', async () => {
   load(TEN)
-  renderWithProviders(<ProofCard />)
-  await settle()
-  expect(document.querySelector('[data-proof-block]')).toBeNull()
-  expect(shown('[data-proof-line=medium]')).toContain(outline(100))
-
-  fireEvent.click(screen.getByRole('button', { name: /試排/ }))
-  await settle()
+  await renderOpen()
   expect(block()).toHaveLength(9)
   expect(block()[4]).toBe(outline(100))
   expect(new Set(block()).size).toBe(9)

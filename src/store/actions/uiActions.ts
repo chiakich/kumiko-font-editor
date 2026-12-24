@@ -4,7 +4,7 @@
  */
 import type { StateCreator } from 'zustand'
 import type { PathData } from '@/domain'
-import type { GlobalState, PreviewMetrics } from '@/store/types'
+import type { EditorPage, GlobalState, PreviewMetrics } from '@/store/types'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import {
   clampEditorActiveGlyphIndex,
@@ -338,9 +338,9 @@ export const buildUiActions = (set: ImmerSet) => ({
       markUiStateDirty(state)
     }),
 
-  requestEditorRightPanelTab: (index: number | null) =>
+  requestEditorPage: (page: EditorPage | null) =>
     set((state) => {
-      state.editorRightPanelTabRequest = index
+      state.editorPageRequest = page
     }),
 
   // Deep link into the feature workspace: switches the workspace view and

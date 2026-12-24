@@ -21,6 +21,8 @@ const actions = {
   onSelectTool: vi.fn(),
   onSwitchTool: vi.fn(),
   onUndo: vi.fn(),
+  onFit: vi.fn(),
+  onZoom: vi.fn(),
   setSelectedNodeIds: vi.fn(),
   setSelectedSegment: vi.fn(),
   updateNodePositions: vi.fn(),
@@ -222,6 +224,18 @@ it('does nothing behind a dialog that lost the focus', () => {
 it('lets the text tool type a space', () => {
   render(<Canvas toolId="text" />)
   expect(press(' ', query('textarea'))).toBe(true)
+})
+
+it('zooms by key, but not in the middle of typing', () => {
+  const { rerender } = render(<Canvas toolId="text" />)
+  const field = query('textarea')
+  for (const key of ['+', '-', '0']) expect(press(key, field)).toBe(true)
+  expect(actions.onZoom).not.toHaveBeenCalled()
+  expect(actions.onFit).not.toHaveBeenCalled()
+  rerender(<Canvas />)
+  for (const key of ['+', '-', '0']) press(key)
+  expect(actions.onZoom).toHaveBeenCalledTimes(2)
+  expect(actions.onFit).toHaveBeenCalledOnce()
 })
 
 it('moves selected nodes by one unit, or ten with Shift', () => {

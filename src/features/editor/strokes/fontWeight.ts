@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { activeLayer, getActiveLayer, type FontData } from '@/domain'
+import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import { measureStemWidths } from '@/lib/components/partScaling/stems'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
@@ -34,6 +35,20 @@ export const loadSampledGlyphs = async (
   // Kept out of the store, where it would count as a change of the font.
   const glyphs = await loadProjectGlyphGeometryClosure(projectId, glyphIds)
   return glyphs.filter(({ id }) => sampled.has(id))
+}
+
+// With all that their components draw, and with changes that are not saved yet.
+export const loadShownGlyphs = async (
+  projectId: string,
+  known: FontData['glyphs'],
+  glyphIds: string[]
+): Promise<FontData['glyphs']> => {
+  const loaded = await loadProjectGlyphGeometryClosure(projectId, glyphIds)
+  return Object.fromEntries(
+    [...loaded, ...Object.values(known).filter(isGlyphGeometryLoaded)].map(
+      (glyph) => [glyph.id, glyph]
+    )
+  )
 }
 
 const measureFont = async (projectId: string, fontData: FontData) => {

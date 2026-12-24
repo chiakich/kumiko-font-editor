@@ -304,7 +304,11 @@ export class PointerTool extends BaseTool {
       eventStream.done()
       const selectionBase = this.doubleClickSelectionBase
       if (
-        this.strokeEditing.handleDoublePress(point, selectionBase?.selection)
+        this.strokeEditing.handleDoublePress(
+          point,
+          selectionBase?.selection,
+          this.pointerType === 'touch'
+        )
       ) {
         return
       }
@@ -323,7 +327,7 @@ export class PointerTool extends BaseTool {
         altKey: initialEvent.altKey,
         transformHandle,
       }
-      this.handleDoubleClick(hit)
+      this.handleDoubleClick(this.preferContour(point, hit))
       this.dragState = createInitialPointerDragState()
       this.doubleClickSelectionBase = undefined
       return
@@ -775,10 +779,22 @@ export class PointerTool extends BaseTool {
     )
   }
 
+  // What is right below a finger comes before the points around it.
+  private preferContour(point: Point, hit: HitTestResult) {
+    if (this.pointerType !== 'touch' || this.isStroke(hit)) return hit
+    const closer = this.sceneController.hitTestAtPoint(
+      point,
+      this.sceneController.mouseClickMargin / 2
+    )
+    return closer.type === 'empty' ? hit : closer
+  }
+
   private handleDoubleClick(hit: HitTestResult) {
     if (this.isStroke(hit)) return
     if (
       (hit.type === 'point' || hit.type === 'handle') &&
+      // A finger cannot tell a point from the thin stroke that it ends.
+      this.pointerType !== 'touch' &&
       this.sceneModel.glyph?.glyph.path
     ) {
       const idx = hit.pointIndex
@@ -803,7 +819,7 @@ export class PointerTool extends BaseTool {
       return
     }
 
-    if (hit.type === 'line-segment' || hit.type === 'curve-segment') {
+    if (hit.type !== 'contour-interior' && hit.type !== 'empty') {
       this.sceneController.setSelectedPathHit(undefined)
       this.sceneController.setSelection(
         this.applySelectionMode(

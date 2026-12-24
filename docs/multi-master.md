@@ -121,7 +121,7 @@ overview 與 editor 共用同一個 master 切換器元件，差別只在擺放�
 擺放位置：
 
 - **Overview**：放在字符總覽標題列右邊（`OverviewContent.tsx` 的 title + Add Glyph `HStack` 內，title 右側）。
-- **Editor**：浮動於 canvas 上方（既有 `CanvasWorkspaceOverlay` 工具列在底部置中；master 切換器置於頂部，與工具列分離）。
+- **Editor**：後來不另設切換器，直接用右側「這個字 → 圖層」（見 M3）。
 
 ### Master 名稱是自訂的
 
@@ -172,13 +172,13 @@ master 名稱無固定字串（Glyphs 的 `customName`、designspace 的 source 
 ### M3 — Master 切換 UI（已完成）
 
 - Overview：標題右側單一截斷式下拉（`MasterSwitcher`，名稱 + location）。
-- Editor：不另設按鈕；右側 layer 面板的 master 列即切換（`selectLayer` 路由：source → `setActiveMasterId`，backup → `setSelectedLayerId`）。
+- Editor：不另設按鈕；「這個字 → 圖層」的 master 列即切換（`selectLayer` 路由：source → `setActiveMasterId`，backup → `setSelectedLayerId`）。
 - `setActiveMasterId` 收斂 `selectedLayerId` + 同步 glyph activeLayerId + 設 editLocation；載入時初始化 activeMasterId。
 
 ### M4 — 匯出與 Master / sparse layer 管理（已完成）
 
 - 匯出走 canonical project records：`buildKumikoUfoExportManifest` 依 source 產生 `.ufo`，並用 `serializeDesignspace` 產生 `.designspace`，zip worker 分批寫出 GLIF。
-- sparse layer 建立：layer 面板列出缺漏的 master，`createGlyphMasterLayer` 自作用中 layer 複製建立。
+- sparse layer 建立：「圖層」列出缺漏的 master，`createGlyphMasterLayer` 自作用中 layer 複製建立。
 - master 新增 / 刪除 / 改名：沿用 `FontSourcesTab`；`updateFontSettings` 在 source 刪除/改名時同步清理/更新每字 layer 與 active 參照。
 
 ### 之後

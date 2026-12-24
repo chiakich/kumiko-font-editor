@@ -1,15 +1,8 @@
-import {
-  Badge,
-  Box,
-  Button,
-  Heading,
-  HStack,
-  Stack,
-  Text,
-} from '@chakra-ui/react'
+import { Badge, Button, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { toaster } from '@/components/ui/toaster'
 import type { GlyphData } from '@/domain'
+import { Section } from '@/features/common/section/Section'
 import type { InterpolationDiagnostics } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import {
   describeCompatibilityIssue,
@@ -76,23 +69,16 @@ export function InterpolationDiagnosticsCard({
   }
 
   return (
-    <Box
-      p={4}
-      bg="card"
-      border="1px solid"
-      borderColor={isBlocking ? 'red.300' : 'orange.300'}
-      borderRadius="sm"
-    >
-      <HStack justify="space-between" gap={2} mb={3} align="center">
-        <Heading size="sm" color="foreground">
-          {t('editor.interpolationDiagnostics')}
-        </Heading>
+    <Section
+      title={t('editor.interpolationDiagnostics')}
+      aside={
         <Badge colorPalette={isBlocking ? 'red' : 'orange'} fontSize="2xs">
           {isBlocking
             ? t('editor.interpolationBlocking')
             : t('editor.interpolationWarning')}
         </Badge>
-      </HStack>
+      }
+    >
       <Stack gap={2} fontSize="xs" color="foreground">
         {diagnostics?.isFallback ? (
           <Text>
@@ -149,6 +135,6 @@ export function InterpolationDiagnosticsCard({
           <Text color="mutedForeground">{t('masters.untilThen')}</Text>
         ) : null}
       </Stack>
-    </Box>
+    </Section>
   )
 }

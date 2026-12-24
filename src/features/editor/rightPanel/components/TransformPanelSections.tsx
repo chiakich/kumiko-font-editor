@@ -1,11 +1,4 @@
-import {
-  Grid,
-  GridItem,
-  HStack,
-  IconButton,
-  Stack,
-  Text,
-} from '@chakra-ui/react'
+import { Grid, GridItem, HStack, IconButton, Text } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Intersect, Cut, Substract, Union } from 'iconoir-react'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
@@ -46,13 +39,13 @@ interface PathOpsControlsProps {
 
 const pathActions: Array<{
   icon: typeof Union
-  label: string
+  label: 'union' | 'subtract' | 'intersect' | 'divide'
   operation: PathBooleanOperation
 }> = [
-  { icon: Union, label: 'Union', operation: 'union' },
-  { icon: Substract, label: 'Subtract', operation: 'subtract' },
-  { icon: Intersect, label: 'Intersect', operation: 'intersect' },
-  { icon: Cut, label: 'Divide', operation: 'divide' },
+  { icon: Union, label: 'union', operation: 'union' },
+  { icon: Substract, label: 'subtract', operation: 'subtract' },
+  { icon: Intersect, label: 'intersect', operation: 'intersect' },
+  { icon: Cut, label: 'divide', operation: 'divide' },
 ]
 
 export function TransformFrameControls({
@@ -98,21 +91,23 @@ function BoundsFields({
   onBlur,
   onStep,
 }: BoundsFieldsProps) {
+  const { t } = useTranslation()
   return (
-    <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={3} flex="1">
+    <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2} flex="1">
       {(
         [
           ['x', 'X'],
           ['y', 'Y'],
-          ['width', 'W'],
-          ['height', 'H'],
+          ['width', t('editor.fieldWidth')],
+          ['height', t('editor.fieldHeight')],
         ] as const
       ).map(([field, label]) => (
         <GridItem key={field}>
-          <Text fontSize="xs" color="mutedForeground" mb={1} fontFamily="mono">
+          <Text fontSize="xs" color="mutedForeground" mb={1}>
             {label}
           </Text>
           <SteppedNumberInput
+            label={label}
             value={focusedField === field ? draftValue : values[field]}
             isDisabled={isDisabled}
             onFocus={() => onFocus(field)}
@@ -134,22 +129,12 @@ export function PathOpsControls({
   const { t } = useTranslation()
 
   return (
-    <Stack gap={2}>
-      <HStack justify="space-between">
-        <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
-          {t('editor.pathOps')}
-        </Text>
-        <Text fontSize="10px" color="mutedForeground" fontFamily="mono">
-          {canApply
-            ? `${selectedClosedPathIds.length} paths`
-            : 'select 2 closed paths'}
-        </Text>
-      </HStack>
+    <>
       <Grid templateColumns="repeat(4, minmax(0, 1fr))" gap={2}>
         {pathActions.map(({ icon: Icon, label, operation }) => (
-          <Tooltip key={label} content={label}>
+          <Tooltip key={label} content={t(`editor.combining.${label}`)}>
             <IconButton
-              aria-label={label}
+              aria-label={t(`editor.combining.${label}`)}
               size="sm"
               variant="outline"
               disabled={!canApply}
@@ -160,6 +145,11 @@ export function PathOpsControls({
           </Tooltip>
         ))}
       </Grid>
-    </Stack>
+      {canApply ? null : (
+        <Text mt={2} fontSize="xs" color="mutedForeground">
+          {t('editor.combineHint')}
+        </Text>
+      )}
+    </>
   )
 }

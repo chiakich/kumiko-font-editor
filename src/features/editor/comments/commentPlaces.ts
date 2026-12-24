@@ -48,13 +48,30 @@ export const isInPin = (point: Point, place: Point, isTouch: boolean) => {
   )
 }
 
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 }
+
+// The pin and the size of what the insets leave of the canvas.
+const toFreeArea = (
+  pin: Point,
+  size: { width: number; height: number },
+  { top, right, bottom, left }: typeof NO_INSETS
+) => ({
+  pin: { x: pin.x - left, y: pin.y - top },
+  size: {
+    width: size.width - left - right,
+    height: size.height - top - bottom,
+  },
+})
+
 const clamp = (value: number, least: number, most: number) =>
   Math.max(least, Math.min(value, most))
 
 export const placeCommentBox = (
-  pin: Point,
-  size: { width: number; height: number }
+  canvasPin: Point,
+  canvasSize: { width: number; height: number },
+  insets = NO_INSETS
 ) => {
+  const { pin, size } = toFreeArea(canvasPin, canvasSize, insets)
   const width = Math.min(BOX_WIDTH, size.width - 2 * EDGE)
   const right = pin.x + PIN_SIZE + PIN_GAP
   const left = pin.x - PIN_GAP - width
@@ -70,22 +87,29 @@ export const placeCommentBox = (
       : size.height - pin.y + PIN_SIZE + PIN_GAP
   const offset = clamp(nearEdge, EDGE, size.height / 2 + PIN_SIZE + PIN_GAP)
   return {
-    left: clamp(
-      isRight ? right : isBeside ? left : pin.x - width / 2,
-      EDGE,
-      Math.max(EDGE, size.width - width - EDGE)
-    ),
+    left:
+      insets.left +
+      clamp(
+        isRight ? right : isBeside ? left : pin.x - width / 2,
+        EDGE,
+        Math.max(EDGE, size.width - width - EDGE)
+      ),
     width,
     maxHeight: size.height - offset - EDGE,
-    ...(isUpper ? { top: offset } : { bottom: offset }),
+    ...(isUpper
+      ? { top: insets.top + offset }
+      : { bottom: insets.bottom + offset }),
   }
 }
 
 // How far the view has to move to show a place, with room for the box.
 export const getMoveIntoView = (
-  pin: Point,
-  { width, height }: { width: number; height: number }
+  canvasPin: Point,
+  canvasSize: { width: number; height: number },
+  insets = NO_INSETS
 ): Point => {
+  const { pin, size } = toFreeArea(canvasPin, canvasSize, insets)
+  const { width, height } = size
   const margin = Math.min(64, width / 4, height / 4)
   const isInView =
     pin.x >= margin &&

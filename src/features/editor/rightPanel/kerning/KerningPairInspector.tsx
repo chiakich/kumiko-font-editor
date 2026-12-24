@@ -232,6 +232,7 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
         <HStack gap={2} align="center">
           <Box flex="1" onKeyDown={handleValueKeyDown}>
             <SteppedNumberInput
+              label={t('editor.kerningValue')}
               value={draftValue ?? String(resolved.value)}
               step={step}
               onChange={setDraftValue}

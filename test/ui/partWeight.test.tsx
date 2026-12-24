@@ -35,13 +35,23 @@ vi.mock(
 )
 
 import { activeLayer, type GlyphData, type PathData } from '@/domain'
+import { toaster } from '@/components/ui/toaster'
 import { stepHistory } from '@/features/common/stepHistory'
 import { setLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { useFontSample } from '@/features/editor/partWeight/fontSample'
-import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
+import { MatchWeightButton } from '@/features/editor/partWeight/MatchWeightButton'
+import { measureWeight } from '@/features/editor/partWeight/partWeightEdit'
+import { PartWeightProvider } from '@/features/editor/partWeight/PartWeightProvider'
+import { PartWeightSection } from '@/features/editor/partWeight/PartWeightSection'
 import { measurePartWeight } from '@/lib/components/partWeight/readWeight'
 import { listPoints, makePath, on } from '@/lib/curves/testOutlines'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
+import { closeOnEscape } from '@/features/editor/windows/opener'
+import { PhoneNav } from '@/features/editor/windows/PhoneBars'
+import {
+  foldDetails,
+  useWindowStore,
+} from '@/features/editor/windows/windowStore'
 import { readStroke, type Stroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -177,9 +187,9 @@ const select = (paths = pathsNow()) =>
 
 function Bar() {
   return (
-    <CanvasResizeOptions
-      glyph={useStore((state) => state.fontData!.glyphs['日']!)}
-    />
+    <PartWeightProvider>
+      <PartWeightSection />
+    </PartWeightProvider>
   )
 }
 
@@ -222,6 +232,22 @@ describe('the fields', () => {
     expect(steps()).toBe(1)
     act(() => stepHistory('undo'))
     expect(pathsNow()).toEqual(before)
+  })
+
+  it('show the other direction as it was', () => {
+    // A slope counts as a level stroke, but the width changes it as well.
+    const tilt = movePoints(({ x, y }) => ({ x, y: y + Math.round(x / 5) }))
+    open({ paths: tilt(sun(60, 40)) })
+    renderWithProviders(<Bar />)
+    select()
+    const shown = level().value
+    for (const value of ['50', '71', '40']) {
+      upright().focus()
+      type(upright(), value)
+      expect(level().value).toBe(shown)
+      fireEvent.keyDown(upright(), { key: 'Enter' })
+      expect([upright().value, level().value]).toEqual([value, shown])
+    }
   })
 
   it('come back to the very same points, one after the other', () => {
@@ -306,6 +332,30 @@ describe('the fields', () => {
     expect(preview()).toBeNull()
   })
 
+  it('refuse a number that is too small for a stroke once it is set', () => {
+    renderWithProviders(<Bar />)
+    select()
+    const before = pathsNow()
+    for (const number of ['1', '0', '-3']) {
+      upright().focus()
+      type(upright(), '70')
+      type(upright(), number)
+      // It could be the start of a longer one.
+      expect(screen.queryByText(/thinner than 2|最細是 2/)).toBeNull()
+      expect(preview()).toBeNull()
+      fireEvent.keyDown(upright(), { key: 'Enter' })
+      expect(upright().value).toBe('60')
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /thinner than 2|最細是 2/
+      )
+      type(upright(), '70')
+      expect(screen.queryByText(/thinner than 2|最細是 2/)).toBeNull()
+      fireEvent.keyDown(upright(), { key: 'Escape' })
+    }
+    expect(pathsNow()).toBe(before)
+    expect(steps()).toBe(0)
+  })
+
   it('never set an earlier number when the next one fails', () => {
     renderWithProviders(<Bar />)
     select()
@@ -356,6 +406,39 @@ describe('the fields', () => {
   it('take the holes along when only the outside is selected', () => {
     renderWithProviders(<Bar />)
     select(pathsNow().slice(0, 1))
+    expect(upright().value).toBe('60')
+  })
+
+  it('go up and down with a tap, each time as one step', () => {
+    renderWithProviders(<Bar />)
+    select()
+    const press = (name: string, shiftKey = false) =>
+      fireEvent.click(screen.getByRole('button', { name }), { shiftKey })
+    press('直畫粗細 – 加粗')
+    press('直畫粗細 – 加粗', true)
+    press('橫畫粗細 – 變細')
+    expect(weightNow()).toEqual([71, 39])
+    expect(steps()).toBe(3)
+    // From what is typed, as one change.
+    upright().focus()
+    type(upright(), '80')
+    press('直畫粗細 – 變細')
+    expect([upright().value, ...weightNow()]).toEqual(['79', 79, 39])
+    expect(steps()).toBe(4)
+  })
+
+  it('keep Escape from the sheet that they are in', () => {
+    const close = vi.fn()
+    renderWithProviders(
+      <div onKeyDown={closeOnEscape('details', close)}>
+        <Bar />
+      </div>
+    )
+    select()
+    upright().focus()
+    type(upright(), '80')
+    fireEvent.keyDown(upright(), { key: 'Escape' })
+    expect(close).not.toHaveBeenCalled()
     expect(upright().value).toBe('60')
   })
 
@@ -412,6 +495,60 @@ describe('the button', () => {
     await settleSample()
     expect(upright().value).toBe('60')
     expect(queryMatch()).toBeNull()
+  })
+
+  it('counts changes that are not saved yet, and measures only those', async () => {
+    renderWithProviders(<Bar />)
+    const redraw = (id: string, weight: number) =>
+      act(() =>
+        useStore.setState((state) => {
+          activeLayer(state.fontData!.glyphs[id]!).paths = sun(weight, 50)
+        })
+      )
+    redraw('一', 90)
+    select()
+    await settleSample()
+    const sampled = () =>
+      Object.fromEntries(
+        sampleNow()!.regular!.map(({ glyphId, weight }) => [glyphId, weight.x])
+      )
+    expect(sampled()).toMatchObject({ 一: 90, 二: 80 })
+    loadGeometry.mockClear()
+    act(() => useStore.getState().setSelectedNodeIds([]))
+    redraw('二', 95)
+    select()
+    await waitFor(() => expect(sampled()).toMatchObject({ 一: 90, 二: 95 }))
+    expect(loadGeometry.mock.calls.map(([, ids]) => ids)).toEqual([['二']])
+  })
+
+  it('counts what components draw, in the font and in the character', async () => {
+    const compose = (id: string, x = 0) =>
+      useStore.setState((state) => {
+        const layer = activeLayer(state.fontData!.glyphs[id]!)
+        if (id !== '日') layer.paths = []
+        layer.componentRefs = [
+          {
+            id: `c${id}`,
+            glyphId: '五',
+            x,
+            y: 0,
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+          },
+        ]
+      })
+    open({ paths: sun(56, 36) })
+    act(() => [...'一二三四'].forEach((id) => compose(id)))
+    renderWithProviders(<Bar />)
+    select()
+    await settleSample()
+    expect(sampleNow()!.regular).toHaveLength(6)
+    expect(await findMatch()).toHaveTextContent(/配合字型.*80/)
+    // With a component far away it is more open than any of them, so only that
+    // is left to compare with.
+    act(() => compose('日', 3000))
+    expect(queryMatch()).toHaveTextContent(/配合這個字.*80/)
   })
 
   it('does not count the character itself', async () => {
@@ -543,6 +680,87 @@ describe('the button', () => {
       expect(path.nodes).toHaveLength(after[index]!.nodes.length)
     })
     expect(steps()).toBe(1)
+  })
+})
+
+it('measures a part once, wherever it is moved to', () => {
+  const paths = sun(60, 40)
+  const moved = movePoints(({ x, y }) => ({ x: x + 7, y: y - 3 }))(paths)
+  expect(measureWeight(moved)).toBe(measureWeight(paths))
+  expect(measureWeight(sun(61, 40))).not.toBe(measureWeight(paths))
+})
+
+describe('the button in the bar', () => {
+  const both = (
+    <PartWeightProvider>
+      <MatchWeightButton />
+      <PartWeightSection />
+    </PartWeightProvider>
+  )
+  const findBoth = () =>
+    screen.findAllByRole('button', { name: /配合/ }, { timeout: 5000 })
+
+  it('shares its change with the fields', async () => {
+    renderWithProviders(both)
+    select()
+    fireEvent.click((await findBoth())[0]!)
+    expect([upright().value, level().value]).toEqual(['80', '50'])
+    upright().focus()
+    type(upright(), '60')
+    fireEvent.keyDown(upright(), { key: 'Enter' })
+    expect(weightNow()).toEqual([60, 50])
+    expect(steps()).toBe(2)
+  })
+
+  it('tells how far it went where the fields are folded away', async () => {
+    const create = vi.spyOn(toaster, 'create').mockReturnValue('id')
+    const narrowBy = (by: number) =>
+      movePoints(({ x, y }) => ({ x: x > 300 ? x - by : x, y }))
+    const match = async () => {
+      open(
+        { paths: narrowBy(220)(sun(60, 40)), shape: narrowBy(170) },
+        [92, 50]
+      )
+      renderWithProviders(both)
+      select()
+      fireEvent.click((await findBoth())[0]!)
+      cleanup()
+    }
+    act(() => {
+      useWindowStore.setState({ tab: 'selection' })
+      foldDetails(false)
+    })
+    await match()
+    expect(create).not.toHaveBeenCalled()
+    act(() => foldDetails(true))
+    await match()
+    expect(create.mock.calls[0]![0].title).toMatch(/先調到/)
+    create.mockRestore()
+  })
+
+  it('leaves a phone its row, which names the sheet instead', async () => {
+    const isWide = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList
+    )
+    renderWithProviders(
+      <PartWeightProvider>
+        <MatchWeightButton />
+        <PhoneNav />
+      </PartWeightProvider>
+    )
+    expect(screen.getByRole('button', { name: '調整' })).toBeVisible()
+    select()
+    expect(
+      await screen.findByRole('button', { name: '調整 太細' })
+    ).toBeVisible()
+    expect(queryMatch()).toBeNull()
+    isWide.mockRestore()
   })
 })
 

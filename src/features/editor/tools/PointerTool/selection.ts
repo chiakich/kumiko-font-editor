@@ -67,17 +67,22 @@ export const getSegmentEndpointSelection = (
   ])
 }
 
+interface Contours {
+  contourInfo?: Array<{ endPoint: number; isClosed?: boolean }>
+}
+
 export const getContourSelection = (
-  hit: Extract<HitTestResult, { type: 'line-segment' | 'curve-segment' }>,
-  path:
-    | {
-        contourInfo?: Array<{ endPoint: number; isClosed?: boolean }>
-      }
-    | undefined
+  hit: Exclude<HitTestResult, { type: 'contour-interior' | 'empty' }>,
+  path: Contours | undefined
 ) => {
-  const contourIndex = hit.pathHit.segment.contourIndex
+  const contourIndex =
+    'pathHit' in hit
+      ? hit.pathHit.segment.contourIndex
+      : path?.contourInfo?.findIndex(
+          ({ endPoint }) => hit.pointIndex <= endPoint
+        )
   if (contourIndex === undefined || !path?.contourInfo?.[contourIndex]) {
-    return getSegmentEndpointSelection(hit)
+    return 'pathHit' in hit ? getSegmentEndpointSelection(hit) : hit.selection
   }
 
   const startPoint =

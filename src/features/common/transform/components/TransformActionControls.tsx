@@ -78,17 +78,21 @@ export function TransformActionRow({
     <Box>
       {headerRight ? (
         <HStack justify="space-between" mb={1}>
-          <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
+          <Text fontSize="xs" color="mutedForeground">
             {label}
           </Text>
           {headerRight}
         </HStack>
       ) : (
-        <Text fontSize="xs" color="mutedForeground" mb={1} fontFamily="mono">
+        <Text fontSize="xs" color="mutedForeground" mb={1}>
           {label}
         </Text>
       )}
-      <Grid templateColumns="32px 88px 32px" gap={1} justifyContent="center">
+      <Grid
+        templateColumns="min-content 88px min-content"
+        gap={1}
+        justifyContent="center"
+      >
         <Tooltip content={leftLabel}>
           <IconButton
             aria-label={leftLabel}
@@ -102,6 +106,7 @@ export function TransformActionRow({
           </IconButton>
         </Tooltip>
         <ActionValueInput
+          label={label}
           value={value}
           unit={unit}
           isDisabled={isDisabled}
@@ -151,8 +156,8 @@ export function ScaleActionGroup({
           label={t('editor.scaleX')}
           value={scaleX}
           isDisabled={isDisabled}
-          leftLabel="Scale down X"
-          rightLabel="Scale up X"
+          leftLabel={t('editor.scaleDownX')}
+          rightLabel={t('editor.scaleUpX')}
           onChange={onScaleXChange}
           onStep={onScaleXStep}
           onLeft={onScaleXDown}
@@ -162,27 +167,18 @@ export function ScaleActionGroup({
           label={t('editor.scaleY')}
           value={scaleY}
           isDisabled={isScaleYDisabled}
-          leftLabel="Scale down Y"
-          rightLabel="Scale up Y"
+          leftLabel={t('editor.scaleDownY')}
+          rightLabel={t('editor.scaleUpY')}
           onChange={onScaleYChange}
           onStep={onScaleYStep}
           onLeft={onScaleYDown}
           onRight={onScaleYUp}
         />
       </Stack>
-      <Tooltip
-        content={
-          isScaleLocked
-            ? 'Unlock proportional scale'
-            : 'Lock proportional scale'
-        }
-      >
+      <Tooltip content={t('editor.lockProportions')}>
         <IconButton
-          aria-label={
-            isScaleLocked
-              ? 'Unlock proportional scale'
-              : 'Lock proportional scale'
-          }
+          aria-label={t('editor.lockProportions')}
+          aria-pressed={isScaleLocked}
           position="absolute"
           right="0"
           top="50%"
@@ -212,10 +208,14 @@ function ScaleActionLine({
 }: ScaleActionLineProps) {
   return (
     <Box>
-      <Text fontSize="xs" color="mutedForeground" mb={1} fontFamily="mono">
+      <Text fontSize="xs" color="mutedForeground" mb={1}>
         {label}
       </Text>
-      <Grid templateColumns="32px 88px 32px" gap={1} justifyContent="center">
+      <Grid
+        templateColumns="min-content 88px min-content"
+        gap={1}
+        justifyContent="center"
+      >
         <Tooltip content={leftLabel}>
           <IconButton
             aria-label={leftLabel}
@@ -229,6 +229,7 @@ function ScaleActionLine({
           </IconButton>
         </Tooltip>
         <ActionValueInput
+          label={label}
           value={value}
           unit="%"
           isDisabled={isDisabled}
@@ -253,12 +254,14 @@ function ScaleActionLine({
 }
 
 function ActionValueInput({
+  label,
   value,
   unit,
   isDisabled,
   onChange,
   onStep,
 }: {
+  label: string
   value: string
   unit: string
   isDisabled: boolean
@@ -276,6 +279,7 @@ function ActionValueInput({
       <Input
         size="sm"
         type="text"
+        aria-label={label}
         inputMode="decimal"
         textAlign="center"
         pr="42px"
@@ -300,6 +304,7 @@ function ActionValueInput({
         {unit}
       </Text>
       <Box
+        data-stepper=""
         position="absolute"
         top="1px"
         right="1px"

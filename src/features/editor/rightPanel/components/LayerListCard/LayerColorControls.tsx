@@ -11,6 +11,8 @@ import {
 import { useResolvedColorMode } from '@/lib/preferences/colorMode'
 import type { GlyphLayerData, KumikoColor } from '@/domain'
 
+const COLOR_MENU_WIDTH = 160
+
 export function LayerColorDot({ color }: { color?: KumikoColor | null }) {
   const colorMode = useResolvedColorMode()
 
@@ -131,11 +133,11 @@ export function LayerColorContextMenu({
         borderColor="controlBorder"
         borderRadius="6px"
         boxShadow="0 12px 32px rgba(15, 23, 42, 0.18)"
-        left={`${position.x}px`}
+        left={`min(${position.x}px, 100vw - ${COLOR_MENU_WIDTH + 8}px)`}
         p="10px"
         position="fixed"
-        top={`${position.y}px`}
-        w="160px"
+        top={`min(${position.y}px, 100vh - 120px)`}
+        w={`${COLOR_MENU_WIDTH}px`}
         zIndex="popover"
         onContextMenu={(event) => event.preventDefault()}
         onPointerDown={(event) => event.stopPropagation()}

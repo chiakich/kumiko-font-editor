@@ -1,15 +1,8 @@
-import {
-  Box,
-  Flex,
-  Grid,
-  GridItem,
-  Heading,
-  Input,
-  Text,
-} from '@chakra-ui/react'
+import { Grid, GridItem, Input, Text } from '@chakra-ui/react'
 import { useEffect, useState } from 'react'
 import type { GlyphLayerData, GlyphMetrics } from '@/domain'
 import { useTranslation } from 'react-i18next'
+import { Section } from '@/features/common/section/Section'
 import { VerticalMetricsFields } from '@/features/editor/vertical/VerticalMetricsFields'
 import { WritingDirectionSwitch } from '@/features/editor/vertical/WritingDirectionSwitch'
 import { useIsSetInColumns } from '@/lib/preferences/writingDirection'
@@ -26,6 +19,12 @@ interface MetricsCardProps {
 }
 
 const metricFields: MetricField[] = ['lsb', 'width', 'rsb']
+
+const FIELD_LABELS = {
+  lsb: 'editor.metricLeft',
+  width: 'editor.metricWidth',
+  rsb: 'editor.metricRight',
+} as const
 
 const formatMetrics = (metrics: GlyphMetrics | null | undefined) => ({
   lsb: String(metrics?.lsb ?? 0),
@@ -88,13 +87,7 @@ export function MetricsCard({
   }
 
   return (
-    <Box p={4} bg="card" borderRadius="sm">
-      <Flex align="center" justify="space-between" gap={2} mb={3}>
-        <Heading size="sm" textTransform="uppercase" color="foreground">
-          {t('editor.metrics')}
-        </Heading>
-        <WritingDirectionSwitch />
-      </Flex>
+    <Section title={t('editor.metrics')} aside={<WritingDirectionSwitch />}>
       {isInColumn && layer ? (
         <VerticalMetricsFields
           key={`${glyphId}:${layer.id}`}
@@ -103,18 +96,14 @@ export function MetricsCard({
           isReadOnly={isReadOnly}
         />
       ) : (
-        <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap={3}>
+        <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap={2}>
           {metricFields.map((field) => (
             <GridItem key={field}>
-              <Text
-                fontSize="xs"
-                color="mutedForeground"
-                mb={1}
-                fontFamily="mono"
-              >
-                {field === 'lsb' ? 'LSB' : field === 'rsb' ? 'RSB' : 'Width'}
+              <Text fontSize="xs" color="mutedForeground" mb={1}>
+                {t(FIELD_LABELS[field])}
               </Text>
               <Input
+                aria-label={t(FIELD_LABELS[field])}
                 size="sm"
                 type="number"
                 value={draftMetrics[field]}
@@ -129,6 +118,6 @@ export function MetricsCard({
           ))}
         </Grid>
       )}
-    </Box>
+    </Section>
   )
 }

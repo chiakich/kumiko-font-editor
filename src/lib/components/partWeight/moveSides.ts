@@ -22,8 +22,12 @@ export interface SideMoves {
   growth: Point
   // The same for the ends of strokes.
   endGrowth: Point
-  // How much terminals and corners grow.
-  detailScale: Point
+  // How much thicker upright and level strokes should be, and how much smaller
+  // everything was made for it before.
+  factor: Point
+  pressed: Point
+  // Whether both directions change alike, but for small corrections.
+  isAlike: boolean
   // How much they keep their shape.
   detailWeight: number
   stemSize: number
@@ -232,23 +236,56 @@ const listShaped = (
   return isShaped
 }
 
+// How much terminals and corners grow: as much as the stroke that they end,
+// which is as wide as they are from one side to the other.
+const listDetailScales = (
+  segments: Segment[],
+  isShaped: boolean[],
+  next: number[],
+  { factor, pressed, isAlike }: SideMoves
+): Point[] => {
+  const scaleBy = (by: number) => ({ x: by / pressed.x, y: by / pressed.y })
+  const usual = scaleBy(Math.sqrt(factor.x * factor.y))
+  const scales = segments.map(() => usual)
+  if (isAlike) return scales
+  const isFirst = [...isShaped]
+  next.forEach((after, index) => {
+    if (isShaped[index]) isFirst[after] = false
+  })
+  isFirst.forEach((starts, first) => {
+    if (!starts) return
+    const run = [first]
+    for (let at = next[first]!; isShaped[at]; at = next[at]!) run.push(at)
+    const across = directionOf(
+      segments[first]!.controls[0]!,
+      segments[run.at(-1)!]!.controls.at(-1)!
+    )
+    if (!across) return
+    const scale = scaleBy(blendByDirection(across, factor.x, factor.y))
+    for (const index of run) scales[index] = scale
+  })
+  return scales
+}
+
 const solveJoints = (
   outline: Outline,
   moves: SideMoves,
   right: 1 | -1
 ): Point[] => {
   const { segments } = outline
-  const { shares, stemSize, detailScale } = moves
+  const { shares, stemSize, factor, pressed } = moves
   const next = listFollowers(segments)
   const { columns, count } = findColumns(outline, stemSize)
   const sides = segments.map((segment, index) =>
     readSides(segment, shares[index]!, moves, right)
   )
   // Thicker strokes cover their joints, and a stiff end only gives a tip there.
-  const isThicker = Math.max(detailScale.x, detailScale.y) > 1
+  const isThicker =
+    Math.sqrt(factor.x * factor.y) > Math.min(pressed.x, pressed.y)
   const shaped = isThicker
     ? segments.map(({ isDetail }) => isDetail)
     : listShaped(segments, sides, next, stemSize, right)
+  const scales = listDetailScales(segments, shaped, next, moves)
   const starts = segments.map(({ controls }) => controls[0]!)
   const chords = starts.map((start, index) =>
     minus(starts[next[index]!]!, start)
@@ -302,7 +339,7 @@ const solveJoints = (
       if (shaped[index]) {
         pullShape(
           index,
-          { x: chord.x * detailScale.x, y: chord.y * detailScale.y },
+          { x: chord.x * scales[index]!.x, y: chord.y * scales[index]!.y },
           moves.detailWeight
         )
       }
@@ -329,8 +366,9 @@ const solveJoints = (
     const joints = solve()
     if (round === MAX_ROUNDS) return joints
     const known = kept.size
-    const least = MIN_LEFT * Math.min(1, detailScale.x, detailScale.y)
     chords.forEach((chord, index) => {
+      const scale = scales[index]!
+      const least = MIN_LEFT * Math.min(1, scale.x, scale.y)
       const now = minus(joints[next[index]!]!, joints[index]!)
       const along = dot(now, chord)
       const length = Math.hypot(chord.x, chord.y)

@@ -335,7 +335,10 @@ export function useGlyphReferenceSearch({
 
     setSelectedComponent(component)
     setManualPreviewGlyphId(null)
-    setSearchState(null)
+    setSearchState(
+      (state) =>
+        state && { ...state, activeComponent: component, resultGlyphIds: [] }
+    )
   }
 
   return {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
+import { readEditedOutline } from '@/features/editor/compare/shownOutline'
 import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { useLayerSample } from '@/features/editor/partWeight/fontSample'
 import {
@@ -9,6 +10,7 @@ import {
   keyOfPart,
   listPart,
   measurePart,
+  measureWeight,
   readPart,
   replaceChanged,
   type PartChange,
@@ -17,10 +19,7 @@ import {
 } from '@/features/editor/partWeight/partWeightEdit'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import type { WeightTarget } from '@/lib/components/partWeight/changePartWeight'
-import {
-  measurePartWeight,
-  type PartWeight,
-} from '@/lib/components/partWeight/readWeight'
+import type { PartWeight } from '@/lib/components/partWeight/readWeight'
 import {
   findUsualWeight,
   measureSpacing,
@@ -56,6 +55,20 @@ const readLayerNow = (glyphId: string) => {
   return glyph ? activeLayer(glyph) : null
 }
 
+const listComponentPaths = (glyph: GlyphData | null) => {
+  const state = useStore.getState()
+  if (!glyph || !state.fontData || !activeLayer(glyph)?.componentRefs.length) {
+    return []
+  }
+  const outline = readEditedOutline(state.fontData, glyph, state)
+  return outline?.shapes.slice(1).flat() ?? []
+}
+
+const pickKnown = ({ x, y, has }: PartWeight): WeightTarget => ({
+  ...(has.x ? { x } : {}),
+  ...(has.y ? { y } : {}),
+})
+
 const clearPreview = (preview: OutlinePreview | null | undefined) => {
   const state = useStore.getState()
   if (preview && state.outlinePreview === preview) state.setOutlinePreview(null)
@@ -63,17 +76,25 @@ const clearPreview = (preview: OutlinePreview | null | undefined) => {
 
 // The weight of the selected part. It is shown on the canvas while it changes
 // and becomes one step to undo when it is set.
-export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
+export const usePartWeight = (
+  glyph: GlyphData | null,
+  selectedNodeIds: string[]
+) => {
   const [pending, setPending] = useState<Pending | null>(null)
   const [done, setDone] = useState<Done | null>(null)
-  const layer = activeLayer(glyph)
+  const [matches, setMatches] = useState(0)
+  const glyphId = glyph?.id ?? null
+  const layer = glyph && activeLayer(glyph)
   const lockedPathIds = useLockedPathIds(glyph)
   const now = useMemo(
-    () => readPart(glyph.id, layer, selectedNodeIds, lockedPathIds),
-    [glyph.id, layer, selectedNodeIds, lockedPathIds]
+    () =>
+      glyphId && layer
+        ? readPart(glyphId, layer, selectedNodeIds, lockedPathIds)
+        : null,
+    [glyphId, layer, selectedNodeIds, lockedPathIds]
   )
   const measured = useMemo(() => now && measurePart(now), [now])
-  const sample = useLayerSample(layer, now !== null)
+  const sample = useLayerSample(glyphId, layer, now !== null)
 
   // As long as nothing else changed, the next weight starts from the outline
   // that the last one started from, so that going back gives the same points.
@@ -91,30 +112,34 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
 
   // Undo takes the preview away and nothing else.
   const shown = useStore((state) => state.outlinePreview)
-  const isPending = pending !== null && pending.source === source
+  const isOfPart = pending !== null && pending.source === source
   const active =
-    isPending && (!pending.preview || pending.preview === shown)
-      ? pending
-      : null
+    isOfPart && (!pending.preview || pending.preview === shown) ? pending : null
+
+  const others = useMemo(
+    () => sample?.filter((other) => other.glyphId !== glyphId) ?? [],
+    [glyphId, sample]
+  )
+  const spread = useMemo(() => measureSpread(others), [others])
 
   const offer = useMemo((): PartOffer | null => {
     if (!now || !weight || !sample) return null
-    const spacing = measureSpacing(now.paths)
-    const others = sample.filter(({ glyphId }) => glyphId !== glyph.id)
+    const composed = listComponentPaths(glyph)
+    const spacing = measureSpacing([...now.paths, ...composed])
     const usual = spacing && findUsualWeight(others, spacing)
-    const spread = usual && measureSpread(others)
     if (usual && spread !== null) {
       const offered = offerWeight(weight, usual, 'font', spread)
       return offered && { ...offered, from: 'font' }
     }
     const chosen = new Set(listPart(now).map(({ id }) => id))
-    const rest = measurePartWeight(
-      now.paths.filter(({ id, closed }) => closed && !chosen.has(id))
+    const unchosen = now.paths.filter(({ id }) => !chosen.has(id))
+    const rest = measureWeight(
+      [...unchosen, ...composed].filter(({ closed }) => closed)
     )
     const offered =
       rest?.has.x && rest.has.y ? offerWeight(weight, rest, 'character') : null
     return offered && { ...offered, from: 'character' }
-  }, [glyph.id, now, sample, weight])
+  }, [glyph, now, others, sample, spread, weight])
 
   const cancel = useStableCallback(() => {
     clearPreview(pending?.preview)
@@ -124,12 +149,12 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
   // Another glyph, master or selection ends what was shown.
   const latest = useRef<OutlinePreview | null>(null)
   useEffect(() => {
-    if (!isPending) return
+    if (!isOfPart) return
     return () => {
       clearPreview(latest.current)
       setPending(null)
     }
-  }, [isPending, source])
+  }, [isOfPart, source])
 
   const plan = (
     wanted: WeightTarget,
@@ -140,8 +165,9 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
   ): Pending | null => {
     const from = source && (source === now ? weight : measurePart(source))
     if (!source || !from) return null
-    // The other direction stays as it was last set.
-    const whole = { ...(isDoneHere ? done.target : {}), ...wanted }
+    // The other direction stays as it was last set, or as it was drawn.
+    const known = isDoneHere ? done.target : pickKnown(from)
+    const whole = { ...known, ...wanted }
     const { fontData } = useStore.getState()
     const { target, change } = findChange(source, from, whole, fontData)
     const { glyphId, layerId, paths } = source
@@ -183,24 +209,59 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
     })
   }
 
+  const refuse = useStableCallback(() => {
+    if (!source) return
+    clearPreview(pending?.preview)
+    const change = { changed: null, issue: 'tooThin' as const }
+    setPending({ source, target: {}, change, preview: null })
+  })
+
   // What is on the canvas now.
   const settle = useStableCallback(() => {
     if (active) apply(active)
   })
-  const match = useStableCallback((target: WeightTarget) =>
-    apply(plan(target, approachWeight))
-  )
+  const match = useStableCallback((target: WeightTarget) => {
+    const next = plan(target, approachWeight)
+    setMatches(matches + 1)
+    apply(next)
+    return next?.change.issue ?? null
+  })
 
-  return {
-    now,
-    weight,
-    offer,
-    target: active?.target ?? null,
-    isPending: active?.preview != null,
-    issue: active ? active.change.issue : isDoneHere ? done.issue : null,
-    show,
-    settle,
-    match,
-    cancel,
-  }
+  // Another selection or a match drops what was typed.
+  const key = now && `${matches} ${keyOfPart(now)}`
+  // The weights of strokes alone are in their own bar.
+  const hasFields = now !== null && now.contours.length > 0
+  const target = active?.target ?? null
+  const isPending = active?.preview != null
+  const issue = active ? active.change.issue : isDoneHere ? done.issue : null
+  // Stays the same while the part is only moved, as that has to be fast.
+  const fields = useMemo(
+    () => ({
+      key,
+      hasFields,
+      weight,
+      target,
+      isPending,
+      issue,
+      show,
+      settle,
+      cancel,
+      refuse,
+    }),
+    [
+      cancel,
+      hasFields,
+      isPending,
+      issue,
+      key,
+      refuse,
+      settle,
+      show,
+      target,
+      weight,
+    ]
+  )
+  return { fields, weight, offer, match }
 }
+
+export type WeightFields = ReturnType<typeof usePartWeight>['fields']

@@ -1,14 +1,7 @@
-import {
-  Badge,
-  Box,
-  HStack,
-  Heading,
-  Slider,
-  Text,
-  VStack,
-} from '@chakra-ui/react'
+import { Badge, Box, HStack, Slider, Text, VStack } from '@chakra-ui/react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Section } from '@/features/common/section/Section'
 import {
   isInterpolatedGlyphLocation,
   toDesignAxes,
@@ -53,27 +46,18 @@ export function DesignspaceLocationControl() {
     isInterpolatedGlyphLocation(fontData, selectedGlyph, editLocation)
 
   return (
-    <Box
+    <Section
       minW={0}
-      px={3}
-      py={2}
-      borderRadius="sm"
-      bg="card"
-      border="1px solid"
-      borderColor="transparent"
-      color="foreground"
+      title={t('editor.designspace')}
+      aside={
+        isInstancePreview ? (
+          <Badge colorPalette="cyan" fontSize="2xs">
+            {t('editor.instancePreview')}
+          </Badge>
+        ) : null
+      }
     >
       <VStack gap={2} align="stretch">
-        <HStack justify="space-between" gap={2}>
-          <Heading size="sm" textTransform="uppercase" color="foreground">
-            {t('editor.designspace')}
-          </Heading>
-          {isInstancePreview ? (
-            <Badge colorPalette="cyan" fontSize="2xs">
-              {t('editor.instancePreview')}
-            </Badge>
-          ) : null}
-        </HStack>
         {axisList.map((axis, index) => {
           const sourceMarkers = getAxisSourceMarkers(axis, sources)
           const value = getAxisValue(axis, editLocation)
@@ -187,6 +171,6 @@ export function DesignspaceLocationControl() {
           )
         })}
       </VStack>
-    </Box>
+    </Section>
   )
 }
