@@ -32,13 +32,13 @@ export const PHONE_BAR_HEIGHT = 52
 export const PHONE_NAV_HEIGHT = 64
 export const SHEET_SHARE = 0.44
 const PHONE_TOOLBAR = 72
-// For the bars with the options of a tool.
 // In a narrow window it moves aside for the switches at its left.
 export const TOOLBAR_CENTER = {
   base: '50%',
   lg: 'calc(100% - 399px)',
   xl: '50%',
 }
+// For the bars with the options of a tool.
 export const ABOVE_TOOLBAR = { base: '134px', lg: '76px' }
 
 // What the windows cover now.

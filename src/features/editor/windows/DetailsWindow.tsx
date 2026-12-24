@@ -23,6 +23,9 @@ import {
   useWindowStore,
 } from '@/features/editor/windows/windowStore'
 
+// The zoom buttons stay in sight.
+const ABOVE_ZOOM = `calc(100% - ${2 * WINDOW_TOP}px)`
+
 const TABS = ['selection', 'glyph'] as const
 
 const useTabLabels = () => {
@@ -89,6 +92,7 @@ export function DetailsWindow({
         name="details"
         label={isWide ? t('editor.windows.details') : labels[tab]}
         side="right"
+        maxHeight={ABOVE_ZOOM}
         isShown={isShown}
         onClose={isWide ? undefined : leaveSheets}
       >

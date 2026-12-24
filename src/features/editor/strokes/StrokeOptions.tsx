@@ -8,6 +8,7 @@ import {
   ABOVE_TOOLBAR,
   TOOLBAR_CENTER,
 } from '@/features/editor/windows/freeArea'
+import { TOUCH_BAR } from '@/features/editor/windows/touchSizes'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
 import {
@@ -266,6 +267,7 @@ export function StrokeOptions({
       position="absolute"
       left={TOOLBAR_CENTER}
       bottom={ABOVE_TOOLBAR}
+      css={TOUCH_BAR}
       transform="translateX(-50%)"
       w="max-content"
       maxW="calc(100% - 8px)"

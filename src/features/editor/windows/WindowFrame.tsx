@@ -10,6 +10,7 @@ import {
   WINDOW_WIDTH,
 } from '@/features/editor/windows/freeArea'
 import { closeOnEscape, focusOpener } from '@/features/editor/windows/opener'
+import { TOUCH_SHEET } from '@/features/editor/windows/touchSizes'
 import { useIsWide } from '@/features/editor/windows/windowSize'
 
 const CARD = {
@@ -78,6 +79,7 @@ export function WindowFrame({
             borderBottomWidth: 0,
             boxShadow: 'floating',
           })}
+      css={TOUCH_SHEET}
       onKeyDown={onClose && closeOnEscape(name, onClose)}
     >
       {heading ? (

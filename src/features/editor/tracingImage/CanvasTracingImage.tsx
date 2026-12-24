@@ -5,6 +5,7 @@ import {
   ABOVE_TOOLBAR,
   TOOLBAR_CENTER,
 } from '@/features/editor/windows/freeArea'
+import { TOUCH_BAR } from '@/features/editor/windows/touchSizes'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { findTracingPlaces } from '@/features/editor/tracingImage/tracingPlaces'
 import { TracingImagePicker } from '@/features/editor/tracingImage/TracingImagePicker'
@@ -68,6 +69,7 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
           position="absolute"
           left={TOOLBAR_CENTER}
           bottom={ABOVE_TOOLBAR}
+          css={TOUCH_BAR}
           transform="translateX(-50%)"
           align="center"
           gap={3}

@@ -40,7 +40,7 @@ export function OriginPicker({
       <Text fontSize="xs" color="mutedForeground" mb={1}>
         {t('editor.origin')}
       </Text>
-      <Grid templateColumns="repeat(3, 18px)" gap="3px">
+      <Grid templateColumns="repeat(3, min-content)" gap="3px">
         {(
           [
             ['left', 'top'],

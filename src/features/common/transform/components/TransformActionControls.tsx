@@ -88,7 +88,11 @@ export function TransformActionRow({
           {label}
         </Text>
       )}
-      <Grid templateColumns="32px 88px 32px" gap={1} justifyContent="center">
+      <Grid
+        templateColumns="min-content 88px min-content"
+        gap={1}
+        justifyContent="center"
+      >
         <Tooltip content={leftLabel}>
           <IconButton
             aria-label={leftLabel}
@@ -206,7 +210,11 @@ function ScaleActionLine({
       <Text fontSize="xs" color="mutedForeground" mb={1}>
         {label}
       </Text>
-      <Grid templateColumns="32px 88px 32px" gap={1} justifyContent="center">
+      <Grid
+        templateColumns="min-content 88px min-content"
+        gap={1}
+        justifyContent="center"
+      >
         <Tooltip content={leftLabel}>
           <IconButton
             aria-label={leftLabel}
@@ -291,6 +299,7 @@ function ActionValueInput({
         {unit}
       </Text>
       <Box
+        data-stepper=""
         position="absolute"
         top="1px"
         right="1px"

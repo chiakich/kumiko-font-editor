@@ -50,6 +50,7 @@ export function SteppedNumberInput({
         }}
       />
       <Box
+        data-stepper=""
         position="absolute"
         top="1px"
         right="1px"
