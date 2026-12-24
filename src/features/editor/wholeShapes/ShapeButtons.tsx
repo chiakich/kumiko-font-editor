@@ -1,6 +1,6 @@
-import { Button } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
+import { BarButton } from '@/features/editor/canvas/workspace/components/BarButton'
 import { duplicateSelection } from '@/features/editor/wholeShapes/shapeCommands'
 import { takeTouched } from '@/features/editor/wholeShapes/touchedMarquee'
 
@@ -14,17 +14,9 @@ function ShapeButton({
   onClick: () => void
 }) {
   return (
-    <Button
-      size="xs"
-      h={7}
-      px={2}
-      variant="outline"
-      color="whiteAlpha.900"
-      title={hint}
-      onClick={onClick}
-    >
+    <BarButton title={hint} onClick={onClick}>
       {label}
-    </Button>
+    </BarButton>
   )
 }
 
