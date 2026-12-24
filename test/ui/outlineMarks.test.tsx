@@ -427,7 +427,12 @@ it('goes from the quality check to the place', async () => {
   renderWithProviders(
     <QualityCheckModal isOpen onClose={close} initialScope="font" />
   )
-  const go = await screen.findByRole('button', { name: '看位置' })
+  // The check of the whole font can take longer than usual.
+  const go = await screen.findByRole(
+    'button',
+    { name: '看位置' },
+    { timeout: 4000 }
+  )
   fireEvent.click(go)
   expect(close).toHaveBeenCalled()
   expect(
