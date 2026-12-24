@@ -496,6 +496,15 @@ export interface GlobalState {
   createPath: (glyphId: string, path: PathData) => void
   // Tells the id of the new path, which is selected as well.
   addStroke: (glyphId: string, stroke: Stroke) => string | null
+  // Adds the contours of one stroke of the brush and selects them.
+  addInk: (
+    glyphId: string,
+    outline: (options: {
+      kind: 'cubic' | 'quadratic'
+      isClockwise: boolean
+      unitsPerEm?: number
+    }) => PathNode[][]
+  ) => void
   updateStrokes: (
     glyphId: string,
     updates: Array<{ pathId: string; stroke: Stroke }>

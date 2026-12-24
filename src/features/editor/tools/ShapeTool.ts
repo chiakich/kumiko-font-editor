@@ -60,7 +60,7 @@ export class ShapeTool extends BaseTool {
     }
 
     this.sceneModel.shapePreviewPath = undefined
-    if (!didDrag) {
+    if (!didDrag || eventStream.isCancelled) {
       this.canvasController.requestUpdate()
       return
     }
