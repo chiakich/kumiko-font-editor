@@ -24,13 +24,13 @@ it('is unknown with few characters or few of them that have the stroke', () => {
 it('marks only what is clearly off', () => {
   const usual = { level: 60, upright: 70 }
   const judge = (size: number) => judgeThickness(size, 'level', usual)
-  expect([35, 37, 60, 90].map(judge)).toEqual(['thin', null, null, null])
-  expect(judge(92)).toBe('thick')
+  expect([32, 34, 60, 95].map(judge)).toEqual(['thin', null, null, null])
+  expect(judge(99)).toBe('thick')
   expect(judgeThickness(500, 'level', { ...usual, level: null })).toBeNull()
 })
 
 it('lets a thick level stroke be where level strokes are thin', () => {
   const ming = { level: 25, upright: 80 }
-  expect(judgeThickness(90, 'level', ming)).toBeNull()
-  expect(judgeThickness(110, 'level', ming)).toBe('thick')
+  expect(judgeThickness(110, 'level', ming)).toBeNull()
+  expect(judgeThickness(115, 'level', ming)).toBe('thick')
 })

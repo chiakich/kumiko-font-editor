@@ -34,10 +34,14 @@ const MIN_LENGTH = 0.6
 const REACH = 1
 const REACH_COST = 2
 const ACROSS = Math.cos((8 * Math.PI) / 180)
-const PARALLEL = Math.cos((5 * Math.PI) / 180)
+// A stroke that tapers has no one thickness to compare.
+const PARALLEL = Math.cos((3 * Math.PI) / 180)
 const MIN_WAY_LENGTH = 2
 // The foot of a serif is level too, but has nothing long above it.
 const MIN_SHORT_SIDE = 0.5
+// Across a corner or a joint the ink is only so thick at one place.
+const STEADY = 0.8
+const STEADY_PLACES = [-1, -0.67, -0.33, 0.33, 0.67, 1]
 const INSET = 1
 const REFINEMENTS = 3
 const SCAN_WAYS = 24
@@ -68,13 +72,30 @@ const crossStroke = (ink: Ink, base: Point, first: Point): Chord | null => {
   return chord
 }
 
-const readWay = ({
-  start,
-  end,
-  size,
-  startEdge,
-  endEdge,
-}: Chord): StrokeWay | null => {
+const middleOf = ({ start, end }: Chord): Point => ({
+  x: (start.x + end.x) / 2,
+  y: (start.y + end.y) / 2,
+})
+
+// Whether the ink stays as thick for as long as it is thick.
+const isSteady = (ink: Ink, chord: Chord) => {
+  const middle = middleOf(chord)
+  const way = unit({
+    x: chord.end.x - chord.start.x,
+    y: chord.end.y - chord.start.y,
+  })
+  const isThick = STEADY_PLACES.map((place) => {
+    const base = move(middle, { x: -way.y, y: way.x }, place * chord.size)
+    const other = inkAt(crossInk(ink, base, way), base)
+    return other !== null && other.size >= chord.size * STEADY
+  })
+  return isThick.some(
+    (isHere, index) => isHere && isThick[index + 1] && isThick[index + 2]
+  )
+}
+
+const readWay = (ink: Ink, chord: Chord): StrokeWay | null => {
+  const { start, end, size, startEdge, endEdge } = chord
   const isEven = Math.abs(dot(startEdge.along, endEdge.along)) >= PARALLEL
   const runs = [startEdge.run, endEdge.run]
   if (
@@ -84,8 +105,10 @@ const readWay = ({
   ) {
     return null
   }
-  if (Math.abs(end.y - start.y) >= size * ACROSS) return 'level'
-  return Math.abs(end.x - start.x) >= size * ACROSS ? 'upright' : null
+  const isLevel = Math.abs(end.y - start.y) >= size * ACROSS
+  if (!isLevel && Math.abs(end.x - start.x) < size * ACROSS) return null
+  if (!isSteady(ink, chord)) return null
+  return isLevel ? 'level' : 'upright'
 }
 
 const toThickness = (chord: Chord, way: StrokeWay | null): StrokeThickness => ({
@@ -143,11 +166,6 @@ const findCrossingStroke = (ink: Ink, point: Point): Chord | null => {
   return strokes.sort((a, b) => a.size - b.size)[0] ?? null
 }
 
-const middleOf = ({ start, end }: Chord): Point => ({
-  x: (start.x + end.x) / 2,
-  y: (start.y + end.y) / 2,
-})
-
 const findShortest = (ink: Ink, point: Point, first: Chord): Chord => {
   let shortest = first
   for (let index = 0; index < SCAN_WAYS; index += 1) {
@@ -180,7 +198,7 @@ export const measureThickness = (
   const level = inkAt(crossInk(ink, point, { x: 1, y: 0 }), point)
   if (!level) return null
   const stroke = findStroke(ink, point) ?? findCrossingStroke(ink, point)
-  if (stroke) return toThickness(stroke, readWay(stroke))
+  if (stroke) return toThickness(stroke, readWay(ink, stroke))
   return toThickness(crossBlob(ink, point, level), null)
 }
 

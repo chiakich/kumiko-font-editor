@@ -280,6 +280,23 @@ describe('the line that is drawn', () => {
   })
 })
 
+describe('in a vertical column', () => {
+  it('measures up and down to the cell', async () => {
+    await open([layer('Light', [box('level', 100, 300, 600, 60)])])
+    model.glyph!.vertical = {
+      top: 880,
+      height: 1000,
+      unitsPerEm: 1000,
+      kerningWithPrevious: 0,
+    }
+    expect(await pointAt(300, 600)).toBe('↕ 520')
+    await send('pointerdown', 300, 700)
+    await send('pointermove', 300, 500)
+    expect(labels()).toEqual(['520', '60', '420'])
+    await send('pointerup', 300, 500)
+  })
+})
+
 describe('a finger', () => {
   it('moves the measurement, which stays when it is lifted', async () => {
     await open([layer('Light', strokes(60, 80))])

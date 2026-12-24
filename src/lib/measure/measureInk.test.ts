@@ -142,6 +142,26 @@ describe('the thickness of a stroke', () => {
     })
   })
 
+  it('gives no way to a stroke that tapers', () => {
+    const tapered = [on(0, 0), on(600, 0), on(600, 30), on(0, 70)]
+    const found = thickness([tapered], 300, 20)!
+    expect(found.size).toBeCloseTo(50, 0)
+    expect(found.way).toBeNull()
+  })
+
+  it('does not take a corner for a thick stroke', () => {
+    const corner = [
+      on(0, 300),
+      on(510, 300),
+      on(510, 200),
+      on(600, 200),
+      on(600, 360),
+      on(0, 360),
+    ]
+    expect(thickness([corner], 580, 350)?.way).toBeNull()
+    expect(thickness([corner], 200, 330)).toMatchObject({ way: 'level' })
+  })
+
   it('goes through the middle of a dot, also from its edge', () => {
     const dot = Array.from({ length: 24 }, (_, index) => {
       const angle = (index * Math.PI) / 12

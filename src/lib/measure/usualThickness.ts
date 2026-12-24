@@ -10,12 +10,12 @@ const MIN_CHARACTERS = 5
 // Brush faces have too few level or upright strokes to speak of a usual one.
 const MIN_SHARE = 0.4
 
-// In 32 installed Chinese and Japanese fonts at most one place in 200 of their
-// own characters is beyond this.
-const THIN = 0.6
-const THICK = 1.5
+// In 32 installed Chinese and Japanese fonts one in 300 of their own characters
+// goes beyond this anywhere.
+const THIN = 0.55
+const THICK = 1.6
 // Where level strokes are thin, the thick foot of 辶 or 乚 is level as well.
-const AS_THE_OTHER_WAY = 1.3
+const AS_THE_OTHER_WAY = 1.4
 
 const medianOf = (items: Array<{ size: number; length: number }>) => {
   const sorted = [...items].sort((a, b) => a.size - b.size)
