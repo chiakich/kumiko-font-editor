@@ -1,6 +1,13 @@
 import { packPaths } from '@/font/packPaths'
-import { Box, Text } from '@chakra-ui/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Box, Button, HStack, Text } from '@chakra-ui/react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { getPathsBounds, type Rect } from '@/lib/components/componentAssembly'
 import { getComponentMatrix } from '@/domain/componentTransform'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
@@ -12,7 +19,7 @@ import {
   type PathNode,
 } from '@/domain'
 import { selectPaths } from '@/features/editor/leftPanel/utils/partGlyphs'
-import { useStore } from '@/store'
+import { useStore, type GlobalState } from '@/store'
 import { useTranslation } from 'react-i18next'
 
 const PREVIEW_PADDING_X = 80
@@ -279,17 +286,34 @@ const getSelectionBoxScreenRect = (
 const isMeaningfulDrag = (start: FontPoint, current: FontPoint) =>
   Math.hypot(start.x - current.x, start.y - current.y) > 8
 
+const readCanInsert = ({
+  fontData,
+  selectedGlyphId,
+  editLocation,
+  isDesignspaceScrubbing,
+}: GlobalState) => {
+  const edited = fontData?.glyphs[selectedGlyphId ?? '']
+  return (
+    edited !== undefined &&
+    !isDesignspaceScrubbing &&
+    !isInterpolatedGlyphLocation(fontData, edited, editLocation)
+  )
+}
+
 export function GlyphReadonlyReference({
   glyph,
   glyphMap,
+  title,
 }: {
   glyph: GlyphData
   glyphMap: Record<string, GlyphData>
+  title: ReactNode
 }) {
   const { t } = useTranslation()
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
+  const canInsert = useStore(readCanInsert)
   const replacePaths = useStore((state) => state.replacePaths)
   const setComponentGhostPaths = useStore(
     (state) => state.setComponentGhostPaths
@@ -437,12 +461,11 @@ export function GlyphReadonlyReference({
         ? (previewParts.find((candidate) => candidate.id === partId) ?? null)
         : null
       const selectedIds = new Set(selectedPartIds)
+      // What is framed stays in sight, as the button puts that in.
       const partsToPreview =
-        part && selectedIds.has(part.id)
-          ? previewParts.filter((candidate) => selectedIds.has(candidate.id))
-          : part
-            ? [part]
-            : []
+        part && !selectedIds.has(part.id)
+          ? [part]
+          : previewParts.filter((candidate) => selectedIds.has(candidate.id))
       const pathsToPreview = partsToPreview.flatMap(buildInsertablePaths)
 
       setComponentGhostPaths(pathsToPreview.length > 0 ? pathsToPreview : null)
@@ -456,6 +479,10 @@ export function GlyphReadonlyReference({
       setComponentTargetRect,
     ]
   )
+
+  useEffect(() => {
+    if (selectedPartIds.length > 0) showGhostForPart(null)
+  }, [selectedPartIds, showGhostForPart])
 
   useEffect(() => {
     return () => {
@@ -490,28 +517,17 @@ export function GlyphReadonlyReference({
 
   const insertParts = useCallback(
     (parts: PreviewPart[]) => {
-      const { fontData, editLocation, isDesignspaceScrubbing } =
-        useStore.getState()
-      if (
-        !selectedGlyphId ||
-        isDesignspaceScrubbing ||
-        isInterpolatedGlyphLocation(
-          fontData,
-          fontData?.glyphs[selectedGlyphId] ?? null,
-          editLocation
-        )
-      ) {
-        return
-      }
+      if (!selectedGlyphId || !readCanInsert(useStore.getState())) return
       const pathIds = replacePaths(
         selectedGlyphId,
         [],
         parts.flatMap((part) => part.pathsToInsert)
       )
       selectPaths(selectedGlyphId, pathIds)
-      showGhostForPart(null)
+      setSelectedPartIds([])
+      setComponentGhostPaths(null)
     },
-    [replacePaths, selectedGlyphId, showGhostForPart]
+    [replacePaths, selectedGlyphId, setComponentGhostPaths]
   )
 
   const getSelectedParts = useCallback(() => {
@@ -576,6 +592,7 @@ export function GlyphReadonlyReference({
 
     if (selectedPartIds.length > 0) {
       setSelectedPartIds([])
+      setComponentGhostPaths(null)
       return
     }
 
@@ -585,27 +602,41 @@ export function GlyphReadonlyReference({
   }
 
   return (
-    <Box
-      bg="card"
-      borderRadius="sm"
-      overflow="hidden"
-      px={2}
-      py={2}
-      userSelect="none"
-    >
-      <Text fontSize="xs" color="mutedForeground" mb={2} fontFamily="mono">
-        {t('editor.componentSearchHint')}
-      </Text>
-      <Box display="block" w="100%" h="220px" cursor="pointer" asChild>
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerLeave}
-          style={{ cursor: 'pointer' }}
-        />
+    <>
+      <HStack justify="space-between" align="center">
+        {title}
+        <Button
+          size="xs"
+          h={{ base: 11, lg: 7 }}
+          variant="outline"
+          disabled={!canInsert || selectedPartIds.length === 0}
+          onClick={() => insertParts(getSelectedParts())}
+        >
+          {t('editor.insertFramed')}
+        </Button>
+      </HStack>
+      <Box
+        bg="card"
+        borderRadius="sm"
+        overflow="hidden"
+        px={2}
+        py={2}
+        userSelect="none"
+      >
+        <Text fontSize="xs" color="mutedForeground" mb={2} fontFamily="mono">
+          {t('editor.componentSearchHint')}
+        </Text>
+        <Box display="block" w="100%" h="220px" cursor="pointer" asChild>
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerLeave={handlePointerLeave}
+            style={{ cursor: 'pointer' }}
+          />
+        </Box>
       </Box>
-    </Box>
+    </>
   )
 }
