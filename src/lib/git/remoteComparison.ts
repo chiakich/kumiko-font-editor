@@ -142,8 +142,10 @@ export const listGlyphsTakenBack = (
   resolutions: Record<string, SyncConflictResolution>
 ) => {
   const liveNames = new Set(
-    entries.flatMap(({ entity, localOid }) =>
-      entity.kind === 'glyph' && localOid !== null ? [entity.name] : []
+    entries.flatMap(({ entity, localOid, substitute }) =>
+      entity.kind === 'glyph' && localOid !== null && !substitute
+        ? [entity.name]
+        : []
     )
   )
   return new Set(
@@ -263,6 +265,8 @@ export const compareWithRemote = async (input: {
   project = await loadKumikoProjectRecord(projectId)
   const baseTree =
     mergeBaseSha === head.sha ? headTree : await readTree(mergeBaseSha)
+  // Names what both sides started from, as far as that is known.
+  const formerTree = mergeBaseSha === null ? headTree : baseTree
   const remoteTree =
     remoteHeadSha === head.sha ? headTree : await readTree(remoteHeadSha)
   const headOids = headTree.oids
@@ -393,7 +397,7 @@ export const compareWithRemote = async (input: {
       localOid !== null &&
       remoteName !== undefined &&
       remoteName !== entity.name &&
-      remoteName === baseTree.nameByPath.get(path)
+      remoteName === formerTree.nameByPath.get(path)
     entries.push({
       entity,
       path,

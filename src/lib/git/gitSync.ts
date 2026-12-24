@@ -555,9 +555,6 @@ export const applyGitRemoteChanges = async (input: {
       entry.status = 'conflict'
       delete entry.keptDrawing
       resolutions[entry.path] = 'takeRemote'
-      if (entry.renamedFrom && entry.entity.kind === 'glyph') {
-        displacedNames.add(entry.entity.name)
-      }
     } else if (
       glyphsBack.size > 0 &&
       entry.path.endsWith('/lib.plist') &&
@@ -567,6 +564,14 @@ export const applyGitRemoteChanges = async (input: {
     ) {
       // It is read merged below, and only a pulled one gives their places.
       entry.status = 'remoteModified'
+    }
+    if (
+      entry.renamedFrom &&
+      entry.entity.kind === 'glyph' &&
+      entry.status === 'conflict' &&
+      resolutions[entry.path] === 'takeRemote'
+    ) {
+      displacedNames.add(entry.entity.name)
     }
   }
   const entries = toSyncReportEntries(comparison)

@@ -15,8 +15,16 @@ vi.mock('@/lib/git/remote', async (importOriginal) => ({
   ...(await import('./fakeRemote')),
 }))
 
-const { BASE, glif, setup, summaryOfImport } =
-  await import('./multiMasterHarness')
+const {
+  BASE,
+  MASTERS,
+  designspace,
+  fileMap,
+  glif,
+  inBoth,
+  setup,
+  summaryOfImport,
+} = await import('./multiMasterHarness')
 
 beforeEach(resetRemote)
 
@@ -72,4 +80,73 @@ it.each([
     expect([file, sent[file]]).toEqual([file, expected[file]])
   }
   expect((await summaryOfImport(sent)).glyphs).toEqual(glyphs)
+})
+
+const path = 'Bold.ufo/glyphs/D.glif'
+const upstream = { [path]: glif('D', 666) }
+
+it('gives one with bracket layers all of its masters back', async () => {
+  const files = {
+    ...BASE,
+    'Font.designspace': designspace(700).replace(
+      '<sources>',
+      '<rules><rule name="x"><conditionset><condition name="Weight" minimum="600"/></conditionset><sub name="D" with="D.x"/></rule></rules><sources>'
+    ),
+    ...inBoth('glyphs/D_.x.glif', () => glif('D.x', 111)),
+    ...inBoth('glyphs/contents.plist', () =>
+      fileMap({
+        A: 'A.glif',
+        B: 'B.glif',
+        C: 'C.glif',
+        D: 'D.glif',
+        'D.x': 'D_.x.glif',
+      })
+    ),
+  }
+  const project = await setup('renamed bracket', {}, files)
+  await rename('renamed bracket', project, 'D', 'L')
+  heads.set('owner/repo:main', await project.commit(upstream, project.base))
+  await project.pull({ [path]: 'takeRemote' })
+
+  const { layers } = (await project.glyphs()).get('D')!
+  expect(layers.Light?.metrics.width).toBe(500)
+  expect(layers.Bold?.metrics.width).toBe(666)
+  const sent = await project.filesAt(await project.send())
+  expect(sent['Light.ufo/glyphs/D.glif']).toContain('width="500"')
+})
+
+it('sends it whole when a new glyph took the old name', async () => {
+  const project = await setup('renamed reused', {})
+  await rename('renamed reused', project, 'D', 'L')
+  await project.send()
+  const template = (await project.glyphs()).get('C')!
+  await saveKumikoGlyphRecord({
+    ...template,
+    glyphId: 'D',
+    name: 'D',
+    syncDirty: 1,
+    sourceData: undefined,
+  })
+  const before = (await project.summary()).glyphs.L
+  heads.set('owner/repo:main', await project.commit(upstream, project.base))
+  await project.pull({ [path]: 'takeRemote' })
+
+  const sent = await project.filesAt(await project.send())
+  const { glyphs } = await summaryOfImport(sent)
+  expect(glyphs.L).toEqual(before)
+  expect(Object.keys(glyphs.D!.layers)).toHaveLength(MASTERS.length)
+})
+
+it('gives all masters back when the history was rewritten', async () => {
+  const project = await setup('renamed rewritten', {})
+  await project.setWidth('C', 'Light', 501)
+  await project.send()
+  await rename('renamed rewritten', project, 'D', 'L')
+  const rewritten = await project.commit({ ...BASE, ...upstream }, null)
+  heads.set('owner/repo:main', rewritten)
+  await project.pull({ [path]: 'takeRemote' })
+
+  const { layers } = (await project.glyphs()).get('D')!
+  expect(layers.Light?.metrics.width).toBe(500)
+  expect(layers.Bold?.metrics.width).toBe(666)
 })
