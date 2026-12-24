@@ -343,6 +343,7 @@ export class SceneController {
     this.touchGesture.reset()
     this._eventStream?.end()
     this._eventStream = null
+    this.activePointerId = null
   }
 
   private handlePointerLeave() {

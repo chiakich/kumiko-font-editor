@@ -74,15 +74,16 @@ const isCoveredOn = (canvas: HTMLCanvasElement) => {
   const { left, top } = canvas.getBoundingClientRect()
   return ({ x, y, width, height }: Box) => {
     const count = Math.ceil(width / PROBE_STEP)
-    return Array.from({ length: count + 1 }, (_, index) =>
-      [y, y + height].some((edge) => {
-        const found = canvas.ownerDocument.elementFromPoint(
-          left + x + (width * index) / count,
-          top + edge
-        )
-        return found !== null && found !== canvas
-      })
-    ).includes(true)
+    return Array.from({ length: count + 1 }, (_, index) => index).some(
+      (index) =>
+        [y, y + height].some((edge) => {
+          const found = canvas.ownerDocument.elementFromPoint(
+            left + x + (width * index) / count,
+            top + edge
+          )
+          return found !== null && found !== canvas
+        })
+    )
   }
 }
 
@@ -133,10 +134,12 @@ export const placeNote = (
   const isUnderPointer = (box: Box) =>
     !isAbove && overlaps(box, { ...place, width: 0, height: 0 })
   const free = boxes.filter((box) => !isUnderPointer(box))
-  const seen = free.filter((box) => !isCovered(box))
+  // Asking what covers a box is slow, so it comes last.
   return (
-    seen.find((box) => !taken.some((other) => overlaps(other, box))) ??
-    seen[0] ??
+    free.find(
+      (box) => !taken.some((other) => overlaps(other, box)) && !isCovered(box)
+    ) ??
+    free.find((box) => !isCovered(box)) ??
     free[0] ??
     boxes[0]!
   )
