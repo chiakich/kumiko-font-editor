@@ -10,7 +10,6 @@ export { PenTool } from '@/features/editor/tools/PenTool'
 export { BrushTool } from '@/features/editor/tools/BrushTool'
 export { RectangleTool, EllipseTool } from '@/features/editor/tools/ShapeTool'
 export { KnifeTool } from '@/features/editor/tools/KnifeTool'
-export { PowerRulerTool } from '@/features/editor/tools/PowerRulerTool'
 export { HandTool } from '@/features/editor/tools/HandTool'
 export { TextTool } from '@/features/editor/tools/TextTool'
 export {

@@ -8,6 +8,7 @@ import type { SceneModel, PositionedGlyph } from '@/sceneView/types'
 export type {
   SceneModel,
   StructureGuideSide,
+  Measurement,
   StructureGuideModel,
   PathHitInfo,
   PositionedGlyph,
