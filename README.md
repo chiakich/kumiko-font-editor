@@ -46,6 +46,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Drawing tools**: pen, brush, knife, shapes and measuring, plus boolean operations and outline offset. Works on phones and tablets too.
 - **Trace a drawing**: drop, paste or photograph a sheet and tap a character on it. The paper is removed and the ink is placed where the glyph goes. Pictures stay in your browser.
 - **Round corners**: starts from the radius the rest of your font uses, previews on the canvas, and turns arcs back into sharp corners. Compatible masters change along.
+- **Vertical text**: edit in a column with vertical metrics, kerning and vertical forms, and centre a character or drag its place in the column.
 - **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font.
 - **Several masters and variable fonts**: edit axes and masters, and preview any position between them. Adding or deleting a point changes all masters, and masters that no longer match can be repaired.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.

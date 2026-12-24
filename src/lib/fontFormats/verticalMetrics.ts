@@ -73,18 +73,21 @@ export interface GlyphVerticalPlace {
 const clamp = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, Math.round(value)))
 
+export const getLayerVerticalPlace = (
+  layer: GlyphLayerData,
+  defaultOrigin: number,
+  unitsPerEm: number
+): GlyphVerticalPlace => ({
+  // UFO files say 0 where nothing was set.
+  advance: clamp(layer.verticalMetrics?.height || unitsPerEm, 0, 0xffff),
+  origin: clamp(getOwnOrigin(layer) ?? defaultOrigin, -0x8000, 0x7fff),
+})
+
 export const getVerticalPlace = (
   glyph: GlyphData,
   defaultOrigin: number,
   unitsPerEm: number
-): GlyphVerticalPlace => {
-  const layer = activeLayer(glyph)
-  return {
-    // UFO files say 0 where nothing was set.
-    advance: clamp(layer.verticalMetrics?.height || unitsPerEm, 0, 0xffff),
-    origin: clamp(getOwnOrigin(layer) ?? defaultOrigin, -0x8000, 0x7fff),
-  }
-}
+) => getLayerVerticalPlace(activeLayer(glyph), defaultOrigin, unitsPerEm)
 
 const VHEA_SIZE = 36
 const VORG_HEADER_SIZE = 8

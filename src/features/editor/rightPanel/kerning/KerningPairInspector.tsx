@@ -24,6 +24,11 @@ import {
 import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { buildPairSpacingLayout } from '@/features/editor/rightPanel/kerning/pairSpacingLayout'
 import { getTextKerningValue } from '@/features/editor/canvas/workspace/layout/textKerning'
+import {
+  useKerningOrientation,
+  useKerningTitle,
+} from '@/features/editor/rightPanel/kerning/kerningOrientation'
+import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
 
@@ -58,12 +63,21 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
   const [step, setStep] = useState(5)
   const [draftValue, setDraftValue] = useState<string | null>(null)
 
+  const title = useKerningTitle('editor.kerningCurrentPair')
   const pairIndex = Math.min(
     Math.max(editorActiveGlyphIndex, 1),
     editorGlyphIds.length - 1
   )
-  const leftGlyphId = editorGlyphIds[pairIndex - 1] ?? null
-  const rightGlyphId = editorGlyphIds[pairIndex] ?? null
+  const orientation = useKerningOrientation()
+  const findShownGlyph = (index: number) => {
+    const glyphId = editorGlyphIds[index]
+    if (!glyphId) return null
+    return orientation === 'vertical'
+      ? (findVerticalAlternate(fontData, glyphId) ?? glyphId)
+      : glyphId
+  }
+  const leftGlyphId = findShownGlyph(pairIndex - 1)
+  const rightGlyphId = findShownGlyph(pairIndex)
 
   const maps = useMemo(
     () => buildKerningGroupMaps(fontData.kerningGroups),
@@ -73,9 +87,13 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
   const masterKerning = useMemo(
     () => ({
       kerningGroups: fontData.kerningGroups,
-      kerningPairs: getMasterKerningPairs(fontData, activeMasterId),
+      kerningPairs: getMasterKerningPairs(
+        fontData,
+        activeMasterId,
+        orientation
+      ),
     }),
-    [fontData, activeMasterId]
+    [fontData, activeMasterId, orientation]
   )
   const resolved = useMemo(
     () =>
@@ -96,7 +114,7 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
 
   if (editorGlyphIds.length < 2 || !leftGlyphId || !rightGlyphId || !resolved) {
     return (
-      <KerningCard title={t('editor.kerningCurrentPair')}>
+      <KerningCard title={title}>
         <Text fontSize="xs" color="mutedForeground" px={3} py={3}>
           {t('editor.kerningNoPairHint')}
         </Text>
@@ -119,7 +137,7 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
 
   const commitValue = (value: number) => {
     if (!Number.isFinite(value)) return
-    upsertKerningPair(targetLeft, targetRight, Math.round(value))
+    upsertKerningPair(targetLeft, targetRight, Math.round(value), orientation)
     setDraftValue(null)
   }
 
@@ -146,7 +164,7 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
     classFallback.priority !== 'none'
 
   return (
-    <KerningCard title={t('editor.kerningCurrentPair')}>
+    <KerningCard title={title}>
       <Stack gap={3} px={3} py={3}>
         <HStack justify="center" gap={2}>
           <IconButton
@@ -158,11 +176,20 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
           >
             <NavArrowLeft width={14} height={14} aria-hidden="true" />
           </IconButton>
-          <PairSpacingPreview
-            fontData={fontData}
-            leftGlyphId={leftGlyphId}
-            rightGlyphId={rightGlyphId}
-          />
+          {orientation === 'vertical' ? (
+            // The canvas shows the pair one above the other.
+            <Stack gap={0} flex="1" minW={0} fontSize="xs" textAlign="center">
+              <Text truncate>{leftGlyphId}</Text>
+              <Text aria-hidden="true">↓</Text>
+              <Text truncate>{rightGlyphId}</Text>
+            </Stack>
+          ) : (
+            <PairSpacingPreview
+              fontData={fontData}
+              leftGlyphId={leftGlyphId}
+              rightGlyphId={rightGlyphId}
+            />
+          )}
           <Text
             fontSize="sm"
             fontFamily="mono"
@@ -244,7 +271,8 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
                   upsertKerningPair(
                     { kind: 'glyph', glyph: leftGlyphId },
                     { kind: 'glyph', glyph: rightGlyphId },
-                    resolved.value
+                    resolved.value,
+                    orientation
                   )
                 }
               >
@@ -264,7 +292,8 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
                 onClick={() =>
                   deleteKerningPair(
                     { kind: 'glyph', glyph: leftGlyphId },
-                    { kind: 'glyph', glyph: rightGlyphId }
+                    { kind: 'glyph', glyph: rightGlyphId },
+                    orientation
                   )
                 }
               >
@@ -279,7 +308,8 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
               onClick={() =>
                 deleteKerningPair(
                   { kind: 'glyph', glyph: leftGlyphId },
-                  { kind: 'glyph', glyph: rightGlyphId }
+                  { kind: 'glyph', glyph: rightGlyphId },
+                  orientation
                 )
               }
             >

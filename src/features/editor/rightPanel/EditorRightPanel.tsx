@@ -225,6 +225,7 @@ export function EditorRightPanel() {
 
                   <MetricsCard
                     glyphId={panel.glyph.id}
+                    layer={panel.activeLayer}
                     layerMetrics={panel.activeLayerMetrics}
                     isReadOnly={panel.isInterpolatedPreview}
                     onMetricsChange={panel.handleMetricsChange}

@@ -115,6 +115,7 @@ registerVisualizationLayerDefinition({
     positionedGlyph: PositionedGlyph,
     parameters: Record<string, number | number[] | string>
   ) => {
+    if (positionedGlyph.vertical) return
     const context = canvasController.context
     context.strokeStyle = parameters.strokeColor as string
     context.lineWidth = parameters.strokeWidth as number
@@ -167,7 +168,7 @@ registerVisualizationLayerDefinition({
     )
 
     const lineMetrics = model.lineMetricsHorizontalLayout
-    if (!lineMetrics) {
+    if (!lineMetrics || positionedGlyph.vertical) {
       return
     }
 
@@ -242,6 +243,7 @@ registerVisualizationLayerDefinition({
     positionedGlyph: PositionedGlyph,
     parameters: Record<string, number | number[] | string>
   ) => {
+    if (positionedGlyph.vertical) return
     const glyph = positionedGlyph.glyph
     const context = canvasController.context
     context.lineWidth = parameters.strokeWidth as number

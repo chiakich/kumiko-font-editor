@@ -94,6 +94,11 @@ export interface SceneModel {
   // When true, the active layer's outline fill is not drawn.
   hideActiveLayer?: boolean
   textCursor?: { x: number; yMin: number; yMax: number }
+  // The same in a column.
+  columnCursor?: { y: number; xMin: number; xMax: number }
+  // What the canvas calls the room above and below a character.
+  cellLabels?: { top: string; bottom: string }
+  activeCellSide?: 'top' | 'bottom' | null
   initialClickedPointIndex?: number
   canEdit?: boolean
   // Per-side distribution bands of the font population (glyph-local units).
@@ -141,6 +146,18 @@ export interface PositionedGlyph {
   sourceGlyphIds?: string[]
   sourceStartIndex?: number
   sourceLength?: number
+  // Only in a column.
+  vertical?: VerticalCell
+}
+
+export interface VerticalCell {
+  // Glyph-local; the cell reaches down from its top.
+  top: number
+  height: number
+  unitsPerEm: number
+  kerningWithPrevious: number
+  // The ink of the components, which nothing on the canvas changes.
+  componentsExtent?: { yMin: number; yMax: number } | null
 }
 
 export interface GlyphData {

@@ -18,6 +18,7 @@ import {
 } from '@/lib/openTypeFeatures'
 import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import type { FontData, KerningGroup, KerningPair } from '@/domain'
+import { setSetInColumns } from '@/lib/preferences/writingDirection'
 import { useStore } from '@/store'
 import {
   getMasterKerningPairs,
@@ -546,13 +547,16 @@ export function KernPairView({
                   groups,
                   fontData
                 )
-                // The editor's Kerning panel edits horizontal pairs only.
-                return left && right && orientation === 'horizontal' ? (
+                return left && right ? (
                   <Button
                     size="2xs"
                     variant="outline"
                     onClick={() => {
                       requestEditorRightPanelTab(EDITOR_RIGHT_PANEL_KERNING_TAB)
+                      setSetInColumns(
+                        useStore.getState().projectId,
+                        orientation === 'vertical'
+                      )
                       openSpacingPairInEditor(left, right)
                     }}
                   >

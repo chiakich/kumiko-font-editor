@@ -22,6 +22,7 @@ import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { readRawFeatureVerbatimText } from '@/lib/openTypeFeatures/featureSourceSections'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
+import { copyVerticalMetrics } from '@/lib/fontFormats/verticalMetrics'
 import { copyTracingImage } from '@/lib/tracingImage/tracingImagePersistence'
 import {
   findSourceIdAtLocation,
@@ -680,6 +681,31 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       markGlyphDirty(state, glyphId)
     }),
 
+  updateGlyphVerticalMetrics: (
+    glyphId: string,
+    { height, origin }: { height?: number; origin?: number }
+  ) =>
+    set((state) => {
+      const glyph = state.fontData?.glyphs[glyphId]
+      const layer = glyph && ensureLoadedActiveLayer(glyph)
+      if (!layer) {
+        return
+      }
+      const before = layer.verticalMetrics
+      const next = {
+        ...before,
+        ...(height !== undefined && {
+          height: Math.max(1, Math.round(height)),
+        }),
+        ...(origin !== undefined && { origin: Math.round(origin) }),
+      }
+      if (next.height === before?.height && next.origin === before?.origin) {
+        return
+      }
+      layer.verticalMetrics = next
+      markGlyphDirty(state, glyphId)
+    }),
+
   createBackupLayer: (glyphId: string) =>
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
@@ -714,6 +740,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         anchors: structuredClone(base.anchors ?? []),
         guidelines: structuredClone(base.guidelines ?? []),
         metrics: structuredClone(base.metrics),
+        ...copyVerticalMetrics(base),
       }
       glyph.layerOrder = [...(glyph.layerOrder ?? []), masterId]
       activateShownLayer(state, state.fontData)
