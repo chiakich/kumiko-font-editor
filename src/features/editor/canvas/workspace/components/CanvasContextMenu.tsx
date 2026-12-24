@@ -1,11 +1,13 @@
 import { Box } from '@chakra-ui/react'
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
+import type { LockMenuItem } from '@/features/editor/locks/useLockMenu'
 import type { SelectedSegmentState } from '@/store'
 import { useTranslation } from 'react-i18next'
 
 const MENU_WIDTH = 176
 const MENU_HEIGHT = 320
+const ITEM_HEIGHT = 36
 
 interface CanvasContextMenuProps {
   activeEditorGlyphId: string | null
@@ -18,6 +20,7 @@ interface CanvasContextMenuProps {
   ) => void
   cutSelection: () => Promise<void>
   fontData: FontData | null
+  lockItems: LockMenuItem[]
   pasteSelection: () => Promise<void>
   position: { x: number; y: number }
   reconnectSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
@@ -36,6 +39,7 @@ export function CanvasContextMenu({
   convertLineSegmentToCurve,
   cutSelection,
   fontData,
+  lockItems,
   pasteSelection,
   position,
   reconnectSelectedNodes,
@@ -165,12 +169,14 @@ export function CanvasContextMenu({
     onClose()
   }, [onClose, pasteSelection])
 
+  const height = MENU_HEIGHT + lockItems.length * ITEM_HEIGHT
+
   return (
     <Box
       position="absolute"
       // Stays inside the canvas, which cuts off what is past its edge.
       left={`min(${position.x}px, calc(100% - ${MENU_WIDTH}px))`}
-      top={`max(0px, min(${position.y}px, calc(100% - ${MENU_HEIGHT}px)))`}
+      top={`max(0px, min(${position.y}px, calc(100% - ${height}px)))`}
       zIndex={20}
       minW="168px"
       py="4px"
@@ -179,7 +185,9 @@ export function CanvasContextMenu({
       borderColor="controlBorder"
       borderRadius="6px"
       boxShadow="0 10px 30px rgba(15, 23, 42, 0.18)"
-      overflow="hidden"
+      maxH="100%"
+      overflowX="hidden"
+      overflowY="auto"
       onClick={(event: React.MouseEvent<HTMLDivElement>) =>
         event.stopPropagation()
       }
@@ -225,6 +233,20 @@ export function CanvasContextMenu({
         {t('editor.reconnectControlPoints')}
       </ContextMenuButton>
       <Box h="1px" my="4px" bg="muted" />
+      {lockItems.map(({ id, label, shortcut, isDisabled, run }) => (
+        <ContextMenuButton
+          key={id}
+          isDisabled={isDisabled}
+          shortcut={shortcut}
+          onClick={() => {
+            run()
+            onClose()
+          }}
+        >
+          {label}
+        </ContextMenuButton>
+      ))}
+      <Box h="1px" my="4px" bg="muted" />
       <ContextMenuButton
         onClick={() => {
           onClose()
@@ -240,10 +262,12 @@ export function CanvasContextMenu({
 function ContextMenuButton({
   children,
   isDisabled = false,
+  shortcut,
   onClick,
 }: {
   children: ReactNode
   isDisabled?: boolean
+  shortcut?: string
   onClick: () => void
 }) {
   return (
@@ -269,6 +293,19 @@ function ContextMenuButton({
         }}
       >
         {children}
+        {shortcut ? (
+          <Box
+            as="kbd"
+            float="right"
+            ml={3}
+            fontFamily="mono"
+            fontSize="11px"
+            color="mutedForeground"
+            aria-hidden="true"
+          >
+            {shortcut}
+          </Box>
+        ) : null}
       </button>
     </Box>
   )

@@ -75,7 +75,13 @@ export function CurveToolsCard({
         </Heading>
         <Text fontSize="xs" color="mutedForeground">
           {selection
-            ? t(hasSelection ? 'curves.scopeSelection' : 'curves.scopeGlyph')
+            ? t(
+                hasSelection
+                  ? 'curves.scopeSelection'
+                  : selection.lockedPathIds?.size
+                    ? 'curves.scopeUnlocked'
+                    : 'curves.scopeGlyph'
+              )
             : t('fontOverview.selection.selectedGlyphs', {
                 count: glyphIds.length,
               })}
