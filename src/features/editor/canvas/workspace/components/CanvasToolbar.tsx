@@ -40,6 +40,11 @@ const PHONE_TOOLS = new Set<ToolId>([
   'hand',
 ])
 
+const TOOL_HINTS: Partial<Record<ToolId, string>> = {
+  pointer: 'editor.pointerHint',
+  ruler: 'editor.rulerHint',
+}
+
 export const CanvasToolbar = memo(function CanvasToolbar({
   activeToolId,
   canRedo,
@@ -105,7 +110,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
         {shown.map((tool) => (
           <ToolButton
             key={tool.id}
-            hint={tool.id === 'pointer' ? t('editor.pointerHint') : undefined}
+            hint={TOOL_HINTS[tool.id] && t(TOOL_HINTS[tool.id]!)}
             isActive={
               activeToolId === tool.id ||
               (tool.id === 'pen' && isPenMode(activeToolId))

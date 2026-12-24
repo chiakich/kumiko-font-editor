@@ -1,15 +1,16 @@
 import type { GlyphLayerData } from '@/domain'
 import { getComponentMatrix } from '@/domain/componentTransform'
 import { packPaths } from '@/font/packPaths'
-import { glyphRulerSegments, type Vec } from '@/font/powerRuler'
+import type { Shape } from '@/lib/measure/ink'
+import type { Point } from '@/lib/curves/bezier'
 
 export interface YExtent {
   yMin: number
   yMax: number
 }
 
-type OutlinePath = Parameters<typeof glyphRulerSegments>[0]
-type ToHeight = (point: Vec) => number
+type OutlinePath = Pick<Shape, 'numContours' | 'iterContourSegments'>
+type ToHeight = (point: Point) => number
 
 const MAX_DEPTH = 8
 
@@ -56,14 +57,16 @@ export const getPathExtent = (
 ): YExtent | null => {
   let yMin = Infinity
   let yMax = -Infinity
-  for (const { points } of glyphRulerSegments(path)) {
-    const heights = points.map(toHeight)
-    const reached = [heights[0], heights.at(-1)!]
-    for (const t of findTurns(heights)) {
-      if (t > 0 && t < 1) reached.push(valueAt(heights, t))
+  for (let contour = 0; contour < path.numContours; contour += 1) {
+    for (const { points } of path.iterContourSegments?.(contour) ?? []) {
+      const heights = points.map(toHeight)
+      const reached = [heights[0], heights.at(-1)!]
+      for (const t of findTurns(heights)) {
+        if (t > 0 && t < 1) reached.push(valueAt(heights, t))
+      }
+      yMin = Math.min(yMin, ...reached)
+      yMax = Math.max(yMax, ...reached)
     }
-    yMin = Math.min(yMin, ...reached)
-    yMax = Math.max(yMax, ...reached)
   }
   return yMin <= yMax ? { yMin, yMax } : null
 }

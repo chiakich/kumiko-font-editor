@@ -109,6 +109,47 @@ it('stops to pan when another window gets the focus', () => {
   expect(actions.onSwitchTool).toHaveBeenCalledTimes(2)
 })
 
+it('measures while M is held and keeps the ruler after a tap', () => {
+  const now = vi.spyOn(Event.prototype, 'timeStamp', 'get')
+  const { rerender } = render(<Canvas toolId="stroke" />)
+  const pressAt = (time: number) => {
+    now.mockReturnValue(time)
+    press('m', document.body, { code: 'KeyM' })
+    expect(actions.onSwitchTool).toHaveBeenLastCalledWith('ruler')
+    rerender(<Canvas toolId="ruler" />)
+  }
+  const releaseAt = (time: number, key = 'm', code = 'KeyM') => {
+    now.mockReturnValue(time)
+    fireEvent.keyUp(document.body, { key, code })
+  }
+  pressAt(1000)
+  press('m', document.body, { repeat: true })
+  releaseAt(1500)
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('stroke')
+  expect(actions.onSwitchTool).toHaveBeenCalledTimes(2)
+  expect(actions.onSelectTool).not.toHaveBeenCalled()
+
+  rerender(<Canvas toolId="pen" />)
+  pressAt(2000)
+  // On a Mac the M that goes up while Cmd is down is never told.
+  releaseAt(2100, 'Meta', 'MetaLeft')
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('pen')
+
+  rerender(<Canvas toolId="brush" />)
+  pressAt(2500)
+  releaseAt(2900, 'Alt', 'AltLeft')
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('ruler')
+  // What M types on a Mac while Alt is down.
+  releaseAt(2950, 'µ')
+  expect(actions.onSwitchTool).toHaveBeenLastCalledWith('brush')
+
+  rerender(<Canvas toolId="pen" />)
+  pressAt(3000)
+  releaseAt(3100)
+  expect(actions.onSelectTool).toHaveBeenCalledExactlyOnceWith('ruler')
+  now.mockRestore()
+})
+
 it('only undoes and redoes while a side pane covers the canvas', () => {
   render(<Canvas isCovered />)
   for (const key of ['Backspace', 'ArrowLeft', 'v', ' ']) {

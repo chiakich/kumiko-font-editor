@@ -77,8 +77,8 @@ export const useStrokeWorkspace = (
 
   useEffect(() => {
     if (isPenMode(toolId)) useStrokeState.setState({ penMode: toolId })
-    // The hand only moves the canvas in between.
-    if (toolId !== 'stroke' && toolId !== 'hand') finishDrawing()
+    // The hand and the ruler change nothing in between.
+    if (!['stroke', 'hand', 'ruler'].includes(toolId)) finishDrawing()
   }, [toolId])
 
   useEffect(

@@ -120,6 +120,12 @@
       "noNeighbours": "No other glyph is finished yet. They show up here once they are."
     },
     "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
+    "rulerHint": "Point at a stroke for its thickness, or at white for the gap. Drag to measure along a line. Hold M to use it for a moment and go back on release",
+    "measureLevel": "H {{size}}",
+    "measureUpright": "V {{size}}",
+    "measureUsual": "{{size}} · usual {{usual}}",
+    "measureThick": "{{size}} · usual {{usual}}, thick",
+    "measureThin": "{{size}} · usual {{usual}}, thin",
     "addAnchor": "Add anchor",
     "addThisPairToEditor": "Add this pair to editor",
     "addToEditor": "Add to editor",

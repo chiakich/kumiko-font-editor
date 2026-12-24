@@ -26,6 +26,7 @@ import {
 import { useCanIsolate } from '@/features/editor/locks/useCanIsolate'
 import { useContourLocking } from '@/features/editor/locks/useContourLocking'
 import { useLockMenu } from '@/features/editor/locks/useLockMenu'
+import { useMeasuring } from '@/features/editor/measure/useMeasuring'
 import { findContourAt } from '@/features/editor/wholeShapes/findContourAt'
 import {
   DeleteButton,
@@ -654,6 +655,7 @@ export function CanvasWorkspace() {
     contextMenu?.pathId ?? null
   )
   useLiveOutlineSource(sceneControllerRef)
+  useMeasuring(sceneControllerRef, activeToolId)
   useCanvasSceneModelSync({
     activeEditorGlyphId,
     activeToolId,
