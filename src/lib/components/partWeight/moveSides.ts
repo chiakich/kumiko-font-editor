@@ -10,7 +10,7 @@ import {
 import { LeastSquares } from '@/lib/components/partScaling/leastSquares'
 import { blendByDirection } from '@/lib/components/partScaling/stems'
 import { findSharedColumns } from '@/lib/components/partScaling/straightLines'
-import { cross, dot, minus } from '@/lib/components/partWeight/vectors'
+import { cross, dot, minus, turnTo } from '@/lib/components/partWeight/vectors'
 
 // How thick the stroke is at both ends of a segment, next to the usual weight.
 // Null where no stroke runs along it, as at the end of one.
@@ -49,6 +49,10 @@ const MIN_LEFT = 0.3
 const MAX_BIT = 1 / 30
 const MAX_TURN = Math.cos((25 * Math.PI) / 180)
 const MAX_ROUNDS = 6
+
+const MIN_INNER_TURN = 30
+// The length of a round end next to the width of its stroke.
+const MAX_BURIED = 0.75
 
 const add = (a: Point, b: Point) => ({ x: a.x + b.x, y: a.y + b.y })
 const times = (a: Point, by: number) => ({ x: a.x * by, y: a.y * by })
@@ -191,6 +195,43 @@ const listFollowers = (segments: Segment[]) => {
   return next
 }
 
+// Which segments keep their shape. The round end of a stroke that runs into
+// another one does and goes along with the side it comes out of.
+const listShaped = (
+  segments: Segment[],
+  sides: Array<readonly [Side, Side]>,
+  next: number[],
+  stemSize: number,
+  right: 1 | -1
+) => {
+  const isShaped = segments.map(({ isDetail }) => isDetail)
+  const previous: number[] = []
+  next.forEach((after, index) => (previous[after] = index))
+  const isRound = (index: number) => {
+    const [start, end] = sides[index]!
+    return (
+      segments[index]!.controls.length > 2 &&
+      cross(start.direction, end.direction) * right > 0
+    )
+  }
+  const markEnd = (first: number, step: number[]) => {
+    let length = 0
+    for (let at = first; isRound(at); at = step[at]!) {
+      length += segments[at]!.length
+      if (length > stemSize * MAX_BURIED) return
+      isShaped[at] = true
+    }
+  }
+  segments.forEach((_, index) => {
+    const after = next[index]!
+    const turn = turnTo(sides[index]![1].direction, sides[after]![0].direction)
+    if (turn * right > -MIN_INNER_TURN) return
+    markEnd(index, previous)
+    markEnd(after, next)
+  })
+  return isShaped
+}
+
 const solveJoints = (
   outline: Outline,
   moves: SideMoves,
@@ -203,6 +244,7 @@ const solveJoints = (
   const sides = segments.map((segment, index) =>
     readSides(segment, shares[index]!, moves, right)
   )
+  const shaped = listShaped(segments, sides, next, stemSize, right)
   const starts = segments.map(({ controls }) => controls[0]!)
   const chords = starts.map((start, index) =>
     minus(starts[next[index]!]!, start)
@@ -236,13 +278,13 @@ const solveJoints = (
       pullChord(index, { x: 1, y: 0 }, wanted.x, weight)
       pullChord(index, { x: 0, y: 1 }, wanted.y, weight)
     }
-    segments.forEach(({ controls, length, isDetail }, index) => {
+    segments.forEach(({ controls, length }, index) => {
       const after = next[index]!
       const [start, end] = sides[index]!
       const isStraight = controls.length === 2
       const weight =
         Math.min(1, length / stemSize) *
-        (isDetail || !shares[index]
+        (shaped[index] || !shares[index]
           ? WEIGHTS.end
           : isStraight
             ? WEIGHTS.line
@@ -253,7 +295,7 @@ const solveJoints = (
       pull(after, { x: 1, y: 0 }, corner.x, WEIGHTS.joint)
       pull(after, { x: 0, y: 1 }, corner.y, WEIGHTS.joint)
       const chord = chords[index]!
-      if (isDetail) {
+      if (shaped[index]) {
         pullShape(
           index,
           { x: chord.x * detailScale.x, y: chord.y * detailScale.y },

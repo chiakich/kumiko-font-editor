@@ -11,24 +11,36 @@ import {
   faceNormal,
   placeAnchor,
 } from '@/lib/components/partScaling/outline'
+import { blendByDirection } from '@/lib/components/partScaling/stems'
+import {
+  type Contacts,
+  compareContacts,
+} from '@/lib/components/partWeight/contacts'
 import {
   type Reading,
   sideLengthOf,
 } from '@/lib/components/partWeight/readWeight'
 import {
-  cross,
   dot,
   lengthOf,
   minus,
+  turnTo,
 } from '@/lib/components/partWeight/vectors'
 
-// Strokes that come too close are only told of, as that can be what is wanted.
+// Strokes that come too close or apart are only told of, as that can be what is
+// wanted.
 export type WeightIssue =
   | 'noRoom'
   | 'uneven'
   | 'distorted'
   | 'tooLarge'
   | 'tight'
+  | 'loose'
+
+const WARNINGS: ReadonlySet<WeightIssue> = new Set(['tight', 'loose'])
+
+export const isRefused = (issue: WeightIssue | null) =>
+  issue !== null && !WARNINGS.has(issue)
 
 // A stroke that fills this much of its box next to nothing has no room there.
 const MAX_STEM_SHARE = { alone: 0.35, spaced: 0.8 }
@@ -90,51 +102,30 @@ const SLIVER = 0.35
 const MAX_OVERLAP = 0.15
 const MAX_UNEVEN_SHARE = 0.15
 
+const VARIES = { by: 0.25, share: 0.3 }
+
+// Why strokes do not get the weight they should.
+export const explainMiss = (
+  { stemSpans, weight }: Reading,
+  factor: Point
+): WeightIssue => {
+  const varying = stemSpans.filter(({ edge, size }) => {
+    const usual = blendByDirection(edge.normal, weight.x, weight.y)
+    return Math.abs(size / usual - 1) > VARIES.by
+  })
+  if (sideLengthOf(varying) > sideLengthOf(stemSpans) * VARIES.share) {
+    return 'uneven'
+  }
+  return factor.x > 1 || factor.y > 1 ? 'noRoom' : 'distorted'
+}
+
+// How much of a joint may be left without a word.
+const NARROW = 0.4
+
 // Next to the square of a stroke's width. A few units come from corners that
 // were not quite closed.
 const TURNED = { usual: 0.02, most: 0.1 }
 
-// Off the whole numbers that points lie on.
-const SCAN = { step: 2, offset: 0.37 }
-
-// The area where the outline runs the wrong way round, as a counter does that
-// comes out of its stroke.
-const measureTurnedInk = (edges: Array<{ from: Point; to: Point }>) => {
-  const doubleArea = edges.reduce(
-    (sum, { from, to }) => sum + from.x * to.y - to.x * from.y,
-    0
-  )
-  const rows = new Map<number, Array<{ x: number; turn: number }>>()
-  for (const { from, to } of edges) {
-    const [low, high] = from.y < to.y ? [from, to] : [to, from]
-    const turn = (to.y > from.y ? -1 : 1) * Math.sign(doubleArea)
-    for (
-      let row = Math.ceil((low.y - SCAN.offset) / SCAN.step);
-      row * SCAN.step + SCAN.offset < high.y;
-      row += 1
-    ) {
-      const at = row * SCAN.step + SCAN.offset
-      const share = (at - low.y) / (high.y - low.y)
-      const hits = rows.get(row) ?? []
-      hits.push({ x: low.x + (high.x - low.x) * share, turn })
-      rows.set(row, hits)
-    }
-  }
-  let area = 0
-  for (const hits of rows.values()) {
-    hits.sort((left, right) => left.x - right.x)
-    let winding = 0
-    hits.forEach(({ x, turn }, index) => {
-      winding += turn
-      const next = hits[index + 1]
-      if (winding < 0 && next) area += (next.x - x) * SCAN.step
-    })
-  }
-  return area
-}
-
-// Rounding and the ends of slanted strokes can take a box this far off.
-const MAX_BOX_CHANGE = 6
 const MAX_TILT = Math.cos((6 * Math.PI) / 180)
 const SPIKE = 120
 const MIN_SPIKE_SIDE = 0.9
@@ -166,9 +157,7 @@ const listCorners = (placed: PlacedEdges): Corner[] => {
       minus(to, from),
     ]
     return {
-      turn:
-        (Math.abs(Math.atan2(cross(into, out), dot(into, out))) * 180) /
-        Math.PI,
+      turn: Math.abs(turnTo(into, out)),
       side: Math.min(lengthOf(into), lengthOf(out)),
     }
   })
@@ -186,17 +175,13 @@ const hasCorner = (
   )
 }
 
-// Whether lines tilt, corners turn round or the part outgrows its box.
+// Whether lines tilt or corners turn round.
 const isDistorted = (
   reading: Reading,
   placed: PlacedEdges,
-  positions: Point[],
-  factor: Point,
-  room: Room
+  positions: Point[]
 ) => {
-  const { outline, weight } = reading
-  const { segments, bounds } = outline
-  const isBent = segments.some(({ controls, length }) => {
+  const isBent = reading.outline.segments.some(({ controls, length }) => {
     if (length < 8) return false
     const [first, last] = [controls[0]!, controls.at(-1)!]
     const old = minus(last, first)
@@ -213,19 +198,6 @@ const isDistorted = (
     return length >= 25 && size > 4 && along < MAX_TILT * length * size
   })
   if (isBent) return true
-  const outgrows = (axis: 'x' | 'y', low: number, high: number) => {
-    const now = rangeOf(placed, axis)
-    const allowed =
-      MAX_BOX_CHANGE +
-      (room[axis] ? 0 : Math.abs(factor[axis] - 1) * weight[axis])
-    return Math.abs(now.high - now.low - (high - low)) > allowed
-  }
-  if (
-    outgrows('x', bounds.xMin, bounds.xMax) ||
-    outgrows('y', bounds.yMin, bounds.yMax)
-  ) {
-    return true
-  }
   return hasCorner(
     reading,
     placed,
@@ -238,7 +210,7 @@ const findIssue = (
   placed: PlacedEdges,
   positions: Point[],
   factor: Point,
-  room: Room
+  known: Contacts
 ): WeightIssue | null => {
   const { outline, stemSpans, gapSpans, weight } = reading
   const { edges } = outline
@@ -260,9 +232,12 @@ const findIssue = (
         share < least && size >= minSize ? sum + length : sum,
       0
     )
-  const turned = measureTurnedInk(placed) - measureTurnedInk(edges)
+  const contacts = compareContacts(known, placed, factor)
+  const { turned, narrowest } = contacts
   const usual = stemSize * stemSize
-  if (isFlipped || turned > usual * TURNED.most) return 'noRoom'
+  if (isFlipped || narrowest < 0 || turned > usual * TURNED.most) {
+    return 'noRoom'
+  }
   const { unevenShare } = measureSpans(
     stemSpans,
     [],
@@ -270,28 +245,30 @@ const findIssue = (
     positions,
     factor
   )
-  if (unevenShare > MAX_UNEVEN_SHARE) return 'uneven'
+  if (unevenShare > MAX_UNEVEN_SHARE) return explainMiss(reading, factor)
   if (lengthBelow(FILLED, stemSize * SLIVER) > stemSize * MAX_FILLED) {
     return 'noRoom'
   }
-  if (isDistorted(reading, placed, positions, factor, room)) return 'distorted'
+  if (isDistorted(reading, placed, positions)) return 'distorted'
   // Where two strokes meet, more weight always fills a bit between them.
-  return lengthBelow(TIGHT) > stemSize / 2 ||
+  const isTight =
+    contacts.isTouching ||
+    lengthBelow(TIGHT) > stemSize / 2 ||
     turned > usual * TURNED.usual ||
     hasNewCrossing(placed, crossings, stemSize * MAX_OVERLAP)
-    ? 'tight'
-    : null
+  if (isTight) return 'tight'
+  return contacts.isApart || narrowest < NARROW ? 'loose' : null
 }
 
 export const inspectWeight = (
   reading: Reading,
   positions: Point[],
   factor: Point,
-  room: Room
+  known: Contacts
 ) => {
   const placed = placeEdges(reading.outline.edges, positions)
   return {
-    issue: findIssue(reading, placed, positions, factor, room),
+    issue: findIssue(reading, placed, positions, factor, known),
     isSharper: hasCorner(
       reading,
       placed,

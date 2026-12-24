@@ -8,11 +8,14 @@ import {
   blendByDirection,
   medianSize,
 } from '@/lib/components/partScaling/stems'
+import { readContacts } from '@/lib/components/partWeight/contacts'
 import {
   type Room,
   type WeightIssue,
+  explainMiss,
   findRoom,
   inspectWeight,
+  isRefused,
   openingOf,
   placeEdges,
   rangeOf,
@@ -186,9 +189,6 @@ const isTooHeavy = ({ outline, weight }: Reading, factor: Point) => {
 // Corners keep their shape best with the first, and strokes with the last.
 const DETAIL_WEIGHTS = [1, 4, 0.25]
 
-const isRefused = (issue: WeightIssue | null) =>
-  issue !== null && issue !== 'tight'
-
 const rankOf = ({ issue, isSharper }: ReturnType<typeof inspectWeight>) =>
   isRefused(issue) ? 2 : isSharper ? 1 : 0
 
@@ -205,6 +205,10 @@ export const changePartWeight = (
   const { weight } = reading
   const shares = listShares(reading)
   const room = findRoom(reading)
+  const contacts = readContacts(
+    reading.outline.edges,
+    Math.max(weight.x, weight.y)
+  )
   const placeBy = (by: Point, detailWeight: number) =>
     fitBox(reading, place(reading, shares, by, room, detailWeight), room).map(
       // Adding zero turns -0 into 0.
@@ -214,9 +218,7 @@ export const changePartWeight = (
   const missed = (size: number): WeightIssue | null =>
     size <= Math.max(MAX_MISS.units, heaviest * MAX_MISS.share)
       ? null
-      : factor.x > 1 || factor.y > 1
-        ? 'noRoom'
-        : 'uneven'
+      : explainMiss(reading, factor)
   let by = factor
   const attempt = (detailWeight: number) => {
     let positions = placeBy(by, detailWeight)
@@ -231,7 +233,7 @@ export const changePartWeight = (
       positions = corrected
       miss = missLeft
     }
-    const found = inspectWeight(reading, positions, factor, room)
+    const found = inspectWeight(reading, positions, factor, contacts)
     return {
       positions,
       ...found,

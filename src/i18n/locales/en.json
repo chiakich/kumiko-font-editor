@@ -375,8 +375,9 @@
       "uneven": "These strokes vary too much in weight and would lose their shape, so nothing was changed",
       "distorted": "This weight would bend lines or corners, so nothing was changed",
       "tooLarge": "Too many nodes. Please select fewer strokes",
-      "limited": "Strokes would merge beyond this, so it stops here",
-      "tight": "Some strokes are very close to each other. Please check them"
+      "limited": "Strokes would lose their shape beyond this, so it stops here",
+      "tight": "Some strokes are very close to each other or touch. Please check them",
+      "loose": "Some joints between strokes became very thin or came apart. Please check them"
     },
     "keepStrokeWeight": "Keep stroke weight",
     "keepStrokeWeightHint": "When resizing whole contours, only the space between strokes changes. Applies when you drag the selection box on the canvas and when you change the width, height or scale in the right panel.",
