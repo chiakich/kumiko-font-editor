@@ -1,4 +1,5 @@
 import { Badge, Box, Button, HStack, Stack, Tag, Text } from '@chakra-ui/react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { restoreDismissed } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { FaultHabitNotes } from '@/features/common/qualityCheck/components/FaultHabitNotes'
@@ -17,11 +18,15 @@ const severityMeta: Record<
   info: { label: '提示', colorScheme: 'cyan' },
 }
 
+// A whole font can have thousands of them.
+const ISSUES_PER_STEP = 100
+
 interface LintPanelProps {
   issues: QualityIssue[]
   faultHabits: FaultHabits
   dismissedGlyphIds: string[]
   glyphCount: number
+  unreadCount: number
   onLocateIssue: (issue: QualityIssue) => void
 }
 
@@ -30,27 +35,33 @@ export function LintPanel({
   faultHabits,
   dismissedGlyphIds,
   glyphCount,
+  unreadCount,
   onLocateIssue,
 }: LintPanelProps) {
   const { t } = useTranslation()
-  const groupedIssues = issues.reduce<Record<string, QualityIssue[]>>(
-    (groups, issue) => {
-      groups[issue.group] = [...(groups[issue.group] ?? []), issue]
-      return groups
-    },
-    {}
-  )
+  const [shownCount, setShownCount] = useState(ISSUES_PER_STEP)
+  const groupedIssues = new Map<string, QualityIssue[]>()
+  for (const issue of issues) {
+    const group = groupedIssues.get(issue.group)
+    if (group) group.push(issue)
+    else groupedIssues.set(issue.group, [issue])
+  }
 
-  if (glyphCount === 0) {
+  if (glyphCount === 0 && unreadCount === 0) {
     return <EmptyPanel title="沒有可檢查的 glyph" />
   }
 
   return (
     <Stack gap={3}>
+      {unreadCount > 0 ? (
+        <Text px={3} fontSize="xs" color="warningText" role="status">
+          {t('qualityCheck.unread', { count: unreadCount })}
+        </Text>
+      ) : null}
       {issues.length === 0 && !faultHabits.isCounting ? (
         <EmptyPanel title="目前沒有 lint 警告" />
       ) : null}
-      {Object.entries(groupedIssues).map(([group, groupIssues]) => (
+      {[...groupedIssues].map(([group, groupIssues]) => (
         <Box key={group} borderWidth={1} borderColor="border" bg="card">
           <HStack justify="space-between" px={3} py={2} bg="muted">
             <Text fontSize="sm" fontWeight="900">
@@ -59,7 +70,7 @@ export function LintPanel({
             <Tag.Root size="sm">{groupIssues.length}</Tag.Root>
           </HStack>
           <Stack gap={0} align="stretch">
-            {groupIssues.map((issue) => {
+            {groupIssues.slice(0, shownCount).map((issue) => {
               const meta = severityMeta[issue.severity]
               return (
                 <HStack
@@ -95,6 +106,18 @@ export function LintPanel({
               )
             })}
           </Stack>
+          {groupIssues.length > shownCount ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              m={2}
+              onClick={() => setShownCount(shownCount + ISSUES_PER_STEP)}
+            >
+              {t('qualityCheck.showMore', {
+                count: groupIssues.length - shownCount,
+              })}
+            </Button>
+          ) : null}
         </Box>
       ))}
       <Stack gap={1} px={3} _empty={{ display: 'none' }}>

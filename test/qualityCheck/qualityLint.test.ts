@@ -3,7 +3,11 @@ import {
   faultDismissalKey,
   listGlyphFaults,
 } from '@/lib/qualityCheck/glyphFaults'
-import { buildQualityReport } from '@/lib/qualityCheck/qualityLint'
+import {
+  buildQualityReport,
+  inspectGlyph,
+} from '@/lib/qualityCheck/qualityLint'
+import type { QualityDismissals } from '@/lib/qualityCheck/qualityDismissals'
 import type { FontData, GlyphData, PathData } from '@/domain'
 import { normalizeGlyphToLayers } from '@/domain'
 
@@ -42,13 +46,20 @@ const makeFontData = (glyphs: GlyphData[]): FontData => ({
   unitsPerEm: 1000,
 })
 
-const issueKeys = (fontData: FontData, dirtyGlyphIds: string[] = []) =>
+const reportOf = (
+  fontData: FontData,
+  options: { dismissals?: QualityDismissals; deletedCount?: number } = {}
+) =>
   buildQualityReport({
     fontData,
-    scope: dirtyGlyphIds.length ? 'changed' : 'font',
-    dirtyGlyphIds,
-    deletedGlyphIds: [],
-  }).issues.map((issue) => issue.id)
+    inspections: Object.values(fontData.glyphs).map((glyph) =>
+      inspectGlyph(glyph, fontData)
+    ),
+    ...options,
+  })
+
+const issueKeys = (fontData: FontData) =>
+  reportOf(fontData).issues.map((issue) => issue.id)
 
 describe('quality lint report', () => {
   it('reports blocking path and coordinate issues', () => {
@@ -67,12 +78,7 @@ describe('quality lint report', () => {
       }),
     ])
 
-    const report = buildQualityReport({
-      fontData,
-      scope: 'font',
-      dirtyGlyphIds: [],
-      deletedGlyphIds: [],
-    })
+    const report = reportOf(fontData)
 
     expect(report.summary.blockingCount).toBe(2)
     expect(report.summary.hasBlockingIssues).toBe(true)
@@ -205,7 +211,7 @@ describe('quality lint report', () => {
       ),
     }
     const keysWith = (known?: typeof dismissals) =>
-      buildQualityReport({ fontData, scope: 'font', dismissals: known })
+      reportOf(fontData, { dismissals: known })
         .issues.filter(({ faultId }) => faultId)
         .map(({ id }) => id)
 
@@ -215,52 +221,15 @@ describe('quality lint report', () => {
     expect(keysWith(dismissals)).toEqual(['A:open-path'])
   })
 
-  it('uses the changed scope and deleted count in summaries', () => {
+  it('counts what was deleted only where it is told', () => {
     const fontData = makeFontData([
-      makeGlyph('dirty', { paths: [makePath('open', [[0, 0]], false)] }),
-      makeGlyph('untouched', {
-        paths: [makePath('untouched_open', [[0, 0]], false)],
-      }),
+      makeGlyph('open', { paths: [makePath('open', [[0, 0]], false)] }),
     ])
-    const report = buildQualityReport({
-      fontData,
-      scope: 'changed',
-      dirtyGlyphIds: ['dirty'],
-      deletedGlyphIds: ['deleted.glif'],
+
+    expect(reportOf(fontData).summary).toMatchObject({
+      glyphCount: 1,
+      deletedCount: null,
     })
-
-    expect(report.summary.glyphCount).toBe(1)
-    expect(report.summary.deletedCount).toBe(1)
-    expect(report.issues.map((issue) => issue.glyphId)).toEqual(['dirty'])
-  })
-
-  it('skips metadata-only glyphs instead of reporting them as empty outlines', () => {
-    const metadataOnly: GlyphData = {
-      id: 'metadata',
-      name: 'metadata',
-      unicodes: [],
-      layerOrder: ['public.default'],
-    }
-    const loaded = makeGlyph('loaded')
-    const fontData = makeFontData([metadataOnly, loaded])
-
-    const fontReport = buildQualityReport({
-      fontData,
-      scope: 'font',
-      dirtyGlyphIds: [],
-      deletedGlyphIds: [],
-    })
-    const changedReport = buildQualityReport({
-      fontData,
-      scope: 'changed',
-      dirtyGlyphIds: ['metadata', 'loaded'],
-      deletedGlyphIds: [],
-    })
-
-    expect(fontReport.glyphs.map((glyph) => glyph.id)).toEqual(['loaded'])
-    expect(changedReport.glyphs.map((glyph) => glyph.id)).toEqual(['loaded'])
-    expect(fontReport.issues.map((issue) => issue.glyphId)).not.toContain(
-      'metadata'
-    )
+    expect(reportOf(fontData, { deletedCount: 1 }).summary.deletedCount).toBe(1)
   })
 })

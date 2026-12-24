@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   HStack,
+  Progress,
   SimpleGrid,
   Stack,
   Tabs,
@@ -12,7 +13,7 @@ import {
   Portal,
 } from '@chakra-ui/react'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { FrameSelect, GraphUp, List, MessageText } from 'iconoir-react'
 import {
@@ -20,24 +21,23 @@ import {
   SlidingTabsContentGroup,
   SlidingTabsRoot,
 } from '@/features/common/SlidingTabList'
-import { getGlyphLayer } from '@/domain/glyphLayer'
+import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { useFaultHabits } from '@/features/common/qualityCheck/hooks/useFaultHabits'
 import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
+import { useQualityReport } from '@/features/common/qualityCheck/hooks/useQualityReport'
 import {
   listDismissedGlyphIds,
   useQualityDismissals,
 } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { useStore } from '@/store'
-import { masterIdOf } from '@/store/shownLayer'
 import { LintPanel } from '@/features/common/qualityCheck/components/LintPanel'
 import { MixedProofPanel } from '@/features/common/qualityCheck/components/MixedProofPanel'
 import { GrayProofPanel } from '@/features/common/qualityCheck/components/GrayProofPanel'
 import { StructurePanel } from '@/features/common/qualityCheck/components/StructurePanel'
 import type { QualityCheckMode } from '@/features/common/qualityCheck/types'
 import {
-  buildQualityReport,
+  listScopeGlyphIds,
   type QualityIssue,
-  type QualityReport,
   type QualityScope,
 } from '@/lib/qualityCheck/qualityLint'
 import { mixedProofPresets } from '@/lib/qualityCheck/qualityProof'
@@ -67,20 +67,6 @@ const scopeLabelKeys: Record<QualityScope, string> = {
   current: 'qualityCheck.scope.current',
   selected: 'qualityCheck.scope.selected',
   font: 'qualityCheck.scope.font',
-}
-
-const EMPTY_QUALITY_REPORT: QualityReport = {
-  glyphs: [],
-  issues: [],
-  habitKinds: [],
-  summary: {
-    glyphCount: 0,
-    blockingCount: 0,
-    warningCount: 0,
-    infoCount: 0,
-    deletedCount: null,
-    hasBlockingIssues: false,
-  },
 }
 
 type FontQualityScope = Exclude<QualityScope, 'current' | 'selected'>
@@ -187,11 +173,6 @@ function QualityCheckDialog({
       {t('qualityCheck.tabs.structure')}
     </TabLabel>,
   ]
-  const [qualityReport, setQualityReport] =
-    useState<QualityReport>(EMPTY_QUALITY_REPORT)
-  const [isReportPending, setIsReportPending] = useState(false)
-  const reported = useRef<{ fontData: typeof fontData; scope: string }>(null)
-
   useEffect(() => {
     if (!isOpen) {
       return
@@ -206,67 +187,54 @@ function QualityCheckDialog({
     }
   }, [isOpen, scope])
 
-  useEffect(() => {
-    let reportTimeoutId: number | undefined
-
-    const stateTimeoutId = window.setTimeout(() => {
-      if (!isOpen) {
-        reported.current = null
-        setQualityReport(EMPTY_QUALITY_REPORT)
-        setIsReportPending(false)
-        return
-      }
-
-      // The list stays in place when only a choice about it has changed.
-      if (
-        reported.current?.fontData !== fontData ||
-        reported.current.scope !== scope
-      ) {
-        setIsReportPending(true)
-        setQualityReport(EMPTY_QUALITY_REPORT)
-      }
-      reportTimeoutId = window.setTimeout(() => {
-        setQualityReport(
-          buildQualityReport({
+  const glyphIds = useMemo(
+    () =>
+      isOpen
+        ? listScopeGlyphIds({
             fontData,
             scope,
             selectedGlyphId,
             selectedGlyphIds,
             dirtyGlyphIds: localDirtyGlyphIds,
-            deletedGlyphIds: localDeletedGlyphIds,
-            dismissals,
-            quietKinds,
           })
-        )
-        reported.current = { fontData, scope }
-        setIsReportPending(false)
-      }, 0)
-    }, 0)
-
-    return () => {
-      window.clearTimeout(stateTimeoutId)
-      if (reportTimeoutId !== undefined) {
-        window.clearTimeout(reportTimeoutId)
-      }
-    }
-  }, [
-    dismissals,
+        : EMPTY_SELECTED_GLYPH_IDS,
+    [
+      fontData,
+      isOpen,
+      localDirtyGlyphIds,
+      scope,
+      selectedGlyphId,
+      selectedGlyphIds,
+    ]
+  )
+  const {
+    report,
+    isPending: isReportPending,
+    checkedCount,
+    unreadCount,
+  } = useQualityReport({
     fontData,
-    isOpen,
-    localDeletedGlyphIds,
-    localDirtyGlyphIds,
+    glyphIds,
+    deletedCount: scope === 'changed' ? localDeletedGlyphIds.length : null,
     quietKinds,
-    scope,
-    selectedGlyphId,
-    selectedGlyphIds,
-  ])
-
-  const { glyphs, habitKinds, issues, summary } = qualityReport
+    isNeeded: isOpen,
+  })
+  const { habitKinds, issues, summary } = report
+  const glyphs = useMemo(
+    () =>
+      glyphIds.flatMap((id) => {
+        const glyph = fontData?.glyphs[id]
+        return isGlyphGeometryLoaded(glyph) ? glyph! : []
+      }),
+    [fontData, glyphIds]
+  )
   const isInDoubt = isCounting && habitKinds.length > 0
-  const outlineDismissedIds = listDismissedGlyphIds(
-    dismissals,
-    'outline'
-  ).filter((glyphId) => glyphs.some(({ id }) => id === glyphId))
+  const outlineDismissedIds = useMemo(() => {
+    const checked = new Set(report.glyphIds)
+    return listDismissedGlyphIds(dismissals, 'outline').filter((glyphId) =>
+      checked.has(glyphId)
+    )
+  }, [dismissals, report.glyphIds])
   const displayValue = (value: number | string) =>
     isReportPending ? '...' : value
   const displayGlyphCount = isReportPending
@@ -276,12 +244,8 @@ function QualityCheckDialog({
     addGlyphToEditor(glyphId)
     setWorkspaceView('editor')
   }
-  const handleLocateIssue = ({ faultId, glyphId }: QualityIssue) => {
-    // The master that was checked, which can be another one than is shown.
-    const { sources, glyphs: all } = fontData ?? {}
-    const layer = getGlyphLayer(all?.[glyphId], null)
-    const masterId = layer && masterIdOf(layer)
-    if (masterId && sources?.[masterId]) setActiveMasterId(masterId)
+  const handleLocateIssue = ({ faultId, glyphId, masterId }: QualityIssue) => {
+    if (masterId && fontData?.sources?.[masterId]) setActiveMasterId(masterId)
     handleLocateGlyph(glyphId)
     if (faultId) openMark({ glyphId, faultId, from: 'list' })
     onClose()
@@ -313,7 +277,7 @@ function QualityCheckDialog({
                     <Text as="span">{t('qualityCheck.title')}</Text>
                     {!isWholeFontScope ? (
                       <Badge colorPalette="orange">
-                        {scopeLabel} {isReportPending ? '...' : glyphs.length}
+                        {scopeLabel} {glyphIds.length.toLocaleString()}
                       </Badge>
                     ) : null}
                   </HStack>
@@ -392,7 +356,10 @@ function QualityCheckDialog({
                   <SlidingTabsContentGroup>
                     <Tabs.Content value="0" px={0}>
                       {isReportPending ? (
-                        <ReportLoadingPanel />
+                        <ReportLoadingPanel
+                          checkedCount={checkedCount}
+                          glyphCount={glyphIds.length}
+                        />
                       ) : (
                         <LintPanel
                           issues={issues}
@@ -404,7 +371,8 @@ function QualityCheckDialog({
                             ),
                           }}
                           dismissedGlyphIds={outlineDismissedIds}
-                          glyphCount={glyphs.length}
+                          glyphCount={summary.glyphCount}
+                          unreadCount={unreadCount}
                           onLocateIssue={handleLocateIssue}
                         />
                       )}
@@ -475,14 +443,38 @@ function SummaryTile({
   )
 }
 
-function ReportLoadingPanel() {
+function ReportLoadingPanel({
+  checkedCount,
+  glyphCount,
+}: {
+  checkedCount: number
+  glyphCount: number
+}) {
   const { t } = useTranslation()
 
   return (
-    <Box borderWidth={1} borderColor="border" bg="card" p={6}>
+    <Box borderWidth={1} borderColor="border" bg="card" p={6} role="status">
       <Text fontSize="sm" color="mutedForeground" fontWeight="800">
-        {t('qualityCheck.loadingReport')}
+        {checkedCount > 0
+          ? t('qualityCheck.checkedCount', {
+              checked: checkedCount.toLocaleString(),
+              total: glyphCount.toLocaleString(),
+            })
+          : t('qualityCheck.loadingReport')}
       </Text>
+      {checkedCount > 0 ? (
+        <Progress.Root
+          size="xs"
+          mt={3}
+          value={checkedCount}
+          max={glyphCount}
+          aria-hidden="true"
+        >
+          <Progress.Track>
+            <Progress.Range />
+          </Progress.Track>
+        </Progress.Root>
+      ) : null}
     </Box>
   )
 }

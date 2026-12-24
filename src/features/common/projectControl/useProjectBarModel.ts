@@ -2,16 +2,16 @@ import { useMemo } from 'react'
 import { useGitHubCommitFlow } from '@/features/common/glyphInspector/hooks/useGitHubCommitFlow'
 import { useProjectSyncDirtyStatus } from '@/features/common/glyphInspector/hooks/useProjectSyncDirtyStatus'
 import { useFaultHabits } from '@/features/common/qualityCheck/hooks/useFaultHabits'
-import { useQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import { useQualityReport } from '@/features/common/qualityCheck/hooks/useQualityReport'
 import { getProjectArchiveMetadata } from '@/lib/project/projectArchive'
 import { canBeHabit } from '@/lib/qualityCheck/faultHabits'
 import { listGlyphFaults } from '@/lib/qualityCheck/glyphFaults'
-import { buildQualityReport } from '@/lib/qualityCheck/qualityLint'
 import { useStore } from '@/store'
+
+const CHECK_DELAY_MS = 300
 
 // Apart from the panel, which follows every click on the canvas.
 export const useProjectBarModel = () => {
-  const selectedGlyphId = useStore((state) => state.selectedGlyphId)
   const fontData = useStore((state) => state.fontData)
   const projectId = useStore((state) => state.projectId)
   const projectTitle = useStore((state) => state.projectTitle)
@@ -50,7 +50,6 @@ export const useProjectBarModel = () => {
     hasGitHubSource &&
     (hasRuntimeGitHubChanges || hasPersistedGitHubChanges)
   )
-  const dismissals = useQualityDismissals()
   const { quietKinds } = useFaultHabits(
     useMemo(
       () =>
@@ -60,26 +59,14 @@ export const useProjectBarModel = () => {
       [fontData, localDirtyGlyphIds]
     )
   )
-  const commitQualityReport = useMemo(
-    () =>
-      buildQualityReport({
-        fontData,
-        scope: 'changed',
-        selectedGlyphId,
-        dirtyGlyphIds: localDirtyGlyphIds,
-        deletedGlyphIds: localDeletedGlyphIds,
-        dismissals,
-        quietKinds,
-      }),
-    [
-      dismissals,
-      fontData,
-      localDeletedGlyphIds,
-      localDirtyGlyphIds,
-      quietKinds,
-      selectedGlyphId,
-    ]
-  )
+  const { report: commitQualityReport } = useQualityReport({
+    fontData,
+    glyphIds: localDirtyGlyphIds,
+    deletedCount: localDeletedGlyphIds.length,
+    quietKinds,
+    isNeeded: hasGitHubSource,
+    delayMs: CHECK_DELAY_MS,
+  })
 
   const gitHubCommitFlow = useGitHubCommitFlow({
     projectId,
