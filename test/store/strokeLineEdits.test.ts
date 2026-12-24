@@ -179,6 +179,17 @@ it.each(EDITS)(
   }
 )
 
+it('stores no float noise', () => {
+  load([draw(lineOf(S), 40), draw(lineOf(S), 110)])
+  edit(addPointAt({ segment: 0, t: 0.37 }))
+  edit(removePointAt(3))
+  for (const { stroke } of pathsNow()) {
+    for (const { x, y } of stroke!.line) {
+      expect(`${x} ${y}`).toMatch(/^-?\d+(\.\d{1,2})? -?\d+(\.\d{1,2})?$/)
+    }
+  }
+})
+
 it('makes a point smooth where it is a corner, and leaves it where it is not', () => {
   const smooth = makePointSmooth(1, true)
   load([draw(lineOf(BEND), 40), draw(lineOf(BEND), 110)])
