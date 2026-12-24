@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { activeLayer, getActiveLayerId, type GlyphData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
+import { useUnfinishedStore } from '@/features/common/unfinished/unfinishedStore'
 import { frameOf } from '@/features/editor/leftPanel/utils/partGlyphs'
 import { getPlacedParts } from '@/features/editor/leftPanel/utils/placedParts'
 import type { PartsNeed } from '@/features/editor/windows/partsRules'
@@ -51,6 +52,9 @@ export const useMissingParts = () => {
         state.editLocation
       )
   )
+  const isFinished = useUnfinishedStore((state) =>
+    Boolean(glyphId && state.glyphs[glyphId]?.isFinished)
+  )
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm)
   const lineMetricsHorizontalLayout = useStore(
     (state) => state.fontData?.lineMetricsHorizontalLayout
@@ -77,6 +81,7 @@ export const useMissingParts = () => {
       const need = datasets && slots.length === 0 ? 'unknown' : 'missing'
       return { need, missing: slots }
     }
+    if (isFinished) return { need: 'complete', missing: NONE }
     if (!datasets || !isGlyphGeometryLoaded(glyph)) {
       return { need: 'loading', missing: NONE }
     }
@@ -100,6 +105,7 @@ export const useMissingParts = () => {
     character,
     datasets,
     glyph,
+    isFinished,
     isReadOnly,
     lineMetricsHorizontalLayout,
     projectId,

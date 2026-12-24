@@ -1,0 +1,108 @@
+import { Button, HStack, Text } from '@chakra-ui/react'
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import {
+  setFinished,
+  useUnfinished,
+  useUnfinishedStore,
+} from '@/features/common/unfinished/unfinishedStore'
+import { useLackLabel } from '@/features/common/unfinished/useLackLabel'
+import { useStore } from '@/store'
+
+function Notice({
+  text,
+  isMarked = false,
+  children,
+}: {
+  text: string
+  isMarked?: boolean
+  children: ReactNode
+}) {
+  return (
+    <HStack
+      wrap="wrap"
+      gap={2}
+      borderRadius="sm"
+      px={2}
+      py={isMarked ? 2 : 0}
+      bg={isMarked ? 'muted' : undefined}
+      color={isMarked ? undefined : 'mutedForeground'}
+      role="status"
+    >
+      <Text fontSize="xs" flex="1 0 auto" maxW="100%">
+        {text}
+      </Text>
+      <HStack gap={2} ml="auto">
+        {children}
+      </HStack>
+    </HStack>
+  )
+}
+
+export function FinishedButton({ glyphIds }: { glyphIds: string[] }) {
+  const { t } = useTranslation()
+  return (
+    <Button
+      size="xs"
+      variant="outline"
+      title={t('unfinished.settleHint')}
+      onClick={() => setFinished(glyphIds, true)}
+    >
+      {t('unfinished.settle')}
+    </Button>
+  )
+}
+
+export function UnfinishedNotice({ glyphIds }: { glyphIds: string[] }) {
+  const { t } = useTranslation()
+  const describe = useLackLabel()
+  const unfinished = useUnfinished()
+  const ids = glyphIds.filter((id) => unfinished.has(id))
+  const [onlyId] = glyphIds
+  const isSettled = useUnfinishedStore((state) => {
+    const glyph = glyphIds.length === 1 ? state.glyphs[onlyId!] : undefined
+    return Boolean(glyph?.isFinished && glyph.lacks?.length)
+  })
+  const activeMasterId = useStore((state) => state.activeMasterId)
+  const setActiveMasterId = useStore((state) => state.setActiveMasterId)
+
+  if (isSettled) {
+    return (
+      <Notice text={t('unfinished.settled')}>
+        <Button
+          size="xs"
+          variant="ghost"
+          onClick={() => setFinished(glyphIds, false)}
+        >
+          {t('unfinished.undoSettle')}
+        </Button>
+      </Notice>
+    )
+  }
+  if (ids.length === 0) return null
+  if (glyphIds.length > 1) {
+    return (
+      <Notice isMarked text={t('unfinished.count', { count: ids.length })}>
+        <FinishedButton glyphIds={ids} />
+      </Notice>
+    )
+  }
+  const lacks = unfinished.get(onlyId!)!
+  const elsewhere = lacks.every(({ masterId }) => masterId !== activeMasterId)
+    ? lacks[0]!.masterId
+    : null
+  return (
+    <Notice isMarked text={describe(lacks)}>
+      {elsewhere ? (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => setActiveMasterId(elsewhere)}
+        >
+          {t('unfinished.showMaster')}
+        </Button>
+      ) : null}
+      <FinishedButton glyphIds={ids} />
+    </Notice>
+  )
+}
