@@ -79,6 +79,45 @@ describe('the thickness of a stroke', () => {
     )
   })
 
+  it('is the thickness where strokes cross close together', () => {
+    // An upright of 100 and three level strokes of 80 with 55 between them.
+    const rows = [0, 135, 270]
+    const merged = [
+      on(0, -60),
+      on(100, -60),
+      ...rows.flatMap((y) => [
+        on(100, y),
+        on(400, y),
+        on(400, y + 80),
+        on(100, y + 80),
+      ]),
+      on(100, 460),
+      on(0, 460),
+      ...rows
+        .toReversed()
+        .flatMap((y) => [
+          on(0, y + 80),
+          on(-300, y + 80),
+          on(-300, y),
+          on(0, y),
+        ]),
+    ]
+    for (let y = -50; y < 460; y += 21) {
+      expect([80, 100]).toContain(Math.round(thickness([merged], 50, y)!.size))
+    }
+    expect(thickness([merged], 50, 108)!.size).toBe(100)
+  })
+
+  it('is the thickness in a thin strip beside a slanted crossing', () => {
+    const bar = box(-300, -11, 600, 22)
+    const slanted = turned(box(-300, -44, 600, 88), 74)
+    for (let x = -120; x <= 120; x += 8) {
+      for (const y of [-10.5, -6, 0, 6, 10.5]) {
+        expect(thickness([bar, slanted], x, y)!.size).toBeLessThan(90)
+      }
+    }
+  })
+
   it('does not take the end of a stroke for its thickness', () => {
     expect(thickness([LEVEL], 104, 330)).toMatchObject({ size: 60 })
     expect(thickness([UPRIGHT], 390, 3)).toMatchObject({ size: 80 })

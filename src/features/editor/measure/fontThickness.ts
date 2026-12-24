@@ -1,12 +1,14 @@
 import type { FontData } from '@/domain'
+import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { readComparedOutline } from '@/features/editor/compare/shownOutline'
 import { keyOfMaster, listSample } from '@/features/editor/strokes/fontWeight'
 import { packPaths } from '@/font/packPaths'
 import { readInk } from '@/lib/measure/ink'
 import {
   findUsualThickness,
-  measureGlyphThickness,
-  type Thickness,
+  sampleCharacter,
+  type SampledCharacter,
+  type UsualThickness,
 } from '@/lib/measure/usualThickness'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { yieldToPage } from '@/lib/yieldToPage'
@@ -17,7 +19,7 @@ const GLYPHS_PER_STEP = 4
 interface Measured {
   glyphs: FontData['glyphs']
   // Null until it was measured for the first time.
-  usual: Thickness | null
+  usual: UsualThickness | null
 }
 
 let projectId: string | null = null
@@ -31,12 +33,17 @@ const measureMaster = async (
   const ids = listSample(known)
   // Kept out of the store, where it would count as a change of the font.
   const loaded = await loadProjectGlyphGeometryClosure(project, ids)
-  const glyphs = Object.fromEntries(loaded.map((glyph) => [glyph.id, glyph]))
+  // Those in the store may have changes that are not saved yet.
+  const glyphs = Object.fromEntries(
+    [...loaded, ...Object.values(known).filter(isGlyphGeometryLoaded)].map(
+      (glyph) => [glyph.id, glyph]
+    )
+  )
   const place = {
     editLocation: sources?.[masterId ?? '']?.location ?? {},
     activeMasterId: masterId,
   }
-  const found: Thickness[] = []
+  const sample: SampledCharacter[] = []
   for (const [index, id] of ids.entries()) {
     if (index % GLYPHS_PER_STEP === 0) await yieldToPage()
     const outline =
@@ -44,9 +51,9 @@ const measureMaster = async (
       readComparedOutline({ glyphs, axes, sources }, glyphs[id], place)
     if (!outline?.paths.length) continue
     const ink = readInk(outline.shapes.map(packPaths))
-    found.push(measureGlyphThickness(ink, unitsPerEm))
+    sample.push(sampleCharacter(ink, unitsPerEm))
   }
-  return findUsualThickness(found)
+  return findUsualThickness(sample)
 }
 
 export const readFontThickness = (masterId: string | null) =>

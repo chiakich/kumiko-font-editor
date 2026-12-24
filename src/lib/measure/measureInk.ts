@@ -18,6 +18,8 @@ export interface StrokeThickness {
   size: number
   // Null where it is neither clearly level nor clearly upright.
   way: StrokeWay | null
+  // Of its longer side.
+  length: number
 }
 
 export interface Gap {
@@ -42,6 +44,11 @@ const MIN_SHORT_SIDE = 0.5
 // Across a corner or a joint the ink is only so thick at one place.
 const STEADY = 0.8
 const STEADY_PLACES = [-1, -0.67, -0.33, 0.33, 0.67, 1]
+// Through a crossing a line runs along the other stroke.
+const ALONG = 1.6
+const FREE = 1.15
+const FREE_PLACES = [0.5, 1, 1.5, 2, 3].flatMap((place) => [place, -place])
+const SWELL_PLACES = [0.5, 1, 1.5, 2]
 const INSET = 1
 const REFINEMENTS = 3
 const SCAN_WAYS = 24
@@ -72,21 +79,28 @@ const crossStroke = (ink: Ink, base: Point, first: Point): Chord | null => {
   return chord
 }
 
-const middleOf = ({ start, end }: Chord): Point => ({
+type Line = Pick<Chord, 'start' | 'end' | 'size'>
+
+const middleOf = ({ start, end }: Line): Point => ({
   x: (start.x + end.x) / 2,
   y: (start.y + end.y) / 2,
 })
 
+const wayOf = ({ start, end }: Line): Point =>
+  unit({ x: end.x - start.x, y: end.y - start.y })
+
+// The ink a few thicknesses further along the stroke.
+const crossFurther = (ink: Ink, line: Line, place: number): Chord | null => {
+  const way = wayOf(line)
+  const along = { x: -way.y, y: way.x }
+  const base = move(middleOf(line), along, place * line.size)
+  return inkAt(crossInk(ink, base, way), base)
+}
+
 // Whether the ink stays as thick for as long as it is thick.
 const isSteady = (ink: Ink, chord: Chord) => {
-  const middle = middleOf(chord)
-  const way = unit({
-    x: chord.end.x - chord.start.x,
-    y: chord.end.y - chord.start.y,
-  })
   const isThick = STEADY_PLACES.map((place) => {
-    const base = move(middle, { x: -way.y, y: way.x }, place * chord.size)
-    const other = inkAt(crossInk(ink, base, way), base)
+    const other = crossFurther(ink, chord, place)
     return other !== null && other.size >= chord.size * STEADY
   })
   return isThick.some(
@@ -116,10 +130,11 @@ const toThickness = (chord: Chord, way: StrokeWay | null): StrokeThickness => ({
   end: chord.end,
   size: chord.size,
   way,
+  length: Math.max(chord.startEdge.run, chord.endEdge.run),
 })
 
 // Where strokes meet and at their ends, the nearest stroke that has two sides.
-const findStroke = (ink: Ink, point: Point): Chord | null => {
+const findStroke = (ink: Ink, point: Point) => {
   const near = ink
     .map((edge) => {
       const offset = { x: point.x - edge.from.x, y: point.y - edge.from.y }
@@ -135,16 +150,19 @@ const findStroke = (ink: Ink, point: Point): Chord | null => {
     .sort((a, b) => a.least - b.least)
   let best: Chord | null = null
   let cost = Infinity
+  // Between strokes that cross close together the sides are short.
+  let short: Chord | null = null
   for (const { edge, shift, past, least } of near) {
     if (least >= cost) break
     const inset = Math.min(INSET, edge.length / 2) * Math.sign(shift)
     const base = move(point, edge.along, shift + inset)
     const chord = crossStroke(ink, base, { x: -edge.along.y, y: edge.along.x })
+    if (!chord || past > chord.size * REACH) continue
     if (
-      !chord ||
-      past > chord.size * REACH ||
-      Math.max(chord.startEdge.run, chord.endEdge.run) < chord.size * MIN_LENGTH
+      Math.max(chord.startEdge.run, chord.endEdge.run) <
+      chord.size * MIN_LENGTH
     ) {
+      if (!short || chord.size < short.size) short = chord
       continue
     }
     const own = chord.size + past * REACH_COST
@@ -153,18 +171,21 @@ const findStroke = (ink: Ink, point: Point): Chord | null => {
       cost = own
     }
   }
-  return best
+  return { best, short }
 }
 
+// Whether the line across a stroke is as long close by, clear of the others.
+const standsFree = (ink: Ink, chord: Chord) =>
+  FREE_PLACES.some((place) => {
+    const other = crossFurther(ink, chord, place)
+    return other !== null && Math.abs(other.size / chord.size - 1) < FREE - 1
+  })
+
 // Strokes drawn one over the other have no outline of their own where they meet.
-const findCrossingStroke = (ink: Ink, point: Point): Chord | null => {
-  const contours = listContoursAt(ink, point)
-  if (contours.length < 2) return null
-  const strokes = contours.flatMap(
-    (contour) => findStroke(contour, point) ?? []
-  )
-  return strokes.sort((a, b) => a.size - b.size)[0] ?? null
-}
+const listOwnStrokes = (ink: Ink, point: Point): Chord[] =>
+  listContoursAt(ink, point)
+    .flatMap((contour) => findStroke(contour, point).best ?? [])
+    .sort((a, b) => a.size - b.size)
 
 const findShortest = (ink: Ink, point: Point, first: Chord): Chord => {
   let shortest = first
@@ -190,6 +211,18 @@ const crossBlob = (ink: Ink, point: Point, first: Chord): Chord => {
   return whole.size > cut.size && shift < whole.size ? whole : cut
 }
 
+const findNearStroke = (ink: Ink, point: Point, level: Chord): Chord => {
+  const { best, short } = findStroke(ink, point)
+  const own = listOwnStrokes(ink, point)
+  if (!best && own.length > 1) return own[0]!
+  const whole = best ?? crossBlob(ink, point, level)
+  const isAlong = ({ size }: Chord) => whole.size > size * ALONG
+  return (
+    own.find((chord) => isAlong(chord) && standsFree(ink, chord)) ??
+    (short && (best ? isAlong(short) : short.size < whole.size) ? short : whole)
+  )
+}
+
 // Null outside the ink.
 export const measureThickness = (
   ink: Ink,
@@ -197,9 +230,8 @@ export const measureThickness = (
 ): StrokeThickness | null => {
   const level = inkAt(crossInk(ink, point, { x: 1, y: 0 }), point)
   if (!level) return null
-  const stroke = findStroke(ink, point) ?? findCrossingStroke(ink, point)
-  if (stroke) return toThickness(stroke, readWay(ink, stroke))
-  return toThickness(crossBlob(ink, point, level), null)
+  const stroke = findNearStroke(ink, point, level)
+  return toThickness(stroke, readWay(ink, stroke))
 }
 
 // The thickness of the stroke that has this piece of outline as a side.
@@ -218,9 +250,44 @@ export const measureFromSide = (
   return null
 }
 
-export interface Side {
-  way: StrokeWay
+// The white on both sides of a stroke, the narrower first.
+export const measureRoom = (
+  ink: Ink,
+  stroke: StrokeThickness
+): [number, number] => {
+  const way = wayOf(stroke)
+  const middle = middleOf(stroke)
+  const pieces = crossInk(ink, middle, way)
+  const index = pieces.findIndex((piece) => inkAt([piece], middle))
+  const gapAfter = (at: number) => {
+    const [piece, next] = [pieces[at], pieces[at + 1]]
+    return piece && next
+      ? Math.hypot(next.start.x - piece.end.x, next.start.y - piece.end.y)
+      : Infinity
+  }
+  const [before, after] = [gapAfter(index - 1), gapAfter(index)]
+  return [Math.min(before, after), Math.max(before, after)]
+}
+
+// Whether the stroke is no thicker than this close by, so that it only swells
+// here as strokes of a brush do.
+export const isSwelling = (
+  ink: Ink,
+  stroke: StrokeThickness,
   size: number
+): boolean =>
+  [1, -1].some((side) => {
+    for (const place of SWELL_PLACES) {
+      const other = crossFurther(ink, stroke, place * side)
+      if (!other) return false
+      if (other.size <= size) return true
+    }
+    return false
+  })
+
+export interface Side {
+  stroke: StrokeThickness
+  way: StrokeWay
   length: number
 }
 
@@ -233,7 +300,7 @@ export const listSides = (ink: Ink, minLength: number): Side[] =>
       return []
     }
     const stroke = measureFromSide(ink, from, move(from, along, length))
-    return stroke?.way ? [{ way: stroke.way, size: stroke.size, length }] : []
+    return stroke?.way ? [{ stroke, way: stroke.way, length }] : []
   })
 
 const nearestGap = (

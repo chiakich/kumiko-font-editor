@@ -54,14 +54,16 @@ export const findMaster = (glyph: GlyphData | undefined, layerId?: string) => {
 }
 
 const describe = (
-  { size, way }: StrokeThickness,
+  ink: Ink,
+  stroke: StrokeThickness,
   masterId: string | null | undefined
 ) => {
+  const { size, way } = stroke
   if (!way) return { text: round(size), isOff: false }
   const text = i18n.t(`editor.${WAY_TEXT[way]}`, { size: round(size) })
   const usual = masterId === undefined ? null : readFontThickness(masterId)
   if (!usual?.[way]) return { text, isOff: false }
-  const judged = judgeThickness(size, way, usual)
+  const judged = judgeThickness(ink, stroke, usual)
   return {
     text: i18n.t(`editor.${judged ? JUDGED_TEXT[judged] : 'measureUsual'}`, {
       size: text,
@@ -111,7 +113,7 @@ const measurePoint = (
   if (stroke) {
     return {
       lines: [stroke],
-      note: { ...describe(stroke, masterId), ...point, isAbove },
+      note: { ...describe(ink, stroke, masterId), ...point, isAbove },
     }
   }
   const { level, upright } = measureGaps(ink, point, frame)
@@ -216,7 +218,11 @@ export const createMeasurementReader = (controller: SceneController) => {
       }
       return {
         lines: [stroke],
-        note: { ...describe(stroke, masterId), ...place, isAbove: !pointer },
+        note: {
+          ...describe(ink, stroke, masterId),
+          ...place,
+          isAbove: !pointer,
+        },
       }
     }
 
