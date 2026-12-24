@@ -5,6 +5,7 @@ import {
   keyOfBox,
   listDirectSlots,
 } from '@/lib/components/missingParts'
+import { findPartSlots } from '@/lib/components/radicalForms'
 import { parseCompositionLine } from '@/lib/glyph/glyphwikiComposition'
 
 const compositionMap = new Map(
@@ -71,4 +72,25 @@ it('knows a part that was put in, wherever it is now', () => {
   expect(
     findMissingParts([hu], slots, frame, placed)?.map(({ form }) => form)
   ).toEqual(['氵'])
+})
+
+it('asks for the rest where only a smaller part was put in', () => {
+  const [, huSlot] = slots
+  const [guSlot, moonSlot] = huSlot!.inner
+  expect([guSlot!.form, moonSlot!.form]).toEqual(['古', '月'])
+  // The same places as those that the smaller parts are put into.
+  expect(
+    findPartSlots(compositionMap, '湖', (part) => (part === '古' ? part : null))
+  ).toEqual([guSlot])
+
+  const gu = rect('gu', 340, -60, 620, 830)
+  const placed = new Map([
+    [keyOfBox(slots[0]!.box), ['water']],
+    [keyOfBox(guSlot!.box), ['gu']],
+  ])
+  const find = (...paths: PathData[]) =>
+    findMissingParts(paths, slots, frame, placed)?.map(({ form }) => form)
+  expect(find(water, gu)).toEqual(['月'])
+  expect(find(water, gu, rect('moon', 640, -60, 920, 830))).toEqual([])
+  expect(find(water)).toEqual(['胡'])
 })
