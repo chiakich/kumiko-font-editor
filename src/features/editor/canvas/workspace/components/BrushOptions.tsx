@@ -1,103 +1,144 @@
-import { Box, Button, Flex, HStack, Slider, Text } from '@chakra-ui/react'
-import { Circle, DesignNib, Square } from 'iconoir-react'
+import { Button, Flex, HStack } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
-import type {
-  BrushSettings,
-  BrushStyle,
-} from '@/features/editor/tools/vectorBrush'
+import type { StrokeCut } from '@/domain'
+import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
+import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
+import { getNextWeight } from '@/features/editor/strokes/drawing'
+import { StrokeCutIcon } from '@/features/editor/strokes/StrokeCutIcon'
+import { StrokeNumber } from '@/features/editor/strokes/StrokeNumber'
+import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { usePenInput } from '@/features/editor/tools/penInput'
+import {
+  setIsBrushEven,
+  setIsBrushFlat,
+  useIsBrushEven,
+  useIsBrushFlat,
+} from '@/lib/preferences/brushPreference'
+import { useStore } from '@/store'
 
 interface BrushOptionsProps {
-  settings: BrushSettings
-  onChange: (settings: Partial<BrushSettings>) => void
+  glyphId: string
+  onUndo: () => void
+  onRedo: () => void
 }
 
-export function BrushOptions({ settings, onChange }: BrushOptionsProps) {
+export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
   const { t } = useTranslation()
-  const styles: Array<{
-    id: BrushStyle
-    label: string
-    icon: typeof Circle
-  }> = [
-    { id: 'round', label: t('editor.brushRound'), icon: Circle },
-    { id: 'marker', label: t('editor.brushMarker'), icon: Square },
-    { id: 'calligraphy', label: t('editor.brushCalligraphy'), icon: DesignNib },
+  const hasPressure = usePenInput((state) => state.hasPressure)
+  const isEven = useIsBrushEven()
+  const isFlat = useIsBrushFlat()
+  // The weight is read from all of these.
+  const next = useStrokeState((state) => state.next)
+  useStrokeState((state) => state.fontWeights)
+  useStore((state) => state.fontData?.glyphs[glyphId])
+  const weight = getNextWeight(glyphId)
+  const setWeight = (axis: 'x' | 'y', value: number) =>
+    useStrokeState.setState({
+      next: { ...next, weight: { ...weight, [axis]: value } },
+    })
+  const cuts: Array<{ id: StrokeCut; label: string; isFlat: boolean }> = [
+    { id: 'round', label: t('editor.strokeCutRound'), isFlat: false },
+    { id: 'square', label: t('editor.strokeCutSquare'), isFlat: true },
+  ]
+  const ways = [
+    {
+      label: hasPressure
+        ? t('editor.brushPressure')
+        : t('editor.brushSimulated'),
+      hint: t('editor.brushPressureHint'),
+      isEven: false,
+    },
+    {
+      label: t('editor.brushEven'),
+      hint: t('editor.brushEvenHint'),
+      isEven: true,
+    },
   ]
 
   return (
     <Flex
+      ref={keepNoteAbove}
+      // The bar is dark in both modes.
+      className="dark"
+      colorPalette="gray"
       position="absolute"
       left="50%"
-      bottom={16}
-      transform="translate(-50%, calc(-100% - 8px))"
+      bottom="74px"
+      transform="translateX(-50%)"
+      w="max-content"
+      maxW="calc(100% - 8px)"
+      wrap="wrap"
       align="center"
-      gap={3}
-      px={3}
-      py={2}
+      justify="center"
+      columnGap={{ base: 2, md: 3 }}
+      rowGap={1}
+      px={2}
+      py={1}
       borderRadius="sm"
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"
       backdropFilter="blur(10px)"
-      boxShadow="none"
+      role="group"
+      aria-label={t('editor.brushOptions')}
     >
-      <Text color="whiteAlpha.800" fontSize="xs" fontWeight="600">
-        {t('editor.brushOptions')}
-      </Text>
       <HStack gap={1}>
-        {styles.map(({ id, label, icon: Icon }) => (
+        {ways.map((way) => (
           <Button
-            key={id}
+            key={String(way.isEven)}
             size="xs"
-            minW={8}
-            h={8}
-            px={0}
-            borderRadius="sm"
-            variant={settings.style === id ? 'solid' : 'ghost'}
-            color={settings.style === id ? undefined : 'whiteAlpha.900'}
-            aria-label={label}
-            title={label}
-            onClick={() => onChange({ style: id })}
+            h={7}
+            px={{ base: 1.5, md: 2.5 }}
+            variant={way.isEven === isEven ? 'solid' : 'ghost'}
+            color={way.isEven === isEven ? undefined : 'whiteAlpha.900'}
+            aria-pressed={way.isEven === isEven}
+            title={way.hint}
+            onClick={() => setIsBrushEven(way.isEven)}
           >
-            <Icon width={17} height={17} strokeWidth={1.8} aria-hidden="true" />
+            {way.label}
           </Button>
         ))}
       </HStack>
-      <Box h={6} w="1px" bg="whiteAlpha.300" />
-      <HStack gap={2} minW="154px">
-        <Text color="whiteAlpha.800" fontSize="xs" whiteSpace="nowrap">
-          {t('editor.brushSize')}
-        </Text>
-        <Slider.Root
-          flex="1"
-          min={20}
-          max={240}
-          step={5}
-          value={[settings.size]}
-          aria-label={[t('editor.brushSize')]}
-          onValueChange={(details) =>
-            onChange({ size: details.value[0] ?? settings.size })
-          }
-        >
-          <Slider.Control>
-            <Slider.Track bg="whiteAlpha.300">
-              <Slider.Range bg="primary" />
-            </Slider.Track>
-            <Slider.Thumb index={0} boxSize={3} />
-          </Slider.Control>
-        </Slider.Root>
-        <Text color="whiteAlpha.800" fontFamily="mono" fontSize="xs" w={7}>
-          {settings.size}
-        </Text>
+      <HStack gap={2}>
+        <StrokeNumber
+          label={t('editor.strokeWeightLevel')}
+          name={t('editor.strokeWeightLevelName')}
+          value={weight.y}
+          min={MIN_WEIGHT}
+          max={MAX_WEIGHT}
+          onChange={(value) => setWeight('y', value)}
+          {...history}
+        />
+        <StrokeNumber
+          label={t('editor.strokeWeightUpright')}
+          name={t('editor.strokeWeightUprightName')}
+          value={weight.x}
+          min={MIN_WEIGHT}
+          max={MAX_WEIGHT}
+          onChange={(value) => setWeight('x', value)}
+          {...history}
+        />
       </HStack>
-      <Button
-        size="xs"
-        h={8}
-        variant={settings.pressureEnabled ? 'solid' : 'ghost'}
-        color={settings.pressureEnabled ? undefined : 'whiteAlpha.900'}
-        onClick={() => onChange({ pressureEnabled: !settings.pressureEnabled })}
-      >
-        {t('editor.brushPressure')}
-      </Button>
+
+      <HStack gap={1}>
+        {cuts.map((cut) => (
+          <Button
+            key={cut.id}
+            size="xs"
+            minW={7}
+            h={7}
+            px={0}
+            variant={cut.isFlat === isFlat ? 'solid' : 'ghost'}
+            color={cut.isFlat === isFlat ? undefined : 'whiteAlpha.900'}
+            aria-label={cut.label}
+            aria-pressed={cut.isFlat === isFlat}
+            title={cut.label}
+            onClick={() => setIsBrushFlat(cut.isFlat)}
+          >
+            <StrokeCutIcon cut={cut.id} />
+          </Button>
+        ))}
+      </HStack>
     </Flex>
   )
 }

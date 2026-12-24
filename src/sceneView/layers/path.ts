@@ -293,9 +293,8 @@ registerVisualizationLayerDefinition({
   name: 'Brush Preview',
   selectionFunc: glyphSelector('editing'),
   zIndex: 546,
-  screenParameters: { strokeWidth: 1.5 },
-  colors: { strokeColor: '#00AFC9', fillColor: '#25DAF233' },
-  colorsDarkMode: { strokeColor: '#81e6d9', fillColor: '#81e6d933' },
+  colors: { fillColor: '#00AFC98C' },
+  colorsDarkMode: { fillColor: '#81e6d98C' },
   draw: (
     canvasController: CanvasController,
     _positionedGlyph: PositionedGlyph,
@@ -306,13 +305,7 @@ registerVisualizationLayerDefinition({
 
     const context = canvasController.context
     context.fillStyle = parameters.fillColor as string
-    context.strokeStyle = parameters.strokeColor as string
-    context.lineWidth = screenLength(
-      canvasController,
-      parameters.strokeWidth as number
-    )
     context.fill(model.brushPreviewPath)
-    context.stroke(model.brushPreviewPath)
   },
 })
 

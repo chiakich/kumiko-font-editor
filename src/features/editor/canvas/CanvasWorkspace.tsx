@@ -9,16 +9,12 @@ import {
   type SceneModel,
 } from '@/sceneView'
 import { getClickSlop, SceneController } from '@/features/editor/tools'
-import {
-  DEFAULT_BRUSH_SETTINGS,
-  normalizeBrushSettings,
-  type BrushSettings,
-} from '@/features/editor/tools/vectorBrush'
 import { getGlyphLayer, isOnCurveNode } from '@/domain'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
 import { stepHistory } from '@/features/common/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
+import { BrushOptions } from '@/features/editor/canvas/workspace/components/BrushOptions'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
@@ -72,9 +68,6 @@ export function CanvasWorkspace() {
     []
   )
   const [activeToolId, setActiveToolId] = useState<ToolId>('pointer')
-  const [brushSettings, setBrushSettings] = useState<BrushSettings>(
-    DEFAULT_BRUSH_SETTINGS
-  )
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
   const [contextMenu, setContextMenu] = useState<{
     x: number
@@ -229,17 +222,6 @@ export function CanvasWorkspace() {
       setSelectedSegment(null)
     },
     [setSelectedNodeIds, setSelectedSegment, switchTool]
-  )
-
-  const handleBrushSettingsChange = useCallback(
-    (settings: Partial<BrushSettings>) => {
-      setBrushSettings((previous) => {
-        const next = normalizeBrushSettings({ ...previous, ...settings })
-        sceneControllerRef.current?.setBrushSettings(next)
-        return next
-      })
-    },
-    []
   )
 
   const adjacentOverviewGlyphs = useMemo(() => {
@@ -848,9 +830,16 @@ export function CanvasWorkspace() {
         onRedo={handleRedo}
       />
 
+      {activeToolId === 'brush' && activeEditorGlyph && !isReadOnlyPreview ? (
+        <BrushOptions
+          glyphId={activeEditorGlyph.id}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+        />
+      ) : null}
+
       <CanvasWorkspaceOverlay
         activeToolId={activeToolId}
-        brushSettings={brushSettings}
         canRedo={futureStatesLength > 0 && activeToolId !== 'tracing'}
         canUndo={pastStatesLength > 0 && activeToolId !== 'tracing'}
         hasNextGlyph={Boolean(adjacentOverviewGlyphs.next)}
@@ -863,7 +852,6 @@ export function CanvasWorkspace() {
         }
         onNextGlyph={selectNextGlyph}
         onPreviousGlyph={selectPreviousGlyph}
-        onBrushSettingsChange={handleBrushSettingsChange}
         previousGlyphLabel={
           adjacentOverviewGlyphs.previous
             ? getGlyphDisplayCharacter(adjacentOverviewGlyphs.previous) ||

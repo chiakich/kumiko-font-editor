@@ -34,7 +34,6 @@ import { TouchGesture } from '@/features/editor/tools/touchGesture'
 import { PowerRulerTool } from '@/features/editor/tools/PowerRulerTool'
 import { TracingImageTool } from '@/features/editor/tools/TracingImageTool'
 import type { BaseTool, ToolEvent } from '@/features/editor/tools/BaseTool'
-import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
 import type { TracingBox } from '@/lib/tracingImage/placement'
 
 export interface SceneControllerOptions {
@@ -255,14 +254,6 @@ export class SceneController {
       this.activeTool.activate()
     }
     this.canvasController.requestUpdate()
-  }
-
-  setBrushSettings(settings: Partial<BrushSettings>) {
-    const brushTool = this.tools.get('brush')
-    if (brushTool instanceof BrushTool) {
-      brushTool.setSettings(settings)
-      this.canvasController.requestUpdate()
-    }
   }
 
   setSelection(points: Set<string>) {

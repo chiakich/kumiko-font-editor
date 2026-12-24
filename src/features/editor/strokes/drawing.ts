@@ -30,10 +30,11 @@ export const getPaths = (glyphId: string): PathData[] =>
   getLayer(glyphId)?.layer.paths ?? []
 
 export const getNextWeight = (glyphId: string) => {
-  const { next, fontWeights } = useStrokeState.getState()
+  const { next, brushed, fontWeights } = useStrokeState.getState()
   const { activeMasterId, fontData } = useStore.getState()
   return (
     next.weight ??
+    (brushed?.glyphId === glyphId ? brushed.weight : null) ??
     suggestWeight(
       getPaths(glyphId),
       fontData?.unitsPerEm ?? 1000,

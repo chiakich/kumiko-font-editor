@@ -1,6 +1,6 @@
 import { current, isDraft, original } from 'immer'
 import type { StateCreator } from 'zustand'
-import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
+import type { GlyphData, GlyphLayerData, PathData, PathNode } from '@/domain'
 import { generateId, recomputeGlyphSidebearings } from '@/domain/glyphGeometry'
 import { ensureLoadedActiveLayer } from '@/domain/glyphLayer'
 import { listOtherMasters } from '@/font/fittingLayers'
@@ -19,6 +19,7 @@ import {
   followMove,
   pickOutlineKind,
   runsClockwise,
+  type OutlineKind,
 } from '@/lib/strokes/reshapeStroke'
 import {
   hasOwnOutline,
@@ -299,6 +300,33 @@ export const buildStrokeActions = (set: ImmerSet) => ({
     })
     return addedId
   },
+
+  // A stroke of the brush, with a contour for each hole in its loops.
+  addInk: (
+    glyphId: string,
+    outline: (options: {
+      kind: OutlineKind
+      isClockwise: boolean
+    }) => PathNode[][]
+  ) =>
+    set((state) => {
+      const glyph = state.fontData?.glyphs[glyphId]
+      const layer = glyph ? ensureLoadedActiveLayer(glyph) : undefined
+      if (!layer) return
+      const kind = getOutlineKind(state, layer)
+      const paths = outline({
+        kind,
+        isClockwise: runsClockwise(layer.paths, kind),
+      }).map((nodes) => ({ id: generateId('path'), closed: true, nodes }))
+      if (paths.length === 0) return
+      layer.paths.push(...paths)
+      recomputeGlyphSidebearings(layer)
+      state.selectedNodeIds = paths.flatMap(({ id, nodes }) =>
+        nodes.map((node) => `${id}:${node.id}`)
+      )
+      state.selectedSegment = null
+      markGlyphDirty(state, glyphId)
+    }),
 
   updateStrokes: (
     glyphId: string,
