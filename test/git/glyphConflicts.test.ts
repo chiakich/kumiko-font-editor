@@ -494,3 +494,43 @@ describe('the production name of a glyph renamed here', () => {
     expect(glyphs.M!.production).toBe('D.prod')
   })
 })
+
+describe('a background removed here from a glyph that upstream renamed', () => {
+  const removeBackground = async (project: Project) => {
+    const glyph = (await project.glyphs()).get('A')!
+    await saveKumikoGlyphRecord({
+      ...glyph,
+      syncDirty: 1,
+      updatedAt: glyph.updatedAt + 1,
+      layers: {
+        ...glyph.layers,
+        Bold: { ...glyph.layers.Bold!, background: null },
+      },
+    })
+  }
+  const files = { B: 'B.glif', C: 'C.glif', D: 'D.glif' }
+  const changes = {
+    ...inBoth('glyphs/A.glif', (master) => glif('A2', 700 + master)),
+    ...inBoth('bg/A.glif', () => glif('A2', 50)),
+    ...listed({ ...files, A2: 'A.glif' }),
+    ...inBoth('bg/contents.plist', () =>
+      fileMap({ A2: 'A.glif', B: 'B.glif' })
+    ),
+  }
+
+  it.each([
+    ['keepLocal', 'A', false],
+    ['takeRemote', 'A2', true],
+  ] as const)('is decided with the name: %s', async (choice, name, hasIt) => {
+    const id = `background ${choice}`
+    const project = await setup(id, {})
+    await removeBackground(project)
+    await pushUpstream(project, changes)
+    await project.pull({})
+    expect([...(await project.glyphs()).keys()]).toContain('A')
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project)
+    expect(Object.keys(glyphs).sort()).toEqual([name, 'B', 'C', 'D'])
+    expect(Boolean(glyphs[name]!.layers.Bold!.background)).toBe(hasIt)
+  })
+})

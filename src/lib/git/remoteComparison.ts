@@ -469,12 +469,13 @@ export const compareWithRemote = async (input: {
   }
 
   // A glyph is deleted as a whole, so an edit to any of its files contests it.
+  const liveNames = listLiveNames(entries)
   const editedGlyphs = new Set(
     entries
       .filter(
         (entry) =>
           entry.entity.kind === 'glyph' &&
-          entry.localOid !== null &&
+          liveNames.has(entry.entity.name) &&
           (entry.status === 'localModified' ||
             entry.status === 'conflict' ||
             entry.keptDrawing !== undefined)
