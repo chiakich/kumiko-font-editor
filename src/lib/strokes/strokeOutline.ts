@@ -49,7 +49,7 @@ const TOLERANCE = 1
 const MAX_SPLITS = 3
 const SMOOTH_TURN = 6
 const STRAIGHT_TURN = 0.75
-const KAPPA = 0.5522847498307936
+export const KAPPA = 0.5522847498307936
 
 const isLine = (curve: Curve) => curve.length === 2
 
@@ -482,6 +482,15 @@ export const outlineSides = (
     joinTinyPieces(sides.flatMap((side) => fitSides([side], splitWhereBest)))
   )
   if (!pieces || pieces.length < 2) return null
+  return makeNodes(isClockwise ? reversePieces(pieces) : pieces, kind)[0]!
+}
+
+// A closed contour of curves that are known already.
+export const outlineCurves = (
+  curves: Curve[],
+  { kind, isClockwise }: OutlineOptions & { isClockwise?: boolean }
+): PathNode[] => {
+  const pieces = curves.map((curve): Piece => [curve.map(roundPoint)])
   return makeNodes(isClockwise ? reversePieces(pieces) : pieces, kind)[0]!
 }
 

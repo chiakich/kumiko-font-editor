@@ -14,10 +14,12 @@ describe('how wide a written stroke is', () => {
   it('comes near its weight at the pressure that people write with', () => {
     const at = (pressure: number) =>
       listShares([{ ...last, pressure }], 'pen', 70)[0]!
-    expect(at(0.25)).toBeGreaterThan(0.7)
-    expect(at(0.45)).toBeCloseTo(1, 0)
-    expect(at(1)).toBeLessThan(1.3)
-    expect(at(0.05)).toBeLessThan(0.3)
+    expect(at(0.25)).toBeGreaterThan(0.93)
+    expect(at(0.25)).toBeLessThan(1)
+    expect(at(0.45)).toBeGreaterThan(1)
+    expect(at(0.45)).toBeLessThan(1.11)
+    expect(at(1)).toBeLessThan(1.2)
+    expect(at(0.05)).toBeLessThan(0.4)
   })
 
   it('ends in a point after a flick', () => {

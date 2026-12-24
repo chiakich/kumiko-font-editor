@@ -1,8 +1,8 @@
 import { distance } from '@/lib/curves/bezier'
 import type { PenSample } from '@/lib/writing/samples'
 
-const MOST = 1.25
-const SOFTNESS = 4
+const MOST = 1.15
+const SOFTNESS = 7
 
 // An Apple Pencil sends about 0.25 when writing and a Wacom pen about 0.45;
 // both come out near the full weight, and pressing hard adds little.

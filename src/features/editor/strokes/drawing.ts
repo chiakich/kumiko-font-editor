@@ -30,17 +30,24 @@ export const getPaths = (glyphId: string): PathData[] =>
   getLayer(glyphId)?.layer.paths ?? []
 
 export const getNextWeight = (glyphId: string) => {
-  const { next, brushed, fontWeights } = useStrokeState.getState()
+  const { next, fontWeights } = useStrokeState.getState()
   const { activeMasterId, fontData } = useStore.getState()
   return (
     next.weight ??
-    (brushed?.glyphId === glyphId ? brushed.weight : null) ??
     suggestWeight(
       getPaths(glyphId),
       fontData?.unitsPerEm ?? 1000,
       fontWeights?.[keyOfMaster(activeMasterId)] ?? null
     )
   )
+}
+
+// The uneven strokes of the brush say too little to measure its next one by.
+export const getBrushWeight = (glyphId: string) => {
+  const { next, brushed } = useStrokeState.getState()
+  return !next.weight && brushed?.glyphId === glyphId
+    ? brushed.weight
+    : getNextWeight(glyphId)
 }
 
 export const buildNewStroke = (glyphId: string, line: StrokeNode[]): Stroke =>

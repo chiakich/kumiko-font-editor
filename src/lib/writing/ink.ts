@@ -24,7 +24,8 @@ export interface Ink {
   cuts?: { start: Point; end: Point }
 }
 
-const MIN_RADIUS = 1
+// Thinner, both sides would end up on the same whole units.
+const MIN_RADIUS = 1.5
 
 const meanOf = ({ x, y }: StrokeWeight) => (x + y) / 2
 

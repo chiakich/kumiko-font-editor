@@ -36,7 +36,8 @@ export const readSample = (
 const PLAIN = new Set([0, NO_PRESSURE, 1])
 const ENOUGH = 8
 
-// Safari on a Mac calls a tablet a mouse, so the values tell more than the type.
+// Some browsers call a tablet a mouse, so the values tell more than the type.
+// Safari on a Mac does too, but sends the same pressure all along.
 export const hasPressure = (samples: PenSample[]) => {
   const values = new Set(samples.map(({ pressure }) => pressure))
   return (

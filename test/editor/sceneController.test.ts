@@ -8,6 +8,7 @@ import { SceneController } from '@/features/editor/tools/SceneController'
 interface Stroke {
   start: ToolEvent
   moves: Array<[number, number]>
+  pressures: Array<number | undefined>
   hasEnded: boolean
   isCancelled?: boolean
 }
@@ -101,12 +102,18 @@ describe('SceneController pointers', () => {
         },
         start: ToolEvent
       ) => {
-        const stroke: Stroke = { start, moves: [], hasEnded: false }
+        const stroke: Stroke = {
+          start,
+          moves: [],
+          pressures: [],
+          hasEnded: false,
+        }
         strokes.push(stroke)
         for (;;) {
           const event = await stream.next()
           if (!event) break
           stroke.moves.push([event.x, event.y])
+          stroke.pressures.push(event.pressure)
         }
         stroke.hasEnded = true
         stroke.isCancelled = stream.isCancelled
@@ -319,10 +326,28 @@ describe('SceneController pointers', () => {
       expect(opened).toHaveBeenCalledTimes(1)
     })
 
-    it('tells tools the pressure of a pen, but not where it is lifted', () => {
+    it('tells tools the pressure of a pen, but not where it is lifted', async () => {
       send('pointerdown', 'pen', 1, 300, 300, { pressure: 0.3 })
+      send('pointermove', 'pen', 1, 310, 300, { pressure: 0.4 })
+      send('pointerup', 'pen', 1, 320, 300, { pressure: 0 })
+      await vi.advanceTimersByTimeAsync(0)
       expect(strokes[0]!.start.pressure).toBe(0.3)
       expect(strokes[0]!.start.time).toBe(1000)
+      expect(strokes[0]!.pressures).toEqual([0.4, undefined])
+    })
+
+    it.each([
+      [['stylus'], true],
+      [['direct', 'stylus'], true],
+      [['direct'], false],
+      [[undefined], false],
+    ])('keeps Scribble off touches of %s', (types, isKept) => {
+      const event = Object.assign(
+        new Event('touchmove', { cancelable: true }),
+        { touches: types.map((touchType) => ({ touchType })) }
+      )
+      canvas.dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(isKept)
     })
   })
 })

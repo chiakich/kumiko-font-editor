@@ -1,4 +1,4 @@
-import { getNextWeight } from '@/features/editor/strokes/drawing'
+import { getBrushWeight } from '@/features/editor/strokes/drawing'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import {
   BaseTool,
@@ -58,7 +58,7 @@ export class BrushTool extends BaseTool {
       return
     }
     const options = {
-      weight: getNextWeight(glyphId),
+      weight: getBrushWeight(glyphId),
       shake: Math.min(
         MAX_SHAKE,
         SHAKE_PIXELS / this.canvasController.magnification

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { activeLayer, type GlyphData, type PathData } from '@/domain'
-import { getNextWeight } from '@/features/editor/strokes/drawing'
+import {
+  getBrushWeight,
+  getNextWeight,
+} from '@/features/editor/strokes/drawing'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import { BrushTool } from '@/features/editor/tools/BrushTool'
 import { drawWithFingers, usePenInput } from '@/features/editor/tools/penInput'
@@ -185,11 +188,24 @@ it('keeps its weight from stroke to stroke', async () => {
   useStrokeState.setState((state) => ({
     next: { ...state.next, weight: null },
   }))
-  const weight = getNextWeight('A')
+  const weight = getBrushWeight('A')
   for (const name of ['橫', '豎鉤']) {
     await draw(makeTool(), drawByHand(HANDS[name]!, { pressureAt: press }))
-    expect(getNextWeight('A')).toEqual(weight)
+    expect(getBrushWeight('A')).toEqual(weight)
   }
+  // A stroke with a weight of its own still goes before that elsewhere.
+  useStore.getState().addStroke('A', {
+    line: [
+      { kind: 'oncurve', x: 100, y: 100 },
+      { kind: 'oncurve', x: 500, y: 100 },
+    ],
+    weight: { x: 33, y: 22 },
+    cut: 'square',
+    startWeight: 100,
+    endWeight: 100,
+  })
+  expect(getNextWeight('A')).toEqual({ x: 33, y: 22 })
+  expect(getBrushWeight('A')).toEqual(weight)
 })
 
 it('leaves the glyph alone when nothing was meant or allowed', async () => {

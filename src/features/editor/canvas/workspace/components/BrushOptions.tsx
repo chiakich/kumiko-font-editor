@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next'
 import type { StrokeCut } from '@/domain'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
-import { getNextWeight } from '@/features/editor/strokes/drawing'
+import { getBrushWeight } from '@/features/editor/strokes/drawing'
 import { StrokeCutIcon } from '@/features/editor/strokes/StrokeCutIcon'
 import { StrokeNumber } from '@/features/editor/strokes/StrokeNumber'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { isMacSafari } from '@/features/editor/tools/isMacSafari'
 import { usePenInput } from '@/features/editor/tools/penInput'
 import {
   setIsBrushEven,
@@ -31,7 +32,7 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
   const next = useStrokeState((state) => state.next)
   useStrokeState((state) => state.fontWeights)
   useStore((state) => state.fontData?.glyphs[glyphId])
-  const weight = getNextWeight(glyphId)
+  const weight = getBrushWeight(glyphId)
   const setWeight = (axis: 'x' | 'y', value: number) =>
     useStrokeState.setState({
       next: { ...next, weight: { ...weight, [axis]: value } },
@@ -45,7 +46,10 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
       label: hasPressure
         ? t('editor.brushPressure')
         : t('editor.brushSimulated'),
-      hint: t('editor.brushPressureHint'),
+      hint:
+        !hasPressure && isMacSafari(navigator)
+          ? `${t('editor.brushPressureHint')} ${t('editor.brushPressureSafari')}`
+          : t('editor.brushPressureHint'),
       isEven: false,
     },
     {

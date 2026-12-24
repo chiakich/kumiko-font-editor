@@ -112,11 +112,12 @@ export class SceneController {
   private readonly boundHandlePointerLeave = this.handlePointerLeave.bind(this)
   private readonly boundHandleDoubleClick = this.handleDoubleClick.bind(this)
   private readonly boundPreventScribble = (event: TouchEvent) => {
-    const touch = event.touches[0] as
-      | (Touch & { touchType?: string })
-      | undefined
-    // Scribble on an iPad would keep quick strokes to itself.
-    if (touch?.touchType === 'stylus') event.preventDefault()
+    const touches = [...event.touches] as Array<Touch & { touchType?: string }>
+    // Scribble on an iPad would keep quick strokes to itself. The palm can be
+    // the first touch.
+    if (touches.some(({ touchType }) => touchType === 'stylus')) {
+      event.preventDefault()
+    }
   }
   private readonly boundPreventContextMenu = (event: MouseEvent) => {
     event.preventDefault()

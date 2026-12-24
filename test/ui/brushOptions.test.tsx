@@ -7,8 +7,9 @@ vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 import type { FontData } from '@/domain'
 import { BrushOptions } from '@/features/editor/canvas/workspace/components/BrushOptions'
-import { getNextWeight } from '@/features/editor/strokes/drawing'
+import { getBrushWeight } from '@/features/editor/strokes/drawing'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { isMacSafari } from '@/features/editor/tools/isMacSafari'
 import { drawWithFingers, notePressure } from '@/features/editor/tools/penInput'
 import {
   getIsBrushEven,
@@ -59,6 +60,22 @@ it('says whether the pressure is real', () => {
   ).toBe('true')
 })
 
+it.each([
+  ['Version/18.0 Safari/605.1.15', 0, true],
+  ['Version/18.0 Mobile/15E148 Safari/604.1', 5, false],
+  ['Chrome/140.0.0.0 Safari/537.36', 0, false],
+])(
+  'names another browser only to Safari on a Mac: %s',
+  (agent, touch, isNamed) => {
+    vi.stubGlobal('navigator', {
+      userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) ${agent}`,
+      maxTouchPoints: touch,
+    })
+    expect(isMacSafari(navigator)).toBe(isNamed)
+    vi.unstubAllGlobals()
+  }
+)
+
 it('remembers the choices in this browser', async () => {
   const user = userEvent.setup()
   await user.click(screen.getByRole('button', { name: '均勻' }))
@@ -77,5 +94,5 @@ it('starts with the weight of the font', async () => {
   )
   await user.clear(upright)
   await user.type(upright, '95{Enter}')
-  expect(getNextWeight('A')).toEqual({ x: 95, y: 31 })
+  expect(getBrushWeight('A')).toEqual({ x: 95, y: 31 })
 })

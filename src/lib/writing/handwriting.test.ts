@@ -74,6 +74,12 @@ const countCrossings = (points: Point[]) => {
   return count
 }
 
+const areaOf = (points: Point[]) =>
+  points.reduce((sum, { x, y }, index) => {
+    const next = points[(index + 1) % points.length]!
+    return sum + (x * next.y - next.x * y) / 2
+  }, 0)
+
 const pointsOf = (contours: PathNode[][]) =>
   contours.flat().filter(({ kind }) => kind === 'oncurve')
 
@@ -171,6 +177,113 @@ describe('the outline of handwriting', () => {
     const xs = trace(contours[0]!).map(({ x }) => x)
     expect(Math.max(...xs) + Math.min(...xs)).toBeCloseTo(400, 0)
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(50)
+  })
+
+  const isInside = (line: Point[], { x, y }: Point) =>
+    line.filter((from, index) => {
+      const to = line[(index + 1) % line.length]!
+      const share = (y - from.y) / (to.y - from.y)
+      return from.y > y !== to.y > y && x < from.x + share * (to.x - from.x)
+    }).length %
+      2 ===
+    1
+
+  // The pressure comes from nothing and goes back to nothing, as with a pen.
+  it.each([
+    [80, 60, 0.1, 1],
+    [80, 60, 0.05, 1],
+    [40, 30, 0.2, 1],
+    [40, 30, 0.07, 1],
+    [25, 18, 0.3, 1],
+    [25, 18, 0.05, 1],
+    [4, 4, 0.45, 1],
+    [2, 2, 0.1, 1],
+    [160, 120, 0.1, 2],
+  ])(
+    'keeps a stroke of %i/%i at a pressure of %d whole',
+    (x, y, peak, scale) => {
+      for (const name of ['捺', '點', '撇', '橫折鉤']) {
+        const curves = HANDS[name]!.map((curve) =>
+          curve.map((point) => ({ x: point.x * scale, y: point.y * scale }))
+        )
+        for (const seed of [2, 3, 7, 12, 15]) {
+          const samples = drawByHand(curves, {
+            seed,
+            shake: 1.5,
+            pressureAt: (at) =>
+              peak * Math.min(1, at * 10) * Math.min(1, (1 - at) * 10),
+          })
+          const { ink, contours } = write(
+            samples,
+            seed % 2 ? 'cubic' : 'quadratic',
+            { weight: { x, y } }
+          )
+          expect(contours).toHaveLength(1)
+          const line = trace(contours[0]!)
+          expect(areaOf(line)).toBeGreaterThan(0)
+          expect(countCrossings(line)).toBe(0)
+          const away = measureInk(ink)
+          for (const point of line) expect(away(point)).toBeLessThan(5)
+          const wide = ink.places.filter(({ radius }) => radius > 4)
+          expect(wide.every((place) => isInside(line, place))).toBe(true)
+          const reach = (points: Point[]) =>
+            Math.max(...points.map((point) => point.x)) -
+            Math.min(...points.map((point) => point.x))
+          expect(reach(line)).toBeGreaterThan(reach(ink.places) - 4)
+        }
+      }
+    },
+    20_000
+  )
+
+  it.each([1, 2, 3, 4, 6, 10])('draws a dot of radius %i', (radius) => {
+    for (const kind of ['cubic', 'quadratic'] as const) {
+      for (const isClockwise of [false, true]) {
+        const ink = { places: [{ x: 200, y: 300, radius }] }
+        const [nodes, ...others] = outlineInk(ink, { kind, isClockwise })
+        expect(others).toEqual([])
+        const xs = trace(nodes!).map(({ x }) => x)
+        expect(Math.max(...xs) - Math.min(...xs)).toBe(2 * radius)
+        expect(getArea(nodes!) < 0).toBe(isClockwise)
+      }
+    }
+  })
+
+  it('never comes out empty, however short and thin', () => {
+    for (const length of [0.2, 1, 2, 4, 9, 20]) {
+      for (const radius of [0.2, 1.5, 4, 9]) {
+        for (const isCut of [false, true]) {
+          const places = [0, 0.5, 1].map((t) => ({
+            x: 100 + length * t,
+            y: 100 + (length / 3) * t,
+            radius,
+          }))
+          const way = { x: 0.95, y: 0.32 }
+          const cuts = isCut ? { start: way, end: way } : undefined
+          const contours = outlineInk({ places, cuts }, { kind: 'cubic' })
+          expect(contours).toHaveLength(1)
+          const area = areaOf(trace(contours[0]!))
+          expect({ length, radius, isCut, isEmpty: area <= 0 }).toEqual({
+            length,
+            radius,
+            isCut,
+            isEmpty: false,
+          })
+        }
+      }
+    }
+  })
+
+  it('does not thicken thin ink', () => {
+    const places = Array.from({ length: 100 }, (_, index) => ({
+      x: 100 + index * 5,
+      y: 100 + index * 2,
+      radius: 1.5,
+    }))
+    const [nodes] = outlineInk({ places }, { kind: 'cubic' })
+    const length = Math.hypot(495, 198)
+    expect(areaOf(trace(nodes!)) / length).toBeGreaterThan(2)
+    expect(areaOf(trace(nodes!)) / length).toBeLessThan(3.6)
   })
 
   it('is cut off across the stroke when it has flat ends', () => {
