@@ -4,6 +4,7 @@ import { listAlikeMasters } from '@/font/alikeMasters'
 import type { GlyphDismissals } from '@/lib/qualityCheck/qualityDismissals'
 import { planOutlineFix } from '@/lib/qualityCheck/fixOutline'
 import {
+  findTurnedElsewhere,
   listOutlineFaults,
   type OutlineFault,
   type OutlineFaultKind,
@@ -33,14 +34,29 @@ export const listGlyphFaults = (
     return before.faults
   }
   const alone = listOutlineFaults(layer.paths, [], unitsPerEm)
-  const faults =
-    alone.length === 0
-      ? NONE
-      : listOutlineFaults(
+  const others =
+    alone.length > 0 || layer.paths.length > 1
+      ? listAlikeMasters(fontData, glyph, layer)
+      : []
+  const own =
+    alone.length > 0
+      ? listOutlineFaults(
           layer.paths,
-          listAlikeMasters(fontData, glyph, layer).map(({ paths }) => paths),
+          others.map(({ paths }) => paths),
           unitsPerEm
         )
+      : NONE
+  const ownIds = new Set(own.map(({ id }) => id))
+  const elsewhere = findTurnedElsewhere(
+    layer.paths,
+    others.flatMap(({ associatedMasterId, id, paths, type = 'master' }) => {
+      const masterId = associatedMasterId ?? id
+      const master = type === 'master' ? sources?.[masterId] : null
+      return master ? { id: masterId, name: master.name, paths } : []
+    }),
+    unitsPerEm
+  ).filter(({ id }) => !ownIds.has(id))
+  const faults = elsewhere.length > 0 ? [...own, ...elsewhere] : own
   known.set(glyph, { axes, sources, faults })
   return faults
 }
@@ -53,7 +69,7 @@ export const planGlyphFix = (
   { isOnlyHere = false } = {}
 ): Array<{ layer: GlyphLayerData; paths: PathData[] }> | null => {
   const layer = getGlyphLayer(glyph ?? undefined, null)
-  if (!fontData || !glyph || !layer) return null
+  if (!fontData || !glyph || !layer || fault.elsewhere) return null
   const layers = isOnlyHere
     ? [layer]
     : [layer, ...listAlikeMasters(fontData, glyph, layer)]
@@ -63,6 +79,17 @@ export const planGlyphFix = (
     ) ?? null
   )
 }
+
+// By layer, the contours that must stay as they are.
+export const touchesLocked = (
+  plan: Array<{ layer: GlyphLayerData; paths: PathData[] }>,
+  locks: Record<string, readonly string[]>
+) =>
+  plan.some(({ layer, paths }) =>
+    layer.paths.some(
+      (path) => locks[layer.id]?.includes(path.id) && !paths.includes(path)
+    )
+  )
 
 export const withoutHabits = (
   faults: OutlineFault[],

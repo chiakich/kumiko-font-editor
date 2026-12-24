@@ -48,6 +48,8 @@ export interface OutlineFault {
   offBy: number
   // The two copies together show something else than one of them would.
   isCancelled: boolean
+  // Only another master has it, where the fault has this id.
+  elsewhere: { masterId: string; masterName: string; faultId: string } | null
 }
 
 // Thresholds are measured on fonts, see docs/quality-check-architecture.md.
@@ -103,6 +105,7 @@ const makeFault = (
   isUpright: false,
   offBy: 0,
   isCancelled: false,
+  elsewhere: null,
   ...details,
 })
 
@@ -471,6 +474,59 @@ const runsAgainst = (paths: PathData[], index: number) => {
     0
   )
   return areas[index]! * largest < 0
+}
+
+const getTurn = ({ nodes }: PathData) =>
+  Math.sign(
+    nodes.reduce(
+      (sum, node, index) => sum + cross(nodes.at(index - 1)!, node),
+      0
+    )
+  )
+
+// Holes that another master fills, at the contour that this one has there.
+export const findTurnedElsewhere = (
+  ownPaths: PathData[],
+  others: Array<{ id: string; name: string; paths: PathData[] }>,
+  unitsPerEm: number
+): OutlineFault[] => {
+  if (ownPaths.length < 2) return []
+  const turns = ownPaths.map(getTurn)
+  const found = new Map<number, OutlineFault>()
+  for (const other of others) {
+    // Mostly all run alike, which is quick to see.
+    const isTurned = other.paths.map(
+      (path, index) => getTurn(path) !== turns[index]
+    )
+    if (isTurned.every((turned) => turned === isTurned[0])) continue
+    const rest = others.filter((master) => master !== other)
+    const faults = listOutlineFaults(
+      other.paths,
+      [ownPaths, ...rest.map(({ paths }) => paths)],
+      unitsPerEm
+    )
+    for (const fault of faults) {
+      if (fault.kind !== 'covered') continue
+      const index = other.paths.findIndex(({ id }) => id === fault.pathId)
+      const shape = readShape(ownPaths[index]!, index)
+      if (!isTurned[index] || !shape || found.has(index)) continue
+      found.set(index, {
+        ...makeFault(shape.path, index, null, {
+          kind: 'covered',
+          place: pickPlace(shape.contour.knots),
+          trace: traceShape(shape),
+          shape: fault.shape,
+          canFix: false,
+        }),
+        elsewhere: {
+          masterId: other.id,
+          masterName: other.name,
+          faultId: fault.id,
+        },
+      })
+    }
+  }
+  return [...found.values()]
 }
 
 const known = new WeakMap<

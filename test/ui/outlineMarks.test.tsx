@@ -4,12 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PathData } from '@/domain'
-import {
-  openMark,
-  rememberFaultHabits,
-} from '@/features/common/qualityCheck/outlineMarksStore'
+import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
 import { QualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
+import { setLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -395,14 +393,6 @@ it('offers no fix that is not safe', async () => {
   expect(button('這不是問題')).toBeInTheDocument()
 })
 
-it('keeps quiet about what the whole font has', async () => {
-  await show(NEARLY)
-  act(() => rememberFaultHabits(store().projectId, ['nearLevel']))
-  expect(marks()).toEqual([])
-  act(() => rememberFaultHabits(store().projectId, []))
-  expect(marks()).toEqual(['nearLevel'])
-})
-
 it('restores outline hints from the quality check, all at once', async () => {
   await show(NEARLY)
   click(...tagOf('nearLevel'))
@@ -439,4 +429,21 @@ it('goes from the quality check to the place', async () => {
   expect(
     screen.getByRole('dialog', { name: '差一點就水平', hidden: true })
   ).toBeInTheDocument()
+})
+
+it('keeps a locked contour as it is and says why', async () => {
+  await show(NEARLY)
+  const lock = (ids: string[]) =>
+    act(() => setLockedPathIds(store().fontData!.glyphs.A!, new Set(ids)))
+  lock(['nearly'])
+  expect(marks()).toEqual(['nearLevel'])
+  click(...tagOf('nearLevel'))
+  expect(screen.queryByRole('button', { name: '修正' })).toBeNull()
+  expect(box()).toHaveTextContent('這個輪廓鎖定了，先解鎖才能修正。')
+  expect(store().fixOutlineFault('A', 'nearLevel/nearly/n0')).toBe(false)
+  expect(paths()[0]).toBe(NEARLY)
+
+  lock([])
+  fireEvent.click(button('修正'))
+  expect(paths()[0]!.nodes[1]!.y).toBe(0)
 })

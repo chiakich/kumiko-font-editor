@@ -1,13 +1,20 @@
 import { expect, it } from 'vitest'
 import type { PathData, PathNode } from '@/domain'
 import { on } from '@/lib/curves/testOutlines'
-import { findFaultHabits } from '@/lib/qualityCheck/faultHabits'
+import {
+  canBeHabit,
+  findFaultHabits,
+  type FaultHabit,
+} from '@/lib/qualityCheck/faultHabits'
 import {
   faultDismissalKey,
   withoutDismissedFaults,
   withoutHabits,
 } from '@/lib/qualityCheck/glyphFaults'
-import { listOutlineFaults } from '@/lib/qualityCheck/outlineFaults'
+import {
+  listOutlineFaults,
+  type OutlineFaultKind,
+} from '@/lib/qualityCheck/outlineFaults'
 
 const path = (id: string, nodes: PathNode[], closed = true): PathData => ({
   id,
@@ -46,22 +53,51 @@ it('dismisses one place, not all that look like it', () => {
   ])
 })
 
-const NEARLY = [path('a', [on(0, 0), on(600, 1), on(600, 60), on(0, 60)])]
-const GOOD = [path('a', box(0, 0, 600, 60))]
-const OPEN = [path('a', [on(0, 0), on(600, 0), on(600, 400)], false)]
-const fontOf = (count: number, share: number, bad: PathData[]) =>
-  Array.from({ length: count }, (_, index) => ({
-    paths: index % 101 < share ? bad : GOOD,
-  }))
+const speck = path('b', [on(0, 0), on(1, 1)])
 
-it('keeps quiet about what much of a font has', () => {
-  expect(findFaultHabits(fontOf(2000, 10, NEARLY), 1000)).toEqual(['nearLevel'])
-  expect(findFaultHabits(fontOf(2000, 1, NEARLY), 1000)).toEqual([])
-  // Too few to tell a habit from the slips of one person.
-  expect(findFaultHabits(fontOf(100, 50, NEARLY), 1000)).toEqual([])
-  expect(findFaultHabits(fontOf(2000, 50, OPEN), 1000)).toEqual([])
-
-  expect(withoutHabits(find(...NEARLY), ['nearLevel'])).toEqual([])
-  const speck = path('b', [on(0, 0), on(1, 1)])
+it('leaves out only what many glyphs have', () => {
+  const nearly = path('a', [on(0, 0), on(600, 1), on(600, 60), on(0, 60)])
+  expect(withoutHabits(find(nearly), ['nearLevel'])).toEqual([])
   expect(withoutHabits(find(speck), ['scrap'])).toHaveLength(1)
+  expect(find(nearly, speck).filter(canBeHabit)).toMatchObject([
+    { kind: 'nearLevel' },
+  ])
 })
+
+const fontOf = (count: number, faulty: number): OutlineFaultKind[][] =>
+  Array.from({ length: count }, (_, index) =>
+    index < faulty ? ['doubledPoint'] : []
+  )
+
+it('takes what many glyphs have for a habit', () => {
+  expect(findFaultHabits(fontOf(300, 45))).toEqual([
+    { kind: 'doubledPoint', count: 45, glyphCount: 300 },
+  ])
+  expect(findFaultHabits(fontOf(2000, 60))).toEqual([])
+  // One batch of new glyphs is no habit, nor is a font of a few.
+  expect(findFaultHabits(fontOf(300, 29))).toEqual([])
+  expect(findFaultHabits(fontOf(199, 100))).toEqual([])
+})
+
+it('keeps a habit until clearly fewer glyphs have it', () => {
+  const before = findFaultHabits(fontOf(1000, 31))
+  expect(before).toHaveLength(1)
+  const isKept = (count: number, faulty: number) =>
+    findFaultHabits(fontOf(count, faulty), before).length === 1
+  expect([isKept(1000, 21), isKept(1000, 20)]).toEqual([true, false])
+  expect([isKept(160, 20), isKept(149, 20)]).toEqual([true, false])
+})
+
+it.each([20, 25, 28, 30, 31, 32, 33, 42, 50])(
+  'changes its mind once at most while good glyphs are added, from %i of 1000',
+  (faulty) => {
+    let habits: FaultHabit[] = []
+    let changes = 0
+    for (let count = 1000; count <= 3000; count += 1) {
+      const next = findFaultHabits(fontOf(count, faulty), habits)
+      if (count > 1000 && next.length !== habits.length) changes += 1
+      habits = next
+    }
+    expect(changes).toBeLessThanOrEqual(1)
+  }
+)

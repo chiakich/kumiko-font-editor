@@ -21,8 +21,10 @@ import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
 import type { GlyphCompatibilityIssue } from '@/font/glyphCompatibility'
-import { useFaultHabits } from '@/features/common/qualityCheck/outlineMarksStore'
+import { useFaultHabits } from '@/features/common/qualityCheck/hooks/useFaultHabits'
 import { useQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import { canBeHabit } from '@/lib/qualityCheck/faultHabits'
+import { listGlyphFaults } from '@/lib/qualityCheck/glyphFaults'
 import { buildQualityReport } from '@/lib/qualityCheck/qualityLint'
 import {
   parseNumberInput,
@@ -102,7 +104,15 @@ export function useRightPanelModel() {
     (hasRuntimeGitHubChanges || hasPersistedGitHubChanges)
   )
   const dismissals = useQualityDismissals()
-  const faultHabits = useFaultHabits()
+  const { quietKinds } = useFaultHabits(
+    useMemo(
+      () =>
+        localDirtyGlyphIds.some((id) =>
+          listGlyphFaults(fontData, fontData?.glyphs[id]).some(canBeHabit)
+        ),
+      [fontData, localDirtyGlyphIds]
+    )
+  )
   const commitQualityReport = useMemo(
     () =>
       buildQualityReport({
@@ -112,14 +122,14 @@ export function useRightPanelModel() {
         dirtyGlyphIds: localDirtyGlyphIds,
         deletedGlyphIds: localDeletedGlyphIds,
         dismissals,
-        faultHabits,
+        quietKinds,
       }),
     [
       dismissals,
-      faultHabits,
       fontData,
       localDeletedGlyphIds,
       localDirtyGlyphIds,
+      quietKinds,
       selectedGlyphId,
     ]
   )

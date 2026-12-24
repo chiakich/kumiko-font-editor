@@ -17,7 +17,7 @@ export const analyzeFontPopulation = (
   referenceData?: RadarReferenceData | null
 ): PopulationAnalysis => {
   if (!fontData) {
-    return { baseline: null, ruler: null, radar: null, faultHabits: [] }
+    return { baseline: null, ruler: null, radar: null }
   }
   return runPopulationAnalysis(
     resolveFontGlyphs(fontData),

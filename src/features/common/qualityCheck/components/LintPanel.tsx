@@ -1,7 +1,8 @@
 import { Badge, Box, Button, HStack, Stack, Tag, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { restoreDismissed } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
-import { useFaultHabits } from '@/features/common/qualityCheck/outlineMarksStore'
+import { FaultHabitNotes } from '@/features/common/qualityCheck/components/FaultHabitNotes'
+import type { FaultHabits } from '@/features/common/qualityCheck/hooks/useFaultHabits'
 import type {
   QualityIssue,
   QualityIssueSeverity,
@@ -18,6 +19,7 @@ const severityMeta: Record<
 
 interface LintPanelProps {
   issues: QualityIssue[]
+  faultHabits: FaultHabits
   dismissedGlyphIds: string[]
   glyphCount: number
   onLocateIssue: (issue: QualityIssue) => void
@@ -25,12 +27,12 @@ interface LintPanelProps {
 
 export function LintPanel({
   issues,
+  faultHabits,
   dismissedGlyphIds,
   glyphCount,
   onLocateIssue,
 }: LintPanelProps) {
   const { t } = useTranslation()
-  const faultHabits = useFaultHabits()
   const groupedIssues = issues.reduce<Record<string, QualityIssue[]>>(
     (groups, issue) => {
       groups[issue.group] = [...(groups[issue.group] ?? []), issue]
@@ -45,7 +47,9 @@ export function LintPanel({
 
   return (
     <Stack gap={3}>
-      {issues.length === 0 ? <EmptyPanel title="目前沒有 lint 警告" /> : null}
+      {issues.length === 0 && !faultHabits.isCounting ? (
+        <EmptyPanel title="目前沒有 lint 警告" />
+      ) : null}
       {Object.entries(groupedIssues).map(([group, groupIssues]) => (
         <Box key={group} borderWidth={1} borderColor="border" bg="card">
           <HStack justify="space-between" px={3} py={2} bg="muted">
@@ -93,13 +97,9 @@ export function LintPanel({
           </Stack>
         </Box>
       ))}
-      {faultHabits.map((kind) => (
-        <Text key={kind} fontSize="xs" color="mutedForeground" px={3}>
-          {t('qualityCheck.habit', {
-            name: t(`editor.outlineMarks.${kind}.title`),
-          })}
-        </Text>
-      ))}
+      <Stack gap={1} px={3} _empty={{ display: 'none' }}>
+        <FaultHabitNotes {...faultHabits} />
+      </Stack>
       {dismissedGlyphIds.length > 0 ? (
         <HStack justify="space-between" px={3}>
           <Text fontSize="xs" color="mutedForeground">

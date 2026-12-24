@@ -433,6 +433,12 @@
       "count": "輪廓有 {{count}} 個問題",
       "showAll": "全部 {{count}} 個",
       "fixIt": "修正",
+      "locked": "這個輪廓鎖定了，先解鎖才能修正。",
+      "elsewhere": {
+        "title": "主板「{{name}}」的這個洞沒有挖空",
+        "text": "目前的主板沒有問題，但它在「{{name}}」裡的方向和外圈一樣，所以被填滿了。",
+        "go": "到「{{name}}」看"
+      },
       "dismiss": "這不是問題",
       "dismissed": "有些輪廓提示已標為不是問題，不會再出現。",
       "open": {
@@ -461,13 +467,13 @@
       },
       "nearLevel": {
         "title": "差一點就水平",
-        "text": "這條邊的兩端差了 {{offBy}} 單位，對面的邊是水平的。",
+        "text": "這條邊的兩端差了 {{count}} 單位，對面的邊是水平的。",
         "fix": "修正會把它拉平。",
         "byHand": "把兩端的 Y 改成一樣。"
       },
       "nearUpright": {
         "title": "差一點就垂直",
-        "text": "這條邊的兩端差了 {{offBy}} 單位，對面的邊是垂直的。",
+        "text": "這條邊的兩端差了 {{count}} 單位，對面的邊是垂直的。",
         "fix": "修正會把它拉直。",
         "byHand": "把兩端的 X 改成一樣。"
       },
@@ -549,7 +555,11 @@
     },
     "showPlace": "看位置",
     "openGlyph": "打開字形",
-    "habit": "這套字型有很多字都是「{{name}}」，應該是它的做法，所以不標。",
+    "habit": "{{glyphCount}} 個字裡有 {{count}} 個「{{name}}」，應該是這套字的做法，所以沒有標。",
+    "habitMarked": "{{glyphCount}} 個字裡有 {{count}} 個「{{name}}」，還是照樣標出來。",
+    "habitShow": "還是要標出來",
+    "habitHide": "不用標了",
+    "habitCounting": "正在數這套字型有多少字也是這樣，太多的就不標…",
     "outlineDismissed": "{{count}} 個字有輪廓提示標記過「不是問題」。",
     "restoreAll": "全部還原"
   },

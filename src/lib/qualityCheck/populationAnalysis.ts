@@ -1,5 +1,3 @@
-import { findFaultHabits } from '@/lib/qualityCheck/faultHabits'
-import type { OutlineFaultKind } from '@/lib/qualityCheck/outlineFaults'
 import type { ResolvedFont } from '@/lib/qualityCheck/resolvedGlyph'
 import { buildFontGeometrySamples } from '@/lib/qualityCheck/glyphSampling'
 import {
@@ -26,7 +24,6 @@ export interface PopulationAnalysis {
   baseline: StructureBaseline | null
   ruler: StructureRuler | null
   radar: RadarAnalysis | null
-  faultHabits: OutlineFaultKind[]
 }
 
 export const runPopulationAnalysis = (
@@ -40,10 +37,6 @@ export const runPopulationAnalysis = (
   return {
     baseline: buildStructureBaseline(samples, resolvedFont.bodyBox),
     ruler,
-    faultHabits: findFaultHabits(
-      Object.values(resolvedFont.glyphs),
-      resolvedFont.bodyBox.unitsPerEm
-    ),
     radar: computeRadarFromSamples(
       samples,
       resolvedFont.bodyBox,

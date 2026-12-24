@@ -1,22 +1,15 @@
 import { useEffect, useState } from 'react'
-import { getGlyphLayer, type FontData } from '@/domain'
+import type { FontData } from '@/domain'
+import { loadWholeFont } from '@/features/common/qualityCheck/wholeFont'
 import { yieldToPage } from '@/lib/yieldToPage'
-import { useStore } from '@/store'
-import {
-  resolveFontGlyphs,
-  resolveGlyph,
-  type ResolvedFont,
-  type ResolvedGlyph,
-} from '@/lib/qualityCheck/resolvedGlyph'
+import type { ResolvedFont } from '@/lib/qualityCheck/resolvedGlyph'
 import { createGlyphTransfer } from '@/lib/qualityCheck/glyphTransfer'
 import {
   createAnalysisReceiver,
   type AnalysisPart,
 } from '@/lib/qualityCheck/analysisTransfer'
 import type { PopulationAnalysis } from '@/lib/qualityCheck/populationAnalysis'
-import { rememberFaultHabits } from '@/features/common/qualityCheck/outlineMarksStore'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
-import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 
 interface AnalysisFrameMessage {
   type: 'analysis-frame'
@@ -80,79 +73,7 @@ const analysisCache = new WeakMap<
   Map<RadarReferenceData | null | undefined, Promise<PopulationAnalysis>>
 >()
 
-/**
- * 字形幾何是 lazy-load 的：總覽頁瀏覽到才進 store，還有 LRU 驅逐。
- * 品質分析不能只拿「剛好已載入」的字，否則一開 modal 就是「漢字不足」。
- * 這裡直接從 IndexedDB 補齊缺幾何的字形，解析成 ResolvedGlyph 後
- * 以模組快取保存（不進 store、不受驅逐影響）；已編輯的字以 store
- * 版本為準，快取用 glyphEditTimes 判斷是否失效。
- */
-const GLYPHS_PER_LOAD = 500
-
 const MAX_BUSY_MS = 8
-
-let resolvedCacheProjectId: string | null = null
-const resolvedGlyphCache = new Map<
-  string,
-  { resolved: ResolvedGlyph; editTime: number | undefined }
->()
-
-const resolveFontGlyphsComplete = async (
-  fontData: FontData
-): Promise<ResolvedFont> => {
-  const resolved = resolveFontGlyphs(fontData)
-  const { projectId, glyphEditTimes } = useStore.getState()
-  if (!projectId) {
-    return resolved
-  }
-  if (resolvedCacheProjectId !== projectId) {
-    resolvedGlyphCache.clear()
-    resolvedCacheProjectId = projectId
-  }
-
-  const missingGlyphIds: string[] = []
-  for (const glyph of Object.values(fontData.glyphs)) {
-    if (resolved.glyphs[glyph.id]) {
-      continue
-    }
-    const cached = resolvedGlyphCache.get(glyph.id)
-    if (cached && cached.editTime === glyphEditTimes[glyph.id]) {
-      resolved.glyphs[glyph.id] = cached.resolved
-    } else {
-      missingGlyphIds.push(glyph.id)
-    }
-  }
-  if (missingGlyphIds.length === 0) {
-    return resolved
-  }
-
-  const loadedGlyphIds = new Set(Object.keys(resolved.glyphs))
-  for (
-    let index = 0;
-    index < missingGlyphIds.length;
-    index += GLYPHS_PER_LOAD
-  ) {
-    const loadedGlyphs = await loadProjectGlyphGeometryClosure(
-      projectId,
-      missingGlyphIds.slice(index, index + GLYPHS_PER_LOAD),
-      { loadedGlyphIds }
-    )
-    for (const glyphData of loadedGlyphs) {
-      loadedGlyphIds.add(glyphData.id)
-      if (!getGlyphLayer(glyphData, glyphData.activeLayerId)) {
-        continue
-      }
-      const resolvedGlyph = resolveGlyph(glyphData)
-      resolved.glyphs[resolvedGlyph.id] = resolvedGlyph
-      resolvedGlyphCache.set(resolvedGlyph.id, {
-        resolved: resolvedGlyph,
-        editTime: glyphEditTimes[resolvedGlyph.id],
-      })
-    }
-    await yieldToPage()
-  }
-  return resolved
-}
 
 const analyzeInWorker = (
   resolvedFont: ResolvedFont,
@@ -271,13 +192,8 @@ export const requestQualityAnalysis = (
   if (cached) {
     return cached
   }
-  const promise = resolveFontGlyphsComplete(fontData).then((resolvedFont) =>
+  const promise = loadWholeFont(fontData).then((resolvedFont) =>
     enqueueAnalysis(resolvedFont, referenceData)
-  )
-  const { projectId } = useStore.getState()
-  promise.then(
-    ({ faultHabits }) => rememberFaultHabits(projectId, faultHabits),
-    () => undefined
   )
   promise.catch(() => {
     cacheByReferenceData.delete(referenceData)

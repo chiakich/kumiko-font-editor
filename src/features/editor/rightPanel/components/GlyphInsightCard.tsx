@@ -25,9 +25,10 @@ import {
   restoreDismissed,
   useQualityDismissals,
 } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import { FaultHabitNotes } from '@/features/common/qualityCheck/components/FaultHabitNotes'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 import { OutlineMarkList } from '@/features/editor/outlineMarks/OutlineMarkList'
-import { useShownFaults } from '@/features/editor/outlineMarks/useShownFaults'
+import { useOutlineFaults } from '@/features/editor/outlineMarks/useShownFaults'
 import { isFaultDismissal } from '@/lib/qualityCheck/glyphFaults'
 import { useStore } from '@/store'
 
@@ -66,7 +67,13 @@ export function GlyphInsightCard() {
   const { t } = useTranslation()
   const insight = useGlyphInsight()
   const glyphId = useStore((state) => state.selectedGlyphId)
-  const faults = useShownFaults(glyphId)
+  const {
+    shown: faults,
+    habits,
+    isCounting,
+    markedKinds,
+  } = useOutlineFaults(glyphId)
+  const hasNotes = isCounting || habits.length > 0
 
   const dismissals = useQualityDismissals()
   const dismissed = insight.evaluation
@@ -89,7 +96,7 @@ export function GlyphInsightCard() {
   const [openedGlyphId, setOpenedGlyphId] = useState<string | null>(null)
   const isOpen = isSuspect || openedGlyphId === evaluation?.glyphId
 
-  if (insight.status === 'idle' && faults.length === 0 && !waved) {
+  if (insight.status === 'idle' && faults.length === 0 && !waved && !hasNotes) {
     return null
   }
 
@@ -110,7 +117,8 @@ export function GlyphInsightCard() {
           <Badge colorPalette="red">
             {t('editor.outlineMarks.count', { count: faults.length })}
           </Badge>
-        ) : insight.status === 'ready' && evaluation ? (
+        ) : hasNotes && !isSuspect ? null : insight.status === 'ready' &&
+          evaluation ? (
           <Badge colorPalette={isSuspect ? 'orange' : 'green'}>
             {isSuspect ? `${advices.length} 項建議` : '良好'}
           </Badge>
@@ -120,6 +128,15 @@ export function GlyphInsightCard() {
         <Box mb={insight.status === 'idle' ? 0 : 3}>
           <OutlineMarkList glyphId={glyphId} faults={faults} />
         </Box>
+      ) : null}
+      {hasNotes ? (
+        <Stack gap={1} mb={insight.status === 'idle' ? 0 : 3}>
+          <FaultHabitNotes
+            habits={habits}
+            isCounting={isCounting}
+            markedKinds={markedKinds}
+          />
+        </Stack>
       ) : null}
       {insight.status === 'idle' ? null : insight.status === 'analyzing' ? (
         <HStack gap={2}>

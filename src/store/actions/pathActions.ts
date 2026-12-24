@@ -17,7 +17,11 @@ import {
   lineToCurve,
   type CurvePlace,
 } from '@/lib/curves/insertPoint'
-import { listGlyphFaults, planGlyphFix } from '@/lib/qualityCheck/glyphFaults'
+import {
+  listGlyphFaults,
+  planGlyphFix,
+  touchesLocked,
+} from '@/lib/qualityCheck/glyphFaults'
 import type { MasterRepair } from '@/lib/masters/repairMasters'
 import {
   editGlyphCurves,
@@ -48,6 +52,7 @@ import { getBatchLayer } from '@/font/designspaceLocation'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { emboldenLayer } from '@/store/actions/strokeActions'
+import { pickLayerLocks, useContourLocks } from '@/store/contourLocks'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
 import {
@@ -617,7 +622,8 @@ export const buildPathActions = (set: ImmerSet) => ({
         planGlyphFix(fontData, glyph, fault, {
           isOnlyHere: !getKeepsMastersAlike(),
         })
-      if (!plan) return
+      const locks = pickLayerLocks(useContourLocks.getState(), state, glyphId)
+      if (!plan || touchesLocked(plan, locks)) return
       isFixed = true
       writeMasters(state, glyphId, plan)
       state.selectedNodeIds = []

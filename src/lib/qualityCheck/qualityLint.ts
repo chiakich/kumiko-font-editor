@@ -1,6 +1,7 @@
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 // Leaf modules rather than the src/store barrel: see the note in ufoFormat.
 import { getGlyphLayer } from '@/domain/glyphLayer'
+import { canBeHabit, HABIT_KINDS } from '@/lib/qualityCheck/faultHabits'
 import {
   listGlyphFaults,
   withoutDismissedFaults,
@@ -43,6 +44,8 @@ export interface QualitySummary {
 export interface QualityReport {
   glyphs: GlyphData[]
   issues: QualityIssue[]
+  // What these glyphs have that a font can have as a habit.
+  habitKinds: OutlineFaultKind[]
   summary: QualitySummary
 }
 
@@ -54,7 +57,7 @@ export interface BuildQualityReportInput {
   dirtyGlyphIds: string[]
   deletedGlyphIds: string[]
   dismissals?: QualityDismissals
-  faultHabits?: OutlineFaultKind[]
+  quietKinds?: OutlineFaultKind[]
 }
 
 const DEFAULT_UNITS_PER_EM = 1000
@@ -197,21 +200,37 @@ const FAULT_RULES: Array<{
   },
 ]
 
-const buildFaultIssues = (glyph: GlyphData, faults: OutlineFault[]) =>
-  FAULT_RULES.flatMap(({ kind, isBlocking = false, key, describe }) => {
-    const found = faults.filter(
-      (fault) => fault.kind === kind && fault.isBlocking === isBlocking
-    )
-    return found.length > 0
+const buildFaultIssues = (glyph: GlyphData, allFaults: OutlineFault[]) => {
+  const faults = allFaults.filter(({ elsewhere }) => !elsewhere)
+  const turnedElsewhere = allFaults.flatMap(({ elsewhere, id }) =>
+    elsewhere
       ? makeIssue(glyph, {
-          key,
-          severity: isBlocking ? 'blocking' : 'warning',
+          key: `turned-elsewhere:${id}`,
+          severity: 'warning',
           group: '路徑',
-          message: describe(found.length),
-          faultId: found[0]!.id,
+          message: `主板「${elsewhere.masterName}」有個輪廓方向相反，沒有挖空`,
+          faultId: id,
         })
       : []
-  })
+  )
+  const found = FAULT_RULES.flatMap(
+    ({ kind, isBlocking = false, key, describe }) => {
+      const found = faults.filter(
+        (fault) => fault.kind === kind && fault.isBlocking === isBlocking
+      )
+      return found.length > 0
+        ? makeIssue(glyph, {
+            key,
+            severity: isBlocking ? 'blocking' : 'warning',
+            group: '路徑',
+            message: describe(found.length),
+            faultId: found[0]!.id,
+          })
+        : []
+    }
+  )
+  return [...found, ...turnedElsewhere]
+}
 
 const hasComponentCycle = (
   fontData: FontData,
@@ -239,7 +258,7 @@ const buildGlyphIssues = (
   fontData: FontData,
   unitsPerEm: number,
   dismissed: GlyphDismissals | undefined,
-  faultHabits: OutlineFaultKind[]
+  quietKinds: OutlineFaultKind[]
 ) => {
   const issues: QualityIssue[] = []
   const activeLayer = getActiveLayer(glyph)
@@ -261,7 +280,7 @@ const buildGlyphIssues = (
 
   const faults = withoutHabits(
     withoutDismissedFaults(listGlyphFaults(fontData, glyph), dismissed),
-    faultHabits
+    quietKinds
   )
   const openPathIds = new Set(
     activeLayer.paths.flatMap(({ id, closed }) => (closed ? [] : [id]))
@@ -429,7 +448,7 @@ export const buildQualityReport = ({
   dirtyGlyphIds,
   deletedGlyphIds,
   dismissals = {},
-  faultHabits = [],
+  quietKinds = [],
 }: BuildQualityReportInput): QualityReport => {
   const glyphs = getQualityScopeGlyphs({
     fontData,
@@ -446,14 +465,23 @@ export const buildQualityReport = ({
           fontData,
           unitsPerEm,
           dismissals[glyph.id],
-          faultHabits
+          quietKinds
         )
       )
     : []
 
+  const habitKinds = HABIT_KINDS.filter((kind) =>
+    glyphs.some((glyph) =>
+      listGlyphFaults(fontData, glyph).some(
+        (fault) => fault.kind === kind && canBeHabit(fault)
+      )
+    )
+  )
+
   return {
     glyphs,
     issues,
+    habitKinds,
     summary: summarizeQualityIssues(
       glyphs.length,
       issues,

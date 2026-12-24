@@ -7,7 +7,6 @@ import type { PopulationAnalysis } from '@/lib/qualityCheck/populationAnalysis'
 
 const makeAnalysis = (prefix: string, count: number) =>
   ({
-    faultHabits: [],
     radar: {
       strata: { windows: [] },
       referenceData: null,

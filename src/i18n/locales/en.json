@@ -432,9 +432,16 @@
       "allDone": "All done"
     },
     "outlineMarks": {
-      "count": "{{count}} outline problems",
+      "count_one": "{{count}} outline problem",
+      "count_other": "{{count}} outline problems",
       "showAll": "All {{count}}",
       "fixIt": "Fix",
+      "locked": "This contour is locked. Unlock it to fix it.",
+      "elsewhere": {
+        "title": "This hole is not cut out in “{{name}}”",
+        "text": "This master is fine, but in “{{name}}” the contour runs the same way as the outer one, so it is filled.",
+        "go": "Go to “{{name}}”"
+      },
       "dismiss": "Not a problem",
       "dismissed": "Some outline hints were marked as not a problem and stay hidden.",
       "open": {
@@ -463,13 +470,15 @@
       },
       "nearLevel": {
         "title": "Not quite horizontal",
-        "text": "The ends of this edge are {{offBy}} units apart in height, while the opposite edge is horizontal.",
+        "text_one": "The ends of this edge are {{count}} unit apart in height, while the opposite edge is horizontal.",
+        "text_other": "The ends of this edge are {{count}} units apart in height, while the opposite edge is horizontal.",
         "fix": "Fix makes it level.",
         "byHand": "Give both ends the same Y."
       },
       "nearUpright": {
         "title": "Not quite vertical",
-        "text": "The ends of this edge are {{offBy}} units out of line, while the opposite edge is vertical.",
+        "text_one": "The ends of this edge are {{count}} unit out of line, while the opposite edge is vertical.",
+        "text_other": "The ends of this edge are {{count}} units out of line, while the opposite edge is vertical.",
         "fix": "Fix makes it upright.",
         "byHand": "Give both ends the same X."
       },
@@ -551,8 +560,13 @@
     },
     "showPlace": "Show place",
     "openGlyph": "Open glyph",
-    "habit": "Many glyphs of this font have “{{name}}”. That seems to be how it is made, so it is not marked.",
-    "outlineDismissed": "{{count}} glyphs have outline hints marked as not a problem.",
+    "habit": "{{count}} of {{glyphCount}} glyphs have “{{name}}”. That seems to be how this font is made, so it is not marked.",
+    "habitMarked": "{{count}} of {{glyphCount}} glyphs have “{{name}}”. It is marked all the same.",
+    "habitShow": "Mark it anyway",
+    "habitHide": "Stop marking it",
+    "habitCounting": "Counting how many glyphs of this font have the same. What many have is not marked…",
+    "outlineDismissed_one": "{{count}} glyph has outline hints marked as not a problem.",
+    "outlineDismissed_other": "{{count}} glyphs have outline hints marked as not a problem.",
     "restoreAll": "Restore all"
   },
   "fontOverview": {

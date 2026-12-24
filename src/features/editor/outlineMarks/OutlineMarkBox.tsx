@@ -6,9 +6,10 @@ import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
 import type { placeCommentBox } from '@/features/editor/comments/commentPlaces'
 import { describeFault } from '@/features/editor/outlineMarks/faultMessages'
 import { useKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
-import { planGlyphFix } from '@/lib/qualityCheck/glyphFaults'
+import { planGlyphFix, touchesLocked } from '@/lib/qualityCheck/glyphFaults'
 import type { OutlineFault } from '@/lib/qualityCheck/outlineFaults'
 import { useStore } from '@/store'
+import { pickLayerLocks, useContourLocks } from '@/store/contourLocks'
 
 interface OutlineMarkBoxProps {
   glyphId: string
@@ -29,14 +30,17 @@ export function OutlineMarkBox({
   const boxRef = useRef<HTMLDivElement>(null)
   const isOnlyHere = !useKeepsMastersAlike()
   const fontData = useStore((state) => state.fontData)
-  const canFix = useMemo(
+  const plan = useMemo(
     () =>
-      planGlyphFix(fontData, fontData?.glyphs[glyphId], fault, {
-        isOnlyHere,
-      }) !== null,
+      planGlyphFix(fontData, fontData?.glyphs[glyphId], fault, { isOnlyHere }),
     [fault, fontData, glyphId, isOnlyHere]
   )
+  const allLocks = useContourLocks()
+  const locks = useStore((state) => pickLayerLocks(allLocks, state, glyphId))
+  const isLocked = plan !== null && touchesLocked(plan, locks)
+  const canFix = plan !== null && !isLocked
   const { title, text, hint } = describeFault(t, fault, canFix)
+  const { elsewhere } = fault
 
   useLayoutEffect(() => {
     const box = boxRef.current
@@ -110,9 +114,24 @@ export function OutlineMarkBox({
       </HStack>
       <Stack gap={1} fontSize="sm">
         <Text>{text}</Text>
-        <Text color="mutedForeground">{hint}</Text>
+        <Text color="mutedForeground" _empty={{ display: 'none' }}>
+          {isLocked ? t('editor.outlineMarks.locked') : hint}
+        </Text>
       </Stack>
       <HStack gap={2} mt={3} _empty={{ display: 'none' }}>
+        {elsewhere ? (
+          <Button
+            size="xs"
+            onClick={() => {
+              useStore.getState().setActiveMasterId(elsewhere.masterId)
+              openMark({ glyphId, faultId: elsewhere.faultId, from: 'list' })
+            }}
+          >
+            {t('editor.outlineMarks.elsewhere.go', {
+              name: elsewhere.masterName,
+            })}
+          </Button>
+        ) : null}
         {canFix ? (
           <Button
             size="xs"
