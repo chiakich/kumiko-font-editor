@@ -601,6 +601,11 @@ export function GlyphReadonlyReference({
     }
   }
 
+  const handlePointerCancel = () => {
+    pointerDownRef.current = null
+    setSelectionDrag(null)
+  }
+
   return (
     <>
       <HStack justify="space-between" align="center">
@@ -632,8 +637,10 @@ export function GlyphReadonlyReference({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
             onPointerLeave={handlePointerLeave}
-            style={{ cursor: 'pointer' }}
+            // Otherwise a finger scrolls the sheet instead of framing parts.
+            style={{ cursor: 'pointer', touchAction: 'none' }}
           />
         </Box>
       </Box>
