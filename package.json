@@ -14,7 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write .",
-    "lint": "prettier --check . && eslint --max-warnings=0 . && pnpm lint:circular",
+    "lint": "prettier --check --cache --cache-strategy content . && eslint --max-warnings=0 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/ . && pnpm lint:circular",
     "lint:circular": "node scripts/check-circular-deps.mjs",
     "preview": "vite preview",
     "fixture:opentype-stress": "node scripts/build-opentype-stress-fixture.mjs",

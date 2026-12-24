@@ -78,5 +78,7 @@ export default defineConfig({
   },
   test: {
     exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**'],
+    // Vitest would keep almost every core of a contributor's machine busy.
+    maxWorkers: process.env.CI ? undefined : 4,
   },
 })
