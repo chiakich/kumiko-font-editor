@@ -561,16 +561,23 @@ describe('changePartWeight', () => {
     expect(changePartWeight(lap, { x: 1.1, y: 1.1 }).issue).toBeNull()
   })
 
-  it('tells of a tip that touches the next stroke', () => {
-    const dot = shape([
-      [250, 68],
-      [380, 200],
-      [336, 241],
-      [206, 109],
-    ])
-    const parts = [bar(0, 0, 600, 60), dot, bar(270, 400, 330, 700)]
-    expect(changePartWeight(parts, { x: 1.1, y: 1.1 }).issue).toBeNull()
-    expect(changePartWeight(parts, { x: 1.2, y: 1.2 }).issue).toBe('tight')
+  it('tells of a tip that newly touches the next stroke', () => {
+    const issueOf = (gap: number, by: number) => {
+      const dot = shape([
+        [250, 60 + gap],
+        [380, 200],
+        [336, 241],
+        [206, 101 + gap],
+      ])
+      const parts = [bar(0, 0, 600, 60), dot, bar(270, 400, 330, 700)]
+      return changePartWeight(parts, { x: by, y: by }).issue
+    }
+    expect(issueOf(12, 1.1)).toBeNull()
+    // Now without a gap, but not over each other either.
+    expect(issueOf(12, 1.15)).toBe('tight')
+    expect(issueOf(12, 1.2)).toBe('tight')
+    // It touched before.
+    expect(issueOf(0, 1.1)).toBeNull()
   })
 
   it('refuses to fill the gap between two strokes', () => {

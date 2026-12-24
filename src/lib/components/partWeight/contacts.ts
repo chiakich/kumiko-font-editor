@@ -69,7 +69,7 @@ interface Run {
 // Outlines that only touch leave less than this between them.
 const TOUCHING = 0.3
 
-const listRuns = ({ hits }: Row) => {
+const listInk = ({ hits }: Row) => {
   const ink: Run[] = []
   let winding = 0
   let from = 0
@@ -81,12 +81,27 @@ const listRuns = ({ hits }: Row) => {
     if (last && from - last.to < TOUCHING) last.to = x
     else if (x - from > TOUCHING) ink.push({ from, to: x })
   }
-  const paper = [...ink, null].map((run, index) => ({
+  return ink
+}
+
+const listPaper = (ink: Run[]): Run[] =>
+  [...ink, null].map((run, index) => ({
     from: ink[index - 1]?.to ?? -Infinity,
     to: run?.from ?? Infinity,
   }))
-  return { ink, paper }
-}
+
+// Without the gaps of less than two units, which nobody can see.
+const closeGaps = (rows: Run[][]): Run[][] =>
+  [...rows, []].map((row, index) => {
+    const joined: Run[] = []
+    const both = [...row, ...(rows[index - 1] ?? [])]
+    for (const { from, to } of both.sort((one, two) => one.from - two.from)) {
+      const last = joined.at(-1)
+      if (last && from - 1 <= last.to) last.to = Math.max(last.to, to + 1)
+      else joined.push({ from: from - 1, to: to + 1 })
+    }
+    return joined
+  })
 
 // How many pieces the runs of all rows make up that are not just crumbs.
 const countPieces = (rows: Run[][], minArea: number) => {
@@ -131,22 +146,17 @@ const CRUMB = 0.005
 
 const readInk = (lines: Lines, stemSize: number) => {
   const rows = readRows(lines)
-  const runs = rows.map(listRuns)
+  const ink = rows.map(listInk)
   const minArea = CRUMB * stemSize * stemSize
+  const count = (runs: Run[][]) => ({
+    pieces: countPieces(runs, minArea),
+    counters: countPieces(runs.map(listPaper), minArea),
+  })
   return {
     turned: measureTurned(rows),
-    pieces: countPieces(
-      runs.map(({ ink }) => ink),
-      minArea
-    ),
-    counters: countPieces(
-      runs.map(({ paper }) => paper),
-      minArea
-    ),
-    area: runs.reduce(
-      (sum, { ink }) => ink.reduce((all, { from, to }) => all + to - from, sum),
-      0
-    ),
+    area: ink.flat().reduce((sum, { from, to }) => sum + to - from, 0),
+    drawn: count(ink),
+    seen: count(closeGaps(ink)),
   }
 }
 
@@ -237,11 +247,12 @@ export const compareContacts = (
     narrowest,
     // A counter goes when its strokes meet, or when one of them opens.
     isTouching:
-      now.pieces < ink.pieces ||
-      now.counters > ink.counters ||
-      (now.counters < ink.counters && isHeavier),
+      now.seen.pieces < ink.seen.pieces ||
+      now.seen.counters > ink.seen.counters ||
+      (now.seen.counters < ink.seen.counters && isHeavier),
     isApart:
       isThinner &&
-      (now.pieces > ink.pieces || (now.counters < ink.counters && !isHeavier)),
+      (now.drawn.pieces > ink.drawn.pieces ||
+        (now.drawn.counters < ink.drawn.counters && !isHeavier)),
   }
 }
