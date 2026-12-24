@@ -37,6 +37,9 @@ const times = (count: number, ...contours: Array<Array<[number, number]>>) =>
 const sampleOf = (sizes: Array<[number, number]>) =>
   sizes.flatMap(([count, size]) => times(count, level(size), upright(80)))
 
+const findUsual = (sample: ReturnType<typeof sampleOf>) =>
+  findUsualThickness(sample, 1000)
+
 const usual = { level: 60, upright: 80, isEven: true }
 const judge = (
   contours: Array<Array<[number, number]>>,
@@ -51,7 +54,7 @@ const judge = (
 
 it('takes the middle one, which an odd character does not move', () => {
   expect(
-    findUsualThickness(
+    findUsual(
       sampleOf([
         [10, 60],
         [1, 200],
@@ -61,42 +64,32 @@ it('takes the middle one, which an odd character does not move', () => {
 })
 
 it('is unknown with few characters or few of them that have the stroke', () => {
-  expect(findUsualThickness(sampleOf([[4, 60]]))).toEqual({
+  expect(findUsual(sampleOf([[4, 60]]))).toEqual({
     level: null,
     upright: null,
     isEven: false,
   })
   const brush = [...sampleOf([[12, 60]]), ...times(20, upright(80))]
-  expect(findUsualThickness(brush)).toEqual({
+  expect(findUsual(brush)).toEqual({
     level: null,
     upright: 80,
     isEven: false,
   })
 })
 
-it('is unknown where strokes differ a lot, as those of a brush', () => {
-  const brush = sampleOf([
-    [5, 40],
-    [5, 55],
-    [5, 75],
+it('marks nothing where level sides are too short, as those of a brush', () => {
+  const withLength = (length: number) =>
+    findUsual(times(10, box(100, 300, length, 30), upright(80)))
+  expect(withLength(300)).toEqual({ level: 30, upright: 80, isEven: true })
+  expect(withLength(200)).toEqual({ level: 30, upright: 80, isEven: false })
+})
+
+it('goes on marking in a small font with some wrong strokes', () => {
+  const some = sampleOf([
+    [6, 60],
+    [3, 200],
   ])
-  expect(findUsualThickness(brush)).toEqual({
-    level: null,
-    upright: 80,
-    isEven: false,
-  })
-})
-
-it('marks nothing in a font that has the same in its own characters', () => {
-  const own = (count: number) =>
-    findUsualThickness(
-      sampleOf([
-        [14, 60],
-        [count, 200],
-      ])
-    )
-  expect(own(1).isEven).toBe(true)
-  expect(own(2)).toEqual({ ...usual, isEven: false })
+  expect(findUsual(some)).toEqual(usual)
 })
 
 it('marks only what is clearly off', () => {
@@ -121,22 +114,42 @@ it('lets a stroke be thin where there is no room, or where it is short', () => {
   expect(judge(rows(70), [300, 115])).toBe('thin')
   // A crack along a stroke, with more room on the other side.
   expect(judge([level(30), level(60, 340)], [300, 315])).toBeNull()
-  expect(judge([box(100, 300, 100, 30)], [150, 315])).toBeNull()
 })
 
+it('lets a tip be thin', () => {
+  const at = (length: number) => judge([box(100, 300, length, 30)], [150, 315])
+  expect(at(140)).toBeNull()
+  expect(at(200)).toBe('thin')
+  // Short on both sides of an upright, but the same stroke.
+  expect(
+    judge([box(100, 300, 280, 30), box(210, 0, 60, 700)], [150, 315])
+  ).toBe('thin')
+})
+
+const even = { level: 60, upright: 60, isEven: true }
+
 it('lets a stroke swell', () => {
-  const foot: Array<[number, number]> = [
-    [0, 320],
-    [350, 320],
-    [400, 300],
-    [600, 300],
-    [600, 400],
-    [400, 400],
-    [350, 380],
-    [0, 380],
+  const swelling = (length: number): Array<[number, number]> => [
+    [0, 340],
+    [300, 340],
+    [340, 300],
+    [340 + length, 300],
+    [420 + length, 340],
+    [900, 340],
+    [900, 400],
+    [0, 400],
   ]
-  const even = { level: 60, upright: 60, isEven: true }
-  expect(judge([foot], [500, 350], even)).toBeNull()
-  // Thick all along.
-  expect(judge([level(100)], [500, 350], even)).toBe('thick')
+  expect(judge([swelling(60)], [370, 350], even)).toBeNull()
+  // As thick for longer than it is thick.
+  expect(judge([swelling(160)], [420, 350], even)).toBe('thick')
+})
+
+it('lets a curve be thin', () => {
+  const side = (radius: number) =>
+    Array.from({ length: 31 }, (_, index): [number, number] => {
+      const angle = ((index * 3 - 135) * Math.PI) / 180
+      return [radius * Math.cos(angle), radius * Math.sin(angle)]
+    })
+  const curve = [...side(430), ...side(400).reverse()]
+  expect(judge([curve], [0, -415], even)).toBeNull()
 })

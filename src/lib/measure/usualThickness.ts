@@ -1,8 +1,8 @@
 import type { Ink } from '@/lib/measure/ink'
 import {
-  isSwelling,
   listSides,
   measureRoom,
+  runsOn,
   type Side,
   type StrokeThickness,
   type StrokeWay,
@@ -14,20 +14,12 @@ export interface UsualThickness extends Record<StrokeWay, number | null> {
   isEven: boolean
 }
 
-export interface SampledCharacter {
-  ink: Ink
-  sides: Side[]
-}
-
 // Shorter pieces of outline are mostly serifs and joins.
 const MIN_SIDE = 0.03
 const MIN_CHARACTERS = 5
-// Brush faces have too few level or upright strokes to speak of a usual one, or
-// they differ a lot.
 const MIN_SHARE = 0.4
-const SPREAD = { from: 0.2, to: 0.8, most: 1.5 }
-// A finished font is not to be marked, so these may not be marked either.
-const MAX_MARKED = 1
+// Brush faces hardly have a straight level side. Per character, in ems.
+const MIN_LEVEL = 0.5
 
 // Measured with 47 installed fonts, see docs/measure-strokes.md.
 const THIN = 0.55
@@ -37,13 +29,13 @@ const AS_THE_OTHER_WAY = 1.4
 // Strokes are drawn thinner on purpose where they are close together. All in
 // usual thicknesses.
 const MIN_ROOM = { narrower: 0.3, wider: 0.7 }
-// The hook of a stroke is thinner too, but short.
-const MIN_THIN_LENGTH = 2
+// How long it has to stay so. Hooks and tips are thin, and strokes swell where
+// they turn, but only for a short way.
+const MIN_THIN_RUN = 2.5
+const MIN_THICK_RUN = 1
 
-export const sampleCharacter = (
-  ink: Ink,
-  unitsPerEm: number
-): SampledCharacter => ({ ink, sides: listSides(ink, unitsPerEm * MIN_SIDE) })
+export const sampleCharacter = (ink: Ink, unitsPerEm: number) =>
+  listSides(ink, unitsPerEm * MIN_SIDE)
 
 const findCommonSize = (sides: Side[]) => {
   const sorted = [...sides].sort((a, b) => a.stroke.size - b.stroke.size)
@@ -59,42 +51,45 @@ export const judgeThickness = (
   stroke: StrokeThickness,
   usual: UsualThickness
 ): 'thin' | 'thick' | null => {
-  const { size, way, length } = stroke
+  const { size, way } = stroke
   const own = way && usual[way]
   if (!own || !usual.isEven) return null
   if (size < own * THIN) {
-    if (length < own * MIN_THIN_LENGTH) return null
     const [narrower, wider] = measureRoom(ink, stroke)
     const hasRoom =
       narrower >= own * MIN_ROOM.narrower && wider >= own * MIN_ROOM.wider
-    return hasRoom ? 'thin' : null
+    return hasRoom && runsOn(ink, stroke, own * MIN_THIN_RUN) ? 'thin' : null
   }
   const other = usual[way === 'level' ? 'upright' : 'level'] ?? 0
   const most = Math.max(own * THICK, other * AS_THE_OTHER_WAY)
-  return size > most && !isSwelling(ink, stroke, most) ? 'thick' : null
+  const isThick = size > most && runsOn(ink, stroke, size * MIN_THICK_RUN)
+  return isThick ? 'thick' : null
 }
 
+// Of the sides of each sampled character.
 export const findUsualThickness = (
-  sample: SampledCharacter[]
+  sample: Side[][],
+  unitsPerEm: number
 ): UsualThickness => {
   const read = (wanted: StrokeWay) => {
     const sizes = sample
       .flatMap(
-        ({ sides }) =>
+        (sides) =>
           findCommonSize(sides.filter(({ way }) => way === wanted)) ?? []
       )
       .sort((a, b) => a - b)
-    const at = (share: number) => sizes[Math.floor(sizes.length * share)]!
-    const isEnough =
-      sizes.length >= Math.max(MIN_CHARACTERS, sample.length * MIN_SHARE)
-    return isEnough && at(SPREAD.to) <= at(SPREAD.from) * SPREAD.most
-      ? at(0.5)
+    return sizes.length >= Math.max(MIN_CHARACTERS, sample.length * MIN_SHARE)
+      ? sizes[Math.floor(sizes.length / 2)]!
       : null
   }
   const [level, upright] = [read('level'), read('upright')]
-  const usual = { level, upright, isEven: level !== null && upright !== null }
-  const marked = sample.filter(({ ink, sides }) =>
-    sides.some(({ stroke }) => judgeThickness(ink, stroke, usual))
-  )
-  return { ...usual, isEven: usual.isEven && marked.length <= MAX_MARKED }
+  const levelLength = sample
+    .flat()
+    .reduce((sum, { way, length }) => sum + (way === 'level' ? length : 0), 0)
+  const hasStraightSides = levelLength >= sample.length * unitsPerEm * MIN_LEVEL
+  return {
+    level,
+    upright,
+    isEven: level !== null && upright !== null && hasStraightSides,
+  }
 }

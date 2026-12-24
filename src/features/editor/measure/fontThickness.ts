@@ -4,10 +4,10 @@ import { readComparedOutline } from '@/features/editor/compare/shownOutline'
 import { keyOfMaster, listSample } from '@/features/editor/strokes/fontWeight'
 import { packPaths } from '@/font/packPaths'
 import { readInk } from '@/lib/measure/ink'
+import type { Side } from '@/lib/measure/measureInk'
 import {
   findUsualThickness,
   sampleCharacter,
-  type SampledCharacter,
   type UsualThickness,
 } from '@/lib/measure/usualThickness'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
@@ -43,7 +43,7 @@ const measureMaster = async (
     editLocation: sources?.[masterId ?? '']?.location ?? {},
     activeMasterId: masterId,
   }
-  const sample: SampledCharacter[] = []
+  const sample: Side[][] = []
   for (const [index, id] of ids.entries()) {
     if (index % GLYPHS_PER_STEP === 0) await yieldToPage()
     const outline =
@@ -53,7 +53,7 @@ const measureMaster = async (
     const ink = readInk(outline.shapes.map(packPaths))
     sample.push(sampleCharacter(ink, unitsPerEm))
   }
-  return findUsualThickness(sample)
+  return findUsualThickness(sample, unitsPerEm)
 }
 
 export const readFontThickness = (masterId: string | null) =>

@@ -18,8 +18,6 @@ export interface StrokeThickness {
   size: number
   // Null where it is neither clearly level nor clearly upright.
   way: StrokeWay | null
-  // Of its longer side.
-  length: number
 }
 
 export interface Gap {
@@ -48,7 +46,11 @@ const STEADY_PLACES = [-1, -0.67, -0.33, 0.33, 0.67, 1]
 const ALONG = 1.6
 const FREE = 1.15
 const FREE_PLACES = [0.5, 1, 1.5, 2, 3].flatMap((place) => [place, -place])
-const SWELL_PLACES = [0.5, 1, 1.5, 2]
+// How much a stroke may change and bend on its way, and how it is followed.
+const SAME = 0.1
+const BEND = { ofSize: 0.12, ofWay: 0.03 }
+const STEPS = { ofSize: 0.25, ofLength: 0.05 }
+const MAX_WAY = 4
 const INSET = 1
 const REFINEMENTS = 3
 const SCAN_WAYS = 24
@@ -130,7 +132,6 @@ const toThickness = (chord: Chord, way: StrokeWay | null): StrokeThickness => ({
   end: chord.end,
   size: chord.size,
   way,
-  length: Math.max(chord.startEdge.run, chord.endEdge.run),
 })
 
 // Where strokes meet and at their ends, the nearest stroke that has two sides.
@@ -269,21 +270,35 @@ export const measureRoom = (
   return [Math.min(before, after), Math.max(before, after)]
 }
 
-// Whether the stroke is no thicker than this close by, so that it only swells
-// here as strokes of a brush do.
-export const isSwelling = (
+// Whether the stroke goes on straight and as thick for this long, which a tip or
+// a place where strokes merge does not.
+export const runsOn = (
   ink: Ink,
   stroke: StrokeThickness,
-  size: number
-): boolean =>
-  [1, -1].some((side) => {
-    for (const place of SWELL_PLACES) {
-      const other = crossFurther(ink, stroke, place * side)
-      if (!other) return false
-      if (other.size <= size) return true
+  length: number
+): boolean => {
+  const { size } = stroke
+  const middle = middleOf(stroke)
+  const across = wayOf(stroke)
+  const step = Math.max(size * STEPS.ofSize, length * STEPS.ofLength)
+  let found = 0
+  for (const side of [1, -1]) {
+    for (let far = step; far <= length * MAX_WAY; far += step) {
+      const other = crossFurther(ink, stroke, (side * far) / size)
+      const change = other ? other.size - size : -Infinity
+      const same = Math.max(size * SAME, INSET)
+      if (!other || change < -same) break
+      // It crosses another stroke here.
+      if (change > same) continue
+      const { x, y } = middleOf(other)
+      const bend = dot({ x: x - middle.x, y: y - middle.y }, across)
+      if (Math.abs(bend) > Math.max(size * BEND.ofSize, far * BEND.ofWay)) break
+      found += step
+      if (found >= length) return true
     }
-    return false
-  })
+  }
+  return false
+}
 
 export interface Side {
   stroke: StrokeThickness
