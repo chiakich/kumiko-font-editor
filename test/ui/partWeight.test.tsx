@@ -386,6 +386,21 @@ describe('the button', () => {
     expect(screen.queryByText(/About as|差不多粗/)).toBeNull()
   })
 
+  it('stays away where finished characters differ as much', async () => {
+    let drawn = 0
+    // Each character has two masters.
+    const shape = () => {
+      const by = [1, 0.7, 1.4][Math.floor(drawn++ / 2) % 3]!
+      return sun(80 * by, 50 * by)
+    }
+    open({ finished: [...'一二三四五六七八九'], shape })
+    renderWithProviders(<Bar />)
+    select()
+    await settleSample()
+    expect(upright().value).toBe('60')
+    expect(queryMatch()).toBeNull()
+  })
+
   it('is not there for a stroke on its own', async () => {
     const [outer] = sun(60, 40)
     const thin = movePoints(({ x, y }) => ({ x: x > 300 ? 160 : x, y }))([

@@ -740,6 +740,12 @@ describe('the weight of the font', () => {
     expect(offerWeight(light, usual, 'font', even)?.kind).toBe('change')
     expect(offerWeight(light, usual, 'font', uneven)).toBeNull()
     expect(measureSpread(finished([1, 1, 1, 1]))).toBeNull()
+    // Only the middle one has enough others that are about as dense.
+    const mixed = finished([1, 1, 1, 1, 1]).map((one, index) => ({
+      ...one,
+      spacing: [160, 165, 200, 245, 250][index]!,
+    }))
+    expect(measureSpread(mixed)).toBeNull()
   })
 
   it('knows the weight of each shape of a finished character', () => {
