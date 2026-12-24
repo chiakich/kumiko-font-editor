@@ -4,7 +4,11 @@ import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { activeLayer, type FontData, type PathData } from '@/domain'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
-import { unlockAll } from '@/features/editor/locks/contourLocks'
+import type { NodePositionUpdate } from '@/features/common/transform/utils/transformGeometry'
+import {
+  setLockedPathIds,
+  unlockAll,
+} from '@/features/editor/locks/contourLocks'
 import { Toaster } from '@/components/ui/toaster'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import { useStore } from '@/store'
@@ -258,4 +262,31 @@ it('refuses to combine a shape that has a locked outline', async () => {
   act(() => unlockAll('A'))
   click('Union')
   expect(combine).toHaveBeenCalledWith('union', ['right', 'hole'])
+})
+
+it('aligns an outline without the locked contour inside it', () => {
+  const inner = makeBox('inner', 0)
+  inner.nodes = inner.nodes
+    .map((node) => ({ ...node, x: 420 + node.x / 2, y: 20 + node.y / 2 }))
+    .reverse()
+  act(() => {
+    store().createPath('A', inner)
+    // Locked before the outline around it was drawn.
+    setLockedPathIds(store().fontData!.glyphs.A!, new Set(['inner']))
+  })
+  select('left', 'right')
+  const move = vi.fn<(updates: NodePositionUpdate[]) => void>()
+  const props = {
+    selectedNodeIds: store().selectedNodeIds,
+    onMoveSelection: move,
+    onPathOperation: () => undefined,
+    onOutlineOffset: () => undefined,
+  }
+  renderWithProviders(
+    <TransformCard glyph={store().fontData!.glyphs.A!} {...props} />
+  )
+  click('靠左對齊')
+  expect([
+    ...new Set(move.mock.lastCall![0].map(({ pathId }) => pathId)),
+  ]).toEqual(['right'])
 })
