@@ -29,6 +29,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
 - **Quality checks**: compares margins, size, gray value, balance and shared parts with the rest of the font, on the canvas or for the whole font. Advice you disagree with can be dismissed.
+- **Outline mistakes marked in place**: open contours, doubled points or contours, spikes and edges that are not quite straight are marked on the canvas while you edit, most with a one-click fix.
 
 ### AI assistant (beta)
 
