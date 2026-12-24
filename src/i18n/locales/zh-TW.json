@@ -671,6 +671,7 @@
       "quoted": "「{{part}}」"
     },
     "steps": {
+      "allDone": "都完成了",
       "goThrough": "箭頭依序走過",
       "sameList": "目前的清單"
     },
@@ -1122,6 +1123,7 @@
     },
     "checks": {
       "qualityDetail": "{{blocking}} 個阻擋 · {{warning}} 個提醒",
+      "unread": "有 {{count}} 個字沒檢查到，還是可以送出。",
       "nothingToCheck": "沒有待檢查的修改"
     },
     "route": {
@@ -1160,6 +1162,7 @@
       "retry": "再試一次",
       "resolveFirst": "先處理衝突",
       "nothingToSend": "沒有可送出的修改",
+      "checkingQuality": "正在檢查字形…",
       "fixQualityFirst": "修正品質問題後送出",
       "savedLocally": "本機已存檔",
       "pushAborted": "推送中止 · 本機已存檔"

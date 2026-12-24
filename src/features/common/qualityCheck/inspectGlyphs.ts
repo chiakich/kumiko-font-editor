@@ -60,12 +60,20 @@ const run = async (
         known.found.layerId === getActiveLayerId(glyph))
     )
   }
-  const inspect = (glyph: GlyphData, layers: WeakRef<object> | null) =>
-    cache.set(glyph.id, {
-      layers,
-      found: inspectGlyph(glyph, fontData),
-      editTime: glyphEditTimes[glyph.id],
-    })
+  // One that cannot be checked is left out, and the others go on.
+  const inspect = (glyph: GlyphData, layers: WeakRef<object> | null) => {
+    try {
+      const found = inspectGlyph(glyph, fontData)
+      cache.set(glyph.id, {
+        layers,
+        found,
+        editTime: glyphEditTimes[glyph.id],
+      })
+    } catch (error) {
+      console.warn(error)
+      cache.delete(glyph.id)
+    }
+  }
 
   const pace = createPacer()
   const total = glyphIds.length
@@ -85,7 +93,12 @@ const run = async (
   for (let start = 0; start < unread.length; start += GLYPHS_PER_LOAD) {
     const ids = unread.slice(start, start + GLYPHS_PER_LOAD)
     const glyphs = projectId
-      ? await loadProjectGlyphGeometries(projectId, ids)
+      ? await loadProjectGlyphGeometries(projectId, ids).catch(
+          (error: unknown) => {
+            console.warn(error)
+            return []
+          }
+        )
       : []
     for (const glyph of glyphs) {
       if (isGlyphGeometryLoaded(glyph)) inspect(glyph, null)

@@ -100,8 +100,11 @@ export function QualityCheckModal({
 export const FontQualityCheckModal = memo(function FontQualityCheckModal({
   isOpen,
   onClose,
+  onGoToGlyph,
   initialScope = 'changed',
-}: Pick<QualityCheckModalProps, 'isOpen' | 'onClose' | 'initialScope'>) {
+}: Pick<QualityCheckModalProps, 'isOpen' | 'onClose' | 'initialScope'> & {
+  onGoToGlyph?: () => void
+}) {
   const [scope, setScope] = useState<FontQualityScope>(
     initialScope === 'font' ? 'font' : 'changed'
   )
@@ -110,6 +113,7 @@ export const FontQualityCheckModal = memo(function FontQualityCheckModal({
     <QualityCheckDialog
       isOpen={isOpen}
       onClose={onClose}
+      onGoToGlyph={onGoToGlyph}
       scope={scope}
       scopeControl={<ScopeSelector scope={scope} onScopeChange={setScope} />}
     />
@@ -134,12 +138,14 @@ export function SelectedGlyphQualityCheckModal({
 function QualityCheckDialog({
   isOpen,
   onClose,
+  onGoToGlyph,
   scope,
   selectedGlyphIds = EMPTY_SELECTED_GLYPH_IDS,
   scopeControl = null,
 }: {
   isOpen: boolean
   onClose: () => void
+  onGoToGlyph?: () => void
   scope: QualityScope
   selectedGlyphIds?: string[]
   scopeControl?: ReactNode
@@ -209,9 +215,7 @@ function QualityCheckDialog({
   )
   const {
     report,
-    isPending: isReportPending,
-    checkedCount,
-    unreadCount,
+    progress: { isPending: isReportPending, checkedCount, unreadCount },
   } = useQualityReport({
     fontData,
     glyphIds,
@@ -249,6 +253,7 @@ function QualityCheckDialog({
     handleLocateGlyph(glyphId)
     if (faultId) openMark({ glyphId, faultId, from: 'list' })
     onClose()
+    onGoToGlyph?.()
   }
 
   return (

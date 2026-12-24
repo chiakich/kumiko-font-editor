@@ -76,3 +76,16 @@ it('stops when it is not wanted any more', async () => {
     })
   ).toBeNull()
 })
+
+it('goes on past a glyph that cannot be checked', async () => {
+  const fontData = fontOf(
+    ['甲', '乙'].map((character) =>
+      glyphOf(character, { light: [rect('a', 0, 0, 900, 900)] })
+    )
+  )
+  // As a damaged file could have it.
+  fontData.glyphs['甲']!.layers!.light!.paths = [null!]
+  store().loadProjectState('Q', 'Q', fontData)
+  const found = await inspectGlyphs(store().fontData!, ['甲', '乙'])
+  expect(found!.map(({ glyphId }) => glyphId)).toEqual(['乙'])
+})

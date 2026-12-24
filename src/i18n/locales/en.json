@@ -676,6 +676,7 @@
       "quoted": "“{{part}}”"
     },
     "steps": {
+      "allDone": "All done",
       "goThrough": "Arrows go through",
       "sameList": "This list"
     },
@@ -1128,6 +1129,7 @@
     },
     "checks": {
       "qualityDetail": "{{blocking}} blocking · {{warning}} warning(s)",
+      "unread": "Not checked: {{count}}. You can still send.",
       "nothingToCheck": "Nothing to check"
     },
     "route": {
@@ -1166,6 +1168,7 @@
       "retry": "Try again",
       "resolveFirst": "Resolve the conflicts first",
       "nothingToSend": "Nothing to send",
+      "checkingQuality": "Checking the characters…",
       "fixQualityFirst": "Fix the quality issues first",
       "savedLocally": "Saved on this device",
       "pushAborted": "Push aborted · saved on this device"

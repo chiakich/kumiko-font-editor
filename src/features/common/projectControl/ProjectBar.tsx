@@ -122,6 +122,7 @@ export function ProjectBar({
     projectTitle,
     gitHubCommitFlow,
     commitQualityReport,
+    commitQualityProgress,
     hasGitHubSource,
   } = useProjectBarModel()
   const { versionMenuProps } = gitHubCommitFlow
@@ -348,12 +349,14 @@ export function ProjectBar({
       <GitHubCommitModal
         {...gitHubCommitFlow.modalProps}
         qualitySummary={commitQualityReport.summary}
+        qualityProgress={commitQualityProgress}
         onOpenQualityCheck={() => openQuality('changed')}
       />
       <FontQualityCheckModal
         key={qualityScope}
         isOpen={quality.open}
         onClose={quality.onClose}
+        onGoToGlyph={gitHubCommitFlow.modalProps.onClose}
         initialScope={qualityScope}
       />
     </>

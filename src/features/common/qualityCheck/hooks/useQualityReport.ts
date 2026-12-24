@@ -18,6 +18,15 @@ interface Input {
   delayMs?: number
 }
 
+// How far a check is, which tells what its report can be relied on for.
+export interface QualityProgress {
+  isPending: boolean
+  checkedCount: number
+  glyphCount: number
+  // Not checked, because they could not be read or the check failed.
+  unreadCount: number
+}
+
 const NONE: GlyphInspection[] = []
 
 export const useQualityReport = ({
@@ -74,15 +83,25 @@ export const useQualityReport = ({
       }),
     [deletedCount, dismissals, isNeeded, quietKinds, result]
   )
+  const isPending =
+    isNeeded &&
+    fontData !== null &&
+    (result.fontData !== fontData || result.glyphIds !== glyphIds)
+  const checkedCount = progress.glyphIds === glyphIds ? progress.count : 0
+  const glyphCount = glyphIds.length
+  const unreadCount = isNeeded
+    ? result.glyphIds.length - result.inspections.length
+    : 0
   return {
     report,
-    isPending:
-      isNeeded &&
-      fontData !== null &&
-      (result.fontData !== fontData || result.glyphIds !== glyphIds),
-    checkedCount: progress.glyphIds === glyphIds ? progress.count : 0,
-    unreadCount: isNeeded
-      ? result.glyphIds.length - result.inspections.length
-      : 0,
+    progress: useMemo(
+      (): QualityProgress => ({
+        isPending,
+        checkedCount,
+        glyphCount,
+        unreadCount,
+      }),
+      [checkedCount, glyphCount, isPending, unreadCount]
+    ),
   }
 }

@@ -59,14 +59,15 @@ export const useProjectBarModel = () => {
       [fontData, localDirtyGlyphIds]
     )
   )
-  const { report: commitQualityReport } = useQualityReport({
-    fontData,
-    glyphIds: localDirtyGlyphIds,
-    deletedCount: localDeletedGlyphIds.length,
-    quietKinds,
-    isNeeded: hasGitHubSource,
-    delayMs: CHECK_DELAY_MS,
-  })
+  const { report: commitQualityReport, progress: commitQualityProgress } =
+    useQualityReport({
+      fontData,
+      glyphIds: localDirtyGlyphIds,
+      deletedCount: localDeletedGlyphIds.length,
+      quietKinds,
+      isNeeded: hasGitHubSource,
+      delayMs: CHECK_DELAY_MS,
+    })
 
   const gitHubCommitFlow = useGitHubCommitFlow({
     projectId,
@@ -75,6 +76,7 @@ export const useProjectBarModel = () => {
     hasGitHubSource,
     githubRepoFullName,
     canCommitToGitHub,
+    isCheckingQuality: commitQualityProgress.isPending,
     hasBlockingQualityIssues: commitQualityReport.summary.hasBlockingIssues,
     localDirtyGlyphIds,
     localDeletedGlyphIds,
@@ -85,6 +87,7 @@ export const useProjectBarModel = () => {
     projectTitle,
     gitHubCommitFlow,
     commitQualityReport,
+    commitQualityProgress,
     hasGitHubSource,
   }
 }
