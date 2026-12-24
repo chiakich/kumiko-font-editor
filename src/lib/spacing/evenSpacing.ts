@@ -1,7 +1,13 @@
 import type { PathData } from '@/domain'
 import type { Axis } from '@/lib/curves/bezier'
 import type { InkBox } from '@/lib/curves/inkBox'
-import { readBoxRows, readRows, type Gap } from '@/lib/spacing/facingGaps'
+import {
+  isLevel,
+  readBoxRows,
+  readFacing,
+  readRows,
+  type Gap,
+} from '@/lib/spacing/facingGaps'
 import {
   highOf,
   lowOf,
@@ -30,6 +36,9 @@ const EVEN = 2
 const MAX_SPREAD = 0.25
 const MAX_SLOPE = 0.5
 const FLAT_SHARE = 0.1
+const PAST_SHARE = 0.05
+// Two dots that lean apart reach a little differently far.
+const NEAR_LEVEL = 5
 
 const isAround = (outer: InkBox, inner: InkBox) =>
   (['x', 'y'] as const).every(
@@ -43,9 +52,11 @@ const makeOrder = (gaps: Gap[]) => {
   for (const { low, high } of gaps) {
     next.set(low, [...(next.get(low) ?? []), high])
   }
-  return (low: number, high: number) => {
+  // A piece like 工 comes both before and after what is inside it.
+  return (low: number, high: number, without: number) => {
     const reached = new Set([low])
     for (const row of reached) {
+      if (row === without) continue
       for (const other of next.get(row) ?? []) reached.add(other)
     }
     return low !== high && reached.has(high)
@@ -58,8 +69,8 @@ const listDirect = (gaps: Gap[], isInOrder: ReturnType<typeof makeOrder>) =>
     ({ low, high }) =>
       !gaps.some(
         (other) =>
-          (other.low === low && isInOrder(other.high, high)) ||
-          (other.high === high && isInOrder(low, other.low))
+          (other.low === low && isInOrder(other.high, high, low)) ||
+          (other.high === high && isInOrder(low, other.low, high))
       )
   )
 
@@ -83,7 +94,11 @@ const findMovable = (
       gaps.filter((gap) => gap.low === row && countsFor(gap, 0)),
       isInOrder
     )
-    if (below.length > 0 && above.length > 0) movable.set(row, { below, above })
+    // Dots go between long strokes, and never push them.
+    const isBesideDots =
+      below.some(({ dots }) => dots[0]) || above.some(({ dots }) => dots[1])
+    if (below.length > 0 && above.length > 0 && !isBesideDots)
+      movable.set(row, { below, above })
   }
   return movable
 }
@@ -146,6 +161,31 @@ const joinBoxes = (boxes: InkBox[]): InkBox => ({
   yMax: Math.max(...boxes.map(({ yMax }) => yMax)),
 })
 
+// Strokes at one height stay so, though each asks for a little more or less.
+const roundShifts = (exact: number[], boxes: InkBox[], axis: Axis) => {
+  const levels: number[][] = []
+  exact.forEach((shift, piece) => {
+    const level = levels.find(
+      ([other]) =>
+        isLevel(boxes[other!]!, boxes[piece]!, axis, NEAR_LEVEL) &&
+        Math.abs(exact[other!]! - shift) <= EVEN
+    )
+    if (level) level.push(piece)
+    else levels.push([piece])
+  })
+  const shifts = exact.map(() => 0)
+  for (const level of levels) {
+    // One that has to stay keeps the others.
+    const shift = level.some((piece) => exact[piece] === 0)
+      ? 0
+      : level.reduce((sum, piece) => sum + exact[piece]!, 0) / level.length
+    // Half a unit is as near as whole units get.
+    if (Math.abs(shift) <= HALF_UNIT) continue
+    for (const piece of level) shifts[piece] = Math.round(shift)
+  }
+  return shifts
+}
+
 // How far each group of contours has to move along the axis so that the white
 // between them is the same.
 export const spaceEvenly = (groups: PathData[][], axis: Axis): EvenSpacing => {
@@ -169,13 +209,42 @@ export const spaceEvenly = (groups: PathData[][], axis: Axis): EvenSpacing => {
       post === null ? [] : [pieces[post]]
     )
   )
+  const whole = joinBoxes(boxes)
+  const height = highOf(whole, axis) - lowOf(whole, axis)
+  const seen = readFacing(lines, contacts, pieces)
+  const isFree = (piece: number) =>
+    !posts.has(piece) &&
+    !boxes.some(
+      (inner, other) => other !== piece && isAround(boxes[piece]!, inner)
+    )
+  const areTouching = (one: number, other: number) =>
+    [...contacts.values()].some(({ shapes }) => {
+      const pair = shapes.map((shape) => pieces[shape])
+      return pair.includes(one) && pair.includes(other)
+    })
+  // Joined strokes that reach in between others, like the upright of 示.
+  const isHooked = (piece: number) =>
+    pieces.filter((other) => other === piece).length > 1 &&
+    seen.facing.some(({ low, high }) => {
+      if (low !== piece && high !== piece) return false
+      const other = low === piece ? high : low
+      return (
+        !isAround(boxes[other]!, boxes[piece]!) &&
+        !areTouching(low, high) &&
+        highOf(boxes[low]!, axis) - lowOf(boxes[high]!, axis) >
+          PAST_SHARE * height
+      )
+    })
   const stays = boxes.map(
-    (outer, piece) =>
-      posts.has(piece) ||
-      boxes.some((inner, other) => other !== piece && isAround(outer, inner))
+    (box, piece) =>
+      !isFree(piece) ||
+      lowOf(box, axis) <= lowOf(whole, axis) ||
+      highOf(box, axis) >= highOf(whole, axis) ||
+      isHooked(piece)
   )
 
-  const read = readRows(lines, contacts, pieces, boxes, stays, axis)
+  const width = lines.reduce((sum, { weight }) => sum + weight, 0)
+  const read = readRows(seen, width, boxes, stays, axis)
   const { rows } = read
   let { gaps } = read
   let movable = findMovable(gaps, stays, ({ counts }, side) => counts[side])
@@ -192,8 +261,6 @@ export const spaceEvenly = (groups: PathData[][], axis: Axis): EvenSpacing => {
   const exact = solve(movable)
   const sizeAfter = ({ low, high, size }: Gap) =>
     size + (exact.get(high) ?? 0) - (exact.get(low) ?? 0)
-  const whole = joinBoxes(boxes)
-  const height = highOf(whole, axis) - lowOf(whole, axis)
   let narrowest = Infinity
   for (const { below, above } of movable.values()) {
     const beside = [...below, ...above]
@@ -216,11 +283,21 @@ export const spaceEvenly = (groups: PathData[][], axis: Axis): EvenSpacing => {
     return blocked('crowded')
   }
 
-  const shifts = pieces.map((piece) => {
-    const shift = exact.get(gaps === read.gaps ? rows[piece]! : piece) ?? 0
-    // Half a unit is as near as whole units get.
-    return Math.abs(shift) > HALF_UNIT ? Math.round(shift) : 0
-  })
+  const rounded = roundShifts(
+    boxes.map(
+      (_, piece) => exact.get(gaps === read.gaps ? rows[piece]! : piece) ?? 0
+    ),
+    boxes,
+    axis
+  )
+  // A long slanted stroke would come out past those that stay.
+  const leaves = boxes.some(
+    (box, piece) =>
+      lowOf(box, axis) + rounded[piece]! < lowOf(whole, axis) - 1 ||
+      highOf(box, axis) + rounded[piece]! > highOf(whole, axis) + 1
+  )
+  if (leaves) return blocked('unordered')
+  const shifts = pieces.map((piece) => rounded[piece]!)
   if (shifts.some((shift) => shift !== 0)) {
     const after = findContacts(
       shapes.map((shape, index) => moveShape(shape, axis, shifts[index]!)),
@@ -231,7 +308,26 @@ export const spaceEvenly = (groups: PathData[][], axis: Axis): EvenSpacing => {
       [...contacts].every(([key, { post }]) => after.get(key)?.post === post)
     if (!isSame) return blocked('unordered')
   }
-  const counted = gaps.filter(countsAtAll)
+  // Also the white above an upright, like that under the dot of 主.
+  const all =
+    gaps === read.gaps
+      ? [
+          ...gaps,
+          ...readRows(
+            readFacing(lines, contacts, pieces, true),
+            width,
+            boxes,
+            stays,
+            axis
+          ).gaps,
+        ]
+      : gaps
+  const counted = all.filter(
+    (gap) =>
+      countsAtAll(gap) &&
+      // Such as the end of a Ming bar beside the upright that it carries.
+      !(gap.touches && !movable.has(gap.low) && !movable.has(gap.high))
+  )
   const sizes = listDirect(counted, makeOrder(counted)).map(({ size }) => size)
   return { shifts, isEven: spread(sizes) <= EVEN, blocker: null }
 }

@@ -13,13 +13,18 @@ export interface Gap {
   weight: number
   // Whether it counts as the white beside the lower and the higher row.
   counts: [boolean, boolean]
+  // Whether the lower or the higher row is only dots beside a long stroke.
+  dots: [boolean, boolean]
+  // Whether the strokes on both sides of it touch each other elsewhere.
+  touches: boolean
 }
 
-interface Facing {
+export interface Facing {
   low: number
   high: number
   sizes: Array<{ size: number; weight: number }>
   weight: number
+  touches: boolean
 }
 
 const sumWeights = (parts: Array<{ weight: number }>) =>
@@ -34,6 +39,10 @@ const MIN_REACH = 0.3
 const MIDDLE = 0.5
 const TIP = 0.1
 const SAME_LEVEL = 2
+// Shorter than this beside another stroke, a short one is a dot, unless it is
+// as flat as a bar.
+const DOT_SHARE = 0.5
+const FLAT = 1.4
 const STEADY = 0.75
 
 const rankSize = (sizes: Facing['sizes'], rank: number) => {
@@ -56,15 +65,17 @@ interface Station {
   last: number
 }
 
-const readFacing = (
+// Where pieces cross, the white beside them can still be seen, up to whichever
+// piece ends there.
+export const readFacing = (
   lines: InkLine[],
   contacts: Map<string, Contact>,
-  pieces: number[]
+  pieces: number[],
+  seesCrossings = false
 ) => {
   const lengths = pieces.map(() => 0)
   const facing = new Map<string, Facing & { crosses: boolean }>()
   for (const { slices, weight } of lines) {
-    // Where pieces cross, a line tells nothing about them.
     const stations: Station[] = []
     for (const { shape, from, to } of slices) {
       const piece = pieces[shape]!
@@ -79,11 +90,20 @@ const readFacing = (
         stations.push({ piece, from, to, first: shape, last: shape })
       }
     }
-    for (const piece of new Set(stations.map((station) => station.piece))) {
+    const pieceAt = ({ piece }: Station, end: number) =>
+      seesCrossings ? pieces[end]! : piece
+    const seen = stations.flatMap((station) => [
+      pieceAt(station, station.first),
+      pieceAt(station, station.last),
+    ])
+    for (const piece of new Set(seen)) {
       if (piece !== null) lengths[piece]! += weight
     }
-    stations.slice(1).forEach(({ piece: high, from, first }, index) => {
-      const { piece: low, to, last } = stations[index]!
+    stations.slice(1).forEach((station, index) => {
+      const before = stations[index]!
+      const { from, first } = station
+      const { to, last } = before
+      const [low, high] = [pieceAt(before, last), pieceAt(station, first)]
       if (low === null || high === null || low === high) return
       const pair = [first, last].sort((left, right) => left - right).join(':')
       const key = `${low}:${high}:${pair}`
@@ -93,6 +113,7 @@ const readFacing = (
         sizes: [],
         weight: 0,
         crosses: contacts.get(pair)?.crosses ?? false,
+        touches: contacts.has(pair),
       }
       found.sizes.push({ size: from - to, weight })
       found.weight += weight
@@ -116,6 +137,15 @@ const readFacing = (
   }
 }
 
+export const isLevel = (
+  one: InkBox,
+  other: InkBox,
+  axis: Axis,
+  within = SAME_LEVEL
+) =>
+  Math.abs(lowOf(one, axis) - lowOf(other, axis)) <= within &&
+  Math.abs(highOf(one, axis) - highOf(other, axis)) <= within
+
 // Strokes side by side at one height, like the dots of 平, are one row.
 const findRowNumbers = (
   boxes: InkBox[],
@@ -124,9 +154,6 @@ const findRowNumbers = (
   axis: Axis
 ) => {
   const rows = boxes.map((_, piece) => piece)
-  const isLevel = (one: InkBox, other: InkBox) =>
-    Math.abs(lowOf(one, axis) - lowOf(other, axis)) <= SAME_LEVEL &&
-    Math.abs(highOf(one, axis) - highOf(other, axis)) <= SAME_LEVEL
   const haveSameNeighbour = (one: number, other: number) => {
     const listNeighbours = (row: number) =>
       facing.flatMap(({ low, high }) =>
@@ -149,7 +176,7 @@ const findRowNumbers = (
           row === otherRow ||
           stays[piece] ||
           stays[index] ||
-          !isLevel(box, other) ||
+          !isLevel(box, other, axis) ||
           !haveSameNeighbour(row, otherRow)
         ) {
           return
@@ -167,14 +194,12 @@ const findRowNumbers = (
 // Which pieces make a row, by the number of one of them, and the white between
 // rows.
 export const readRows = (
-  lines: InkLine[],
-  contacts: Map<string, Contact>,
-  pieces: number[],
+  { lengths, facing }: ReturnType<typeof readFacing>,
+  width: number,
   boxes: InkBox[],
   stays: boolean[],
   axis: Axis
 ) => {
-  const { lengths, facing } = readFacing(lines, contacts, pieces)
   const rows = findRowNumbers(boxes, stays, facing, axis)
   const across = acrossOf(axis)
   const listParts = (row: number) =>
@@ -185,9 +210,17 @@ export const readRows = (
   const lengthOf = (row: number) =>
     listParts(row).reduce((sum, piece) => sum + lengths[piece]!, 0)
 
-  const width = sumWeights(lines)
   const isShort = (row: number) =>
     listParts(row).every((piece) => lengths[piece]! < MIN_SHARE * width)
+
+  const isDotBeside = (row: number, beside: number) =>
+    isShort(row) &&
+    listParts(row).every(
+      (piece) =>
+        lengths[piece]! < DOT_SHARE * lengthOf(beside) &&
+        reachOf([piece]) <
+          FLAT * (highOf(boxes[piece]!, axis) - lowOf(boxes[piece]!, axis))
+    )
 
   const found = new Map<string, Facing[]>()
   for (const pair of facing) {
@@ -242,6 +275,8 @@ export const readRows = (
         isSeen[0] || isDotted(high, low, 'high'),
         isSeen[1] || isDotted(low, high, 'low'),
       ],
+      dots: [isDotBeside(low, high), isDotBeside(high, low)],
+      touches: pairs.every(({ touches }) => touches),
     }
   })
   return { rows, gaps }
@@ -264,6 +299,8 @@ export const readBoxRows = (boxes: InkBox[], axis: Axis): Gap[] => {
       slope: 0,
       weight: 1,
       counts: [true, true],
+      dots: [false, false],
+      touches: false,
     })
   )
   return gaps.every(({ size }) => size > 0) ? gaps : []

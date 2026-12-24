@@ -241,3 +241,161 @@ it.each(WEIGHTS)('keeps an upright on its strokes at weight %i', (weight) => {
   )
   expect(new Set(shifts?.slice(1, 4) ?? [0]).size).toBe(1)
 })
+
+const shiftsOf = (paths: PathData[], axis: 'x' | 'y' = 'y') =>
+  spaceEvenly(
+    paths.map((path) => [path]),
+    axis
+  )
+
+describe.each(WEIGHTS)('what does not move at weight %i', (weight) => {
+  const sans = makeBrush(weight, false)
+  const ming = makeBrush(weight, true)
+
+  it('keeps the upright of 示 where it is', () => {
+    for (const { row, post, dot, flat } of [sans, ming]) {
+      expect(
+        shiftsOf([
+          row(740, 180, 820),
+          row(480, 60, 940),
+          post(500, -70, 480 + flat / 2),
+          dot(240, 130, 60, 200),
+          dot(760, 130, -60, 200),
+        ])
+      ).toEqual({ shifts: null, blocker: 'joined' })
+    }
+  })
+
+  it('keeps a stroke that reaches the outer edge past its neighbour', () => {
+    const { post, outline } = sans
+    const half = weight / 2
+    const bent = outline(
+      [700 - half, 0],
+      [700 + half, 0],
+      [700 + half, 320 - half],
+      [960, 320 - half],
+      [960, 320 + half],
+      [700 - half, 320 + half]
+    )
+    const { shifts } = shiftsOf(
+      [post(100, 0, 700), post(300, 0, 700), bent, post(880, -60, 260)],
+      'x'
+    )
+    expect(shifts).toEqual([0, 100, 0, 0])
+  })
+
+  it('keeps the last stroke of 春 between its bars and 日', () => {
+    const { row, box, outline } = sans
+    const half = weight / 2
+    const drawn = [
+      row(760, 130, 870),
+      row(620, 180, 820),
+      row(480, 60, 940),
+      outline(
+        [560, 480 - half],
+        [860, 200 - half],
+        [860, 200 + half],
+        [560, 480 + half]
+      ),
+      ...box(320, -40, 700, 280),
+      row(120, 320, 700),
+    ]
+    expect(shiftsOf(drawn)).toEqual({
+      shifts: drawn.map(() => 0),
+      isEven: false,
+      blocker: null,
+    })
+  })
+
+  it('puts the dots of 音 between bars that they do not push', () => {
+    for (const { row, dot, box } of [sans, ming]) {
+      const paths = [
+        row(780, 120, 880),
+        dot(320, 600, 40, 110),
+        dot(680, 600, -40, 110),
+        row(430, 50, 950),
+        ...box(260, -40, 740, 280),
+      ]
+      const { shifts } = shiftsOf(paths)
+      expect(shifts!.slice(3)).toEqual([0, 0, 0, 0])
+      expect(shifts![1]).toBeGreaterThan(0)
+      expect(shifts![2]).toBe(shifts![1])
+    }
+  })
+
+  it('does not call 主 even while its dot is nearer', () => {
+    const { row, post, dot, flat } = sans
+    // The upright under it can hide the white below an upright dot.
+    for (const slant of [40, 0]) {
+      const paths = [
+        dot(500, 640 + flat / 2 + 90, slant, 110),
+        row(640, 100, 900),
+        row(330, 150, 850),
+        row(20, 50, 950),
+        post(500, 20, 640),
+      ]
+      expect(shiftsOf(paths)).toEqual({
+        shifts: [0, 0, 0, 0, 0],
+        isEven: false,
+        blocker: null,
+      })
+      expect(shiftsOf(paths.slice(1))).toMatchObject({ isEven: true })
+    }
+  })
+
+  it('moves a long bar beside a short one, which is no dot', () => {
+    const { row } = sans
+    const paths = [
+      row(0, 50, 950),
+      row(200, 250, 800),
+      row(500, 400, 640),
+      row(900, 50, 950),
+    ]
+    expect(shiftsOf(paths).shifts).toEqual([0, 100, 100, 0])
+  })
+
+  it('rounds strokes at one height together', () => {
+    const { row, post } = sans
+    // Like 非, with half a unit between what both sides ask for.
+    const { shifts } = shiftsOf([
+      post(370, -80, 820),
+      post(630, -80, 820),
+      row(660, 60, 370),
+      row(400, 60, 370),
+      row(181, 60, 370),
+      row(660, 630, 940),
+      row(400, 630, 940),
+      row(180, 630, 940),
+    ])
+    expect(shifts![3]).toBe(shifts![6])
+    expect([20, 21]).toContain(shifts![3])
+  })
+})
+
+it('calls 皿 even beside the triangle at the end of its bar', () => {
+  const { row, post } = makeBrush(50, true)
+  const uprights = [170, 390, 610, 830].map((x) => post(x, 40, 560))
+  for (const top of [[], [row(547, 145, 855)]]) {
+    const paths = [...uprights, row(40, 40, 960), ...top]
+    expect(shiftsOf(paths, 'x')).toEqual({
+      shifts: paths.map(() => 0),
+      isEven: true,
+      blocker: null,
+    })
+  }
+})
+
+it('keeps dots at one height that reach a little differently far', () => {
+  // Like the heavy dots of 音, which lean apart.
+  const { row, outline } = makeBrush(60, false)
+  const upright = (x: number, low: number, high: number) =>
+    outline([x, low], [x + 100, low], [x + 100, high], [x, high])
+  expect(
+    shiftsOf([
+      row(790, 100, 900),
+      upright(250, 482, 658),
+      upright(650, 481, 663),
+      row(330, 50, 950),
+    ]).shifts
+  ).toEqual([0, -11, -11, 0])
+})

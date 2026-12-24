@@ -271,6 +271,23 @@ describe('when it does not apply', () => {
     ).toEqual({ shifts: null, blocker: 'unordered' })
   })
 
+  it('does not move a slanted stroke past the outermost ones', () => {
+    expect(
+      shiftsOf([
+        slanted(496, 20, 972, 72, 20),
+        makePath([
+          on(421, 130),
+          on(933, 130),
+          on(933, 478),
+          on(893, 478),
+          on(893, 170),
+          on(421, 170),
+        ]),
+        slanted(329, 446, 760, 431, 56),
+      ])
+    ).toEqual({ shifts: null, blocker: 'unordered' })
+  })
+
   it('stays where a stroke would run into a dot', () => {
     expect(
       shiftsOf([
