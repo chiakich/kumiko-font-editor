@@ -496,6 +496,15 @@ export interface GlobalState {
   createPath: (glyphId: string, path: PathData) => void
   // Tells the id of the new path, which is selected as well.
   addStroke: (glyphId: string, stroke: Stroke) => string | null
+  // Adds the contours of one stroke of the brush and selects them.
+  addInk: (
+    glyphId: string,
+    outline: (options: {
+      kind: 'cubic' | 'quadratic'
+      isClockwise: boolean
+      unitsPerEm?: number
+    }) => PathNode[][]
+  ) => void
   updateStrokes: (
     glyphId: string,
     updates: Array<{ pathId: string; stroke: Stroke }>
@@ -570,6 +579,7 @@ export interface GlobalState {
   ) => string[]
   reversePaths: (glyphId: string, pathIds: string[]) => void
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
+  fixOutlineFault: (glyphId: string, faultId: string) => boolean
   deleteSelectedNodes: (
     glyphId: string,
     selectedNodeIds: string[],

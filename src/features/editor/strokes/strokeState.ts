@@ -21,6 +21,9 @@ interface StrokeState {
   next: { weight: StrokeWeight | null; cut: StrokeCut }
   // By master.
   fontWeights: Record<string, StrokeWeight> | null
+  // What the brush drew last. Measured from its uneven strokes, the weight
+  // would drift from one to the next.
+  brushed: { glyphId: string; weight: StrokeWeight } | null
   // The point of a centre line that was clicked last. It is only that point
   // while the line has as many.
   activePoint: { pathId: string; index: number; count: number } | null
@@ -31,6 +34,7 @@ export const useStrokeState = create<StrokeState>(() => ({
   penMode: 'pen',
   next: { weight: null, cut: 'square' },
   fontWeights: null,
+  brushed: null,
   activePoint: null,
   drawing: null,
 }))

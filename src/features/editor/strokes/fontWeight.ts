@@ -76,6 +76,7 @@ export const useFontWeights = (isNeeded: boolean) => {
   useEffect(() => {
     useStrokeState.setState((state) => ({
       next: { ...state.next, weight: null },
+      brushed: null,
     }))
   }, [masterId, projectId])
 

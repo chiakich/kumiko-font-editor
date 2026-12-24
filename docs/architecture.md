@@ -122,6 +122,7 @@ specific decisions and the "why" that code and git history don't show:
 - [Product direction & roadmap](product-direction.md) — Kumiko as a collaborative glyph-completion platform, and the agreed sync / kerning / IDS routes.
 - [CJK component strategy & data pipeline](cjk-component-strategy.md) — why outlines are copied rather than referenced as components; the BabelStone / GlyphWiki pipeline and coordinate conventions.
 - [Strokes with an adjustable weight](live-strokes.md) — centre lines bound to ordinary contours, how they are stored and when they stop counting.
+- [Brush with pen pressure](pressure-brush.md) — telling real pressure from none, pen versus fingers, simulated pressure, and how the outline gets few points.
 - [Proof while drawing](live-proof.md) — how its neighbours are chosen and why they stay out of the store.
 - [Quality-check architecture](quality-check-architecture.md) — qualityCheck layering, ResolvedGlyph decoupling, the worker boundary, and editor-page insights.
 - [Glyph naming & name mapping](glyph-naming.md) — Glyphs nice name vs production name, the GlyphData.xml pipeline, and why AGL isn't enough.

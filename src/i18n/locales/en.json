@@ -133,19 +133,32 @@
     "alignNeedsMore": "Also select another stroke or point to align with",
     "centerInWidth": "Center in width",
     "centerInHeight": "Center in height",
-    "centerNeedsWhole": "Select whole contours to center them in the body",
+    "alignNeedsWhole": "Select whole contours to center them or to even their spacing",
+    "alignSingleContour": "Add another stroke to align, or two more to even their spacing. Strokes joined into one contour have to be cut first.",
+    "spaceEvenlyY": "Even rows",
+    "spaceEvenlyX": "Even columns",
+    "spaceEvenlyHint": "The outermost strokes stay. Those between them move until the white between strokes is equal. Joined strokes stay together.",
+    "spacingIsEvenY": "The white between the rows is equal",
+    "spacingIsEvenX": "The white between the columns is equal",
+    "spacingIsSettledY": "The strokes in between are in place vertically. The outermost ones, frames, joined strokes and long ones beside dots stay, so not every gap is equal.",
+    "spacingIsSettledX": "The strokes in between are in place horizontally. The outermost ones, frames, joined strokes and long ones beside dots stay, so not every gap is equal.",
+    "spacingJoined": "These strokes are joined and would come apart, so nothing moves",
+    "spacingNeedsThree": "Select three or more contours to even their spacing",
+    "spacingCrowded": "There is not enough white between the strokes to share, so nothing moves",
+    "spacingUnordered": "The order of these strokes is unclear, so nothing moves. Try selecting only the strokes to space.",
     "analyzing": "Analyzing",
     "anchorName": "Anchor name",
     "anchors": "Anchors",
     "anchorX": "Anchor X",
     "anchorY": "Anchor Y",
     "backToAllGlyphs": "Back to all glyphs",
-    "brushCalligraphy": "Calligraphy pen",
-    "brushMarker": "Flat marker",
     "brushOptions": "Brush",
-    "brushPressure": "Pressure",
-    "brushRound": "Round pen",
-    "brushSize": "Size",
+    "brushPressure": "Pen pressure",
+    "brushPressureHint": "The stroke follows the pressure of the pen. With a mouse, a finger or a pen that has none, it is simulated from speed and from how the stroke starts and ends.",
+    "brushPressureSafari": "If a tablet is always simulated, try Chrome or Firefox: Safari on a Mac may not read its pressure.",
+    "brushSimulated": "Simulated pressure",
+    "brushEven": "Even",
+    "brushEvenHint": "The same weight all along, whatever the pressure",
     "componentPreview": "Component preview",
     "componentSearchHint": "Hover a component to highlight it. Click to copy it into the current glyph.",
     "convertToCurve": "Convert to curve",
@@ -316,6 +329,8 @@
     "penOutlineHint": "Draw an outline with points and curves",
     "penStroke": "Stroke",
     "penStrokeHint": "Drag to write a stroke in one go, or click its centre line point by point. Hold Shift for level or upright, Enter to finish",
+    "fingersMoveCanvas": "While you use a pen, fingers only move the canvas",
+    "drawWithFingers": "Draw with fingers",
     "strokeFirst": "Drag to write a stroke, or click point by point and press Enter",
     "strokeFirstTouch": "Drag to write a stroke, or tap point by point, then “Finish”",
     "strokeMore": "More",
@@ -490,6 +505,76 @@
       "hideDone": "Hide finished",
       "openCount": "Open comments: {{count}}",
       "allDone": "All done"
+    },
+    "outlineMarks": {
+      "count_one": "{{count}} outline problem",
+      "count_other": "{{count}} outline problems",
+      "showAll": "All {{count}}",
+      "fixIt": "Fix",
+      "locked": "This contour is locked. Unlock it to fix it.",
+      "elsewhere": {
+        "title": "This hole is not cut out in “{{name}}”",
+        "text": "This master is fine, but in “{{name}}” the contour runs the same way as the outer one, so it is filled.",
+        "go": "Go to “{{name}}”"
+      },
+      "dismiss": "Not a problem",
+      "dismissed": "Some outline hints were marked as not a problem and stay hidden.",
+      "open": {
+        "title": "Contour is not closed",
+        "text": "The two ends of this line do not meet, so it is not filled and the glyph cannot be sent yet.",
+        "fix": "Fix joins the two ends.",
+        "byHand": "Select the two ends to join, right-click (or press and hold) and choose “Reconnect control points”."
+      },
+      "scrap": {
+        "title": "Leftover scrap",
+        "text": "This contour is too small to see or has only one or two points, most likely left behind by an edit.",
+        "fix": "Fix deletes it.",
+        "byHand": "This point has a name and may be an anchor in an old format. Delete it only if it is not needed."
+      },
+      "doubledPoint": {
+        "title": "Two points in one place",
+        "text": "It looks like one point, but the shape bends when it is dragged.",
+        "fix": "Fix keeps one of them. The shape stays the same.",
+        "byHand": "Delete one of the two points."
+      },
+      "spike": {
+        "title": "The line turns back on itself",
+        "text": "It runs out and returns the same way, which leaves a spike with almost no width.",
+        "fix": "Fix removes the spike.",
+        "byHand": "Delete the point at its tip."
+      },
+      "nearLevel": {
+        "title": "Not quite horizontal",
+        "text_one": "The ends of this edge are {{count}} unit apart in height, while the opposite edge is horizontal.",
+        "text_other": "The ends of this edge are {{count}} units apart in height, while the opposite edge is horizontal.",
+        "fix": "Fix makes it level.",
+        "byHand": "Give both ends the same Y."
+      },
+      "nearUpright": {
+        "title": "Not quite vertical",
+        "text_one": "The ends of this edge are {{count}} unit out of line, while the opposite edge is vertical.",
+        "text_other": "The ends of this edge are {{count}} units out of line, while the opposite edge is vertical.",
+        "fix": "Fix makes it upright.",
+        "byHand": "Give both ends the same X."
+      },
+      "covered": {
+        "title": "This contour is not cut out",
+        "text": "It lies within the black of the glyph and runs the same way as the outer contour, so it cannot be seen.",
+        "fix": "Fix reverses it, which cuts it out. If it is not needed, delete it instead.",
+        "byHand": "If it should be a hole, reverse its direction. If it is left over, delete it."
+      },
+      "doubledContour": {
+        "title": "The same contour twice",
+        "text": "Two copies lie in the same place and look like one.",
+        "fix": "Fix removes the extra copy.",
+        "byHand": "Delete one of the copies."
+      },
+      "cancelledContour": {
+        "title": "Two equal contours cancel out",
+        "text": "Two copies lie in the same place and change each other, so this part is empty where it should be filled, or filled where it should be empty.",
+        "fix": "Fix removes the extra copy.",
+        "byHand": "Delete one of the copies."
+      }
     }
   },
   "fontExport": {
@@ -547,7 +632,17 @@
       "deletedSuffix": ", {{count}} deleted",
       "blockingToastTitle": "Blocking quality issues",
       "blockingToastDescription": "Open quality check and fix blocking lint issues before committing."
-    }
+    },
+    "showPlace": "Show place",
+    "openGlyph": "Open glyph",
+    "habit": "{{count}} of {{glyphCount}} glyphs have “{{name}}”. That seems to be how this font is made, so it is not marked.",
+    "habitMarked": "{{count}} of {{glyphCount}} glyphs have “{{name}}”. It is marked all the same.",
+    "habitShow": "Mark it anyway",
+    "habitHide": "Stop marking it",
+    "habitCounting": "Counting how many glyphs of this font have the same. What many have is not marked…",
+    "outlineDismissed_one": "{{count}} glyph has outline hints marked as not a problem.",
+    "outlineDismissed_other": "{{count}} glyphs have outline hints marked as not a problem.",
+    "restoreAll": "Restore all"
   },
   "fontOverview": {
     "add": "Add",

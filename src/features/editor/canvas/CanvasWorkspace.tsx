@@ -9,16 +9,12 @@ import {
   type SceneModel,
 } from '@/sceneView'
 import { getClickSlop, SceneController } from '@/features/editor/tools'
-import {
-  DEFAULT_BRUSH_SETTINGS,
-  normalizeBrushSettings,
-  type BrushSettings,
-} from '@/features/editor/tools/vectorBrush'
 import { getGlyphLayer, isOnCurveNode } from '@/domain'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore, useTemporalStore } from '@/store'
 import { stepHistory } from '@/features/common/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
+import { BrushOptions } from '@/features/editor/canvas/workspace/components/BrushOptions'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
 import { findLockedContour } from '@/features/editor/locks/findLockedContour'
@@ -47,6 +43,8 @@ import { useReferenceFontRestoration } from '@/features/editor/canvas/workspace/
 import { useCanvasLongPress } from '@/features/editor/canvas/hooks/useCanvasLongPress'
 import { CanvasComments } from '@/features/editor/comments/CanvasComments'
 import { useCanvasComments } from '@/features/editor/comments/useCanvasComments'
+import { CanvasOutlineMarks } from '@/features/editor/outlineMarks/CanvasOutlineMarks'
+import { useCanvasOutlineMarks } from '@/features/editor/outlineMarks/useCanvasOutlineMarks'
 import { useCanvasGuidelines } from '@/features/editor/canvas/hooks/useCanvasGuidelines'
 import { CanvasTracingImage } from '@/features/editor/tracingImage/CanvasTracingImage'
 import {
@@ -91,9 +89,6 @@ export function CanvasWorkspace() {
     []
   )
   const [activeToolId, setActiveToolId] = useState<ToolId>('pointer')
-  const [brushSettings, setBrushSettings] = useState<BrushSettings>(
-    DEFAULT_BRUSH_SETTINGS
-  )
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
   const [contextMenu, setContextMenu] = useState<{
     x: number
@@ -251,17 +246,6 @@ export function CanvasWorkspace() {
       setSelectedSegment(null)
     },
     [setSelectedNodeIds, setSelectedSegment, switchTool]
-  )
-
-  const handleBrushSettingsChange = useCallback(
-    (settings: Partial<BrushSettings>) => {
-      setBrushSettings((previous) => {
-        const next = normalizeBrushSettings({ ...previous, ...settings })
-        sceneControllerRef.current?.setBrushSettings(next)
-        return next
-      })
-    },
-    []
   )
 
   const adjacentOverviewGlyphs = useMemo(() => {
@@ -632,6 +616,17 @@ export function CanvasWorkspace() {
     settleTool,
   })
   const { handlePress: pressComment, handleClick: clickComment } = comments
+  const outlineMarks = useCanvasOutlineMarks({
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    canvasRef,
+    canvasSize,
+    comments,
+    origin: positionedGlyph,
+    sceneControllerRef,
+    viewport,
+  })
+  const { handlePress: pressMark, handleClick: clickMark } = outlineMarks
   useCanvasLongPress({
     canvasRef,
     isEnabled: activeToolId === 'pointer' || activeToolId === 'hand',
@@ -694,6 +689,7 @@ export function CanvasWorkspace() {
 
     const handlePointerDown = (event: PointerEvent) => {
       pressComment(event)
+      pressMark(event)
       pressPointRef.current = {
         x: event.pageX,
         y: event.pageY,
@@ -712,7 +708,7 @@ export function CanvasWorkspace() {
       ) {
         return
       }
-      if (clickComment(event)) {
+      if (clickComment(event) || clickMark()) {
         return
       }
       const localPoint = controller.localPoint({
@@ -781,10 +777,12 @@ export function CanvasWorkspace() {
     activeEditorGlyphId,
     activeToolId,
     clickComment,
+    clickMark,
     editorGlyphIds.length,
     handleToolSelect,
     openGlyphAt,
     pressComment,
+    pressMark,
     resolveGlyphFrameAtPoint,
     setEditorActiveGlyphIndex,
     setEditorTextCursorIndex,
@@ -930,9 +928,16 @@ export function CanvasWorkspace() {
         onRedo={handleRedo}
       />
 
+      {activeToolId === 'brush' && activeEditorGlyph && !isReadOnlyPreview ? (
+        <BrushOptions
+          glyphId={activeEditorGlyph.id}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+        />
+      ) : null}
+
       <CanvasWorkspaceOverlay
         activeToolId={activeToolId}
-        brushSettings={brushSettings}
         canRedo={futureStatesLength > 0 && activeToolId !== 'tracing'}
         canUndo={pastStatesLength > 0 && activeToolId !== 'tracing'}
         hasNextGlyph={Boolean(adjacentOverviewGlyphs.next)}
@@ -945,7 +950,6 @@ export function CanvasWorkspace() {
         }
         onNextGlyph={selectNextGlyph}
         onPreviousGlyph={selectPreviousGlyph}
-        onBrushSettingsChange={handleBrushSettingsChange}
         previousGlyphLabel={
           adjacentOverviewGlyphs.previous
             ? getGlyphDisplayCharacter(adjacentOverviewGlyphs.previous) ||
@@ -965,6 +969,7 @@ export function CanvasWorkspace() {
       />
       <CompareBar editedGlyphId={activeEditorGlyphId} comparison={comparison} />
       <CanvasTracingImage glyphId={activeEditorGlyphId} />
+      <CanvasOutlineMarks {...outlineMarks} />
       <CanvasComments {...comments} />
     </Box>
   )
