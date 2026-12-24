@@ -31,6 +31,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
 - **Proof while drawing**: see the glyph in text, next to finished ones, while you draw it, or in a sentence of your own.
 - **Quality checks**: compares margins, size, gray value, balance and shared parts with the rest of the font, on the canvas or for the whole font. Advice you disagree with can be dismissed.
+- **Outline mistakes marked in place**: open contours, doubled points or contours, spikes and edges that are not quite straight are marked on the canvas while you edit, most with a one-click fix.
 
 ### AI assistant (beta)
 
@@ -50,6 +51,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Edit only this**: lock the other contours, so you no longer catch or drag the part that is already right. One click unlocks them all.
 - **Round corners**: starts from the radius the rest of your font uses, previews on the canvas, and turns arcs back into sharp corners. Compatible masters change along.
 - **Even spacing**: select three or more strokes and make the white between them equal in one step. A dragged stroke also snaps to where the white on both sides is the same.
+- **Vertical text**: edit in a column with vertical metrics, kerning and vertical forms, and centre a character or drag its place in the column.
 - **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font.
 - **Several masters and variable fonts**: edit axes and masters, and preview any position between them. Adding or deleting a point changes all masters, and masters that no longer match can be repaired.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.

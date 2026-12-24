@@ -6,6 +6,7 @@ import { shapeTextWithHarfBuzz } from '@/lib/openTypeFeatures/shapeTextWithHarfB
 
 export interface ShapingOptions {
   language?: string
+  direction?: 'ltr' | 'ttb'
   features?: string[]
 }
 

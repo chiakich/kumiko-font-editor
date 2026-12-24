@@ -62,6 +62,9 @@ import {
   getGuideCursor,
 } from '@/features/editor/tools/PointerTool/guideDrag'
 import { commitMovedPoints } from '@/features/editor/tools/PointerTool/commit'
+import { dragCell } from '@/features/editor/vertical/cellDrag'
+import { getShownBearings } from '@/sceneView/cellBearings'
+import { findCellGrip } from '@/sceneView/cellGrips'
 import { StrokeEditing } from '@/features/editor/strokes/StrokeEditing'
 import { buildSelectionBox } from '@/features/editor/strokes/selectionBox'
 import {
@@ -100,6 +103,16 @@ export class PointerTool extends BaseTool {
       this.sceneController.setHoverSelection(new Set())
       this.sceneController.setHoverPathHit(undefined)
       this.setCursor()
+      this.canvasController.requestUpdate()
+      return
+    }
+
+    const grip = this.findGrip(event)
+    this.sceneModel.activeCellSide = grip?.side ?? null
+    if (grip) {
+      this.sceneController.setHoverSelection(new Set())
+      this.sceneController.setHoverPathHit(undefined)
+      this.setCursor('ns-resize')
       this.canvasController.requestUpdate()
       return
     }
@@ -152,6 +165,16 @@ export class PointerTool extends BaseTool {
     this.canvasController.requestUpdate()
   }
 
+  // Null outside of a column.
+  private findGrip(event: ToolEvent) {
+    return findCellGrip(
+      this.sceneModel.glyph,
+      this.canvasController,
+      this.localPoint(event),
+      event.pointerType === 'touch' ? 8 : 0
+    )
+  }
+
   private findGuide(point: Point, hit: HitTestResult) {
     return findGuideAtPoint(
       this.sceneModel.glyph?.glyph.guidelines,
@@ -187,6 +210,18 @@ export class PointerTool extends BaseTool {
     }
 
     const point = this.localPoint(initialEvent)
+    const grip = this.findGrip(initialEvent)
+    if (grip) {
+      await dragCell({
+        side: grip.side,
+        start: point,
+        eventStream,
+        localPoint: (event) => this.localPoint(event),
+        model: this.sceneModel,
+        canvas: this.canvasController,
+      })
+      return
+    }
     const transformHandle = getTransformHandleAtPoint(
       point,
       this.sceneModel.selectionTransformBounds,
@@ -876,7 +911,10 @@ export class PointerTool extends BaseTool {
       return
     }
 
-    this.sceneController.onPreviewGlyphMetrics?.(glyphId, metrics)
+    this.sceneController.onPreviewGlyphMetrics?.(glyphId, {
+      ...metrics,
+      vertical: getShownBearings(this.sceneModel.glyph) ?? undefined,
+    })
   }
 
   private restoreSelectionAfterDrag(finalRectSelection?: Set<string>) {

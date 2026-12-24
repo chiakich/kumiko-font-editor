@@ -26,6 +26,10 @@ import {
 } from '@/lib/kerning/resolveKerning'
 import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import {
+  useKerningOrientation,
+  useKerningTitle,
+} from '@/features/editor/rightPanel/kerning/kerningOrientation'
 import type { FontData, KerningPair } from '@/domain'
 import { useStore } from '@/store'
 import { KerningCard } from '@/features/editor/rightPanel/kerning/KerningPairInspector'
@@ -42,12 +46,14 @@ export function KerningPairList({ fontData }: KerningPairListProps) {
   const setEditorTextState = useStore((state) => state.setEditorTextState)
   const activeMasterId = useStore((state) => state.activeMasterId)
 
+  const orientation = useKerningOrientation()
+  const title = useKerningTitle('editor.kerningPairs')
   const [query, setQuery] = useState('')
   const [isAdding, setIsAdding] = useState(false)
 
   const pairs = useMemo(
-    () => getMasterKerningPairs(fontData, activeMasterId),
-    [fontData, activeMasterId]
+    () => getMasterKerningPairs(fontData, activeMasterId, orientation),
+    [fontData, activeMasterId, orientation]
   )
   const maps = useMemo(
     () => buildKerningGroupMaps(fontData.kerningGroups),
@@ -82,7 +88,7 @@ export function KerningPairList({ fontData }: KerningPairListProps) {
 
   return (
     <KerningCard
-      title={t('editor.kerningPairs')}
+      title={title}
       actions={
         <HStack gap={1}>
           <Badge colorPalette="gray">{pairs.length}</Badge>
@@ -112,7 +118,7 @@ export function KerningPairList({ fontData }: KerningPairListProps) {
           fontData={fontData}
           maps={maps}
           onCommit={(left, right, value) => {
-            upsertKerningPair(left, right, value)
+            upsertKerningPair(left, right, value, orientation)
             setIsAdding(false)
           }}
           onCancel={() => setIsAdding(false)}
@@ -135,9 +141,11 @@ export function KerningPairList({ fontData }: KerningPairListProps) {
             pair={pair}
             maps={maps}
             onValueCommit={(value) =>
-              upsertKerningPair(pair.left, pair.right, value)
+              upsertKerningPair(pair.left, pair.right, value, orientation)
             }
-            onDelete={() => deleteKerningPair(pair.left, pair.right)}
+            onDelete={() =>
+              deleteKerningPair(pair.left, pair.right, orientation)
+            }
             onLoad={() => loadPairIntoEditor(pair)}
           />
         ))}

@@ -12,6 +12,7 @@ import '@/sceneView/layers/gapMarks'
 import '@/sceneView/layers/structureGuide'
 import '@/sceneView/layers/textMetrics'
 import '@/sceneView/layers/tracingImage'
+import '@/sceneView/layers/verticalCell'
 
 export {
   registerVisualizationLayerDefinition,

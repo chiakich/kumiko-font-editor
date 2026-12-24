@@ -201,6 +201,21 @@
     "guidelineToFont": "Show in the whole font",
     "guidelineToGlyph": "Show in this glyph only",
     "metrics": "Metrics",
+    "cellTop": "Top",
+    "cellBottom": "Btm",
+    "writingDirection": "Text direction",
+    "writingHorizontal": "Horizontal",
+    "writingVertical": "Vertical",
+    "verticalAlternate": "Vertical text uses “{{glyph}}” instead",
+    "verticalFormUnknown": "Some vertical forms cannot be previewed, so the plain ones are shown",
+    "verticalAlternateOpen": "Edit the vertical form",
+    "verticalTop": "Above",
+    "verticalHeight": "Height",
+    "verticalBottom": "Below",
+    "verticalCentre": "Centre",
+    "verticalCentreHint": "Leave as much room above as below",
+    "kerningVerticalForm": "Vertical text sets “{{form}}” for “{{glyph}}”, so the kerning is kept on “{{form}}”.",
+    "verticalMetricsHint": "Only the place in vertical text changes, not the outline or horizontal text. You can also drag Top and Btm on the canvas.",
     "mirror": "Mirror",
     "mirrorHorizontally": "Mirror horizontally",
     "mirrorVertically": "Mirror vertically",
@@ -464,6 +479,76 @@
       "hideDone": "Hide finished",
       "openCount": "Open comments: {{count}}",
       "allDone": "All done"
+    },
+    "outlineMarks": {
+      "count_one": "{{count}} outline problem",
+      "count_other": "{{count}} outline problems",
+      "showAll": "All {{count}}",
+      "fixIt": "Fix",
+      "locked": "This contour is locked. Unlock it to fix it.",
+      "elsewhere": {
+        "title": "This hole is not cut out in “{{name}}”",
+        "text": "This master is fine, but in “{{name}}” the contour runs the same way as the outer one, so it is filled.",
+        "go": "Go to “{{name}}”"
+      },
+      "dismiss": "Not a problem",
+      "dismissed": "Some outline hints were marked as not a problem and stay hidden.",
+      "open": {
+        "title": "Contour is not closed",
+        "text": "The two ends of this line do not meet, so it is not filled and the glyph cannot be sent yet.",
+        "fix": "Fix joins the two ends.",
+        "byHand": "Select the two ends to join, right-click (or press and hold) and choose “Reconnect control points”."
+      },
+      "scrap": {
+        "title": "Leftover scrap",
+        "text": "This contour is too small to see or has only one or two points, most likely left behind by an edit.",
+        "fix": "Fix deletes it.",
+        "byHand": "This point has a name and may be an anchor in an old format. Delete it only if it is not needed."
+      },
+      "doubledPoint": {
+        "title": "Two points in one place",
+        "text": "It looks like one point, but the shape bends when it is dragged.",
+        "fix": "Fix keeps one of them. The shape stays the same.",
+        "byHand": "Delete one of the two points."
+      },
+      "spike": {
+        "title": "The line turns back on itself",
+        "text": "It runs out and returns the same way, which leaves a spike with almost no width.",
+        "fix": "Fix removes the spike.",
+        "byHand": "Delete the point at its tip."
+      },
+      "nearLevel": {
+        "title": "Not quite horizontal",
+        "text_one": "The ends of this edge are {{count}} unit apart in height, while the opposite edge is horizontal.",
+        "text_other": "The ends of this edge are {{count}} units apart in height, while the opposite edge is horizontal.",
+        "fix": "Fix makes it level.",
+        "byHand": "Give both ends the same Y."
+      },
+      "nearUpright": {
+        "title": "Not quite vertical",
+        "text_one": "The ends of this edge are {{count}} unit out of line, while the opposite edge is vertical.",
+        "text_other": "The ends of this edge are {{count}} units out of line, while the opposite edge is vertical.",
+        "fix": "Fix makes it upright.",
+        "byHand": "Give both ends the same X."
+      },
+      "covered": {
+        "title": "This contour is not cut out",
+        "text": "It lies within the black of the glyph and runs the same way as the outer contour, so it cannot be seen.",
+        "fix": "Fix reverses it, which cuts it out. If it is not needed, delete it instead.",
+        "byHand": "If it should be a hole, reverse its direction. If it is left over, delete it."
+      },
+      "doubledContour": {
+        "title": "The same contour twice",
+        "text": "Two copies lie in the same place and look like one.",
+        "fix": "Fix removes the extra copy.",
+        "byHand": "Delete one of the copies."
+      },
+      "cancelledContour": {
+        "title": "Two equal contours cancel out",
+        "text": "Two copies lie in the same place and change each other, so this part is empty where it should be filled, or filled where it should be empty.",
+        "fix": "Fix removes the extra copy.",
+        "byHand": "Delete one of the copies."
+      }
     }
   },
   "fontExport": {
@@ -521,7 +606,17 @@
       "deletedSuffix": ", {{count}} deleted",
       "blockingToastTitle": "Blocking quality issues",
       "blockingToastDescription": "Open quality check and fix blocking lint issues before committing."
-    }
+    },
+    "showPlace": "Show place",
+    "openGlyph": "Open glyph",
+    "habit": "{{count}} of {{glyphCount}} glyphs have “{{name}}”. That seems to be how this font is made, so it is not marked.",
+    "habitMarked": "{{count}} of {{glyphCount}} glyphs have “{{name}}”. It is marked all the same.",
+    "habitShow": "Mark it anyway",
+    "habitHide": "Stop marking it",
+    "habitCounting": "Counting how many glyphs of this font have the same. What many have is not marked…",
+    "outlineDismissed_one": "{{count}} glyph has outline hints marked as not a problem.",
+    "outlineDismissed_other": "{{count}} glyphs have outline hints marked as not a problem.",
+    "restoreAll": "Restore all"
   },
   "fontOverview": {
     "add": "Add",
