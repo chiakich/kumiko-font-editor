@@ -223,6 +223,8 @@ function ProofContents({ glyphId }: { glyphId: string }) {
                   (event.key === 'Enter' || event.key === 'Escape') &&
                   !isComposing(event)
                 ) {
+                  // Nothing else is closed by the same key.
+                  event.stopPropagation()
                   event.currentTarget.blur()
                 }
               }}

@@ -6,6 +6,7 @@
 - [產品定位與開發路線](product-direction.md) — Kumiko 是協作補字平台而非通用編輯器，已議定的同步／kerning／IDS 路線
 - [CJK 組字策略與資料管線](cjk-component-strategy.md) — 為何複製輪廓而非 component 引用，BabelStone／GlyphWiki 管線與座標約定
 - [可調粗細的筆畫](live-strokes.md) — 中心線如何綁在一般輪廓上、存在哪裡、什麼時候不算數，以及預設粗細
+- [試排](live-proof.md) — 編輯時把字放進內文看，旁邊的字怎麼挑，以及為何不放進 store
 - [品質檢查模組架構](quality-check-architecture.md) — qualityCheck 分層、ResolvedGlyph 解耦、worker 邊界、編輯頁 insight
 - [Glyph 命名與名稱對應](glyph-naming.md) — Glyphs nice name vs production name、GlyphData.xml 管線、為何 AGL 不夠用
 - [與 fontra 的相容與跟進策略](fontra-parity.md) — UFO 互通、演算法層移植、baseline SHA 與 re-sync 流程

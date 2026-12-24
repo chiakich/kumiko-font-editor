@@ -403,3 +403,16 @@ it('takes others when a neighbour is deleted', async () => {
   expect(block()).toHaveLength(9)
   expect(block()).not.toContain(outline(101))
 })
+
+it('leaves Escape in its sentence to itself', async () => {
+  load(TEN)
+  await renderOpen()
+  const onEscape = vi.fn()
+  window.addEventListener('keydown', onEscape)
+  const input = screen.getByRole('textbox')
+  act(() => input.focus())
+  fireEvent.keyDown(input, { key: 'Escape' })
+  window.removeEventListener('keydown', onEscape)
+  expect(document.activeElement).toBe(document.body)
+  expect(onEscape).not.toHaveBeenCalled()
+})

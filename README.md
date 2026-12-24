@@ -28,6 +28,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 - **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
+- **Proof while drawing**: see the glyph in text, next to finished ones, while you draw it, or in a sentence of your own.
 - **Quality checks**: compares margins, size, gray value, balance and shared parts with the rest of the font, on the canvas or for the whole font. Advice you disagree with can be dismissed.
 
 ### AI assistant (beta)
