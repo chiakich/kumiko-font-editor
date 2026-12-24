@@ -3,10 +3,15 @@ import {
   RAW_CLASSIFIER_VERSION,
 } from '@/lib/openTypeFeatures/classifyRawFeatureText'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
-import { RAW_FEATURE_TEXT_SOURCE_ID } from '@/lib/openTypeFeatures/featureSourceSections'
+import {
+  RAW_FEATURE_TEXT_SOURCE_ID,
+  readRawFeatureVerbatimText,
+} from '@/lib/openTypeFeatures/featureSourceSections'
+import { generateFea } from '@/lib/openTypeFeatures/generateFea'
 import {
   isRawFeatureTextClassified,
   normalizeRawFeatureSnippets,
+  splitRawFeatureTextIntoSnippets,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import type {
   LookupRecord,
@@ -105,6 +110,21 @@ const restoreOrder = (
   ]
 }
 
+// Whether something made by hand uses a record that the text no longer gives.
+const losesUsedRecord = (
+  state: OpenTypeFeaturesState,
+  next: OpenTypeFeaturesState,
+  refIds: ReadonlySet<string>
+) => {
+  const nextIds = new Set(listRecords(next).map(({ id }) => id))
+  const otherRecords = JSON.stringify(
+    listRecords(state).filter(({ id }) => !refIds.has(id))
+  )
+  return [...refIds].some(
+    (id) => !nextIds.has(id) && otherRecords.includes(JSON.stringify(id))
+  )
+}
+
 const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   const section = state.sourceSections?.find(
     ({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID
@@ -162,17 +182,7 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
     ...state,
     rawFeatureSnippets: snippets,
   })
-  const nextIds = new Set(listRecords(next).map(({ id }) => id))
-  const otherRecords = JSON.stringify(
-    listRecords(state).filter(({ id }) => !refIds.has(id))
-  )
-  if (
-    [...refIds].some(
-      (id) => !nextIds.has(id) && otherRecords.includes(JSON.stringify(id))
-    )
-  ) {
-    return asItIs
-  }
+  if (losesUsedRecord(state, next, refIds)) return asItIs
   // A feature switched off before the text was read again is only in a snippet.
   const inactiveTags = new Set(
     [
@@ -190,6 +200,42 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   }
 }
 
+// Features in comments used to be cut out as live ones. What was edited since is
+// left alone, as nobody knows whether they are wanted by now.
+const dropCommentedFeatures = (
+  state: OpenTypeFeaturesState
+): OpenTypeFeaturesState => {
+  const text = readRawFeatureVerbatimText(state)
+  if (!text || !/[#"]/.test(text)) return state
+  const cut = splitRawFeatureTextIntoSnippets(text)
+  const oldCut = splitRawFeatureTextIntoSnippets(text, text)
+  if (isSame(cut, oldCut)) return state
+  const section = state.sourceSections.find(
+    ({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID
+  )!
+  const [now, before] = [cut, oldCut].map((rawFeatureSnippets) =>
+    classifyRawFeatureTextSource({
+      ...createEmptyOpenTypeFeaturesState(),
+      rawFeatureSnippets,
+      sourceSections: [{ ...section, recordRefs: [] }],
+    })
+  )
+  const textBefore = generateFea(before).text
+  const refIds = new Set(section.recordRefs.map(({ id }) => id))
+  if (
+    generateFea(now).text === textBefore ||
+    generateFea(state).text !== textBefore ||
+    !isUntouched(state, before, refIds)
+  ) {
+    return state
+  }
+  const next = classifyRawFeatureTextSource({
+    ...state,
+    rawFeatureSnippets: cut,
+  })
+  return losesUsedRecord(state, next, refIds) ? state : next
+}
+
 const upgraded = new WeakMap<OpenTypeFeaturesState, OpenTypeFeaturesState>()
 
 // Projects saved before the classifier read whole feature blocks lack rules
@@ -199,7 +245,9 @@ export const upgradeRawFeatureRules = (
 ): OpenTypeFeaturesState => {
   const known = upgraded.get(state)
   if (known) return known
-  const next = upgrade(normalizeRawFeatureSnippets(state))
+  const next = dropCommentedFeatures(
+    upgrade(normalizeRawFeatureSnippets(state))
+  )
   upgraded.set(state, next)
   return next
 }
