@@ -15,7 +15,7 @@ import type {
   PathNode,
 } from '@/domain'
 import { listMovedStrokes, placeStrokes } from '@/store/actions/strokeActions'
-import { withNewIds } from '@/store/actions/pathActions'
+import { withPromotedIds } from '@/store/promotedPaths'
 import { createEmptyGlyph, type NewGlyph } from '@/store/emptyGlyph'
 import type { GlobalState } from '@/store/types'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
@@ -774,8 +774,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       )
       const master = nextGlyph.layers?.[nextGlyph.activeLayerId ?? '']
       if (nextGlyph !== before && master) {
-        // Imported layers count from p0 each, and these are other contours.
-        master.paths = withNewIds(master.paths)
+        master.paths = withPromotedIds(master, before.layers?.[master.id])
       }
       state.fontData!.glyphs[glyphId] = nextGlyph
       followReplacedLayer(state, layerId, nextGlyph)

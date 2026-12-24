@@ -264,29 +264,40 @@ it('refuses to combine a shape that has a locked outline', async () => {
   expect(combine).toHaveBeenCalledWith('union', ['right', 'hole'])
 })
 
-it('aligns an outline without the locked contour inside it', () => {
-  const inner = makeBox('inner', 0)
-  inner.nodes = inner.nodes
-    .map((node) => ({ ...node, x: 420 + node.x / 2, y: 20 + node.y / 2 }))
-    .reverse()
+const makeInner = (id: string, inset: number, isHole: boolean) => {
+  const path = makeBox(id, 0)
+  const nodes = path.nodes.map((node) => ({
+    ...node,
+    x: 400 + inset + (node.x * (100 - 2 * inset)) / 100,
+    y: inset + (node.y * (100 - 2 * inset)) / 100,
+  }))
+  return { ...path, nodes: isHole ? nodes.reverse() : nodes }
+}
+
+it.each([
+  ['a locked hole stay', ['hole'], ['right']],
+  // As in 回, where the innermost hole belongs to the locked outline.
+  ['the hole of a locked outline stay', ['ring'], ['right', 'hole']],
+])('lets %s when the outline is aligned', (_, lockedIds, movedIds) => {
   act(() => {
-    store().createPath('A', inner)
-    // Locked before the outline around it was drawn.
-    setLockedPathIds(store().fontData!.glyphs.A!, new Set(['inner']))
+    store().createPath('A', makeInner('hole', 10, true))
+    store().createPath('A', makeInner('ring', 20, false))
+    store().createPath('A', makeInner('innermost', 30, true))
+    setLockedPathIds(store().fontData!.glyphs.A!, new Set(lockedIds))
   })
   select('left', 'right')
   const move = vi.fn<(updates: NodePositionUpdate[]) => void>()
-  const props = {
-    selectedNodeIds: store().selectedNodeIds,
-    onMoveSelection: move,
-    onPathOperation: () => undefined,
-    onOutlineOffset: () => undefined,
-  }
   renderWithProviders(
-    <TransformCard glyph={store().fontData!.glyphs.A!} {...props} />
+    <TransformCard
+      glyph={store().fontData!.glyphs.A!}
+      selectedNodeIds={store().selectedNodeIds}
+      onMoveSelection={move}
+      onPathOperation={() => undefined}
+      onOutlineOffset={() => undefined}
+    />
   )
   click('靠左對齊')
   expect([
     ...new Set(move.mock.lastCall![0].map(({ pathId }) => pathId)),
-  ]).toEqual(['right'])
+  ]).toEqual(movedIds)
 })

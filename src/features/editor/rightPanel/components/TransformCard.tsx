@@ -98,9 +98,13 @@ export function TransformCard({
     [selectedNodes]
   )
   const blockSelection = useMemo(
-    // Without the locked contours, a locked hole does not move along.
-    () => readBlockSelection(unlockedPaths, selectedNodeIds),
-    [selectedNodeIds, unlockedPaths]
+    () =>
+      readBlockSelection(
+        glyph ? activeLayer(glyph).paths : [],
+        selectedNodeIds,
+        lockedPathIds
+      ),
+    [glyph, lockedPathIds, selectedNodeIds]
   )
   const { part, movingNodes, resizeSelection } = useSelectionResize(
     glyph,

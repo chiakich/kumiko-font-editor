@@ -366,7 +366,33 @@ describe('locking', () => {
     lockSelection('A')
     expect(locked()).toHaveLength(2)
     useStore.temporal.getState().undo()
-    expect(locked()).toEqual([])
+    // The only one that is the same contour in both.
+    expect(locked()).toEqual(['p1'])
+  })
+
+  it('stays on contours that a backup shares with its master', () => {
+    const drawn = makeBox('path_k3x9q2ab', [0, 0, 50, 50])
+    const numbered = listPaths('').map((path, at) => ({
+      ...path,
+      id: `p${at}`,
+    }))
+    load([...numbered, drawn], [])
+    store().createBackupLayer('A')
+    const { id: backupId } = Object.values(glyphA().layers!).find(
+      ({ type }) => type === 'backup'
+    )!
+    act(() => {
+      selectPaths('p0', drawn.id)
+      lockSelection('A')
+    })
+    const moved = drawn.nodes.map((node) => ({ ...node, x: node.x + 300 }))
+    useStore.setState((state) => {
+      const backup = state.fontData!.glyphs['A']!.layers![backupId]!
+      backup.paths = [numbered[0]!, { ...drawn, nodes: moved }]
+    })
+    store().promoteBackupToMaster('A', backupId)
+    expect(paths()).toHaveLength(2)
+    expect(locked()).toEqual(['p0', drawn.id])
   })
 
   it('leaves new contours free, and what undo brings back locked', () => {
