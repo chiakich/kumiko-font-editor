@@ -190,7 +190,7 @@ export function BatchTransformCard({
       <HStack justify="space-between" align="start" mb={3}>
         <Box>
           <Heading size="sm" textTransform="uppercase" color="foreground">
-            {t('editor.transform')}
+            {t('fontOverview.selection.transform')}
           </Heading>
           <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
             {t('fontOverview.selection.selectedGlyphs', {
@@ -303,7 +303,7 @@ export function BatchTransformCard({
               mb={1}
               fontFamily="mono"
             >
-              {t('editor.quick')}
+              {t('fontOverview.selection.rotate')}
             </Text>
             <Tooltip content={t('editor.rotate90Degrees')}>
               <Button

@@ -1,5 +1,5 @@
 import { getDrawing, removeDrawnPoint } from '@/features/editor/strokes/drawing'
-import { listSelectedStrokes } from '@/features/editor/strokes/selectedStrokes'
+import { findActivePoint } from '@/features/editor/strokes/strokePoint'
 import {
   finishDrawing,
   setActiveStrokePoint,
@@ -35,13 +35,7 @@ const getActivePoint = (glyphId: string) => {
   const { fontData, selectedNodeIds } = useStore.getState()
   const { activePoint } = useStrokeState.getState()
   const glyph = fontData?.glyphs[glyphId]
-  if (!glyph || !activePoint) return null
-  const [selected, ...others] = listSelectedStrokes(glyph, selectedNodeIds)
-  return selected?.pathId === activePoint.pathId &&
-    others.length === 0 &&
-    selected.stroke.line.length === activePoint.count
-    ? { ...selected, index: activePoint.index }
-    : null
+  return glyph ? findActivePoint(glyph, selectedNodeIds, activePoint) : null
 }
 
 // False when no point of a centre line is active.

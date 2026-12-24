@@ -116,7 +116,7 @@ export function CanvasResizeOptions({
         display={{ base: 'flex', lg: 'contents' }}
         align="center"
         minW={0}
-        columnGap={3}
+        columnGap={{ base: 2, lg: 3 }}
         // The bar cuts off what scrolls, not the edge of a button.
         borderRadius="full"
         {...ONE_ROW}
