@@ -81,7 +81,8 @@ const place = (
   shares: EndShares[],
   factor: Point,
   room: Room,
-  detailWeight: number
+  detailWeight: number,
+  isAlike: boolean
 ): Point[] => {
   const { xMin, xMax, yMin, yMax } = outline.bounds
   const x = planAxis(xMin, xMax, weight.x, factor.x, room.x)
@@ -101,12 +102,13 @@ const place = (
       })),
     })),
   }
-  const detail = Math.sqrt(factor.x * factor.y)
   return moveSides(pressed, {
     shares,
     growth: { x: x.growth, y: y.growth },
     endGrowth: { x: x.endGrowth, y: y.endGrowth },
-    detailScale: { x: detail / x.scale, y: detail / y.scale },
+    factor,
+    pressed: { x: x.scale, y: y.scale },
+    isAlike,
     detailWeight,
     stemSize: Math.max(weight.x, weight.y),
   })
@@ -209,8 +211,13 @@ export const changePartWeight = (
     reading.outline.edges,
     Math.max(weight.x, weight.y)
   )
+  const isAlike = factor.x === factor.y
   const placeBy = (by: Point, detailWeight: number) =>
-    fitBox(reading, place(reading, shares, by, room, detailWeight), room).map(
+    fitBox(
+      reading,
+      place(reading, shares, by, room, detailWeight, isAlike),
+      room
+    ).map(
       // Adding zero turns -0 into 0.
       ({ x, y }) => ({ x: Math.round(x) + 0, y: Math.round(y) + 0 })
     )

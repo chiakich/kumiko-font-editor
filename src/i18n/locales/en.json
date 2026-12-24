@@ -382,6 +382,7 @@
       "uneven": "These strokes vary too much in weight and would lose their shape, so nothing was changed",
       "distorted": "This weight would bend lines or corners, so nothing was changed",
       "tooLarge": "Too many nodes. Please select fewer strokes",
+      "tooThin": "Strokes can be no thinner than 2, so nothing was changed",
       "limited": "Strokes would lose their shape beyond this, so it stops here",
       "tight": "Some strokes are very close to each other or touch. Please check them",
       "loose": "Some joints between strokes became very thin or came apart. Please check them"

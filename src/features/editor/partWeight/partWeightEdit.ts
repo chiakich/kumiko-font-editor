@@ -19,8 +19,8 @@ import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import { getStroke } from '@/lib/strokes/stroke'
 import { weighStrokes } from '@/lib/strokes/weighStrokes'
 
-// The weight went only as far as there was room.
-export type PartIssue = WeightIssue | 'limited'
+// The weight went only as far as there was room, or no stroke can have it.
+export type PartIssue = WeightIssue | 'limited' | 'tooThin'
 
 export interface PartSource {
   glyphId: string

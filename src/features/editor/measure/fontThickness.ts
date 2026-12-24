@@ -1,7 +1,10 @@
 import type { FontData } from '@/domain'
-import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { readComparedOutline } from '@/features/editor/compare/shownOutline'
-import { keyOfMaster, listSample } from '@/features/editor/strokes/fontWeight'
+import {
+  keyOfMaster,
+  listSample,
+  loadShownGlyphs,
+} from '@/features/editor/strokes/fontWeight'
 import { packPaths } from '@/font/packPaths'
 import { readInk } from '@/lib/measure/ink'
 import type { Side } from '@/lib/measure/measureInk'
@@ -10,7 +13,6 @@ import {
   sampleCharacter,
   type UsualThickness,
 } from '@/lib/measure/usualThickness'
-import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 
@@ -32,14 +34,7 @@ const measureMaster = async (
 ) => {
   const { axes, glyphs: known, sources, unitsPerEm = 1000 } = fontData
   const ids = listSample(fontData)
-  // Kept out of the store, where it would count as a change of the font.
-  const loaded = await loadProjectGlyphGeometryClosure(project, ids)
-  // Those in the store may have changes that are not saved yet.
-  const glyphs = Object.fromEntries(
-    [...loaded, ...Object.values(known).filter(isGlyphGeometryLoaded)].map(
-      (glyph) => [glyph.id, glyph]
-    )
-  )
+  const glyphs = await loadShownGlyphs(project, known, ids)
   const place = {
     editLocation: sources?.[masterId ?? '']?.location ?? {},
     activeMasterId: masterId,

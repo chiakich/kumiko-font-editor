@@ -581,6 +581,26 @@ describe('changePartWeight', () => {
     }
   })
 
+  it('leaves one direction as it is while the other changes', () => {
+    // 古 of four contours that overlap.
+    const old = [
+      bar(305, 613, 641, 658),
+      bar(445, 452, 501, 805),
+      bar(349, 100, 597, 452),
+      bar(405, 145, 541, 408, true),
+    ]
+    const placesOf = (paths: PathData[], axis: 'x' | 'y') =>
+      paths.map(({ nodes }) => nodes.map((node) => node[axis]))
+    for (const by of [0.36, 0.55, 0.75, 1.2, 1.7]) {
+      const upright = changePartWeight(old, { x: by, y: 1 })
+      expect(measurePartWeight(upright.paths)!.x).toBeCloseTo(56 * by, -0.5)
+      expect(placesOf(upright.paths, 'y')).toEqual(placesOf(old, 'y'))
+      const level = changePartWeight(old, { x: 1, y: by })
+      expect(measurePartWeight(level.paths)!.y).toBeCloseTo(45 * by, -0.5)
+      expect(placesOf(level.paths, 'x')).toEqual(placesOf(old, 'x'))
+    }
+  })
+
   it('does not take short level strokes for one wide upright', () => {
     const king = shape([
       [0, 0],
