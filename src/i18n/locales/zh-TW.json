@@ -105,6 +105,34 @@
       "anchor-duplicate-name": "{{layer}} 有重複的錨點「{{anchor}}」"
     }
   },
+  "history": {
+    "quoted": "「{{name}}」",
+    "separator": "",
+    "manyGlyphs": "{{names}}等 {{count}} 個字",
+    "back": "回到{{name}}",
+    "project": {
+      "features": "整套字體的 OpenType 特性",
+      "kerning": "整套字體的字距",
+      "guidelines": "整套字體的參考線",
+      "settings": "整套字體的設定"
+    },
+    "undo": {
+      "changed": "上一步改的是{{what}}",
+      "added": "上一步新增了{{what}}",
+      "deleted": "上一步刪除了{{what}}",
+      "opened": "已經幫你打開。再按一次，才會復原。",
+      "again": "再按一次，才會復原。",
+      "done": "已復原{{what}}"
+    },
+    "redo": {
+      "changed": "要重做的是{{what}}的修改",
+      "added": "要重做的是新增{{what}}",
+      "deleted": "要重做的是刪除{{what}}",
+      "opened": "已經幫你打開。再按一次，才會重做。",
+      "again": "再按一次，才會重做。",
+      "done": "已重做{{what}}"
+    }
+  },
   "editor": {
     "proof": {
       "title": "試排",

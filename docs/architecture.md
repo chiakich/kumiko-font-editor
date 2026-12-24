@@ -52,6 +52,14 @@ key ideas:
     support.
   - `editorLine.ts` — editor glyph line, cursor, and active glyph index sync.
   - `dirtyState.ts` — dirty / local-dirty flag updates.
+- **Undo never works out of sight.** The steps of all glyphs are in one line,
+  oldest first, and each remembers where it was made (`history.ts`). Undo and
+  redo go through `features/common/stepHistory.ts`: a step on another glyph
+  first opens that glyph, or is named where there is nothing to open (several
+  glyphs, added or deleted ones, the whole font, and everything in the
+  overview), and only the next press takes it. What was done in the same place
+  is taken at once, naming the glyphs that are not shown. Never call
+  `temporal.undo()` from the UI.
 - **Server state stays out of the store.** GitHub reads go through TanStack
   Query so caching and revalidation aren't reinvented in Zustand.
 - **Feature-local state is preferred when possible.** If a feature only needs to
