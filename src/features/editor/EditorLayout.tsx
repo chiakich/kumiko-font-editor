@@ -8,6 +8,7 @@ import { useStore } from '@/store'
 import { useOutlineMarksStore } from '@/features/common/qualityCheck/outlineMarksStore'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { EditorViewTransitionLanding } from '@/features/editor/EditorViewTransitionLanding'
+import { useCompareStore } from '@/features/editor/compare/compareStore'
 import { GlyphInsightProvider } from '@/features/editor/insight/GlyphInsightProvider'
 import { MasterEditNote } from '@/features/editor/masters/MasterEditNote'
 import { LeftPanel } from '@/features/editor/leftPanel/LeftPanel'
@@ -65,6 +66,18 @@ export function EditorLayout() {
     () =>
       useOutlineMarksStore.subscribe((state, previous) => {
         if (state.opened !== previous.opened && state.opened?.from === 'list') {
+          setActivePane('center')
+        }
+      }),
+    []
+  )
+  useEffect(
+    () =>
+      useCompareStore.subscribe((state, previous) => {
+        if (
+          state.isOpen &&
+          (!previous.isOpen || state.glyphId !== previous.glyphId)
+        ) {
           setActivePane('center')
         }
       }),
