@@ -1,6 +1,7 @@
 import { distance, dot, mix, subtract, type Point } from '@/lib/curves/bezier'
 import {
   crossInk,
+  listEdges,
   move,
   placeOn,
   type Ink,
@@ -104,7 +105,7 @@ const findChord = (ink: Ink, edge: InkEdge, across: Point) => {
 export const listStrokeEnds = (ink: Ink, unitsPerEm: number): StrokeEnd[] => {
   const seen: Array<{ tip: Point; size: number }> = []
   const ends: StrokeEnd[] = []
-  for (const edge of ink) {
+  for (const edge of listEdges(ink)) {
     if (!isSideOf(edge, unitsPerEm)) continue
     const { along, from, to, length } = edge
     const across = { x: -along.y, y: along.x }
