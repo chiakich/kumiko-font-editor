@@ -25,6 +25,21 @@ const bar = (
   return makePath(isHole ? nodes.reverse() : nodes)
 }
 
+const shape = (points: Array<[number, number]>) =>
+  makePath(points.map(([x, y]) => on(x, y)))
+
+// A stroke that runs out into a foot with a slope at both sides.
+const foot = () =>
+  shape([
+    [0, 0],
+    [400, 0],
+    [268, 60],
+    [268, 300],
+    [208, 300],
+    [208, 60],
+    [47, 60],
+  ])
+
 // 日: upright strokes of 60, level ones of 30.
 const sun = () => [
   bar(100, 0, 500, 700),
@@ -298,6 +313,126 @@ describe('changePartWeight', () => {
     })
     expect(boxOf(paths)).toEqual([0, 0, 360, 600])
     expect(boxOf([paths[0]!])[3]).toBeGreaterThan(590)
+  })
+
+  it('keeps a small step in order where two strokes join', () => {
+    const joined = shape([
+      [0, 0],
+      [400, 0],
+      [400, 40],
+      [260, 40],
+      [254, 50],
+      [254, 400],
+      [180, 400],
+      [180, 42],
+      [168, 40],
+      [0, 40],
+    ])
+    const { paths, issue } = changePartWeight([joined, bar(0, 600, 400, 640)], {
+      x: 1.3,
+      y: 1.3,
+    })
+    expect(issue).toBeNull()
+    const p = listPoints(paths[0]!)
+    expect(p[8]![0]).toBeLessThan(p[7]![0]!)
+  })
+
+  it('keeps a level line level between a slope and an upright', () => {
+    const { paths, issue } = changePartWeight([foot(), bar(0, 400, 400, 440)], {
+      x: 0.6,
+      y: 0.6,
+    })
+    expect(issue).toBeNull()
+    const p = listPoints(paths[0]!)
+    expect(p[0]![1]).toBe(p[1]![1])
+    expect(p[5]![1]).toBe(p[6]![1])
+    expect(p[2]![0]).toBe(p[3]![0])
+  })
+
+  it('refuses a result with lines that lean', () => {
+    const parts = [foot(), bar(0, 400, 400, 440)]
+    expect(changePartWeight(parts, { x: 2.2, y: 2.2 }).issue).toBe('distorted')
+  })
+
+  it('refuses a result that misses the weight', () => {
+    const round = makePath([
+      quad(55, 0),
+      on(345, 0),
+      off(400, 0),
+      quad(400, 55),
+      on(400, 345),
+      off(400, 400),
+      quad(345, 400),
+      on(55, 400),
+      off(0, 400),
+      quad(0, 345),
+      on(0, 55),
+      off(0, 0),
+    ])
+    const parts = [round, bar(62, 40, 330, 360, true)]
+    expect(changePartWeight(parts, { x: 1.3, y: 1.3 }).issue).toBe('noRoom')
+  })
+
+  it('refuses to let a notch come out of its stroke', () => {
+    const notched = shape([
+      [0, 0],
+      [400, 0],
+      [400, 60],
+      [309, 60],
+      [257, 26],
+      [200, 60],
+      [0, 60],
+    ])
+    const parts = [notched, bar(170, 60, 230, 400)]
+    expect(changePartWeight(parts, { x: 0.3, y: 0.3 }).issue).toBe('noRoom')
+  })
+
+  it('moves the tiny steps of a traced line along with it', () => {
+    const traced = shape([
+      [0, 0],
+      [145, 0],
+      [146, 0],
+      [146, 1],
+      [147, 1],
+      [400, 1],
+      [400, 40],
+      [0, 40],
+    ])
+    const parts = [traced, bar(180, 200, 240, 400), bar(0, 400, 400, 440)]
+    for (const by of [1.3, 2.2]) {
+      const { paths } = changePartWeight(parts, { x: by, y: by })
+      const steps = listPoints(paths[0]!).slice(1, 5)
+      expect(steps.map(([, y]) => y)).toEqual([0, 0, 1, 1])
+      expect(steps[3]![0]! - steps[0]![0]!).toBeLessThanOrEqual(2)
+    }
+  })
+
+  it('keeps a quadratic curve smooth where it runs into a slope', () => {
+    const bent = makePath([
+      on(0, 0),
+      on(200, 0),
+      off(260, 0),
+      quad(302, 42),
+      on(402, 142),
+      on(374, 170),
+      on(274, 70),
+      off(245, 41),
+      quad(200, 41),
+      on(0, 41),
+    ])
+    const parts = [bent, bar(0, 41, 41, 400)]
+    for (const factor of [
+      { x: 1.6, y: 1 },
+      { x: 1, y: 1.6 },
+    ]) {
+      const { paths, issue } = changePartWeight(parts, factor)
+      expect([null, 'tight']).toContain(issue)
+      const p = listPoints(paths[0]!)
+      const slopeOf = (from: number, to: number) =>
+        (p[to]![1]! - p[from]![1]!) / (p[to]![0]! - p[from]![0]!)
+      expect(p[2]![1]).toBe(p[1]![1])
+      expect(Math.abs(slopeOf(2, 3) - slopeOf(3, 4))).toBeLessThan(0.05)
+    }
   })
 
   it('refuses strokes of many weights and tells of narrow gaps', () => {

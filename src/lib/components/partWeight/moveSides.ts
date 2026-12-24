@@ -29,9 +29,6 @@ export interface SideMoves {
   stemSize: number
 }
 
-// How far a sharp corner may move for each unit that its sides move.
-const MAX_MITER = 3
-
 // Sides that nearly run on into each other have no corner to look for.
 const MIN_TURN = 0.2
 
@@ -108,11 +105,7 @@ const meet = (into: Side, out: Side): Point => {
   const turn = cross(into.direction, out.direction)
   if (Math.abs(turn) < MIN_TURN) return mix(before, after, 0.5)
   const reach = cross(minus(after, before), out.direction) / turn
-  const move = add(before, times(into.direction, reach))
-  const length = Math.hypot(move.x, move.y)
-  const longest =
-    MAX_MITER * Math.max(Math.abs(into.distance), Math.abs(out.distance))
-  return length > longest ? times(move, longest / length) : move
+  return add(before, times(into.direction, reach))
 }
 
 // Keeps the shape of a curve on its new ends.

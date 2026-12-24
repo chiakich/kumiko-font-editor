@@ -363,8 +363,8 @@
       "character": "Match character"
     },
     "partWeightHint": {
-      "font": "Gives it the weight of characters of the font that are about as dense. The outer size stays.",
-      "character": "Gives it the weight of the other strokes of this character. The outer size stays."
+      "font": "Gives it the weight of characters of the font that are about as dense. Strokes stay where they are.",
+      "character": "Gives it the weight of the other strokes of this character. Strokes stay where they are."
     },
     "partWeightClose": {
       "font": "About as heavy as the font",
