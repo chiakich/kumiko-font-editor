@@ -355,7 +355,7 @@
     "strokePut": "已放進 {{masters}}",
     "strokeNotPut": "{{masters}} 有筆畫沒有放進去，因為那裡已經有一般輪廓",
     "strokeToMastersHint": "在其他主板加上同樣的筆畫，粗細依各主板的字調整；已經放過的會更新",
-    "strokeSelectedHint": "選取的是筆畫。在畫布上拖曳中心線的點來改形狀，粗細在畫布下方調整。",
+    "strokeSelectedHint": "選取的是筆畫。在畫布上拖曳中心線的點來改形狀；點一下中間的點，可以在這裡改成折線或平滑。粗細在畫布下方調整。",
     "partWeight": "筆畫粗細",
     "partWeightUpright": "直畫",
     "partWeightLevel": "橫畫",
@@ -388,7 +388,7 @@
       "loose": "有些筆畫的接點變得很細或斷開了，請檢查一下"
     },
     "keepStrokeWeight": "保持筆畫粗細",
-    "keepStrokeWeightHint": "縮放整個輪廓時，只改變筆畫之間的空間，粗細不變。拖曳畫布上的選取框，或在右側面板調整寬、高與縮放時都適用。",
+    "keepStrokeWeightHint": "縮放整個輪廓時，只改變筆畫之間的空間，粗細不變。拖曳畫布上的選取框，或在「選取」調整寬、高與縮放時都適用。",
     "keepStrokeWeightPartial": "選取整個輪廓才有作用，現在是一般縮放",
     "keepStrokeWeightOpen": "開放路徑只能用一般縮放",
     "resizeNoRoom": "空間放不下原本的筆畫，已改用一般縮放",
