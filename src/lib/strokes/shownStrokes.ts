@@ -175,7 +175,7 @@ export const findStrokeTarget = (
   point: Point,
   reach: number,
   magnification: number
-): StrokeTarget | null => {
+): (StrokeTarget & { away: number }) | null => {
   const { bends, weights } = getStrokeHandles(stroke, magnification)
   const ends = new Set(listPointIndices(stroke.line))
   const targets: Array<{ place: Point; target: StrokeTarget; bias: number }> = [
@@ -196,14 +196,16 @@ export const findStrokeTarget = (
       bias: 0.02,
     })),
   ]
-  let best: { target: StrokeTarget; away: number } | null = null
+  let best: (StrokeTarget & { away: number }) | null = null
+  let least = Infinity
   for (const { place, target, bias } of targets) {
     const away = distance(place, point)
-    if (away <= reach && away + bias < (best?.away ?? Infinity)) {
-      best = { target, away: away + bias }
+    if (away <= reach && away + bias < least) {
+      best = { ...target, away }
+      least = away + bias
     }
   }
-  return best?.target ?? null
+  return best
 }
 
 export const isStraightLine = ({ line }: Stroke) => line.length === 2

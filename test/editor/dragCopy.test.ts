@@ -91,6 +91,22 @@ describe('dragging with Alt', () => {
     expect(pointsOf(findPath('left'))).toEqual(pointsOf(SHAPES[0]!))
   })
 
+  it('puts the original back as soon as Alt is pressed', async () => {
+    selectPaths('left')
+    const cornerOf = (index: number) =>
+      canvas.model.glyph!.glyph.path.getPoint!(index)
+    await canvas.send('pointerdown', [150, 400])
+    await canvas.send('pointermove', [187, 417])
+    expect(cornerOf(0)).toMatchObject({ x: 137, y: 117 })
+    await canvas.key('keydown', { key: 'Alt', altKey: true })
+    expect(cornerOf(0)).toMatchObject({ x: 100, y: 100 })
+    expect(cornerOf(12)).toMatchObject({ x: 137, y: 117 })
+    await canvas.key('keyup', { key: 'Alt' })
+    expect(cornerOf(0)).toMatchObject({ x: 137, y: 117 })
+    expect(canvas.model.glyph!.pointRefs).toHaveLength(12)
+    await canvas.send('pointerup', [187, 417])
+  })
+
   it('makes no copy that lies on the original', async () => {
     selectPaths('left')
     // prettier-ignore
@@ -193,4 +209,14 @@ it('puts a copy beside the selection', () => {
   store().setSelectedNodeIds([`left:${findPath('left').nodes[0]!.id}`])
   duplicateSelection('A')
   expect(pathsOf()).toHaveLength(5)
+})
+
+it('puts no copy of a locked counter beside the selection', () => {
+  lockPaths('hole')
+  selectPaths('outer')
+  duplicateSelection('A')
+  expect(pathsOf().slice(0, 3)).toEqual(SHAPES)
+  expect(pathsOf().slice(3).map(pointsOf)).toEqual([
+    shifted(SHAPES[1]!, 40, -40),
+  ])
 })

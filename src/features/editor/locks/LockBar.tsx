@@ -10,10 +10,28 @@ import {
 } from '@/features/editor/locks/contourLocks'
 import { editOnlySelection } from '@/features/editor/locks/lockActions'
 
+// Read by the bars at the left, which are below these on a phone.
+export const TOP_BARS_HEIGHT = '--canvas-top-bars-height'
+
+const shareHeight = (bars: HTMLElement | null) => {
+  if (!bars) return
+  const { style } = bars.parentElement!
+  const share = () =>
+    style.setProperty(TOP_BARS_HEIGHT, `${bars.offsetHeight}px`)
+  share()
+  const observer = new ResizeObserver(share)
+  observer.observe(bars)
+  return () => {
+    observer.disconnect()
+    style.removeProperty(TOP_BARS_HEIGHT)
+  }
+}
+
 // At the top, as the box of a whole character reaches down to the toolbar.
 export function CanvasTopBars({ children }: { children: ReactNode }) {
   return (
     <Flex
+      ref={shareHeight}
       position="absolute"
       left="50%"
       top={{ base: 14, md: 4 }}

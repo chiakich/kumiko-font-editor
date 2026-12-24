@@ -11,6 +11,7 @@ import {
   getIndexedPointSelectionInRect,
   pointSelectionKey,
 } from '@/lib/glyph/glyphSelection'
+import { distance } from '@/lib/curves/bezier'
 import type { HitTestResult } from '@/features/editor/tools/hitTestResult'
 import { useStore } from '@/store'
 import {
@@ -286,11 +287,9 @@ export class PointerTool extends BaseTool {
       })
       return
     }
-    const transformHandle = getTransformHandleAtPoint(
+    const transformHandle = this.findTransformHandle(
       point,
-      this.sceneModel.selectionTransformBounds,
-      this.canvasController.magnification,
-      initialEvent.pointerType === 'touch' ? 14 : undefined
+      initialEvent.pointerType === 'touch'
     )
     const hit = this.sceneController.hitTestAtPoint(
       point,
@@ -441,7 +440,7 @@ export class PointerTool extends BaseTool {
       window.removeEventListener('keyup', applyModifiers)
     }
 
-    this.handleDragEnd(lastEvent)
+    this.handleDragEnd(lastEvent, eventStream.isForMenu)
     this.dragState = createInitialPointerDragState()
   }
 
@@ -635,7 +634,7 @@ export class PointerTool extends BaseTool {
       : constrainDelta(dx, dy)
   }
 
-  private handleDragEnd(event?: ToolEvent) {
+  private handleDragEnd(event?: ToolEvent, isForMenu = false) {
     void event
     this.strokeKeeping?.finish()
     this.strokeKeeping = null
@@ -651,7 +650,9 @@ export class PointerTool extends BaseTool {
       this.sceneController.onClearPreviewGlyphMetrics?.(
         this.sceneModel.glyph?.glyphId
       )
-      this.handleClick(this.dragState.pendingHit)
+      if (!isForMenu || !this.isPressOnSelection()) {
+        this.handleClick(this.dragState.pendingHit)
+      }
       this.canvasController.requestUpdate()
       return
     }
@@ -1110,11 +1111,61 @@ export class PointerTool extends BaseTool {
   }
 
   private isOnTurnKnob(event: ToolEvent) {
+    const point = this.localPoint(event)
+    const isTouch = event.pointerType === 'touch'
+    const handle = this.findTransformHandle(point, isTouch)
+    const place = this.sceneModel.selectionTransformBounds?.handles.find(
+      ({ id }) => id === handle
+    )
     return isOnTurnKnob(
       this.sceneModel,
       this.canvasController,
-      this.localPoint(event),
-      event.pointerType === 'touch'
+      point,
+      isTouch,
+      Math.min(
+        this.strokeEditing.getHandleDistance(point),
+        place ? distance(place, point) : Infinity
+      )
+    )
+  }
+
+  private findTransformHandle(point: Point, isTouch: boolean) {
+    return getTransformHandleAtPoint(
+      point,
+      this.sceneModel.selectionTransformBounds,
+      this.canvasController.magnification,
+      isTouch ? 14 : undefined
+    )
+  }
+
+  // A menu that opens there is about all that was selected.
+  private isPressOnSelection() {
+    const {
+      anchorPoint,
+      initialSelectedPathHit,
+      initialSelection,
+      pendingHit: hit,
+      transformHandle,
+    } = this.dragState
+    const isSelected =
+      hit.type === 'point' || hit.type === 'handle'
+        ? initialSelection.has(pointSelectionKey(hit.pointIndex))
+        : (hit.type === 'line-segment' || hit.type === 'curve-segment') &&
+          (isSameSegment(hit.pathHit, initialSelectedPathHit) ||
+            [...getSegmentEndpointSelection(hit)].every((key) =>
+              initialSelection.has(key)
+            ))
+    return (
+      Boolean(transformHandle) ||
+      isSelected ||
+      isGrabbingInside(
+        this.sceneModel,
+        initialSelection,
+        this.canvasController,
+        anchorPoint,
+        hit,
+        this.sceneController.mouseClickMargin
+      )
     )
   }
 

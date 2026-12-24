@@ -29,6 +29,8 @@ export interface EventStream {
   done(): void
   // What was drawn was not meant to be, as by a palm.
   readonly isCancelled?: boolean
+  // The press ended because a menu opened.
+  readonly isForMenu?: boolean
 }
 
 export interface SceneControllerInterface {

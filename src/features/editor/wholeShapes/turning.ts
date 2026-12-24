@@ -109,6 +109,7 @@ export const dragTurn = async ({
     model.turning = undefined
   }
   const isKept =
+    !eventStream.isCancelled &&
     preview.isCurrent &&
     degrees !== turn.degrees &&
     useStore

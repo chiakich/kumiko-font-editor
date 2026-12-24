@@ -108,8 +108,14 @@ describe('turning outlines', () => {
     expect(startTurn([turned!], 'cubic')!.degrees).toBe(33)
   })
 
-  it('keeps smooth points smooth', () => {
-    const [oval] = turnBy([makeOval(230, 90)], 17.3)
+  // The handles of a dot are so short that one unit is a visible corner.
+  it.each([
+    [230, 90, 1.2],
+    [20, 20, 5],
+    [15, 15, 5],
+    [10, 10, 5],
+  ])('keeps smooth points smooth at %i by %i', (rx, ry, corner) => {
+    const [oval] = turnBy([makeOval(rx, ry)], 17.3)
     const { nodes } = oval!
     nodes.forEach((node, index) => {
       if (node.kind !== 'oncurve') return
@@ -117,7 +123,7 @@ describe('turning outlines', () => {
       const [ax, ay] = [node.x - before.x, node.y - before.y]
       const [bx, by] = [after.x - node.x, after.y - node.y]
       const bend = Math.atan2(ax * by - ay * bx, ax * bx + ay * by)
-      expect(Math.abs((bend * 180) / Math.PI)).toBeLessThan(1.2)
+      expect(Math.abs((bend * 180) / Math.PI)).toBeLessThan(corner)
     })
   })
 

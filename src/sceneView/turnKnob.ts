@@ -117,12 +117,13 @@ export const isOnTurnKnob = (
   model: SceneModel,
   canvas: CanvasController,
   point: Point,
-  isTouch = false
+  isTouch = false,
+  // How far the nearest other handle is, which wins unless the knob is nearer.
+  otherHandle = Infinity
 ) => {
   const knob = findTurnKnob(model, canvas)
-  return (
-    knob !== null &&
-    Math.hypot(point.x - knob.x, point.y - knob.y) <=
-      (isTouch ? TOUCH_REACH : REACH) / canvas.magnification
-  )
+  if (!knob) return false
+  const away = Math.hypot(point.x - knob.x, point.y - knob.y)
+  const reach = (isTouch ? TOUCH_REACH : REACH) / canvas.magnification
+  return away <= reach && away < otherHandle
 }

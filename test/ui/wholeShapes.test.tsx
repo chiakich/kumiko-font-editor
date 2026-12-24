@@ -4,6 +4,7 @@ import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { activeLayer, type FontData, type PathData } from '@/domain'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
+import { setLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { useStore } from '@/store'
 import type { GlyphwikiPartPlacement } from '@/lib/glyph/glyphwikiComposition'
 import { renderWithProviders } from './renderWithProviders'
@@ -152,13 +153,13 @@ it('duplicates from the menu', () => {
   expect(screen.getAllByRole('button', { name: '再製' })).toEqual([ofBar])
 })
 
-it('selects the part that the selected contour belongs to', async () => {
+// Two boxes on the left, one on the right.
+const composeOfTwoParts = () => {
   const place = (char: string, x1: number, x2: number) => ({
     char,
     box: { x1, y1: 156, x2, y2: 176 },
     variant: null,
   })
-  // Two boxes on the left, one on the right.
   composition.map = new Map([
     ['湖', [place('氵', 0, 120), place('胡', 160, 200)]],
   ])
@@ -167,6 +168,23 @@ it('selects the part that the selected contour belongs to', async () => {
       state.fontData!.glyphs.A!.unicodes = ['6E56']
     })
   )
+}
+
+it('offers no part of which a contour is locked', async () => {
+  composeOfTwoParts()
+  const lock = (...ids: string[]) =>
+    act(() => setLockedPathIds(store().fontData!.glyphs.A!, new Set(ids)))
+  select('left')
+  openMenu()
+  await screen.findByRole('button', { name: '選取部件「氵」' })
+  lock('middle')
+  expect(button('選取部件「氵」')).toBeNull()
+  lock('right')
+  expect(button('選取部件「氵」')).not.toBeNull()
+})
+
+it('selects the part that the selected contour belongs to', async () => {
+  composeOfTwoParts()
   select('left')
   openMenu()
   const item = await screen.findByRole('button', { name: '選取部件「氵」' })

@@ -12,6 +12,7 @@ import {
   useCompareStore,
 } from '@/features/editor/compare/compareStore'
 import type { Comparison } from '@/features/editor/compare/useComparison'
+import { TOP_BARS_HEIGHT } from '@/features/editor/locks/LockBar'
 import { useStore } from '@/store'
 
 const CONTROL = {
@@ -63,7 +64,10 @@ export function CompareBar({
       position="absolute"
       left={{ base: 2, md: 4 }}
       // Between the buttons on top and the em box, where little is drawn.
-      top={{ base: '132px', md: '54px' }}
+      top={{
+        base: `max(132px, calc(62px + var(${TOP_BARS_HEIGHT}, 0px)))`,
+        md: '54px',
+      }}
       maxW="calc(100% - 16px)"
       px={2}
       py={0.5}

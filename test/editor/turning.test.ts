@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findTurnKnob } from '@/sceneView/turnKnob'
 import { setKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
+import { getStroke, type Stroke } from '@/lib/strokes/stroke'
 import {
   findPath,
   loadGlyph,
@@ -181,11 +183,89 @@ describe('turning on the canvas', () => {
     expect(pathsOf('bold')).toEqual(BOLD)
   })
 
+  it('is dropped when the browser takes the touch back', async () => {
+    await canvas.send('pointerdown', KNOB, { type: 'touch' })
+    await canvas.send('pointermove', [300, 700], { type: 'touch' })
+    expect(canvas.model.turning?.label).toBe('26.6°')
+    await canvas.send('pointercancel', [300, 700], { type: 'touch' })
+    expect(canvas.model.turning).toBeUndefined()
+    expect(steps()).toBe(0)
+    expect(pathsOf('light')).toEqual(LIGHT)
+    expect(pathsOf('bold')).toEqual(BOLD)
+    expect(canvas.model.glyph!.glyph.path.getPoint!(0)).toMatchObject({
+      x: 100,
+      y: 100,
+    })
+    expect(selectedPaths()).toEqual(['left'])
+  })
+
   it('can be caught beside the knob by a finger', async () => {
     const near: [number, number] = [KNOB[0], KNOB[1] + 16]
     expect(await canvas.cursorAt(...KNOB)).toBe('grab')
     expect(await canvas.cursorAt(...near)).not.toBe('grab')
     await canvas.drag([near, QUARTER], { type: 'touch' })
     expect(pointsOf(findPath('left'))).toEqual(TURNED)
+  })
+})
+
+describe('handles near the knob', () => {
+  it('leaves the weight handle of a stroke what is nearer to it', async () => {
+    const corners: Array<[number, number]> = [
+      [200, 480],
+      [200, 650],
+      [800, 650],
+      [800, 480],
+    ]
+    const stroke: Stroke = {
+      line: corners.map(([x, y]) => ({ x, y, kind: 'oncurve' })),
+      weight: { x: 10, y: 10 },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+      isClockwise: false,
+    }
+    const path = drawStroke(
+      { id: 'path_abcdef', closed: true, nodes: [] },
+      stroke,
+      'cubic'
+    )!
+    loadGlyph([makeMaster('light', [path])])
+    selectPaths('path_abcdef')
+    // The handle is at 670.
+    expect(knob()).toMatchObject({ x: 500, y: 687 })
+    const read = () => getStroke(findPath('path_abcdef'))!
+    const takeBack = async () => {
+      undo()
+      selectPaths('path_abcdef')
+      // Brings the box up to date.
+      await canvas.cursorAt(0, 0)
+    }
+    for (const type of ['mouse', 'touch'] as const) {
+      expect(await canvas.cursorAt(500, 678)).toBe('ew-resize')
+      expect(await canvas.cursorAt(500, 679)).toBe('grab')
+      // prettier-ignore
+      await canvas.drag([[500, 678], [500, 700], [500, 703]], { type })
+      expect(read().weight.y).toBe(60)
+      expect(read().line).toMatchObject(stroke.line)
+      await takeBack()
+      // prettier-ignore
+      await canvas.drag([[500, 679], [600, 679], [700, 565]], { type })
+      expect(read().weight.y).toBe(10)
+      expect(read().line).not.toMatchObject(stroke.line)
+      await takeBack()
+    }
+  })
+
+  it('leaves a resize handle what is nearer to it', async () => {
+    selectPaths('left')
+    await canvas.cursorAt(0, 0)
+    // prettier-ignore
+    await canvas.drag([[150, 714], [150, 740], [150, 814]], { type: 'touch' })
+    expect(pointsOf(findPath('left'))).toEqual([
+      [100, 100],
+      [200, 100],
+      [200, 814],
+      [100, 814],
+    ])
   })
 })

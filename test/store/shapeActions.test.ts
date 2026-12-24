@@ -3,7 +3,7 @@ import type { PathData } from '@/domain'
 import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { setKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
-import { getStroke } from '@/lib/strokes/stroke'
+import { getStroke, type StrokeNode } from '@/lib/strokes/stroke'
 import {
   glyphA,
   loadGlyph,
@@ -23,14 +23,11 @@ vi.mock('@/lib/pathBooleanOperations', () => ({
   withWholeShapes: (_paths: unknown, pathIds: string[]) => new Set(pathIds),
 }))
 
-const drawBar = (id: string, y: number, weight: number) =>
+const drawLine = (id: string, line: StrokeNode[], weight: number) =>
   drawStroke(
     { id, closed: true, nodes: [] },
     {
-      line: [
-        { x: 100, y, kind: 'oncurve' },
-        { x: 500, y, kind: 'oncurve' },
-      ],
+      line,
       weight: { x: weight, y: weight },
       cut: 'square',
       startWeight: 100,
@@ -39,6 +36,15 @@ const drawBar = (id: string, y: number, weight: number) =>
     } as Parameters<typeof drawStroke>[1],
     'cubic'
   )!
+const drawBar = (id: string, y: number, weight: number) =>
+  drawLine(
+    id,
+    [
+      { x: 100, y, kind: 'oncurve' },
+      { x: 500, y, kind: 'oncurve' },
+    ],
+    weight
+  )
 
 const LIGHT = [
   makeBox('left', [100, 100, 200, 700]),
@@ -185,6 +191,26 @@ describe('turning contours', () => {
     expect(steps()).toBe(1)
     undo()
     expect(getStroke(pathsOf('bold')[2]!)!.line[0]).toMatchObject({ y: 850 })
+  })
+
+  it('gives a curved stroke the points that the bolder one needs', () => {
+    const line: StrokeNode[] = [
+      { x: 250, y: 750, kind: 'oncurve' },
+      { x: 420, y: 900, kind: 'offcurve' },
+      { x: 500, y: 600, kind: 'offcurve' },
+      { x: 550, y: 420, kind: 'oncurve', smooth: true },
+      { x: 600, y: 200, kind: 'offcurve' },
+      { x: 680, y: 60, kind: 'offcurve' },
+      { x: 820, y: 160, kind: 'oncurve' },
+    ]
+    const [light, bold] = [40, 120].map((weight) =>
+      drawLine('path_abcdef', line, weight)
+    )
+    expect(light!.nodes).not.toHaveLength(bold!.nodes.length)
+    load([...LIGHT, light!], [...BOLD, bold!])
+    store().turnPaths('A', ['path_abcdef'], 30)
+    expect(haveCompatiblePaths(layerOf('light'), layerOf('bold'))).toBe(true)
+    expect(store().masterEdit).toMatchObject({ layers: [{ id: 'bold' }] })
   })
 
   it('does nothing without contours', () => {
