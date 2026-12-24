@@ -12,6 +12,7 @@ import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProjectBar } from '@/features/common/projectControl/ProjectBar'
 import { useReturnToOverview } from '@/features/editor/leftPanel/hooks/useReturnToOverview'
+import { useWeightOffer } from '@/features/editor/partWeight/partWeightContext'
 import { useCanvasCommands } from '@/features/editor/windows/canvasCommands'
 import {
   PHONE_BAR_HEIGHT,
@@ -152,8 +153,16 @@ export function PhoneNav() {
   const sheet = useWindowStore((state) => state.sheet)
   const isPartsOpen = useWindowStore((state) => state.parts.isOpen)
   const missing = useWindowStore((state) => state.missing.length)
-  const button = (name: Sheet, icon: Icon, label: string, opener: string) => (
+  const offer = useWeightOffer()
+  const button = (
+    name: Sheet,
+    icon: Icon,
+    label: string,
+    opener: string,
+    needsAttention = false
+  ) => (
     <NavButton
+      needsAttention={needsAttention}
       icon={icon}
       label={label}
       isOpen={sheet === name}
@@ -194,8 +203,11 @@ export function PhoneNav() {
       {button(
         'selection',
         ControlSlider,
-        t('editor.windows.adjust'),
-        'selection'
+        offer
+          ? t(`editor.partWeightOff.${offer.isThin ? 'thin' : 'thick'}`)
+          : t('editor.windows.adjust'),
+        'selection',
+        offer !== null
       )}
       {button('glyph', TextSquare, t('editor.windows.glyph'), 'glyph')}
     </HStack>

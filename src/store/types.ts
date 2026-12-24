@@ -518,6 +518,7 @@ export interface GlobalState {
     ratios: Record<string, { x: number; y: number }>
   ) => { changed: string[]; blocked: string[] }
   releaseStrokes: (glyphId: string, pathIds: string[]) => void
+  setPartWeight: (glyphId: string, layerId: string, changed: PathData[]) => void
   duplicatePaths: (
     glyphId: string,
     pathIds: string[],

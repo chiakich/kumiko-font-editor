@@ -17,7 +17,7 @@ import {
 
 type DetailsTab = 'selection' | 'glyph'
 export type GlyphRow = 'checks' | 'guidelines' | 'comments'
-export type SelectionRow = 'turn' | 'combine' | 'corners' | 'curves'
+export type SelectionRow = 'offset' | 'turn' | 'combine' | 'corners' | 'curves'
 // What covers the lower half of a phone, besides the parts.
 export type Sheet = 'compare' | DetailsTab
 

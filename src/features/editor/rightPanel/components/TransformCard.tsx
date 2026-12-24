@@ -43,6 +43,8 @@ import {
   type TransformOrigin,
 } from '@/features/common/transform/utils/transformGeometry'
 import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
+import { PartWeightSection } from '@/features/editor/partWeight/PartWeightSection'
+import { useIsWide } from '@/features/editor/windows/windowSize'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useTranslation } from 'react-i18next'
 
@@ -340,6 +342,7 @@ export function TransformCard({
   }
 
   const isDisabled = selectedNodes.length === 0
+  const isWide = useIsWide()
   const selectedContourCount = new Set(
     selectedNodes.map(({ pathId }) => pathId)
   ).size
@@ -347,6 +350,8 @@ export function TransformCard({
 
   return (
     <>
+      {/* In sight above the keyboard of a phone. */}
+      {isWide ? null : <PartWeightSection />}
       {isDisabled ? null : (
         <Section
           title={t('editor.frame')}
@@ -380,6 +385,7 @@ export function TransformCard({
         </Section>
       )}
       {children}
+      {isWide ? <PartWeightSection /> : null}
       {isDisabled ? null : (
         <AlignControls
           selection={blockSelection}
@@ -387,8 +393,12 @@ export function TransformCard({
           onMove={onMoveSelection}
         />
       )}
-      <Section>
+      <FoldedRow id="offset" label={t('editor.offset')}>
+        <Text fontSize="xs" color="mutedForeground" mb={2}>
+          {t('editor.offsetNote')}
+        </Text>
         <OffsetControls
+          label={t('editor.offsetEachSide')}
           value={offsetDraft}
           cleanup={cleanupOverlaps}
           isDisabled={!canOffset}
@@ -398,7 +408,7 @@ export function TransformCard({
           onEmbolden={makeBolder}
           onCleanupToggle={toggleCleanup}
         />
-      </Section>
+      </FoldedRow>
       {isDisabled ? null : (
         <>
           <FoldedRow id="turn" label={t('editor.turn')}>

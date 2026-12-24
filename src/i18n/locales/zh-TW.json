@@ -227,7 +227,9 @@
     "origin": "基準點",
     "paste": "貼上",
     "pathOpsUnchanged": "所選的輪廓沒有改變",
-    "offset": "筆畫粗細",
+    "offset": "整圈加粗、變細",
+    "offsetEachSide": "每一邊",
+    "offsetNote": "輪廓往外或往內移，外框也會跟著變大或變小。要外框不變、只改粗細，請選取整個輪廓，用「筆畫粗細」。",
     "embolden": "加粗",
     "thin": "變細",
     "cleanupOverlaps": "清理重疊",
@@ -348,6 +350,36 @@
     "strokeNotPut": "{{masters}} 有筆畫沒有放進去，因為那裡已經有一般輪廓",
     "strokeToMastersHint": "在其他主板加上同樣的筆畫，粗細依各主板的字調整；已經放過的會更新",
     "strokeSelectedHint": "選取的是筆畫。在畫布上拖曳中心線的點來改形狀，粗細在畫布下方調整。",
+    "partWeight": "筆畫粗細",
+    "partWeightUpright": "直畫",
+    "partWeightLevel": "橫畫",
+    "partWeightSlanted": "粗細",
+    "partWeightOff": {
+      "thin": "調整 太細",
+      "thick": "調整 太粗"
+    },
+    "partWeightUnknown": "量不出這裡的筆畫粗細",
+    "partWeightMatch": {
+      "font": "配合字型",
+      "character": "配合這個字"
+    },
+    "partWeightHint": {
+      "font": "調成字型裡筆畫差不多密的字的粗細，筆畫的位置不變",
+      "character": "調成這個字其他筆畫的粗細，筆畫的位置不變"
+    },
+    "partWeightClose": {
+      "font": "和字型差不多粗",
+      "character": "和其他筆畫差不多粗"
+    },
+    "partWeightIssue": {
+      "noRoom": "這個粗細會讓筆畫糊在一起或破掉，沒有套用",
+      "uneven": "這些筆畫的粗細變化太大，調了會變形，沒有套用",
+      "distorted": "調到這個粗細會讓線條或轉角變形，沒有套用",
+      "tooLarge": "節點太多，請少選一些筆畫",
+      "limited": "再調下去筆畫會變形，先調到這裡",
+      "tight": "有些筆畫靠得很近或碰在一起，請檢查一下",
+      "loose": "有些筆畫的接點變得很細或斷開了，請檢查一下"
+    },
     "keepStrokeWeight": "保持筆畫粗細",
     "keepStrokeWeightHint": "縮放整個輪廓時，只改變筆畫之間的空間，粗細不變。拖曳畫布上的選取框，或在右側面板調整寬、高與縮放時都適用。",
     "keepStrokeWeightPartial": "選取整個輪廓才有作用，現在是一般縮放",

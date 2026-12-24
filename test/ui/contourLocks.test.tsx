@@ -199,6 +199,7 @@ it('has the locks in the menu of the canvas', () => {
 })
 
 it('emboldens only what is not locked, and nothing when all is', () => {
+  toggleRow('offset', true)
   const embolden = vi.fn()
   renderWithProviders(
     <TransformCard

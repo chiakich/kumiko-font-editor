@@ -31,21 +31,22 @@ const MAX_STEM_CONTRAST = 4.5
 
 const MAX_STEM_VARIATION = 1.9
 
+export const medianSize = (spans: Span[]) =>
+  weightedMedian(
+    spans.map(({ size, edge }) => ({ value: size, weight: edge.length }))
+  )
+
 export const stemWidthsOf = (inkSpans: Span[]): StemWidths | null => {
-  const medianOf = (spans: Span[]) =>
-    weightedMedian(
-      spans.map(({ size, edge }) => ({ value: size, weight: edge.length }))
-    )
-  const overall = medianOf(inkSpans)
+  const overall = medianSize(inkSpans)
   if (!overall) {
     return null
   }
   let x =
-    medianOf(
+    medianSize(
       inkSpans.filter(({ edge }) => Math.abs(edge.normal.x) >= AXIS_ALIGNED)
     ) ?? overall
   let y =
-    medianOf(
+    medianSize(
       inkSpans.filter(({ edge }) => Math.abs(edge.normal.y) >= AXIS_ALIGNED)
     ) ?? overall
   if (x > y * MAX_STEM_CONTRAST) {

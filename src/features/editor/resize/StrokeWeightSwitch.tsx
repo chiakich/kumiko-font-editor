@@ -1,10 +1,11 @@
-import { Box, HStack, Text } from '@chakra-ui/react'
+import { Box, Flex, HStack, Text } from '@chakra-ui/react'
 import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip } from '@/components/ui/tooltip'
 import { activeLayer, type GlyphData } from '@/domain'
+import { MatchWeightButton } from '@/features/editor/partWeight/MatchWeightButton'
 import {
   findSelectedPart,
   type SelectedPart,
@@ -78,21 +79,22 @@ export function CanvasResizeOptions({
     [glyph, selectedNodeIds]
   )
   // Without a whole contour the setting only matters to those who use it.
-  const isRelevant =
-    selectedNodeIds.length >= 2 &&
-    (hasWholeContour || (isOn && paths.length > 0))
-  if (!isRelevant && !children) {
-    return null
-  }
+  const isRelevant = hasWholeContour || (isOn && paths.length > 0)
+  const hasSwitch = selectedNodeIds.length >= 2 && isRelevant
 
   return (
-    <HStack
+    <Flex
       // The bar is dark in both modes.
       className="dark"
       colorPalette="gray"
+      // Takes the focus of a button that goes away.
+      tabIndex={-1}
+      outline="none"
+      align="center"
       {...ONE_ROW}
       columnGap={3}
       rowGap={1}
+      _empty={{ display: 'none' }}
       px={children ? 2 : 3}
       py={children ? 1 : 2}
       borderRadius={BAR_RADIUS}
@@ -103,8 +105,9 @@ export function CanvasResizeOptions({
       color="whiteAlpha.900"
       backdropFilter="blur(10px)"
     >
-      {isRelevant ? <StrokeWeightSwitch blocker={blocker} /> : null}
+      <MatchWeightButton />
+      {hasSwitch ? <StrokeWeightSwitch blocker={blocker} /> : null}
       {children}
-    </HStack>
+    </Flex>
   )
 }

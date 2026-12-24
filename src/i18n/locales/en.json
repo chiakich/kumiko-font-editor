@@ -227,7 +227,9 @@
     "origin": "Anchor",
     "paste": "Paste",
     "pathOpsUnchanged": "The selected contours did not change",
-    "offset": "Stroke weight",
+    "offset": "Thicken or thin all around",
+    "offsetEachSide": "Each side",
+    "offsetNote": "Moves the outline out or in, so its size changes too. To change only the weight, select whole contours and use “Stroke weight”.",
     "embolden": "Embolden",
     "thin": "Thin",
     "cleanupOverlaps": "Clean up overlaps",
@@ -348,6 +350,36 @@
     "strokeNotPut": "{{masters}}: a stroke was left out, as an ordinary contour is already there",
     "strokeToMastersHint": "Adds the same stroke to the other masters with the weight of their characters. Strokes added before are updated",
     "strokeSelectedHint": "This is a stroke. Drag the points of its centre line on the canvas to change its shape, and set its weight below the canvas.",
+    "partWeight": "Stroke weight",
+    "partWeightUpright": "Vertical",
+    "partWeightLevel": "Horizontal",
+    "partWeightSlanted": "Weight",
+    "partWeightOff": {
+      "thin": "Adjust: thin",
+      "thick": "Adjust: thick"
+    },
+    "partWeightUnknown": "The weight of these strokes cannot be measured",
+    "partWeightMatch": {
+      "font": "Match font",
+      "character": "Match character"
+    },
+    "partWeightHint": {
+      "font": "Gives it the weight of characters of the font that are about as dense. Strokes stay where they are.",
+      "character": "Gives it the weight of the other strokes of this character. Strokes stay where they are."
+    },
+    "partWeightClose": {
+      "font": "About as heavy as the font",
+      "character": "About as heavy as the other strokes"
+    },
+    "partWeightIssue": {
+      "noRoom": "Strokes would merge or break at this weight, so nothing was changed",
+      "uneven": "These strokes vary too much in weight and would lose their shape, so nothing was changed",
+      "distorted": "This weight would bend lines or corners, so nothing was changed",
+      "tooLarge": "Too many nodes. Please select fewer strokes",
+      "limited": "Strokes would lose their shape beyond this, so it stops here",
+      "tight": "Some strokes are very close to each other or touch. Please check them",
+      "loose": "Some joints between strokes became very thin or came apart. Please check them"
+    },
     "keepStrokeWeight": "Keep weight",
     "keepStrokeWeightHint": "When resizing whole contours, only the space between strokes changes. Applies when you drag the selection box on the canvas and when you change the width, height or scale in the right panel.",
     "keepStrokeWeightPartial": "Needs whole contours; scaling plainly for now",

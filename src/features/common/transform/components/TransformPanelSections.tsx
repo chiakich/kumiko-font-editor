@@ -19,6 +19,7 @@ interface MirrorControlsProps {
 }
 
 interface OffsetControlsProps {
+  label?: string
   value: string
   cleanup: boolean
   isDisabled: boolean
@@ -123,6 +124,7 @@ export function MirrorControls({ isDisabled, onMirror }: MirrorControlsProps) {
 }
 
 export const OffsetControls = memo(function OffsetControls({
+  label,
   value,
   cleanup,
   isDisabled,
@@ -136,7 +138,7 @@ export const OffsetControls = memo(function OffsetControls({
 
   return (
     <TransformActionRow
-      label={t('editor.offset')}
+      label={label ?? t('editor.offset')}
       value={value}
       unit="u"
       isDisabled={isDisabled}
