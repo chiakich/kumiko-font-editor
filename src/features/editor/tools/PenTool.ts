@@ -141,6 +141,12 @@ export class PenTool extends BaseTool {
       }
     }
 
+    if (eventStream.isCancelled) {
+      this.clearPreviewState()
+      this.canvasController.requestUpdate()
+      return
+    }
+
     const store = useStore.getState()
 
     if (

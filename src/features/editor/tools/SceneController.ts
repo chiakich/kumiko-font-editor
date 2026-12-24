@@ -2,6 +2,7 @@
 
 import { Bezier } from 'bezier-js'
 import type { GuidelineRef } from '@/domain'
+import type { PreviewMetrics } from '@/store/types'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { PathHitInfo, Point, SceneModel } from '@/sceneView/SceneView'
 import {
@@ -25,11 +26,16 @@ import { TextTool } from '@/features/editor/tools/TextTool'
 import { EllipseTool, RectangleTool } from '@/features/editor/tools/ShapeTool'
 import { StrokeTool } from '@/features/editor/strokes/StrokeTool'
 import { KnifeTool } from '@/features/editor/tools/KnifeTool'
+import {
+  isDrawingTool,
+  notePen,
+  tellOfHeldFinger,
+  usePenInput,
+} from '@/features/editor/tools/penInput'
 import { TouchGesture } from '@/features/editor/tools/touchGesture'
 import { MeasureTool } from '@/features/editor/measure/MeasureTool'
 import { TracingImageTool } from '@/features/editor/tools/TracingImageTool'
 import type { BaseTool, ToolEvent } from '@/features/editor/tools/BaseTool'
-import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
 import type { TracingBox } from '@/lib/tracingImage/placement'
 
 export interface SceneControllerOptions {
@@ -57,10 +63,7 @@ export interface SceneControllerOptions {
     nodeId: string,
     type: 'corner' | 'smooth'
   ) => void
-  onPreviewGlyphMetrics?: (
-    glyphId: string,
-    metrics: { lsb: number; rsb: number; width: number }
-  ) => void
+  onPreviewGlyphMetrics?: (glyphId: string, metrics: PreviewMetrics) => void
   onClearPreviewGlyphMetrics?: (glyphId?: string) => void
   onSelectGuideline?: (guide: GuidelineRef | null) => void
   onMoveGuideline?: (
@@ -107,8 +110,26 @@ export class SceneController {
   private readonly boundHandlePointerUp = this.handlePointerUp.bind(this)
   private readonly boundHandlePointerLeave = this.handlePointerLeave.bind(this)
   private readonly boundHandleDoubleClick = this.handleDoubleClick.bind(this)
+  private readonly boundPreventScribble = (event: TouchEvent) => {
+    const touches = [...event.touches] as Array<Touch & { touchType?: string }>
+    // Scribble on an iPad would keep quick strokes to itself. The palm can be
+    // the first touch.
+    if (touches.some(({ touchType }) => touchType === 'stylus')) {
+      event.preventDefault()
+    }
+  }
   private readonly boundPreventContextMenu = (event: MouseEvent) => {
     event.preventDefault()
+    // The side button of a pen is easily pressed in the middle of a stroke.
+    if (
+      this.isPenDown &&
+      this.isDragging &&
+      isDrawingTool(this.activeToolIdentifier) &&
+      !event.ctrlKey
+    ) {
+      event.stopImmediatePropagation()
+      return
+    }
     // On a Mac, Ctrl and a press open the menu, which leaves nothing to drag.
     if (event.ctrlKey) this.endPress()
   }
@@ -123,14 +144,31 @@ export class SceneController {
   onMoveGuideline: SceneControllerOptions['onMoveGuideline']
   onMoveTracingImage: SceneControllerOptions['onMoveTracingImage']
   private activePointerId: number | null = null
+  private isPenDown = false
+  private isTouchDrawing = false
+  private finishing: Promise<void> = Promise.resolve()
+  // Where a finger that must not draw was last.
+  private panningFrom: Point | null = null
   private lastTap:
     | (Point & { time: number; count: number; target: string })
     | null = null
   private readonly touchGesture = new TouchGesture<TouchInput>({
     onPinch: (from, to) => this.canvasController.pinch(from, to),
-    onDragStart: ({ source }) => this.startTool(source),
-    onDragMove: ({ source }) => this.pushToTool(source),
-    onDragEnd: ({ source }) => this.finishTool(source),
+    onDragStart: (input) => {
+      if (!this.isFingerHeldBack) return this.startTool(input.source)
+      this.panningFrom = input
+    },
+    onDragMove: (input) => {
+      if (!this.panningFrom) return this.pushToTool(input.source)
+      const { x, y } = this.panningFrom
+      this.canvasController.panBy(input.x - x, input.y - y)
+      this.panningFrom = input
+    },
+    onDragEnd: ({ source }) => {
+      if (!this.panningFrom) return this.finishTool(source)
+      this.panningFrom = null
+      tellOfHeldFinger(source.timeStamp)
+    },
   })
 
   constructor(options: SceneControllerOptions) {
@@ -218,14 +256,6 @@ export class SceneController {
     this.canvasController.requestUpdate()
   }
 
-  setBrushSettings(settings: Partial<BrushSettings>) {
-    const brushTool = this.tools.get('brush')
-    if (brushTool instanceof BrushTool) {
-      brushTool.setSettings(settings)
-      this.canvasController.requestUpdate()
-    }
-  }
-
   setSelection(points: Set<string>) {
     this.previewSelection(points)
     this.onSelectionChange?.(this.selection)
@@ -279,6 +309,12 @@ export class SceneController {
     return this.activePointerId !== null
   }
 
+  private get isFingerHeldBack() {
+    return (
+      usePenInput.getState().hasPen && isDrawingTool(this.activeToolIdentifier)
+    )
+  }
+
   private bindEvents() {
     const canvas = this.canvasController.canvas
     canvas.addEventListener('pointerdown', this.boundHandlePointerDown)
@@ -288,6 +324,9 @@ export class SceneController {
     canvas.addEventListener('pointerleave', this.boundHandlePointerLeave)
     canvas.addEventListener('dblclick', this.boundHandleDoubleClick)
     canvas.addEventListener('contextmenu', this.boundPreventContextMenu)
+    canvas.addEventListener('touchmove', this.boundPreventScribble, {
+      passive: false,
+    })
   }
 
   destroy() {
@@ -299,6 +338,7 @@ export class SceneController {
     canvas.removeEventListener('pointerleave', this.boundHandlePointerLeave)
     canvas.removeEventListener('dblclick', this.boundHandleDoubleClick)
     canvas.removeEventListener('contextmenu', this.boundPreventContextMenu)
+    canvas.removeEventListener('touchmove', this.boundPreventScribble)
     this.touchGesture.reset()
     this._eventStream?.end()
     this._eventStream = null
@@ -312,6 +352,8 @@ export class SceneController {
   }
 
   private handlePointerDown(event: PointerEvent) {
+    if (event.pointerType === 'pen') notePen(event.timeStamp)
+    // Neither the eraser end of a pen (5) nor its side button (2) draws.
     if (!this.activeTool || event.button !== 0) return
     const isTouch = event.pointerType === 'touch'
     if (isTouch) {
@@ -322,17 +364,36 @@ export class SceneController {
       this.canvasController.canvas.setPointerCapture(event.pointerId)
       this.canvasController.isTouching = true
       this.touchGesture.down(this.touchInputOf(event))
-    } else if (event.isPrimary && this.activePointerId === null) {
+    } else if (
+      event.isPrimary &&
+      (this.activePointerId === null ||
+        (event.pointerType === 'pen' && this.touchGesture.isActive))
+    ) {
       event.preventDefault()
+      const isPalmDown = this.isTouchDrawing
+      if (isPalmDown) this.endTool({ isCancelled: true })
       this.touchGesture.reset()
+      this.panningFrom = null
       this.canvasController.isTouching = false
       this.mouseClickMargin = MOUSE_CLICK_MARGIN
       this.canvasController.canvas.setPointerCapture(event.pointerId)
-      this.startTool(event)
+      this.isPenDown = event.pointerType === 'pen'
+      if (isPalmDown) {
+        // What the palm began has to be over first.
+        this.activePointerId = event.pointerId
+        void this.finishing.then(() => {
+          if (this.activePointerId !== event.pointerId) return
+          this.activePointerId = null
+          this.startTool(event)
+        })
+      } else {
+        this.startTool(event)
+      }
     }
   }
 
   private handlePointerMove(event: PointerEvent) {
+    if (event.pointerType === 'pen') notePen(event.timeStamp)
     if (!this.activeTool) return
     this.sceneModel.pointer =
       event.pointerType === 'touch' ? null : { x: event.pageX, y: event.pageY }
@@ -384,8 +445,9 @@ export class SceneController {
     // A tool that is still finishing would mix two strokes.
     if (!this.activeTool || this.activePointerId !== null) return
     this.activePointerId = event.pointerId
+    this.isTouchDrawing = event.pointerType === 'touch'
     this._eventStream = new EventStreamImpl()
-    this.activeTool
+    this.finishing = this.activeTool
       .handleDrag(this._eventStream, {
         ...this.pointerEventToToolEvent(event),
         myTapCount: this.countTap(event),
@@ -406,15 +468,24 @@ export class SceneController {
 
   private finishTool(event: PointerEvent) {
     if (event.pointerId !== this.activePointerId) return
-    if (event.type === 'pointercancel') {
+    const isCancelled = event.type === 'pointercancel'
+    if (isCancelled) {
       // Its position means nothing, so the stroke ends at the last move.
       this.lastTap = null
     } else {
       this.pushToTool(event)
     }
+    // A tablet takes a touch back when it turns out to be the palm.
+    this.endTool({ isCancelled: isCancelled && this.isTouchDrawing })
+  }
+
+  private endTool({ isCancelled }: { isCancelled: boolean }) {
+    if (this._eventStream) this._eventStream.isCancelled = isCancelled
     this._eventStream?.end()
     this._eventStream = null
     this.activePointerId = null
+    this.isTouchDrawing = false
+    this.isPenDown = false
   }
 
   // Pointer events always report a click count of zero.
@@ -462,7 +533,9 @@ export class SceneController {
       pageX: event.pageX,
       pageY: event.pageY,
       detail: event.detail,
-      pressure: event.pressure,
+      // Lifting a pen always counts as no pressure.
+      pressure: event.type === 'pointerup' ? undefined : event.pressure,
+      time: event.timeStamp,
       pointerType: event.pointerType,
       altKey: event.altKey,
       ctrlKey: event.ctrlKey,
@@ -771,6 +844,7 @@ class EventStreamImpl {
   private events: ToolEvent[] = []
   private resolvers: ((event: ToolEvent | undefined) => void)[] = []
   done_ = false
+  isCancelled = false
 
   push(event: ToolEvent) {
     if (this.resolvers.length > 0) {

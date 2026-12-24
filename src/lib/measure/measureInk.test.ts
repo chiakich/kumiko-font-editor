@@ -165,30 +165,42 @@ describe('the thickness of a stroke', () => {
   })
 })
 
+const FRAME = { advance: 1000 }
+
 describe('the white', () => {
   const ink = readInk([
     shapeOf(box(100, 0, 50, 500), box(400, 0, 50, 500), box(100, 450, 350, 50)),
   ])
 
   it('is measured to the ink on both sides', () => {
-    expect(measureGaps(ink, { x: 200, y: 200 }, 1000)).toMatchObject({
+    expect(measureGaps(ink, { x: 200, y: 200 }, FRAME)).toMatchObject({
       level: { size: 250, start: { x: 150 }, end: { x: 400 } },
       upright: null,
     })
     const rows = readInk([shapeOf(LEVEL, box(100, 500, 600, 60))])
-    expect(measureGaps(rows, { x: 300, y: 400 }, 1000).upright?.size).toBe(140)
+    expect(measureGaps(rows, { x: 300, y: 400 }, FRAME).upright?.size).toBe(140)
   })
 
   it('ends at the frame beside the outermost ink', () => {
-    expect(measureGaps(ink, { x: 20, y: 200 }, 1000).level?.size).toBe(100)
-    expect(measureGaps(ink, { x: 900, y: 200 }, 1000).level?.size).toBe(550)
+    expect(measureGaps(ink, { x: 20, y: 200 }, FRAME).level?.size).toBe(100)
+    expect(measureGaps(ink, { x: 900, y: 200 }, FRAME).level?.size).toBe(550)
+  })
+
+  it('ends at the cell in a vertical column', () => {
+    const column = { advance: 1000, cell: { top: 880, height: 1000 } }
+    const rows = readInk([shapeOf(LEVEL)])
+    expect(measureGaps(rows, { x: 300, y: 600 }, column).upright?.size).toBe(
+      520
+    )
+    expect(measureGaps(rows, { x: 300, y: 0 }, column).upright?.size).toBe(420)
+    expect(measureGaps(rows, { x: 300, y: 900 }, column).upright).toBeNull()
   })
 
   it('is nothing outside the frame or where no ink is beside it', () => {
     const nothing = { level: null, upright: null }
-    expect(measureGaps(ink, { x: -20, y: 200 }, 1000)).toEqual(nothing)
-    expect(measureGaps(ink, { x: 200, y: 700 }, 1000)).toEqual(nothing)
-    expect(measureGaps([], { x: 200, y: 200 }, 1000)).toEqual(nothing)
+    expect(measureGaps(ink, { x: -20, y: 200 }, FRAME)).toEqual(nothing)
+    expect(measureGaps(ink, { x: 200, y: 700 }, FRAME)).toEqual(nothing)
+    expect(measureGaps([], { x: 200, y: 200 }, FRAME)).toEqual(nothing)
   })
 })
 

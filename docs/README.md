@@ -8,6 +8,8 @@
 - [鎖定輪廓](contour-locks.md) — 為何以「只編輯這裡」為主、鎖定存在哪裡、哪些工具會略過鎖定的輪廓
 - [量粗細和間隔](measure-strokes.md) — 指著筆畫或空白就看到數字，常見粗細怎麼取，何時才說偏粗或偏細
 - [可調粗細的筆畫](live-strokes.md) — 中心線如何綁在一般輪廓上、存在哪裡、什麼時候不算數，以及預設粗細
+- [會隨筆壓變粗細的筆刷](pressure-brush.md) — 怎麼判斷筆有沒有壓感、筆和手指的分工、模擬筆壓，以及節點少的外框怎麼來
+- [直排編輯](vertical-editing.md) — 直排的排列、直排度量放在哪裡、`vert` 字形怎麼選，以及哪些事只在直排時發生
 - [試排](live-proof.md) — 編輯時把字放進內文看，旁邊的字怎麼挑，以及為何不放進 store
 - [品質檢查模組架構](quality-check-architecture.md) — qualityCheck 分層、ResolvedGlyph 解耦、worker 邊界、編輯頁 insight
 - [Glyph 命名與名稱對應](glyph-naming.md) — Glyphs nice name vs production name、GlyphData.xml 管線、為何 AGL 不夠用

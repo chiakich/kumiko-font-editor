@@ -139,19 +139,32 @@
     "alignNeedsMore": "再選別的筆畫或節點，才能互相對齊",
     "centerInWidth": "字身左右置中",
     "centerInHeight": "字身上下置中",
-    "centerNeedsWhole": "選取整個輪廓才能在字身置中",
+    "alignNeedsWhole": "選取整個輪廓，才能在字身置中或讓間距相等",
+    "alignSingleContour": "再選一筆就能對齊，三筆以上能讓間距相等。連成一個輪廓的筆畫要先切開。",
+    "spaceEvenlyY": "上下等距",
+    "spaceEvenlyX": "左右等距",
+    "spaceEvenlyHint": "最外側的筆畫不動，移動中間的，讓筆畫之間的空白一樣大。連在一起的筆畫不會拆開。",
+    "spacingIsEvenY": "上下的空白已經一樣大",
+    "spacingIsEvenX": "左右的空白已經一樣大",
+    "spacingIsSettledY": "中間的筆畫上下已經放好。最外側、外框、連在一起和緊鄰點的長筆畫不會動，所以空白不全相同。",
+    "spacingIsSettledX": "中間的筆畫左右已經放好。最外側、外框、連在一起和緊鄰點的長筆畫不會動，所以空白不全相同。",
+    "spacingJoined": "這些筆畫連在一起，移動會讓它們分開，所以沒有移動",
+    "spacingNeedsThree": "選三個以上的輪廓才能讓間距相等",
+    "spacingCrowded": "筆畫之間的空白不夠分，所以沒有移動",
+    "spacingUnordered": "看不出這些筆畫該怎麼排列，所以沒有移動。可以只選要等距的筆畫再試。",
     "analyzing": "分析中",
     "anchorName": "錨點名稱",
     "anchors": "錨點",
     "anchorX": "錨點 X",
     "anchorY": "錨點 Y",
     "backToAllGlyphs": "⬅︎ 所有字符",
-    "brushCalligraphy": "書法筆",
-    "brushMarker": "平頭麥克筆",
     "brushOptions": "筆刷",
     "brushPressure": "筆壓",
-    "brushRound": "圓筆",
-    "brushSize": "尺寸",
+    "brushPressureHint": "粗細跟著筆的壓力變化。滑鼠、手指和沒有壓感的筆，則依速度與起收筆模擬。",
+    "brushPressureSafari": "用繪圖板卻一直是模擬的話，請改用 Chrome 或 Firefox，Mac 的 Safari 可能讀不到筆壓。",
+    "brushSimulated": "模擬筆壓",
+    "brushEven": "均勻",
+    "brushEvenHint": "整筆一樣粗，不理會筆壓",
     "componentPreview": "部件預覽",
     "componentSearchHint": "滑過部件會高亮，點擊可直接複製進目前編輯字。",
     "convertToCurve": "轉成曲線",
@@ -195,6 +208,21 @@
     "guidelineToFont": "改為整套字體都顯示",
     "guidelineToGlyph": "改為只在這個字顯示",
     "metrics": "Metrics",
+    "cellTop": "上",
+    "cellBottom": "下",
+    "writingDirection": "文字方向",
+    "writingHorizontal": "橫排",
+    "writingVertical": "直排",
+    "verticalAlternate": "直排時會換成「{{glyph}}」",
+    "verticalFormUnknown": "有些字的直排字形無法預覽，先顯示原字",
+    "verticalAlternateOpen": "改直排的字形",
+    "verticalTop": "上邊距",
+    "verticalHeight": "字高",
+    "verticalBottom": "下邊距",
+    "verticalCentre": "上下置中",
+    "verticalCentreHint": "讓上下留白一樣多",
+    "kerningVerticalForm": "「{{glyph}}」在直排時會換成「{{form}}」，字距記在「{{form}}」上。",
+    "verticalMetricsHint": "只調整直排時的位置，字的外形和橫排都不會變。也可以在畫布上拖曳「上」「下」。",
     "mirror": "Mirror",
     "mirrorHorizontally": "Mirror horizontally",
     "mirrorVertically": "Mirror vertically",
@@ -307,6 +335,8 @@
     "penOutlineHint": "用節點和曲線畫出輪廓",
     "penStroke": "寫筆畫",
     "penStrokeHint": "拖曳一筆寫完，或逐點點出中心線；按住 Shift 走水平或垂直，Enter 結束",
+    "fingersMoveCanvas": "正在使用觸控筆，手指只會移動畫面",
+    "drawWithFingers": "改用手指畫",
     "strokeFirst": "拖曳寫一筆，或逐點點出中心線，按 Enter 結束",
     "strokeFirstTouch": "用手指拖曳寫一筆，或逐點點出中心線，再按「完成這一筆」",
     "strokeMore": "更多",
@@ -456,6 +486,73 @@
       "hideDone": "隱藏已完成",
       "openCount": "{{count}} 則意見還沒完成",
       "allDone": "都完成了"
+    },
+    "outlineMarks": {
+      "count": "輪廓有 {{count}} 個問題",
+      "showAll": "全部 {{count}} 個",
+      "fixIt": "修正",
+      "locked": "這個輪廓鎖定了，先解鎖才能修正。",
+      "elsewhere": {
+        "title": "主板「{{name}}」的這個洞沒有挖空",
+        "text": "目前的主板沒有問題，但它在「{{name}}」裡的方向和外圈一樣，所以被填滿了。",
+        "go": "到「{{name}}」看"
+      },
+      "dismiss": "這不是問題",
+      "dismissed": "有些輪廓提示已標為不是問題，不會再出現。",
+      "open": {
+        "title": "輪廓沒有接起來",
+        "text": "這條線的頭尾沒有相連，裡面不會填滿，字也還不能送出。",
+        "fix": "修正會把頭尾接起來。",
+        "byHand": "選取要相連的兩個端點，按右鍵（觸控時長按），選「重新連接控制點」。"
+      },
+      "scrap": {
+        "title": "多出來的碎片",
+        "text": "這裡有個小到看不見、或只剩一兩個點的輪廓，多半是編輯時留下的。",
+        "fix": "修正會把它刪掉。",
+        "byHand": "這個點有名稱，可能是舊格式的錨點，確定不需要再刪除。"
+      },
+      "doubledPoint": {
+        "title": "兩個點疊在一起",
+        "text": "看起來只有一個點，拉動時形狀卻會歪掉。",
+        "fix": "修正會留下其中一個，形狀不變。",
+        "byHand": "刪除其中一個點就好。"
+      },
+      "spike": {
+        "title": "線條折返，多出一根刺",
+        "text": "線條走出去又沿原路折回來，粗細幾乎是零。",
+        "fix": "修正會把這根刺刪掉。",
+        "byHand": "刪除刺尖的點就好。"
+      },
+      "nearLevel": {
+        "title": "差一點就水平",
+        "text": "這條邊的兩端差了 {{count}} 單位，對面的邊是水平的。",
+        "fix": "修正會把它拉平。",
+        "byHand": "把兩端的 Y 改成一樣。"
+      },
+      "nearUpright": {
+        "title": "差一點就垂直",
+        "text": "這條邊的兩端差了 {{count}} 單位，對面的邊是垂直的。",
+        "fix": "修正會把它拉直。",
+        "byHand": "把兩端的 X 改成一樣。"
+      },
+      "covered": {
+        "title": "這個輪廓沒有挖空",
+        "text": "它整個在黑色的範圍裡，方向又和外圈一樣，所以看不出來。",
+        "fix": "修正會反轉方向，把它挖空；如果它是多餘的，刪掉就好。",
+        "byHand": "如果它該是洞，就反轉它的方向；如果是多出來的，刪掉就好。"
+      },
+      "doubledContour": {
+        "title": "同一個輪廓疊了兩份",
+        "text": "兩份在同一個位置，看起來像只有一份。",
+        "fix": "修正會拿掉多的一份。",
+        "byHand": "刪除其中一份就好。"
+      },
+      "cancelledContour": {
+        "title": "兩份相同的輪廓互相抵消",
+        "text": "兩份在同一個位置互相影響，讓這一塊該黑的變空，或該空的變黑。",
+        "fix": "修正會拿掉多的一份。",
+        "byHand": "刪除其中一份就好。"
+      }
     }
   },
   "fontExport": {
@@ -513,7 +610,16 @@
       "deletedSuffix": "，刪除 {{count}}",
       "blockingToastTitle": "有阻擋品質問題",
       "blockingToastDescription": "請先打開品質檢查，修正 blocking lint 後再提交。"
-    }
+    },
+    "showPlace": "看位置",
+    "openGlyph": "打開字形",
+    "habit": "{{glyphCount}} 個字裡有 {{count}} 個「{{name}}」，應該是這套字的做法，所以沒有標。",
+    "habitMarked": "{{glyphCount}} 個字裡有 {{count}} 個「{{name}}」，還是照樣標出來。",
+    "habitShow": "還是要標出來",
+    "habitHide": "不用標了",
+    "habitCounting": "正在數這套字型有多少字也是這樣，太多的就不標…",
+    "outlineDismissed": "{{count}} 個字有輪廓提示標記過「不是問題」。",
+    "restoreAll": "全部還原"
   },
   "fontOverview": {
     "add": "新增",

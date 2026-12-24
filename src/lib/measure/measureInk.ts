@@ -233,18 +233,33 @@ const nearestGap = (
     : null
 }
 
+export interface Frame {
+  advance: number
+  // Only in a vertical column does a character have a height.
+  cell?: { top: number; height: number }
+}
+
 // The white around a point outside the ink. Beside the outermost ink it ends
 // where the character ends.
-export const measureGaps = (ink: Ink, point: Point, advance: number) => {
-  const isInFrame = point.x >= 0 && point.x <= advance
+export const measureGaps = (
+  ink: Ink,
+  point: Point,
+  { advance, cell }: Frame
+) => {
+  const { x, y } = point
+  const isInWidth = x >= 0 && x <= advance
+  const bottom = cell && cell.top - cell.height
+  const isInCell = cell && y <= cell.top && y >= bottom!
   return {
     level: nearestGap(
       crossInk(ink, point, { x: 1, y: 0 }),
       point,
-      isInFrame
-        ? { before: { x: 0, y: point.y }, after: { x: advance, y: point.y } }
-        : null
+      isInWidth ? { before: { x: 0, y }, after: { x: advance, y } } : null
     ),
-    upright: nearestGap(crossInk(ink, point, { x: 0, y: 1 }), point, null),
+    upright: nearestGap(
+      crossInk(ink, point, { x: 0, y: 1 }),
+      point,
+      isInCell ? { before: { x, y: bottom! }, after: { x, y: cell.top } } : null
+    ),
   }
 }

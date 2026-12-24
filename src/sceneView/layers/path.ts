@@ -5,6 +5,7 @@ import {
   glyphSelector,
 } from '@/sceneView/SceneView'
 import type { Point, PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
+import { getLocalViewBox } from '@/sceneView/localViewBox'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import {
   hasLocks,
@@ -327,9 +328,8 @@ registerVisualizationLayerDefinition({
   name: 'Brush Preview',
   selectionFunc: glyphSelector('editing'),
   zIndex: 546,
-  screenParameters: { strokeWidth: 1.5 },
-  colors: { strokeColor: '#00AFC9', fillColor: '#25DAF233' },
-  colorsDarkMode: { strokeColor: '#81e6d9', fillColor: '#81e6d933' },
+  colors: { fillColor: '#00AFC98C' },
+  colorsDarkMode: { fillColor: '#81e6d98C' },
   draw: (
     canvasController: CanvasController,
     _positionedGlyph: PositionedGlyph,
@@ -340,13 +340,7 @@ registerVisualizationLayerDefinition({
 
     const context = canvasController.context
     context.fillStyle = parameters.fillColor as string
-    context.strokeStyle = parameters.strokeColor as string
-    context.lineWidth = screenLength(
-      canvasController,
-      parameters.strokeWidth as number
-    )
     context.fill(model.brushPreviewPath)
-    context.stroke(model.brushPreviewPath)
   },
 })
 
@@ -602,7 +596,11 @@ registerVisualizationLayerDefinition({
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (model.activeToolIdentifier !== 'text' || !model.textCursor) {
+    const { textCursor, columnCursor } = model
+    if (
+      model.activeToolIdentifier !== 'text' ||
+      (!textCursor && !columnCursor)
+    ) {
       return
     }
 
@@ -612,12 +610,17 @@ registerVisualizationLayerDefinition({
       canvasController,
       parameters.strokeWidth as number
     )
+    if (columnCursor) {
+      const { y, xMin, xMax } = columnCursor
+      strokeLine(context, xMin, y, xMax, y)
+    }
+    if (!textCursor) return
     strokeLine(
       context,
-      model.textCursor.x,
-      model.textCursor.yMin,
-      model.textCursor.x,
-      model.textCursor.yMax
+      textCursor.x,
+      textCursor.yMin,
+      textCursor.x,
+      textCursor.yMax
     )
   },
 })
@@ -980,7 +983,10 @@ registerVisualizationLayerDefinition({
       screenArray(canvasController, parameters.lineDash as number[])
     )
 
-    const { xMin, yMin, xMax, yMax } = controller.getViewBox()
+    const { xMin, yMin, xMax, yMax } = getLocalViewBox(
+      controller,
+      positionedGlyph
+    )
 
     strokeLine(context, pt.x, yMin, pt.x, yMax)
     strokeLine(context, xMin, pt.y, xMax, pt.y)

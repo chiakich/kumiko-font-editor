@@ -5,6 +5,7 @@ import {
   type AxisSnap,
   type SnapLine,
 } from '@/features/editor/tools/PointerTool/guideSnap'
+import type { GapFinder } from '@/lib/spacing/gapSnap'
 import type { DragMode } from '@/features/editor/tools/PointerTool/state'
 
 export type Axis = 'x' | 'y'
@@ -46,6 +47,22 @@ export const getMetricSnapTargets = (
   model: Pick<SceneModel, 'glyph' | 'lineMetricsHorizontalLayout'>
 ): SnapTargets => {
   const width = model.glyph?.glyph.xAdvance ?? 0
+  const vertical = model.glyph?.vertical
+  if (vertical) {
+    const { top, height } = vertical
+    return {
+      x: [0, Math.round(width / 2), width].map((value) => ({
+        value,
+        from: top - height,
+        to: top,
+      })),
+      y: [top, Math.round(top - height / 2), top - height].map((value) => ({
+        value,
+        from: 0,
+        to: width,
+      })),
+    }
+  }
   const heights = [
     0,
     ...Object.values(model.lineMetricsHorizontalLayout ?? {}).map(
@@ -60,6 +77,10 @@ export const getMetricSnapTargets = (
   }
 }
 
+// Overshoots and other small offsets are drawn on purpose.
+const isApproached = (diff: number, startDiff: number) =>
+  startDiff === 0 || Math.abs(diff) < Math.abs(startDiff) / 2
+
 const findSnap = (
   axis: Axis,
   delta: number,
@@ -71,11 +92,9 @@ const findSnap = (
   const cross = axis === 'x' ? 'y' : 'x'
   let best: { diff: number; target: SnapTarget } | null = null
   const consider = (diff: number, getTarget: () => SnapTarget) => {
-    // Overshoots and other small offsets are drawn on purpose.
-    const startDiff = diff + delta
     if (
       Math.abs(diff) <= tolerance &&
-      (startDiff === 0 || Math.abs(diff) < Math.abs(startDiff) / 2) &&
+      isApproached(diff, diff + delta) &&
       (!best || Math.abs(diff) < Math.abs(best.diff))
     ) {
       best = { diff, target: getTarget() }
@@ -101,6 +120,31 @@ const findSnap = (
   return best as { diff: number; target: SnapTarget } | null
 }
 
+const findGapSnap = (
+  gaps: GapFinder | undefined,
+  axis: Axis,
+  delta: Point,
+  tolerance: number
+): AxisSnap | null =>
+  (gaps?.listSnaps(axis, delta) ?? [])
+    .map((diff) => Math.round(diff))
+    .filter(
+      (diff) =>
+        Math.abs(diff) <= tolerance && isApproached(diff, diff + delta[axis])
+    )
+    .reduce<AxisSnap | null>(
+      (best, diff) =>
+        best && Math.abs(best.diff) <= Math.abs(diff) ? best : { diff },
+      null
+    )
+
+const nearer = (one: AxisSnap | null, other: AxisSnap | null) =>
+  one && other
+    ? Math.abs(other.diff) < Math.abs(one.diff)
+      ? other
+      : one
+    : (one ?? other)
+
 export const getSnappedDelta = (
   path: {
     getPoint?(index: number): Point
@@ -119,6 +163,7 @@ export const getSnappedDelta = (
     lockedAxis?: Axis
     targets?: SnapTargets
     guidelines?: GuidelinePlace[]
+    gaps?: GapFinder
   }
 ) => {
   // Nodes are kept in whole units.
@@ -188,7 +233,7 @@ export const getSnappedDelta = (
       snapY = null
     }
   }
-  const aligned: Record<Axis, AxisSnap | null> = {
+  const onPoints: Record<Axis, AxisSnap | null> = {
     x: snapX && {
       diff: snapX.diff,
       line: {
@@ -207,6 +252,16 @@ export const getSnappedDelta = (
         y2: snapY.target.value,
       },
     },
+  }
+  const onGaps = (axis: Axis, delta: Point) =>
+    input.lockedAxis === axis
+      ? null
+      : findGapSnap(input.gaps, axis, delta, tolerance)
+  const alignedX = nearer(onPoints.x, onGaps('x', { x, y }))
+  const aligned = {
+    x: alignedX,
+    // The white between slanted strokes changes when they move sideways.
+    y: nearer(onPoints.y, onGaps('y', { x: x + (alignedX?.diff ?? 0), y })),
   }
   const onGuides = isHandle
     ? null
@@ -228,7 +283,7 @@ export const getSnappedDelta = (
         x: x + (aligned.x?.diff ?? 0),
         y: y + (aligned.y?.diff ?? 0),
         guides: [aligned.x, aligned.y].flatMap((snap) =>
-          snap ? [snap.line] : []
+          snap?.line ? [snap.line] : []
         ),
       }
 }

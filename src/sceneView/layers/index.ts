@@ -8,9 +8,11 @@ import '@/sceneView/layers/referenceFont'
 import '@/sceneView/layers/path'
 import '@/sceneView/layers/measurement'
 import '@/sceneView/layers/stroke'
+import '@/sceneView/layers/gapMarks'
 import '@/sceneView/layers/structureGuide'
 import '@/sceneView/layers/textMetrics'
 import '@/sceneView/layers/tracingImage'
+import '@/sceneView/layers/verticalCell'
 
 export {
   registerVisualizationLayerDefinition,

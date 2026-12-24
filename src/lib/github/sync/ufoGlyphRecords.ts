@@ -325,6 +325,8 @@ export const rebuildBracketLayers = (input: {
       layers[id] = {
         ...known?.layer,
         ...(file && {
+          // Of the former file, whose origin would hide the one of this.
+          verticalMetrics: undefined,
           ...omitLegacyLayerComponents(
             glyphRecordToLayerContent(
               file.record,

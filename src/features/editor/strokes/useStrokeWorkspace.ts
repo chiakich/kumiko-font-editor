@@ -73,7 +73,7 @@ export const useStrokeWorkspace = (
   toolId: ToolId,
   sceneControllerRef: RefObject<SceneController | null>
 ) => {
-  useFontWeights(toolId === 'stroke')
+  useFontWeights(toolId === 'stroke' || toolId === 'brush')
 
   useEffect(() => {
     if (isPenMode(toolId)) useStrokeState.setState({ penMode: toolId })

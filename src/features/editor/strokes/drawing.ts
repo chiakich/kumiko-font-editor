@@ -42,6 +42,14 @@ export const getNextWeight = (glyphId: string) => {
   )
 }
 
+// The uneven strokes of the brush say too little to measure its next one by.
+export const getBrushWeight = (glyphId: string) => {
+  const { next, brushed } = useStrokeState.getState()
+  return !next.weight && brushed?.glyphId === glyphId
+    ? brushed.weight
+    : getNextWeight(glyphId)
+}
+
 export const buildNewStroke = (glyphId: string, line: StrokeNode[]): Stroke =>
   createStroke(line, getNextWeight(glyphId), useStrokeState.getState().next.cut)
 

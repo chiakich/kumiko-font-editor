@@ -25,6 +25,7 @@ import {
 import {
   measureGaps,
   measureThickness,
+  type Frame,
   type StrokeThickness,
 } from '@/lib/measure/measureInk'
 import { judgeThickness } from '@/lib/measure/usualThickness'
@@ -102,7 +103,7 @@ const createComponentReader = () => {
 const measurePoint = (
   ink: Ink,
   point: Point,
-  advance: number,
+  frame: Frame,
   isAbove: boolean,
   masterId: string | null | undefined
 ): Measurement | null => {
@@ -113,7 +114,7 @@ const measurePoint = (
       note: { ...describe(stroke, masterId), ...point, isAbove },
     }
   }
-  const { level, upright } = measureGaps(ink, point, advance)
+  const { level, upright } = measureGaps(ink, point, frame)
   const text = [
     level && `↔ ${round(level.size)}`,
     upright && `↕ ${round(upright.size)}`,
@@ -126,22 +127,42 @@ const measurePoint = (
     : null
 }
 
+// Where a line enters and leaves the character.
+const clipToFrame = (base: Point, way: Point, { advance, cell }: Frame) => {
+  let from = -Infinity
+  let to = Infinity
+  const clip = (start: number, step: number, low: number, high: number) => {
+    if (Math.abs(step) < 1e-6) return
+    const ends = [(low - start) / step, (high - start) / step]
+    from = Math.max(from, Math.min(...ends))
+    to = Math.min(to, Math.max(...ends))
+  }
+  clip(base.x, way.x, 0, advance)
+  if (cell) clip(base.y, way.y, cell.top - cell.height, cell.top)
+  return { from, to }
+}
+
 // Every piece of ink and of white on a line across the character.
 const measureLine = (
   ink: Ink,
   base: Point,
   way: Point,
-  advance: number
+  frame: Frame
 ): Measurement => {
-  const pieces = crossInk(ink, base, way)
-  const stops = pieces.flatMap(({ start, end }) => [start, end])
-  if (stops.length > 0 && Math.abs(way.x) > 1e-6) {
-    const edges = [0, advance].map((x) => move(base, way, (x - base.x) / way.x))
-    const [before, after] = way.x > 0 ? edges : edges.reverse()
-    const place = (point: Point) =>
-      (point.x - base.x) * way.x + (point.y - base.y) * way.y
-    if (place(before!) < place(stops[0]!)) stops.unshift(before!)
-    if (place(after!) > place(stops.at(-1)!)) stops.push(after!)
+  const stops = crossInk(ink, base, way).flatMap(({ start, end }) => [
+    start,
+    end,
+  ])
+  const { from, to } = clipToFrame(base, way, frame)
+  const placeOf = (point: Point) =>
+    (point.x - base.x) * way.x + (point.y - base.y) * way.y
+  if (stops.length > 0) {
+    if (Number.isFinite(from) && from < placeOf(stops[0]!)) {
+      stops.unshift(move(base, way, from))
+    }
+    if (Number.isFinite(to) && to > placeOf(stops.at(-1)!)) {
+      stops.push(move(base, way, to))
+    }
   }
   return {
     lines: stops.slice(1).map((end, index) => {
@@ -199,22 +220,15 @@ export const createMeasurementReader = (controller: SceneController) => {
       }
     }
 
+    const frame = { advance: shown.glyph.xAdvance, cell: shown.vertical }
     const { line, touched } = ruler
-    const across =
-      line && measureLine(ink, line, line.way, shown.glyph.xAdvance)
+    const across = line && measureLine(ink, line, line.way, frame)
     // The line is what the hand is on now.
     if (across && isDragging) return across
     const place =
       touched && touched.glyphId === shown.glyphId ? touched : pointer
     const under =
-      place &&
-      measurePoint(
-        ink,
-        place,
-        shown.glyph.xAdvance,
-        place === touched,
-        masterId
-      )
+      place && measurePoint(ink, place, frame, place === touched, masterId)
     return across || under
       ? {
           lines: [...(across?.lines ?? []), ...(under?.lines ?? [])],

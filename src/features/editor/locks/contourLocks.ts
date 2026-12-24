@@ -6,15 +6,11 @@ import { doPathsMatch } from '@/lib/masters/repairMasters'
 import { withWholeShapes } from '@/lib/pathBooleanOperations'
 import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
-import { useContourLocks, type LayerLocks } from '@/store/contourLocks'
-
-const readLoadKey = ({
-  projectId,
-  projectLoadCount,
-}: {
-  projectId: string | null
-  projectLoadCount: number
-}) => `${projectId}:${projectLoadCount}`
+import {
+  readLoadKey,
+  useContourLocks,
+  type LayerLocks,
+} from '@/store/contourLocks'
 
 const NO_IDS: ReadonlySet<string> = new Set()
 
