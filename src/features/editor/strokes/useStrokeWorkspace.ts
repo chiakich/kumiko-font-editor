@@ -12,6 +12,7 @@ import {
 import type { SceneController } from '@/features/editor/tools'
 import i18n from '@/i18n'
 import { selectWholePaths } from '@/features/editor/strokes/selectedStrokes'
+import { followActivePoint } from '@/features/editor/strokes/strokePoint'
 import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 
@@ -117,7 +118,9 @@ export const useStrokeWorkspace = (
     if (!glyphId) return
     return useStore.subscribe(({ fontData }, { fontData: old }) => {
       const [after, before] = [fontData?.glyphs[glyphId], old?.glyphs[glyphId]]
-      if (after && before && after !== before) tellOfLostStrokes(before, after)
+      if (!after || !before || after === before) return
+      followActivePoint(before, after)
+      tellOfLostStrokes(before, after)
     })
   }, [glyphId])
 }
