@@ -8,12 +8,14 @@ import {
   useStrokeState,
   type ActiveStrokePoint,
 } from '@/features/editor/strokes/strokeState'
-import { distance } from '@/lib/curves/bezier'
+import { addPointAt, makePointSmooth } from '@/lib/strokes/lineEdits'
 import {
   addLinePoint,
+  findMiddle,
   listPointIndices,
   listSegments,
-  toggleLineCorner,
+  measureLine,
+  type LinePlace,
 } from '@/lib/strokes/strokeLine'
 import { useStore } from '@/store'
 
@@ -47,11 +49,8 @@ export const toggleStrokeCorner = (
   { pathId, stroke }: SelectedStroke,
   index: number
 ) => {
-  const line = toggleLineCorner(stroke.line, index)
-  if (line === stroke.line) return
-  useStore
-    .getState()
-    .updateStrokes(glyphId, [{ pathId, stroke: { ...stroke, line } }])
+  const edit = makePointSmooth(index, !stroke.line[index]!.smooth)
+  useStore.getState().editStrokeLine(glyphId, pathId, edit)
 }
 
 // Handles that come or go, also by undo, move the point along in the line.
@@ -71,36 +70,44 @@ export const followActivePoint = (before: GlyphData, after: GlyphData) => {
   )
 }
 
-// The segment after the point, before the last one, or else the longest.
-const pickSegment = (line: StrokeNode[], index: number | null) => {
-  const segments = listSegments(line)
-  if (index !== null) {
-    const at = segments.findIndex(({ to }) => index < to)
-    return at < 0 ? segments.length - 1 : at
-  }
-  const lengths = segments.map(({ curve }) =>
-    distance(curve[0]!, curve.at(-1)!)
+// In the middle of the part after the point, before the last one, or else of
+// the longest. Null where all parts are too short.
+export const findRoom = (
+  line: StrokeNode[],
+  activePoint: ActiveStrokePoint | null
+) => {
+  const parts = listSegments(line).map(({ from, to }, segment) => {
+    const part = line.slice(from, to + 1)
+    const place = { segment, t: findMiddle(part).t }
+    return { to, place, length: measureLine(part) }
+  })
+  const longest = parts.reduce((best, part) =>
+    part.length > best.length + 1 ? part : best
   )
-  return lengths.indexOf(Math.max(...lengths))
+  // Points that the button adds one after the other spread over the line.
+  const chosen =
+    activePoint && !activePoint.isNew
+      ? (parts.find(({ to }) => activePoint.index < to) ?? parts.at(-1)!)
+      : longest
+  return (
+    [chosen, longest].find(({ place }) => addLinePoint(line, place))?.place ??
+    null
+  )
 }
 
 export const addStrokePoint = (
   glyphId: string,
   { pathId, stroke }: SelectedStroke,
-  index: number | null
+  place: Pick<LinePlace, 'segment' | 't'>,
+  isNew = false
 ) => {
-  const added = addLinePoint(stroke.line, {
-    segment: pickSegment(stroke.line, index),
-    t: 0.5,
-  })
-  useStore
-    .getState()
-    .updateStrokes(glyphId, [
-      { pathId, stroke: { ...stroke, line: added.line } },
-    ])
+  const added = addLinePoint(stroke.line, place)
+  if (!added) return
+  useStore.getState().editStrokeLine(glyphId, pathId, addPointAt(place))
   setActiveStrokePoint({
     pathId,
     index: added.index,
     count: added.line.length,
+    isNew,
   })
 }

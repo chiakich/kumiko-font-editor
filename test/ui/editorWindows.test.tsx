@@ -472,10 +472,14 @@ it('adds a point to a centre line with a button', async () => {
     [500, 300],
     [500, 0],
   ])
-  // The new one is active, so the next comes after it.
+  // The new one is active, but the next goes where there is most room.
   expect(useStrokeState.getState().activePoint).toMatchObject({ index: 1 })
   fireEvent.click(inDetails('加一個點')!)
-  expect(places()[2]).toEqual([400, 300])
+  expect(places().slice(2)).toEqual([
+    [500, 300],
+    [500, 150],
+    [500, 0],
+  ])
   act(() => useStore.temporal.getState().undo())
   expect(useStrokeState.getState().activePoint).toBeNull()
   // Nothing comes after the last one.
@@ -485,6 +489,10 @@ it('adds a point to a centre line with a button', async () => {
     [500, 150],
     [500, 0],
   ])
+  // After one that was clicked.
+  touch(0, 5)
+  fireEvent.click(inDetails('加一個點')!)
+  expect(places()[1]).toEqual([200, 300])
 })
 
 it('has the buttons of a point on top on a phone', async () => {
