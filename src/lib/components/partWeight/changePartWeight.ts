@@ -101,12 +101,12 @@ const place = (
       })),
     })),
   }
-  const detail = Math.sqrt(factor.x * factor.y)
   return moveSides(pressed, {
     shares,
     growth: { x: x.growth, y: y.growth },
     endGrowth: { x: x.endGrowth, y: y.endGrowth },
-    detailScale: { x: detail / x.scale, y: detail / y.scale },
+    factor,
+    pressed: { x: x.scale, y: y.scale },
     detailWeight,
     stemSize: Math.max(weight.x, weight.y),
   })

@@ -52,6 +52,7 @@ export const PartWeightSection = memo(function PartWeightSection() {
       }
       onSettle={part.settle}
       onCancel={part.cancel}
+      onRefuse={part.refuse}
       onStepHistory={stepHistory}
     />
   )

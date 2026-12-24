@@ -14,6 +14,8 @@ interface WeightFieldProps {
   // The value that is shown is final.
   onSettle: () => void
   onCancel: () => void
+  // For a number that no stroke can have.
+  onRefuse: () => void
   onStepHistory: (step: 'undo' | 'redo') => void
 }
 
@@ -30,6 +32,7 @@ export function WeightField({
   onShow,
   onSettle,
   onCancel,
+  onRefuse,
   onStepHistory,
 }: WeightFieldProps) {
   const { t } = useTranslation()
@@ -109,7 +112,9 @@ export function WeightField({
           }}
           onBlur={() => {
             setTyped(null)
-            onSettle()
+            // Told only now, as it can be the start of a longer number.
+            if (parse(typed ?? '') < MIN_WEIGHT) onRefuse()
+            else onSettle()
           }}
           onKeyDown={(event) => {
             const { key, shiftKey } = event

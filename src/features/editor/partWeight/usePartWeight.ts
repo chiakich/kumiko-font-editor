@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
+import { readEditedOutline } from '@/features/editor/compare/shownOutline'
 import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { useLayerSample } from '@/features/editor/partWeight/fontSample'
 import {
@@ -54,6 +55,20 @@ const readLayerNow = (glyphId: string) => {
   return glyph ? activeLayer(glyph) : null
 }
 
+const listComponentPaths = (glyph: GlyphData | null) => {
+  const state = useStore.getState()
+  if (!glyph || !state.fontData || !activeLayer(glyph)?.componentRefs.length) {
+    return []
+  }
+  const outline = readEditedOutline(state.fontData, glyph, state)
+  return outline?.shapes.slice(1).flat() ?? []
+}
+
+const pickKnown = ({ x, y, has }: PartWeight): WeightTarget => ({
+  ...(has.x ? { x } : {}),
+  ...(has.y ? { y } : {}),
+})
+
 const clearPreview = (preview: OutlinePreview | null | undefined) => {
   const state = useStore.getState()
   if (preview && state.outlinePreview === preview) state.setOutlinePreview(null)
@@ -79,7 +94,7 @@ export const usePartWeight = (
     [glyphId, layer, selectedNodeIds, lockedPathIds]
   )
   const measured = useMemo(() => now && measurePart(now), [now])
-  const sample = useLayerSample(layer, now !== null)
+  const sample = useLayerSample(glyphId, layer, now !== null)
 
   // As long as nothing else changed, the next weight starts from the outline
   // that the last one started from, so that going back gives the same points.
@@ -109,20 +124,22 @@ export const usePartWeight = (
 
   const offer = useMemo((): PartOffer | null => {
     if (!now || !weight || !sample) return null
-    const spacing = measureSpacing(now.paths)
+    const composed = listComponentPaths(glyph)
+    const spacing = measureSpacing([...now.paths, ...composed])
     const usual = spacing && findUsualWeight(others, spacing)
     if (usual && spread !== null) {
       const offered = offerWeight(weight, usual, 'font', spread)
       return offered && { ...offered, from: 'font' }
     }
     const chosen = new Set(listPart(now).map(({ id }) => id))
+    const unchosen = now.paths.filter(({ id }) => !chosen.has(id))
     const rest = measureWeight(
-      now.paths.filter(({ id, closed }) => closed && !chosen.has(id))
+      [...unchosen, ...composed].filter(({ closed }) => closed)
     )
     const offered =
       rest?.has.x && rest.has.y ? offerWeight(weight, rest, 'character') : null
     return offered && { ...offered, from: 'character' }
-  }, [now, others, sample, spread, weight])
+  }, [glyph, now, others, sample, spread, weight])
 
   const cancel = useStableCallback(() => {
     clearPreview(pending?.preview)
@@ -148,8 +165,9 @@ export const usePartWeight = (
   ): Pending | null => {
     const from = source && (source === now ? weight : measurePart(source))
     if (!source || !from) return null
-    // The other direction stays as it was last set.
-    const whole = { ...(isDoneHere ? done.target : {}), ...wanted }
+    // The other direction stays as it was last set, or as it was drawn.
+    const known = isDoneHere ? done.target : pickKnown(from)
+    const whole = { ...known, ...wanted }
     const { fontData } = useStore.getState()
     const { target, change } = findChange(source, from, whole, fontData)
     const { glyphId, layerId, paths } = source
@@ -191,6 +209,13 @@ export const usePartWeight = (
     })
   }
 
+  const refuse = useStableCallback(() => {
+    if (!source) return
+    clearPreview(pending?.preview)
+    const change = { changed: null, issue: 'tooThin' as const }
+    setPending({ source, target: {}, change, preview: null })
+  })
+
   // What is on the canvas now.
   const settle = useStableCallback(() => {
     if (active) apply(active)
@@ -221,8 +246,20 @@ export const usePartWeight = (
       show,
       settle,
       cancel,
+      refuse,
     }),
-    [cancel, hasFields, isPending, issue, key, settle, show, target, weight]
+    [
+      cancel,
+      hasFields,
+      isPending,
+      issue,
+      key,
+      refuse,
+      settle,
+      show,
+      target,
+      weight,
+    ]
   )
   return { fields, weight, offer, match }
 }

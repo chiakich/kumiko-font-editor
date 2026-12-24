@@ -1,10 +1,19 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { getActiveLayer, type GlyphLayerData } from '@/domain'
+import {
+  getActiveLayer,
+  type FontData,
+  type GlyphData,
+  type GlyphLayerData,
+} from '@/domain'
+import {
+  listDrawnGlyphs,
+  readComparedOutline,
+} from '@/features/editor/compare/shownOutline'
 import {
   keyOfMaster,
   listSample,
-  loadSampledGlyphs,
+  loadShownGlyphs,
 } from '@/features/editor/strokes/fontWeight'
 import {
   sampleWeight,
@@ -19,48 +28,97 @@ export interface GlyphSample extends WeightSample {
 
 interface FontSample {
   projectId: string | null
-  // Changes with a new master, and as a font that is just begun grows.
-  extent: string
+  // Null until it was measured for the first time.
   byMaster: Record<string, GlyphSample[]> | null
 }
 
-const NONE: FontSample = { projectId: null, extent: '', byMaster: null }
+const NONE: FontSample = { projectId: null, byMaster: null }
 
 export const useFontSample = create<FontSample>(() => NONE)
 
+interface Measured {
+  // The glyph and its components as they were then.
+  drawn: GlyphData[]
+  byMaster: Record<string, GlyphSample>
+}
+
+type SampledFont = Pick<FontData, 'glyphs' | 'axes' | 'sources'>
+
+let latest: { projectId: string; font: SampledFont } | null = null
+let measured = new Map<string, Measured>()
+
+const measureGlyph = (font: SampledFont, glyph: GlyphData | undefined) => {
+  const byMaster: Measured['byMaster'] = {}
+  if (!glyph) return byMaster
+  for (const masterId of [null, ...Object.keys(font.sources ?? {})]) {
+    // One that was not drawn in this master yet tells nothing about it.
+    if (!getActiveLayer(glyph, masterId)) continue
+    const outline = readComparedOutline(font, glyph, {
+      editLocation: font.sources?.[masterId ?? '']?.location ?? {},
+      activeMasterId: masterId,
+    })
+    const sample = outline && sampleWeight(outline.paths)
+    if (sample) {
+      byMaster[keyOfMaster(masterId)] = { ...sample, glyphId: glyph.id }
+    }
+  }
+  return byMaster
+}
+
+// Measures only characters that have changed since the last time.
 const loadFontSample = async (projectId: string) => {
   const { fontData } = useStore.getState()
   if (!fontData) return
-  const glyphIds = listSample(fontData)
-  const masterIds = [null, ...Object.keys(fontData.sources ?? {})]
-  const extent = [glyphIds.length, ...masterIds].join()
-  const known = useFontSample.getState()
-  const isCurrent = known.projectId === projectId
-  if (isCurrent && known.extent === extent) return
-  const byMasterNow = isCurrent ? known.byMaster : null
-  useFontSample.setState({ projectId, extent, byMaster: byMasterNow })
-  const isLatest = () => {
-    const state = useFontSample.getState()
-    return state.projectId === projectId && state.extent === extent
-  }
-  const byMaster: Record<string, GlyphSample[]> = {}
+  const { glyphs, axes, sources } = fontData
+  const before = latest?.projectId === projectId ? latest.font : null
+  const hasSameMasters = before?.sources === sources && before?.axes === axes
+  if (hasSameMasters && before?.glyphs === glyphs) return
+  if (!hasSameMasters) measured = new Map()
+  if (!before) useFontSample.setState({ projectId, byMaster: null })
+  const run = { projectId, font: { glyphs, axes, sources } }
+  latest = run
+  const drawnBy = new Map(
+    listSample(fontData).map((id) => [id, listDrawnGlyphs(glyphs, id)])
+  )
+  const changed = [...drawnBy].filter(([id, drawn]) => {
+    const known = measured.get(id)?.drawn
+    return (
+      known?.length !== drawn.length ||
+      drawn.some((glyph, index) => glyph !== known[index])
+    )
+  })
   try {
-    for (const glyph of await loadSampledGlyphs(projectId, glyphIds)) {
-      for (const masterId of masterIds) {
-        const layer = getActiveLayer(glyph, masterId)
-        const sample = layer && sampleWeight(layer.paths)
-        if (!sample) continue
-        const list = (byMaster[keyOfMaster(masterId)] ??= [])
-        list.push({ ...sample, glyphId: glyph.id })
-      }
+    const shown =
+      changed.length > 0
+        ? await loadShownGlyphs(
+            projectId,
+            glyphs,
+            changed.map(([id]) => id)
+          )
+        : {}
+    for (const [id, drawn] of changed) {
       // Dense characters take a few milliseconds each.
       await yieldToPage()
+      if (latest !== run) return
+      const byMaster = measureGlyph({ ...run.font, glyphs: shown }, shown[id])
+      measured.set(id, { drawn, byMaster })
     }
   } catch (error) {
-    if (isLatest()) useFontSample.setState(NONE)
+    if (latest === run) {
+      latest = null
+      useFontSample.setState(NONE)
+    }
     throw error
   }
-  if (isLatest()) useFontSample.setState({ byMaster })
+  if (latest !== run) return
+  const byMaster: Record<string, GlyphSample[]> = {}
+  for (const id of drawnBy.keys()) {
+    for (const [key, one] of Object.entries(measured.get(id)!.byMaster)) {
+      ;(byMaster[key] ??= []).push(one)
+    }
+  }
+  measured = new Map([...measured].filter(([id]) => drawnBy.has(id)))
+  useFontSample.setState({ byMaster })
 }
 
 const EMPTY: GlyphSample[] = []
@@ -68,6 +126,7 @@ const EMPTY: GlyphSample[] = []
 // How heavy finished characters of the master of a layer are. Null until they
 // have been measured.
 export const useLayerSample = (
+  glyphId: string | null,
   layer: GlyphLayerData | null,
   isNeeded: boolean
 ): GlyphSample[] | null => {
@@ -76,7 +135,7 @@ export const useLayerSample = (
 
   useEffect(() => {
     if (isNeeded && projectId) loadFontSample(projectId).catch(console.error)
-  }, [isNeeded, projectId])
+  }, [glyphId, isNeeded, projectId])
 
   if (!layer || sample.projectId !== projectId || !sample.byMaster) return null
   const { byMaster } = sample
