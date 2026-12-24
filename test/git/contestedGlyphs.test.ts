@@ -954,6 +954,46 @@ it('does not ask again about a moved glyph that was taken', async () => {
   expect(glyphs.C!.layers.Light).toBeDefined()
 })
 
+it.each(CHOICES)(
+  'decides glyphs together whose files differ since an earlier answer: %s',
+  async (choice) => {
+    const id = `earlier answer ${choice}`
+    const project = await setup(id, {})
+    await project.setWidth('C', 'Light', 331)
+    await project.setWidth('D', 'Light', 332)
+    const base = await project.commit(
+      {
+        ...inBoth('glyphs/C.glif', () => glif('X', 700)),
+        ...inBoth('glyphs/D.glif', () => glif('C', 800)),
+        ...listed({ A: 'A.glif', B: 'B.glif', X: 'C.glif', C: 'D.glif' }),
+      },
+      project.base
+    )
+    heads.set('owner/repo:main', base)
+    await chooseAll(project, id, 'keepLocal')
+    await project.send()
+    await project.setWidth('C', 'Bold', 333)
+    await pushUpstream(
+      project,
+      inBoth('glyphs/D.glif', () => glif('C', 900)),
+      base
+    )
+    const { conflictGroups } = await reportOf(project, id)
+    expect(conflictGroups).toHaveLength(1)
+    expect(conflictGroups[0]!.glyphNames).toEqual(
+      expect.arrayContaining(['C', 'D'])
+    )
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect(glyphs.C!.layers.Bold!.metrics.width).toBe(
+      choice === 'keepLocal' ? 333 : 900
+    )
+    // Kept by the earlier answer, and nothing about it is new.
+    expect(glyphs.D!.layers.Light!.metrics.width).toBe(332)
+    expect(glyphs.D!.layers.Bold).toBeDefined()
+  }
+)
+
 it('merges a background removed here with an outline edited upstream', async () => {
   const project = await setup('background gone', {})
   await setBackground(project, 'A', false)

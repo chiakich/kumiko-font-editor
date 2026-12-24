@@ -173,7 +173,7 @@ export const markContestedGlyphs = (
       remoteOid !== null &&
       remoteOid === baseOid &&
       !replacedNames.has(there!) &&
-      (here === undefined || !liveNames.has(there!))
+      (here === undefined || (!liveNames.has(there!) && !remoteNames.has(here)))
     if (localOid === remoteOid || isOnlyOurs) return false
     if (here !== undefined && isDropped(here)) return true
     if (substitute) return false
