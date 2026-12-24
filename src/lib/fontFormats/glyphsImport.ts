@@ -14,6 +14,10 @@ import {
   getGlyphsMasterId,
   type GlyphsDocument,
 } from '@/lib/fontFormats/glyphsDocument'
+import {
+  readGlyphsAscender,
+  readGlyphsVerticalMetrics,
+} from '@/lib/fontFormats/glyphsVerticalMetrics'
 import { readGlyphsKerning } from '@/lib/fontFormats/glyphsKerning'
 import { buildRawFeatureSnippetsFromGlyphsDocument } from '@/lib/fontFormats/glyphsFeatures'
 import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
@@ -1241,6 +1245,7 @@ export const buildFontDataFromGlyphsDocument = (
       color?: KumikoColor | null
       customData?: GlyphSourceData
       sourceData?: GlyphSourceData
+      verticalMetrics?: GlyphLayerData['verticalMetrics']
       content: ParsedLayerContent
     }>
     note: string | null
@@ -1257,6 +1262,13 @@ export const buildFontDataFromGlyphsDocument = (
   for (const id of masterIdSet) {
     contentByMaster.set(id, new Map())
   }
+
+  const ascenders = new Map<string | null, number | undefined>(
+    masterEntries.map(({ id, master }) => [
+      id,
+      readGlyphsAscender(master, (document as Raw).metrics),
+    ])
+  )
 
   const parsedGlyphs: ParsedGlyph[] = rawGlyphs.map((rawGlyph) => {
     const glyphName =
@@ -1308,6 +1320,7 @@ export const buildFontDataFromGlyphsDocument = (
         sourceData: glyphsSourceData(
           extractGlyphsSourceFields(rawLayer, GLYPHS_LAYER_CANONICAL_KEYS)
         ),
+        ...readGlyphsVerticalMetrics(rawLayer, ascenders.get(associated)),
         content,
       })
       if (isMaster) {
@@ -1390,6 +1403,9 @@ export const buildFontDataFromGlyphsDocument = (
         color: layer.color,
         customData: layer.customData,
         sourceData: layer.sourceData,
+        ...(layer.verticalMetrics && {
+          verticalMetrics: layer.verticalMetrics,
+        }),
       }
       layerOrder.push(layer.key)
     }

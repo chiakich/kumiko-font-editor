@@ -25,6 +25,10 @@ import {
   type GlyphsSourceDocument,
 } from '@/lib/fontFormats/glyphsMasters'
 import {
+  readGlyphsAscender,
+  writeGlyphsVerticalMetrics,
+} from '@/lib/fontFormats/glyphsVerticalMetrics'
+import {
   buildGlyphsKerning,
   makeGlyphsKerningGroupFields,
   type GlyphsKerningGroupFields,
@@ -494,6 +498,11 @@ export const applyLayerEdits = (
   targetLayer.associatedMasterId = layer.associatedMasterId ?? layer.id
   targetLayer.name = layer.name
   targetLayer.width = Math.round(layer.metrics.width)
+  writeGlyphsVerticalMetrics(
+    targetLayer,
+    layer,
+    context?.ascenders.get(layer.associatedMasterId ?? layer.id)
+  )
   if (targetLayer.color === undefined) {
     assignOptional(
       targetLayer,
@@ -719,6 +728,8 @@ export interface GlyphsRecordContext {
   // Where each master is on the axes.
   locations: ReadonlyMap<string, Record<string, number>>
   defaults: Record<string, number>
+  // As written in the file, by master.
+  ascenders: ReadonlyMap<string, number | undefined>
   // Of older projects: from the project's names to those of the file.
   renamedAxes: Record<string, string>
   place: Omit<GlyphsPlaceContext, 'masterLocation'>
@@ -729,12 +740,14 @@ export const makeGlyphsRecordContext = (
   projectMetadata: Record<string, unknown> | null,
   { formatVersion, source }: GlyphsDocumentOptions
 ): GlyphsRecordContext => {
-  const info = describeGlyphsAxes({
+  const input = {
     fontData,
     metadata: { ...source?.fields, ...projectMetadata },
     formatVersion,
     source,
-  })
+  }
+  const info = describeGlyphsAxes(input)
+  const { fields, masterIds } = buildGlyphsMasterFields(input)
   const { axisNames, isFromG2, defaults, renamed } = info
   return {
     groupFields: makeGlyphsKerningGroupFields(fontData, formatVersion),
@@ -746,6 +759,12 @@ export const makeGlyphsRecordContext = (
       ])
     ),
     defaults,
+    ascenders: new Map(
+      masterIds.map((id, index) => [
+        id,
+        readGlyphsAscender(fields.fontMaster?.[index], fields.metrics),
+      ])
+    ),
     place: { axisNames, formatVersion, isFromG2 },
   }
 }
