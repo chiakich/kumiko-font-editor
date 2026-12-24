@@ -17,13 +17,20 @@ const hasSelection = () => {
   return selectedNodeIds.length > 0 || selectedSegment !== null
 }
 
+// A double click on another contour selects nothing in between.
+const LEAVE_AFTER_MS = 300
+
 const useFollowSelection = () => {
   useEffect(() => {
     // A press clears the selection that its marquee makes anew.
     let isPressed = false
+    let leaving: ReturnType<typeof setTimeout> | undefined
     const follow = () => {
-      const has = hasSelection()
-      if (has || !isPressed) followSelection(has)
+      clearTimeout(leaving)
+      if (hasSelection()) followSelection(true)
+      else if (!isPressed) {
+        leaving = setTimeout(() => followSelection(false), LEAVE_AFTER_MS)
+      }
     }
     const press = () => {
       isPressed = true
@@ -33,7 +40,7 @@ const useFollowSelection = () => {
       // The canvas handles the release first.
       queueMicrotask(follow)
     }
-    follow()
+    followSelection(hasSelection())
     window.addEventListener('pointerdown', press, true)
     window.addEventListener('pointerup', release)
     window.addEventListener('pointercancel', release)
@@ -53,6 +60,7 @@ const useFollowSelection = () => {
       }
     })
     return () => {
+      clearTimeout(leaving)
       unsubscribe()
       window.removeEventListener('pointerdown', press, true)
       window.removeEventListener('pointerup', release)
