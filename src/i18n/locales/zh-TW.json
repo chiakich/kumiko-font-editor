@@ -877,7 +877,13 @@
       "keepDeleted": "維持刪除",
       "deleteToo": "跟著刪除",
       "showMore": "顯示更多",
-      "partialHint": "只有一邊改過的主板或背景，不論選哪一邊都會留下。",
+      "partialHint": "只有一邊改過的主板或背景，選哪一邊都會留下",
+      "mayBeCalled": "可能已經改名為「{{name}}」",
+      "breaksInterpolation": {
+        "keepLocal": "保留你的，各主板的輪廓會對不起來，無法內插",
+        "takeRemote": "採用別人的，各主板的輪廓會對不起來，無法內插",
+        "both": "不論選哪一邊，各主板的輪廓都會對不起來，無法內插"
+      },
       "here": {
         "changed": "你改了這個字",
         "changedMasters": "你改了 {{masters}}",
@@ -931,7 +937,7 @@
       "applyRemoteSuccessTitle": "已套用遠端更新",
       "applyRemoteSuccessDescription": "更新了 {{count}} 個檔案。",
       "applyRemotePartialTitle": "還有項目需要選擇",
-      "applyRemotePartialDescription": "你和別人又改到同一批字，那些字還沒有套用，請重新選擇。",
+      "applyRemotePartialDescription": "你和別人又改到相同的項目，那些項目還沒有套用，請重新選擇。",
       "applyRemoteFailedTitle": "套用遠端更新失敗",
       "applyRemoteFailedDescription": "目前無法套用遠端更新。"
     },

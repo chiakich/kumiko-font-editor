@@ -78,7 +78,8 @@ describe('the list of sync conflicts', () => {
     expect(row.getByText('你改了 Light')).toBeInTheDocument()
     expect(row.getByText('別人改了 Light、Bold')).toBeInTheDocument()
     expect(screen.queryByText(/\.glif/)).toBeNull()
-    expect(screen.getByText(/只有一邊改過/)).toBeInTheDocument()
+    expect(row.getByText(/只有一邊改過/)).toBeInTheDocument()
+    expect(within(rows[1]!).queryByText(/只有一邊改過/)).toBeNull()
 
     fireEvent.click(row.getByText('採用別人的'))
     expect(chosen.at(-1)).toEqual({
@@ -114,6 +115,25 @@ describe('the list of sync conflicts', () => {
     expect(deletedHere!.getByText('採用別人的')).toBeInTheDocument()
     expect(renamed!.getByText(/原本叫「A」/)).toBeInTheDocument()
     expect(renamed!.getByText(/改成「A2」/)).toBeInTheDocument()
+  })
+
+  it('adds what is known about the outcome', () => {
+    renderWithProviders(
+      <List
+        conflicts={[
+          conflict('D', { upstream: 'deleted', mayBeCalled: 'D2' }),
+          conflict('E', { breaksInterpolation: ['keepLocal'] }),
+          conflict('F', { breaksInterpolation: ['keepLocal', 'takeRemote'] }),
+        ]}
+      />
+    )
+    const [renamed, one, both] = screen
+      .getAllByRole('group')
+      .map((row) => within(row))
+    expect(renamed!.getByText(/已經改名為「D2」/)).toBeInTheDocument()
+    expect(renamed!.getByTitle('D')).toBeInTheDocument()
+    expect(one!.getByText(/保留你的.*無法內插/)).toBeInTheDocument()
+    expect(both!.getByText(/不論選哪一邊.*無法內插/)).toBeInTheDocument()
   })
 
   it('lists project files by what they are', () => {

@@ -74,8 +74,7 @@ const charForGlyph = (glyph: GlyphData | undefined) => {
   return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : null
 }
 
-// Upstream glyphs and deleted ones are not in the font, but CJK names say which
-// character they are.
+// CJK names tell the character of glyphs that are not in the font.
 export const glyphCharacter = (
   glyphName: string,
   glyphs: FontData['glyphs'] | undefined

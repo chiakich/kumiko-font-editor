@@ -71,7 +71,6 @@ import {
   type PulledFile,
 } from '@/lib/github/sync/pulledMasters'
 import { changeDraftsForProject, sameGitTarget } from '@/lib/git/collaboration'
-import { settleResolutions } from '@/lib/git/conflictGroups'
 import type { GlyphLayerData, KerningPair } from '@/domain'
 import {
   glyphDataToKumikoGlyphRecord,
@@ -211,6 +210,8 @@ const makeKerningLinker = (
   }
 }
 
+const fileNameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
 const REMOVABLE_FONT_FILES = new Set([
   'features.fea',
   'groups.plist',
@@ -329,6 +330,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   remoteUfos?: ParsedUfoFolder[]
   // Taking updates into a submitted draft leaves that draft the active one.
   keepActiveDraft?: boolean
+  listedUntilHeadMoves?: ReadonlySet<string>
   // By path, for files whose comments both sides may have changed.
   mergedComments?: ReadonlyMap<string, unknown[] | undefined>
   // Not sent as they are, though no entry says so.
@@ -343,7 +345,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   // Runs once everything has parsed, right before canonical records change.
   beforeWrite?: () => Promise<unknown>
 }): Promise<ApplyRemoteResult> => {
-  const resolutions = settleResolutions(input.report.entries, input.resolutions)
+  const resolutions = input.resolutions ?? {}
   const storedProject = await loadKumikoProjectRecord(input.projectId)
   if (!storedProject) {
     throw new Error('找不到專案資料，無法套用遠端更新')
@@ -826,11 +828,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
 
   // Backgrounds attach to their glyph, so the glyph itself has to land first.
   const glyphEntries = input.report.entries
-    .filter(
-      (entry) =>
-        entry.kind !== 'font' &&
-        (!entry.followsPath || resolutions[entry.followsPath] === 'takeRemote')
-    )
+    .filter((entry) => entry.kind !== 'font')
     .map((entry) => {
       const source = sourceForPath(entry.path)
       return {
@@ -904,6 +902,15 @@ export const applyKumikoRemoteSnapshot = async (input: {
         remainingConflicts += 1
       } else if (isConflict && resolution === 'keepLocal') {
         appliedCount += 1
+        if (entry.movedTo && entry.glyphName) {
+          takeRemoteBackground(source, entry.path)
+          const dir = entry.path.slice(
+            source.relativePath.length + 1,
+            entry.path.lastIndexOf('/')
+          )
+          const listing = nextBackgroundsByUfoId.get(source.ufoId)?.[dir]
+          if (listing) listing[entry.glyphName] = fileNameOf(entry.movedTo)
+        }
       } else if (isConflict || entry.status.startsWith('remote')) {
         takenBackgrounds.push({ entry, source })
         const applied = entry.remoteSha
@@ -947,6 +954,11 @@ export const applyKumikoRemoteSnapshot = async (input: {
         } else if (resolution === 'keepLocal' && entry.glyphName) {
           appliedCount += 1
           keepDrawing(entry, source)
+          const contents = nextContentsByUfoId.get(source.ufoId)
+          if (entry.movedTo && contents) {
+            contents[entry.glyphName] = fileNameOf(entry.movedTo)
+            await takeRemoteEntry(source, { ...entry, status: 'remoteAdded' })
+          }
         } else {
           remainingConflicts += 1
         }
@@ -1095,13 +1107,16 @@ export const applyKumikoRemoteSnapshot = async (input: {
       delete contents[glyphId]
     }
   }
-  // HEAD still has these then, and only the listing tells that they are gone.
-  if (remainingConflicts > 0 && deletedIds.size > 0) {
+  // Until HEAD has moved on, only the listing tells that these are gone.
+  const listedIds = [...deletedIds].filter(
+    (id) => remainingConflicts > 0 || input.listedUntilHeadMoves?.has(id)
+  )
+  if (listedIds.length > 0) {
     for (const { ufoId, contents: former } of ufoSources) {
       const contents = nextContentsByUfoId.get(ufoId)
       if (!contents) continue
       const usedFiles = new Set(Object.values(contents))
-      for (const glyphId of deletedIds) {
+      for (const glyphId of listedIds) {
         const fileName = former[glyphId]
         if (fileName && !usedFiles.has(fileName)) contents[glyphId] = fileName
       }

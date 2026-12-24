@@ -9,12 +9,7 @@ import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 
 type ConflictFile = Pick<
   EntitySyncEntry,
-  | 'path'
-  | 'status'
-  | 'renamedFrom'
-  | 'upstreamName'
-  | 'formerName'
-  | 'followsPath'
+  'path' | 'status' | 'renamedFrom' | 'upstreamName' | 'formerName'
 > & { glyphName: string | null }
 
 export const glyphNameOf = ({ entity }: Pick<EntitySyncEntry, 'entity'>) =>
@@ -31,8 +26,7 @@ interface ConflictGroup<T extends ConflictFile> {
   files: T[]
 }
 
-// All conflicting files of a glyph. Glyphs that swapped files are one group:
-// a file taken from one side brings the other glyph along.
+// Glyphs that swapped files are one group: a file brings its glyph along.
 const groupConflicts = <T extends ConflictFile>(
   files: readonly T[]
 ): ConflictGroup<T>[] => {
@@ -49,25 +43,23 @@ const groupConflicts = <T extends ConflictFile>(
     const [a, b] = [rootOf(left), rootOf(right)]
     if (a !== b) parents.set(a, b)
   }
-  const nameByPath = new Map(
-    files.map(({ path, glyphName }) => [path, glyphName])
-  )
   for (const file of files) {
     if (file.glyphName === null) continue
     join(file.glyphName, file.renamedFrom)
-    if (file.status === 'conflict') {
-      join(file.glyphName, file.upstreamName)
-      join(file.glyphName, file.formerName)
-    }
-    if (file.followsPath) {
-      join(file.glyphName, nameByPath.get(file.followsPath))
-    }
+    if (file.status !== 'conflict') continue
+    join(file.glyphName, file.upstreamName)
+    join(file.glyphName, file.formerName)
   }
   const groups = new Map<string, ConflictGroup<T>>()
   for (const file of files) {
     if (file.status !== 'conflict') continue
     const name = file.glyphName
-    const key = name === null ? `file:${file.path}` : `glyph:${rootOf(name)}`
+    // A glyph has one production name, so its masters cannot be told apart.
+    const isLib = file.path.endsWith('/lib.plist')
+    const key =
+      name === null
+        ? `file:${isLib ? 'lib.plist' : file.path}`
+        : `glyph:${rootOf(name)}`
     const group = groups.get(key) ?? { key, glyphNames: [], files: [] }
     groups.set(key, group)
     group.files.push(file)
@@ -78,8 +70,7 @@ const groupConflicts = <T extends ConflictFile>(
   return [...groups.values()]
 }
 
-// The files of a glyph only make sense together. Where the choices for them
-// differ or do not cover all of them, the glyph stays undecided.
+// A glyph stays undecided until all its files have the same choice.
 export const settleResolutions = (
   files: readonly ConflictFile[],
   resolutions: Record<string, SyncConflictResolution> = {}
@@ -115,18 +106,15 @@ export const describeConflicts = (input: {
     (left, right) => (left.key < right.key ? -1 : 1)
   )
   const conflicting = new Set(groups.flatMap(({ glyphNames }) => glyphNames))
-  const nameByPath = new Map(
-    input.entries.map((entry) => [entry.path, glyphNameOf(entry)])
-  )
-  const newNames = new Map<string, string>()
+  const upstreamNames = new Set<string>()
   const entriesByName = new Map<string, EntitySyncEntry[]>()
   for (const entry of input.entries) {
-    const formerName = entry.renamedFrom ?? entry.formerName
-    if (formerName) {
-      newNames.set(formerName, glyphNameOf(entry)!)
+    const name = glyphNameOf(entry)
+    if (name === null) continue
+    if (entry.remoteOid !== null && !entry.substitute) {
+      upstreamNames.add(entry.upstreamName ?? entry.renamedFrom ?? name)
     }
-    const name = nameByPath.get(entry.followsPath ?? entry.path) ?? null
-    if (name !== null && conflicting.has(name)) {
+    if (conflicting.has(name)) {
       entriesByName.set(name, [...(entriesByName.get(name) ?? []), entry])
     }
   }
@@ -147,11 +135,22 @@ export const describeConflicts = (input: {
       glyphNames.length === 0
         ? files
         : glyphNames.flatMap((name) => entriesByName.get(name) ?? [])
-    const formerName =
-      files.find(({ renamedFrom }) => renamedFrom)?.renamedFrom ??
-      files.find((file) => file.formerName)?.formerName ??
-      glyphNames.find((name) => newNames.has(name))
-    const upstreamName = files.find((file) => file.upstreamName)?.upstreamName
+    const newNames = new Map(
+      files.flatMap(({ glyphName, renamedFrom, formerName }) => {
+        const former = renamedFrom ?? formerName
+        return former && glyphName ? [[former, glyphName] as const] : []
+      })
+    )
+    const [formerName] = newNames.keys()
+    // Otherwise the file went to another glyph, and this one has a new file.
+    const isRenamedThere = (file: (typeof files)[number]) =>
+      file.upstreamName !== undefined &&
+      !upstreamNames.has(file.glyphName!) &&
+      !glyphNames.includes(file.upstreamName)
+    const upstreamName = files.find(isRenamedThere)?.upstreamName
+    const namesInFiles = files.flatMap((file) =>
+      file.upstreamName && !isRenamedThere(file) ? [file.upstreamName] : []
+    )
     const here = formerName
       ? 'renamed'
       : isGone(entries, 'localOid')
@@ -171,7 +170,11 @@ export const describeConflicts = (input: {
       key,
       paths: files.map(({ path }) => path),
       glyphNames: [
-        ...new Set(glyphNames.map((name) => newNames.get(name) ?? name)),
+        ...new Set(
+          [...glyphNames, ...namesInFiles].map(
+            (name) => newNames.get(name) ?? name
+          )
+        ),
       ],
       here,
       upstream,
@@ -196,9 +199,7 @@ export const describeConflicts = (input: {
       isPartial:
         here === 'changed' &&
         upstream === 'changed' &&
-        differing.some(
-          ({ status, followsPath }) => status !== 'conflict' && !followsPath
-        ),
+        differing.some(({ status }) => status !== 'conflict'),
     }
   })
 }

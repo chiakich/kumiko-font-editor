@@ -10,8 +10,7 @@ import { choiceForConflict } from '@/features/common/glyphInspector/utils/syncCo
 import type { SyncConflict, SyncConflictResolution } from '@/lib/github/sync'
 import { useStore } from '@/store'
 
-// A diverged CJK font can conflict in every glyph, and tens of thousands of
-// nodes at once freeze the tab.
+// Every glyph can conflict, and that many nodes at once freeze the tab.
 const CONFLICTS_PER_STEP = 50
 
 interface SyncConflictListProps {
@@ -47,6 +46,7 @@ function ConflictName({ name }: { name: string }) {
         color={character ? 'mutedForeground' : undefined}
         lineClamp={1}
         wordBreak="break-all"
+        title={name}
       >
         {name}
       </Text>
@@ -54,8 +54,9 @@ function ConflictName({ name }: { name: string }) {
   )
 }
 
-function ConflictFileName({ path }: { path: string }) {
+function ConflictFileName({ paths }: { paths: string[] }) {
   const { t } = useTranslation()
+  const path = paths[0]!
   const kind = fontFileKindFor(path.slice(path.lastIndexOf('/') + 1))
 
   return (
@@ -65,7 +66,7 @@ function ConflictFileName({ path }: { path: string }) {
       </Text>
       {kind ? (
         <Text fontSize="xs" color="mutedForeground" wordBreak="break-all">
-          {path}
+          {paths.join(t('glyphInspector.syncConflict.separator'))}
         </Text>
       ) : null}
     </Stack>
@@ -112,6 +113,12 @@ const useConflictSummary = (conflict: SyncConflict) => {
       masters.filter((item) => item.isChangedUpstream).map(({ name }) => name),
       conflict.upstreamName
     ),
+    conflict.mayBeCalled
+      ? t('glyphInspector.syncConflict.mayBeCalled', {
+          name: conflict.mayBeCalled,
+        })
+      : null,
+    conflict.isPartial ? t('glyphInspector.syncConflict.partialHint') : null,
   ].filter((line) => line !== null)
 }
 
@@ -129,6 +136,7 @@ function ConflictRow({
   const { t } = useTranslation()
   const summary = useConflictSummary(conflict)
   const isGlyph = conflict.glyphNames.length > 0
+  const breaking = conflict.breaksInterpolation ?? []
   const choices = [
     {
       value: 'keepLocal',
@@ -165,13 +173,20 @@ function ConflictRow({
             ))}
           </HStack>
         ) : (
-          <ConflictFileName path={conflict.paths[0]!} />
+          <ConflictFileName paths={conflict.paths} />
         )}
         {summary.map((line) => (
           <Text key={line} fontSize="xs" color="mutedForeground">
             {line}
           </Text>
         ))}
+        {breaking.length > 0 ? (
+          <Text fontSize="xs" color="warningText">
+            {t(
+              `glyphInspector.syncConflict.breaksInterpolation.${breaking.length > 1 ? 'both' : breaking[0]}`
+            )}
+          </Text>
+        ) : null}
       </Stack>
       <HStack gap={1.5} flex={{ base: '1 1 200px', md: '0 0 auto' }}>
         {choices.map(({ value, label }) => (
@@ -257,11 +272,6 @@ export function SyncConflictList({
             {t('glyphInspector.syncConflict.showMore')}
           </Button>
         </HStack>
-      ) : null}
-      {conflicts.some(({ isPartial }) => isPartial) ? (
-        <Text fontSize="xs" color="mutedForeground">
-          {t('glyphInspector.syncConflict.partialHint')}
-        </Text>
       ) : null}
     </Stack>
   )

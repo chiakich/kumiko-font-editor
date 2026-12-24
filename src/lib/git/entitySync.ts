@@ -19,9 +19,6 @@ export interface EntitySyncEntry {
   baseOid: string | null
   localOid: string | null
   remoteOid: string | null
-  // The conflict this path is the other half of, when upstream moved a glyph
-  // that was edited here. Whatever is chosen there applies here too.
-  followsPath?: string
   // Both sides changed it, but at most one of them more than the comments.
   keptDrawing?: 'ours' | 'theirs'
   // Set where the file holds a substitute of the glyph, not the glyph itself.
@@ -32,6 +29,8 @@ export interface EntitySyncEntry {
   upstreamName?: string
   // The name it had before it was renamed here, where upstream has it no more.
   formerName?: string
+  // The file upstream moved it to, to give this one to a new glyph.
+  movedTo?: string
   // A glyph that is gone here and that this file brings back from upstream.
   returningName?: string
 }

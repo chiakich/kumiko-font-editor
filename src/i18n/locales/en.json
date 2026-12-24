@@ -883,7 +883,13 @@
       "keepDeleted": "Keep it deleted",
       "deleteToo": "Delete mine too",
       "showMore": "Show more",
-      "partialHint": "Masters and backgrounds that only one side changed are kept either way.",
+      "partialHint": "Masters and backgrounds that only one side changed are kept either way",
+      "mayBeCalled": "It may now be called “{{name}}”",
+      "breaksInterpolation": {
+        "keepLocal": "If you keep yours, the outlines of the masters will not match and cannot interpolate",
+        "takeRemote": "If you take theirs, the outlines of the masters will not match and cannot interpolate",
+        "both": "Whichever you choose, the outlines of the masters will not match and cannot interpolate"
+      },
       "here": {
         "changed": "You changed this glyph",
         "changedMasters": "You changed {{masters}}",
@@ -937,7 +943,7 @@
       "applyRemoteSuccessTitle": "Remote updates applied",
       "applyRemoteSuccessDescription": "Updated {{count}} file(s).",
       "applyRemotePartialTitle": "Some items still need a choice",
-      "applyRemotePartialDescription": "You and someone else changed the same glyphs again. Those were not applied; choose again.",
+      "applyRemotePartialDescription": "You and someone else changed the same items again. Those were not applied; choose again.",
       "applyRemoteFailedTitle": "Couldn't apply remote updates",
       "applyRemoteFailedDescription": "Remote updates could not be applied."
     },

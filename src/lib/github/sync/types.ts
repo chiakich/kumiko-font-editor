@@ -25,8 +25,6 @@ export interface GlyphSyncEntry {
   status: GlyphSyncStatus
   baselineSha: string | null
   remoteSha: string | null
-  // See EntitySyncEntry.followsPath.
-  followsPath?: string
   // See EntitySyncEntry.keptDrawing.
   keptDrawing?: 'ours' | 'theirs'
   // See EntitySyncEntry.substitute.
@@ -36,6 +34,8 @@ export interface GlyphSyncEntry {
   // See EntitySyncEntry.upstreamName.
   upstreamName?: string
   formerName?: string
+  // See EntitySyncEntry.movedTo.
+  movedTo?: string
 }
 
 export type SyncConflictSide = 'changed' | 'renamed' | 'deleted'
@@ -58,6 +58,10 @@ export interface SyncConflict {
   }[]
   // Some files of the glyph changed on one side only, and are kept either way.
   isPartial: boolean
+  // A new glyph of theirs that looks just like the one they deleted.
+  mayBeCalled?: string
+  // Choices that leave masters whose outlines do not match.
+  breaksInterpolation?: SyncConflictResolution[]
 }
 
 export interface ProjectSyncReport {
