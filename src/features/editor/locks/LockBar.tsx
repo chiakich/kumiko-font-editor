@@ -2,6 +2,7 @@ import { Flex, Text } from '@chakra-ui/react'
 import { Lock } from 'iconoir-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import type { GlyphData } from '@/domain'
 import { BarButton } from '@/features/editor/canvas/workspace/components/BarButton'
 import {
@@ -51,7 +52,8 @@ export function LockNotice({ glyph }: { glyph: GlyphData }) {
       pl={3}
       pr={1}
       py={1}
-      borderRadius="lg"
+      borderRadius={BAR_RADIUS}
+      css={ROUND_CONTROLS}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="whiteAlpha.400"

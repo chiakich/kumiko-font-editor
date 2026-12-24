@@ -1,6 +1,7 @@
 import { Box, HStack, Text } from '@chakra-ui/react'
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip } from '@/components/ui/tooltip'
 import { activeLayer, type GlyphData } from '@/domain'
@@ -94,7 +95,8 @@ export function CanvasResizeOptions({
       rowGap={1}
       px={children ? 2 : 3}
       py={children ? 1 : 2}
-      borderRadius="lg"
+      borderRadius={BAR_RADIUS}
+      css={ROUND_CONTROLS}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"

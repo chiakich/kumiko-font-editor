@@ -10,7 +10,7 @@ import { useStore } from '@/store'
 
 const STATUS = {
   h: 8,
-  px: 2,
+  px: 2.5,
   gap: 1,
   fontSize: 'xs',
   fontWeight: 600,

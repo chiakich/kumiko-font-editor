@@ -40,7 +40,7 @@ export function DockSettingsButton({
   return (
     <IconButton
       size="sm"
-      boxSize={{ base: 11, lg: 7 }}
+      boxSize={{ base: 11, lg: 8 }}
       minW={0}
       variant="ghost"
       color="mutedForeground"

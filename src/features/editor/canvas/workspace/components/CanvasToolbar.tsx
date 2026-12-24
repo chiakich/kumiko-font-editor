@@ -2,6 +2,7 @@ import { Box, Flex, HStack, IconButton, Menu, Portal } from '@chakra-ui/react'
 import { MoreHoriz } from 'iconoir-react'
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import { HistoryButton } from '@/features/editor/canvas/workspace/components/HistoryButton'
 import { ToolButton } from '@/features/editor/canvas/workspace/components/ToolButton'
 import { TOOL_ICONS } from '@/features/editor/canvas/workspace/components/toolIcons'
@@ -76,7 +77,8 @@ export const CanvasToolbar = memo(function CanvasToolbar({
       gap={{ base: 0.5, lg: 2 }}
       px={{ base: 1, lg: 2 }}
       py={{ base: 1, lg: 2 }}
-      borderRadius="lg"
+      borderRadius={BAR_RADIUS}
+      css={ROUND_CONTROLS}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"

@@ -92,9 +92,10 @@ export function CanvasComments({
           top={{ base: '64px', lg: '76px' }}
           left="50%"
           transform="translateX(-50%)"
-          px={3}
-          py={1}
-          borderRadius="sm"
+          className="corner-round"
+          px={4}
+          py={1.5}
+          borderRadius="full"
           bg="rgba(8, 11, 13, 0.9)"
           color="white"
           fontSize="sm"

@@ -1,5 +1,6 @@
 import { Button, Flex, HStack } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import type { StrokeCut } from '@/domain'
 import {
   ABOVE_TOOLBAR,
@@ -73,7 +74,7 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
       position="absolute"
       left={TOOLBAR_CENTER}
       bottom={ABOVE_TOOLBAR}
-      css={TOUCH_BAR}
+      css={{ ...ROUND_CONTROLS, ...TOUCH_BAR }}
       transform="translateX(-50%)"
       w="max-content"
       maxW="calc(100% - 8px)"
@@ -84,7 +85,7 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
       rowGap={1}
       px={2}
       py={1}
-      borderRadius="lg"
+      borderRadius={BAR_RADIUS}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"

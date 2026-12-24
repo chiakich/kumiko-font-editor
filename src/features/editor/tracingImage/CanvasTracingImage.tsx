@@ -1,5 +1,6 @@
 import { Box, Button, Flex, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 import {
   ABOVE_TOOLBAR,
@@ -69,7 +70,7 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
           position="absolute"
           left={TOOLBAR_CENTER}
           bottom={ABOVE_TOOLBAR}
-          css={TOUCH_BAR}
+          css={{ ...ROUND_CONTROLS, ...TOUCH_BAR }}
           transform="translateX(-50%)"
           align="center"
           gap={3}
@@ -77,7 +78,7 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
           py={2}
           w="max-content"
           maxW="calc(100% - 16px)"
-          borderRadius="lg"
+          borderRadius={BAR_RADIUS}
           bg="rgba(8, 11, 13, 0.9)"
           border="1px solid"
           borderColor="rgba(247, 235, 64, 0.58)"

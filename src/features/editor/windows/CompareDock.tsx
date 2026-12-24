@@ -1,6 +1,6 @@
-import { Box, Flex, HStack, Text } from '@chakra-ui/react'
-import type { ReactNode } from 'react'
+import { Box, type BoxProps, Flex, HStack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import { CompareOptions } from '@/features/editor/compare/CompareOptions'
 import {
   closeComparison,
@@ -11,7 +11,8 @@ import type { Comparison } from '@/features/editor/compare/useComparison'
 import { ProofCard } from '@/features/editor/proof/ProofCard'
 import { proofOpened } from '@/features/editor/proof/proofOpened'
 import { TracingSwitch } from '@/features/editor/tracingImage/TracingSwitch'
-import { shareDockHeight } from '@/features/editor/windows/dockHeight'
+import { CornerCard } from '@/features/editor/windows/CornerCard'
+import { shareDockSize } from '@/features/editor/windows/dockSize'
 import { DockSwitch } from '@/features/editor/windows/DockSwitch'
 import { EDGE, WINDOW_TOP } from '@/features/editor/windows/freeArea'
 import { ReferenceFontSwitch } from '@/features/editor/windows/ReferenceFontSwitch'
@@ -24,7 +25,7 @@ import {
 
 const PARTS_ROOM = 200
 
-function OptionCard({ children }: { children: ReactNode }) {
+function OptionCard({ children, ...props }: BoxProps) {
   return (
     <Box
       flexShrink={0}
@@ -38,6 +39,7 @@ function OptionCard({ children }: { children: ReactNode }) {
       borderColor="controlBorder"
       borderRadius="lg"
       boxShadow="med"
+      {...props}
     >
       {children}
     </Box>
@@ -108,7 +110,7 @@ export function CompareDock({
 
   return (
     <Flex
-      ref={shareDockHeight}
+      ref={shareDockSize}
       position="absolute"
       left={`${EDGE}px`}
       bottom={`${EDGE}px`}
@@ -134,7 +136,15 @@ export function CompareDock({
         hidden={!isComparing && !isProofOpen}
       >
         {isComparing && editedGlyphId ? (
-          <OptionCard>
+          <OptionCard
+            w="fit-content"
+            maxW="340px"
+            pl={4}
+            pr={1.5}
+            py={1.5}
+            borderRadius={BAR_RADIUS}
+            css={ROUND_CONTROLS}
+          >
             <CompareOptions
               editedGlyphId={editedGlyphId}
               comparison={comparison}
@@ -147,26 +157,17 @@ export function CompareDock({
           </OptionCard>
         ) : null}
       </Flex>
-      <HStack
+      <CornerCard
         role="group"
         aria-label={label}
+        position="static"
         alignSelf="flex-start"
         flexShrink={0}
-        gap={0.5}
-        h="46px"
-        pl={1}
-        pr={1}
-        bg="card"
-        color="foreground"
-        border="1px solid"
-        borderColor="controlBorder"
-        borderRadius="lg"
-        boxShadow="med"
       >
         <Text
           fontSize="xs"
           color="mutedForeground"
-          ml={2}
+          ml={2.5}
           mr={1}
           display="none"
           css={{ '@media (min-width: 1400px)': { display: 'block' } }}
@@ -175,7 +176,7 @@ export function CompareDock({
           {label}
         </Text>
         <Switches glyphId={editedGlyphId} />
-      </HStack>
+      </CornerCard>
     </Flex>
   )
 }

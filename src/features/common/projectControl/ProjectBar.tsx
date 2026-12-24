@@ -25,6 +25,7 @@ import {
 import { useId, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@/components/ui/tooltip'
+import { CAPSULE } from '@/features/common/capsule'
 import { useAssistantStore } from '@/features/common/assistant/assistantConnection'
 import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
 import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
@@ -136,17 +137,7 @@ export function ProjectBar({
         minW={0}
         maxW="100%"
         alignSelf="flex-end"
-        {...(isCompact
-          ? {}
-          : {
-              px: 1,
-              h: 11,
-              bg: 'card',
-              border: '1px solid',
-              borderColor: 'controlBorder',
-              borderRadius: 'lg',
-              boxShadow: 'med',
-            })}
+        {...(isCompact ? {} : CAPSULE)}
       >
         {isCompact ? null : (
           <>

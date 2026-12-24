@@ -2,6 +2,7 @@ import { Box, Button, Flex, HStack, Text } from '@chakra-ui/react'
 import { NavArrowDown, NavArrowUp } from 'iconoir-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import type { GlyphData, StrokeCut } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import {
@@ -267,7 +268,7 @@ export function StrokeOptions({
       position="absolute"
       left={TOOLBAR_CENTER}
       bottom={ABOVE_TOOLBAR}
-      css={TOUCH_BAR}
+      css={{ ...ROUND_CONTROLS, ...TOUCH_BAR }}
       transform="translateX(-50%)"
       w="max-content"
       maxW="calc(100% - 8px)"
@@ -276,7 +277,7 @@ export function StrokeOptions({
       gap={1.5}
       px={2}
       py={1}
-      borderRadius="lg"
+      borderRadius={BAR_RADIUS}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"
@@ -285,7 +286,7 @@ export function StrokeOptions({
       aria-label={t('editor.strokeOptions')}
     >
       {isDrawingTool && !hasDrawn ? (
-        <Text color="whiteAlpha.900" fontSize="xs" textAlign="center">
+        <Text color="whiteAlpha.900" fontSize="xs" textAlign="center" px={4}>
           <Box as="span" css={{ '@media (pointer: coarse)': HIDDEN }}>
             {t('editor.strokeFirst')}
           </Box>
