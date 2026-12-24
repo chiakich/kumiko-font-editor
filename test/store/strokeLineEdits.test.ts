@@ -26,6 +26,7 @@ import {
   moveLinePoint,
 } from '@/lib/strokes/strokeLine'
 import { useStore } from '@/store'
+import { readLoadKey, useContourLocks } from '@/store/contourLocks'
 import { listRevertible } from '@/store/masterEdits'
 
 // A star is a point of the line, an s a smooth one.
@@ -70,9 +71,21 @@ const layersOf = () => glyph().layerOrder!.map((id) => glyph().layers![id]!)
 const pathsNow = () => layersOf().map(({ paths }) => paths[0]!)
 const linesNow = () => pathsNow().map((path) => readStroke(path)!.line)
 const kindsOf = (line: StrokeNode[]) => line.map(({ kind }) => kind)
+// New nodes have a new id each time.
+const shapeOf = ({ nodes, stroke }: PathData) => [
+  nodes.map(({ x, y, kind }) => [x, y, kind]),
+  stroke,
+]
 const isAlike = () =>
   checkGlyphInterpolationCompatibility(layersOf()).issues.length === 0
 const edit = (change: LineEdit) => store().editStrokeLine('A', ID, change)
+
+// The editor locks it in masters that are alike too, but they may not have been.
+const lockIn = (masterId: string, ids: string[]) =>
+  useContourLocks.setState({
+    loadKey: readLoadKey(store()),
+    glyphs: { A: { layers: { [masterId]: ids } } },
+  } as never)
 
 // One stroke in each master.
 const load = (paths: PathData[], kind: 'cubic' | 'quadratic' = 'cubic') => {
@@ -257,6 +270,14 @@ it('leaves a locked stroke alone, here and in other masters', () => {
   edit(removePointAt(3))
   expect(pathsNow()).toEqual(before)
   expect(steps()).toBe(0)
+
+  load([draw(lineOf(S), 40), draw(lineOf(S), 110)])
+  const [, bold] = pathsNow()
+  lockIn('m1', [ID])
+  edit(removePointAt(3))
+  expect(linesNow()[0]).toHaveLength(4)
+  expect(pathsNow()[1]).toBe(bold)
+  expect(store().masterEdit).toMatchObject({ layers: [], missedIds: ['m1'] })
 })
 
 it('stays in step where only one master has a corner', () => {
@@ -325,95 +346,124 @@ it('puts no point where there is no room', () => {
   expect(findRoom(lineOf('*0,0 *15,0'), null)).toBeNull()
 })
 
-it('keeps masters alike through any order of edits', () => {
-  let seed = 11
-  const random = () => {
-    seed = (seed * 48271) % 2147483647
-    return seed / 2147483647
-  }
-  const pick = <T>(all: readonly T[]) => all[Math.floor(random() * all.length)]!
-  const shift = (size: number) => (random() - 0.5) * 2 * size
-  const shapes = [
-    S,
-    BEND,
-    '*100,400 *900,400',
-    '*650,800 640,450 480,200 *150,50',
-    '*300,750 380,480 600,160 *900,60',
-    '*600,800 s600,400 600,250 500,100 *350,0',
-  ]
-  const done = { add: 0, remove: 0, straighten: 0, smooth: 0 }
-  for (let round = 0; round < 25; round += 1) {
-    const kind = pick(['cubic', 'quadratic'] as const)
-    const ends = { cut: pick(['square', 'level'] as const) }
-    const line = lineOf(pick(shapes))
-    load(
-      [40, 90, 65].slice(0, pick([2, 3])).map((weight, index) => {
-        const moved = listPointIndices(line).reduce(
-          (all, at) =>
-            index === 0
-              ? all
-              : moveLinePoint(all, at, {
-                  x: all[at]!.x + shift(8),
-                  y: all[at]!.y + shift(8),
-                }),
-          line
-        )
-        return draw(moved, weight, ends, kind)
-      }),
-      kind
-    )
-    expect(isAlike()).toBe(true)
-    for (let step = 0; step < 5; step += 1) {
-      const before = pathsNow()
-      const past = steps()
-      const [own] = linesNow()
-      const points = listPointIndices(own!)
-      const handles = own!.flatMap(({ kind: type }, index) =>
-        type === 'offcurve' ? [index] : []
+const done = { add: 0, remove: 0, straighten: 0, smooth: 0, locked: 0 }
+it.each([11, 12, 13, 14, 15, 16])(
+  'keeps masters alike through any order of edits (%s)',
+  (start) => {
+    let seed = start * 7919
+    const random = () => {
+      seed = (seed * 48271) % 2147483647
+      return seed / 2147483647
+    }
+    const pick = <T>(all: readonly T[]) =>
+      all[Math.floor(random() * all.length)]!
+    const shift = (size: number) => (random() - 0.5) * 2 * size
+    const shapes = [
+      S,
+      BEND,
+      '*100,400 *900,400',
+      '*650,800 640,450 480,200 *150,50',
+      '*300,750 380,480 600,160 *900,60',
+      '*600,800 s600,400 600,250 500,100 *350,0',
+    ]
+    for (let round = 0; round < 5; round += 1) {
+      const kind = pick(['cubic', 'quadratic'] as const)
+      const ends = { cut: pick(['square', 'level'] as const) }
+      const line = lineOf(pick(shapes))
+      load(
+        [40, 90, 65].slice(0, pick([2, 3])).map((weight, index) => {
+          const moved = listPointIndices(line).reduce(
+            (all, at) =>
+              index === 0
+                ? all
+                : moveLinePoint(all, at, {
+                    x: all[at]!.x + shift(8),
+                    y: all[at]!.y + shift(8),
+                  }),
+            line
+          )
+          return draw(moved, weight, ends, kind)
+        }),
+        kind
       )
-      const inner = points.slice(1, -1)
-      const [name, change] = pick(
-        [
-          ['add', addPointAt({ segment: 0, t: 0.2 + random() * 0.6 })] as const,
-          ['add', addPointAt({ segment: points.length - 2, t: 0.5 })] as const,
-          points.length > 2 &&
-            (['remove', removePointAt(pick(points))] as const),
-          handles.length > 0 &&
-            (['straighten', removePointAt(pick(handles))] as const),
-          inner.length > 0 &&
-            (['smooth', makePointSmooth(pick(inner), random() < 0.7)] as const),
-        ].filter((item) => item !== false)
-      )
-      edit(change)
-      if (pathsNow()[0] === before[0]) {
-        expect(pathsNow()).toEqual(before)
-        continue
-      }
-      done[name] += 1
-      const label = `${round} ${step} ${name}`
-      expect(isAlike(), label).toBe(true)
-      expect(steps(), label).toBe(past + 1)
-      for (const path of pathsNow()) {
-        expect(
-          path.nodes.every(({ x, y }) => Number.isFinite(x + y)),
-          label
-        ).toBe(true)
-        expect(kindsOf(readStroke(path)!.line), label).toEqual(
-          kindsOf(linesNow()[0]!)
+      expect(isAlike()).toBe(true)
+      for (let step = 0; step < 5; step += 1) {
+        const before = pathsNow()
+        const past = steps()
+        const [own] = linesNow()
+        const points = listPointIndices(own!)
+        const handles = own!.flatMap(({ kind: type }, index) =>
+          type === 'offcurve' ? [index] : []
         )
+        const inner = points.slice(1, -1)
+        const [name, change] = pick(
+          [
+            [
+              'add',
+              addPointAt({ segment: 0, t: 0.2 + random() * 0.6 }),
+            ] as const,
+            [
+              'add',
+              addPointAt({ segment: points.length - 2, t: 0.5 }),
+            ] as const,
+            points.length > 2 &&
+              (['remove', removePointAt(pick(points))] as const),
+            handles.length > 0 &&
+              (['straighten', removePointAt(pick(handles))] as const),
+            inner.length > 0 &&
+              ([
+                'smooth',
+                makePointSmooth(pick(inner), random() < 0.7),
+              ] as const),
+          ].filter((item) => item !== false)
+        )
+        edit(change)
+        if (pathsNow()[0] === before[0]) {
+          expect(pathsNow()).toEqual(before)
+          continue
+        }
+        done[name] += 1
+        const label = `${round} ${step} ${name}`
+        expect(isAlike(), label).toBe(true)
+        expect(steps(), label).toBe(past + 1)
+        for (const path of pathsNow()) {
+          expect(
+            path.nodes.every(({ x, y }) => Number.isFinite(x + y)),
+            label
+          ).toBe(true)
+          expect(kindsOf(readStroke(path)!.line), label).toEqual(
+            kindsOf(linesNow()[0]!)
+          )
+        }
+        if (name === 'add') {
+          expect(
+            pathsNow().map(({ nodes }) => nodes),
+            label
+          ).toEqual(before.map(({ nodes }) => nodes))
+        }
+        const after = pathsNow()
+        undo()
+        expect(pathsNow(), label).toEqual(before)
+        useStore.temporal.getState().redo()
+        expect(pathsNow(), label).toEqual(after)
+        if (random() < 0.3) {
+          const last = after.length - 1
+          undo()
+          lockIn(`m${last}`, [ID])
+          edit(change)
+          expect(pathsNow()[last], label).toEqual(before[last])
+          expect(pathsNow()[0], label).not.toEqual(before[0])
+          undo()
+          lockIn(`m${last}`, [])
+          edit(change)
+          expect(pathsNow().map(shapeOf), label).toEqual(after.map(shapeOf))
+          done.locked += 1
+        }
       }
-      if (name === 'add') {
-        expect(
-          pathsNow().map(({ nodes }) => nodes),
-          label
-        ).toEqual(before.map(({ nodes }) => nodes))
-      }
-      const after = pathsNow()
-      undo()
-      expect(pathsNow(), label).toEqual(before)
-      useStore.temporal.getState().redo()
-      expect(pathsNow(), label).toEqual(after)
     }
   }
-  expect(Math.min(...Object.values(done))).toBeGreaterThan(8)
+)
+
+it('has tried each kind of edit', () => {
+  expect(Math.min(...Object.values(done))).toBeGreaterThan(5)
 })
