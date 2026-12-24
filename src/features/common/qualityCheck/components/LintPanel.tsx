@@ -9,6 +9,9 @@ import type {
   QualityIssueSeverity,
 } from '@/lib/qualityCheck/qualityLint'
 
+// The most severe first, for groups and for what is in them.
+const severities: QualityIssueSeverity[] = ['blocking', 'warning', 'info']
+
 const severityMeta: Record<
   QualityIssueSeverity,
   { label: string; colorScheme: string }
@@ -41,10 +44,13 @@ export function LintPanel({
   const { t } = useTranslation()
   const [shownCount, setShownCount] = useState(ISSUES_PER_STEP)
   const groupedIssues = new Map<string, QualityIssue[]>()
-  for (const issue of issues) {
-    const group = groupedIssues.get(issue.group)
-    if (group) group.push(issue)
-    else groupedIssues.set(issue.group, [issue])
+  for (const severity of severities) {
+    for (const issue of issues) {
+      if (issue.severity !== severity) continue
+      const group = groupedIssues.get(issue.group)
+      if (group) group.push(issue)
+      else groupedIssues.set(issue.group, [issue])
+    }
   }
 
   if (glyphCount === 0 && unreadCount === 0) {
