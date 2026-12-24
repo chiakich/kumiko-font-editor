@@ -760,19 +760,19 @@ export const applyGitRemoteChanges = async (input: {
     1
   )
 
-  // A glyph kept here differs from HEAD now, even if it was not edited.
+  // A glyph kept here can differ from HEAD now, even if it was not edited.
+  const keptNames = entries.flatMap(({ glyphName, path, status }) =>
+    glyphName && status === 'conflict' && resolutions[path] === 'keepLocal'
+      ? [glyphName]
+      : []
+  )
+  await updateKumikoGlyphSyncDirtyState(
+    [...new Set(keptNames)].map((glyphId) =>
+      makeKumikoGlyphKey(projectId, glyphId)
+    ),
+    1
+  )
   if (comparison.mergeBaseSha === comparison.head.sha) {
-    const keptNames = entries.flatMap(({ glyphName, path, status }) =>
-      glyphName && status === 'conflict' && resolutions[path] === 'keepLocal'
-        ? [glyphName]
-        : []
-    )
-    await updateKumikoGlyphSyncDirtyState(
-      [...new Set(keptNames)].map((glyphId) =>
-        makeKumikoGlyphKey(projectId, glyphId)
-      ),
-      1
-    )
     await flagSettledNames(projectId, entries, settledNames)
   }
 
@@ -848,7 +848,6 @@ const flagSettledNames = async (
       const holder = nameByFile.get(fileName)
       const moved = holder && files.find((file) => file.name === holder)
       if (holder && (!moved || nameByFile.has(moved.fileName))) continue
-      if (moved) contents[holder] = moved.fileName
       // Only the listing tells the next send that the file is not wanted.
       contents[name] ??= fileName
     }

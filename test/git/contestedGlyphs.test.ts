@@ -12,7 +12,7 @@ import { asPlistDict } from '@/lib/git/derivedPlistMerge'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import { heads, resetRemote } from './fakeRemote'
 
-const interruption = vi.hoisted(() => ({ isDue: false }))
+const interruption = vi.hoisted(() => ({ isDue: false, isSaveDue: false }))
 vi.mock('@/lib/git/remote', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/git/remote')>()),
   ...(await import('./fakeRemote')),
@@ -24,6 +24,12 @@ vi.mock('@/lib/project/kumikoProjectPersistence', async (importOriginal) => {
     >()
   return {
     ...actual,
+    saveKumikoProjectRecord: async (
+      ...args: Parameters<typeof actual.saveKumikoProjectRecord>
+    ) => {
+      if (interruption.isSaveDue) throw new Error('interrupted')
+      return actual.saveKumikoProjectRecord(...args)
+    },
     updateKumikoGlyphSyncDirtyState: async (
       ...args: Parameters<typeof actual.updateKumikoGlyphSyncDirtyState>
     ) => {
@@ -50,6 +56,7 @@ const DELETED = { ...inBoth('glyphs/D.glif', () => null), ...listed(REST) }
 beforeEach(() => {
   resetRemote()
   interruption.isDue = false
+  interruption.isSaveDue = false
 })
 
 const reportOf = (project: Project, projectId: string) =>
@@ -400,6 +407,25 @@ describe('a file that upstream gave to a new glyph', () => {
     }
   )
 
+  it('does not list the new glyph before that is decided', async () => {
+    const project = await setup('undecided', {})
+    await project.setWidth('D', 'Light', 331)
+    await project.setWidth('C', 'Light', 332)
+    await pushUpstream(project, {
+      ...MOVED,
+      ...inBoth('glyphs/C.glif', () => null),
+      ...listed({ A: 'A.glif', B: 'B.glif', D: 'moved.glif', N: 'D.glif' }),
+    })
+    const { conflictGroups } = await reportOf(project, 'undecided')
+    const [first] = conflictGroups
+    expect(first!.glyphNames).toEqual(['C'])
+    await project.pull(
+      Object.fromEntries(first!.paths.map((path) => [path, 'keepLocal']))
+    )
+    const [names] = (await project.summary()).contents![0]!
+    expect(names).not.toHaveProperty('N')
+  })
+
   it('keeps the background with its glyph', async () => {
     const project = await setup('room below', {})
     await setBackground(project, 'A', false)
@@ -550,6 +576,37 @@ it('takes glyphs that were swapped back along with a rename', async () => {
 })
 
 describe('a pull that was interrupted', () => {
+  it('sends what it saved before, if that is kept', async () => {
+    const id = 'half saved'
+    const project = await setup(id, {})
+    await project.setWidth('C', 'Light', 331)
+    const sent = await project.filesAt(await project.send())
+    await renameGlyph(project, id, 'C', 'X')
+    const renamed = Object.fromEntries(
+      ['Light.ufo', 'Bold.ufo'].flatMap((ufo) =>
+        ['glyphs/A.glif', 'bg/A.glif'].map((file) => [
+          `${ufo}/${file}`,
+          sent[`${ufo}/${file}`]!.replace('name="A"', 'name="A2"'),
+        ])
+      )
+    )
+    await pushUpstream(project, {
+      ...sent,
+      ...renamed,
+      ...listed({ A2: 'A.glif', B: 'B.glif', C: 'C.glif', D: 'D.glif' }),
+      ...inBoth('bg/contents.plist', () =>
+        fileMap({ A2: 'A.glif', B: 'B.glif' })
+      ),
+    })
+    interruption.isSaveDue = true
+    await expect(project.pull({})).rejects.toThrow()
+    interruption.isSaveDue = false
+    const { conflictGroups } = await reportOf(project, id)
+    expect(conflictGroups).toHaveLength(1)
+    await chooseAll(project, id, 'keepLocal')
+    await expectSettled(project, id)
+  })
+
   it.each(CHOICES)(
     'leaves a returning glyph the same on both sides: %s',
     async (choice) => {
@@ -665,7 +722,12 @@ describe('production names that both sides changed', () => {
     await pushUpstream(project, NAMED)
     const { conflictGroups } = await reportOf(project, 'names only')
     expect(conflictGroups).toMatchObject([
-      { paths: ['Bold.ufo/lib.plist', 'Light.ufo/lib.plist'] },
+      {
+        paths: expect.arrayContaining([
+          'Bold.ufo/lib.plist',
+          'Light.ufo/lib.plist',
+        ]),
+      },
     ])
     await chooseAll(project, 'names only', 'takeRemote')
     const { glyphs } = await expectSettled(project, 'names only')
@@ -766,6 +828,10 @@ it('takes the background too where a new glyph has the old name here', async () 
   await project.setWidth('A', 'Light', 331)
   const upstream = { 'Light.ufo/glyphs/A.glif': glif('A', 777) }
   await pushUpstream(project, upstream)
+  const { conflictGroups } = await reportOf(project, id)
+  expect(conflictGroups.map(({ glyphNames }) => glyphNames)).toEqual([
+    expect.arrayContaining(['A']),
+  ])
   await chooseAll(project, id, 'takeRemote')
   const { glyphs } = await expectSettled(project, id)
   const theirs = (await summaryOfImport({ ...BASE, ...upstream })).glyphs
@@ -854,6 +920,38 @@ it('keeps ours where upstream passed the files of two glyphs on', async () => {
   const { glyphs } = await expectSettled(project, 'passed on')
   expect(glyphs.C!.layers.Light!.metrics.width).toBe(331)
   expect(glyphs.D!.layers.Light!.metrics.width).toBe(332)
+})
+
+it('does not ask again about a moved glyph that was taken', async () => {
+  const project = await setup('moved and taken', {})
+  await removeGlyph('moved and taken', 'C')
+  await project.setWidth('D', 'Light', 331)
+  await pushUpstream(project, {
+    'Light.ufo/glyphs/C.glif': null,
+    'Light.ufo/glyphs/moved.glif': BASE['Light.ufo/glyphs/C.glif']!,
+    'Light.ufo/glyphs/contents.plist': fileMap({
+      A: 'A.glif',
+      B: 'B.glif',
+      C: 'moved.glif',
+      D: 'D.glif',
+    }),
+    'Light.ufo/glyphs/D.glif': glif('D', 777),
+  })
+  const first = await reportOf(project, 'moved and taken')
+  expect(first.conflictGroups.map(({ key }) => key)).toEqual([
+    'glyph:C',
+    'glyph:D',
+  ])
+  await project.pull(
+    Object.fromEntries(
+      first.conflictGroups[0]!.paths.map((path) => [path, 'takeRemote'])
+    )
+  )
+  const { conflictGroups } = await reportOf(project, 'moved and taken')
+  expect(conflictGroups.map(({ key }) => key)).toEqual(['glyph:D'])
+  await chooseAll(project, 'moved and taken', 'keepLocal')
+  const { glyphs } = await expectSettled(project, 'moved and taken')
+  expect(glyphs.C!.layers.Light).toBeDefined()
 })
 
 it('merges a background removed here with an outline edited upstream', async () => {

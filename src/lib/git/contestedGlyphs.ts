@@ -81,11 +81,13 @@ export const markContestedGlyphs = (
   const replacedNames = new Set(
     glyphEntries.flatMap(({ path, localOid, substitute }) => {
       const name = base.nameByPath.get(path)
-      const own = entryHere.get(`${dirOf(path)}${name}`)
+      const key = `${dirOf(path)}${name}`
+      const own = entryHere.get(key)
       return name !== undefined &&
         localOid === null &&
         own &&
         own.localOid !== null &&
+        own !== entryThere.get(key) &&
         !substitute
         ? [name]
         : []

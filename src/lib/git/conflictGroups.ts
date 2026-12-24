@@ -1,4 +1,5 @@
 import { findMasterOfUfo } from '@/font/fontGuidelines'
+import { listLiveNames } from '@/lib/git/contestedGlyphs'
 import type { EntitySyncEntry } from '@/lib/git/entitySync'
 import { listProjectUfoSources } from '@/lib/github/sync/ufoExportSources'
 import type {
@@ -107,6 +108,7 @@ export const describeConflicts = (input: {
   )
   const conflicting = new Set(groups.flatMap(({ glyphNames }) => glyphNames))
   const upstreamNames = new Set<string>()
+  const liveNames = listLiveNames(input.entries)
   const entriesByName = new Map<string, EntitySyncEntry[]>()
   for (const entry of input.entries) {
     const name = glyphNameOf(entry)
@@ -138,7 +140,9 @@ export const describeConflicts = (input: {
     const newNames = new Map(
       files.flatMap(({ glyphName, renamedFrom, formerName }) => {
         const former = renamedFrom ?? formerName
-        return former && glyphName ? [[former, glyphName] as const] : []
+        return former && glyphName && !liveNames.has(former)
+          ? [[former, glyphName] as const]
+          : []
       })
     )
     const [formerName] = newNames.keys()
