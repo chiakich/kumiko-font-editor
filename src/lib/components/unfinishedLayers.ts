@@ -5,8 +5,9 @@ import { getFontVerticalBox } from '@/lib/components/componentAssembly'
 import {
   findMissingParts,
   type DirectSlot,
+  type PartFace,
 } from '@/lib/components/missingParts'
-import type { PartSlot } from '@/lib/components/radicalForms'
+import type { PartFrame } from '@/lib/components/partReplacement'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { isMasterLayer } from '@/lib/glyph/masterLayers'
 
@@ -32,53 +33,62 @@ type Font = Pick<
   'sources' | 'unitsPerEm' | 'lineMetricsHorizontalLayout'
 >
 
+// What the finished characters of the font tell, by master.
+export interface FontHabits {
+  faces: ReadonlyMap<string, PartFace>
+  // Which of them are drawn in nearly every character.
+  usualMasters: ReadonlySet<string>
+}
+
 interface Input {
+  // As it was before anything was done to it here.
   before: GlyphData | undefined
   glyph: GlyphData
   font: Font
   slots: DirectSlot[]
+  // Null while nothing is known about the font.
+  habits: FontHabits | null
   begun?: Beginnings
   placed?: PlacedPaths
 }
 
-const listMasters = (glyph: GlyphData, { sources }: Font) => {
+export const masterIdOf = ({ associatedMasterId, id }: GlyphLayerData) =>
+  associatedMasterId ?? id
+
+export const listMasters = (glyph: GlyphData, { sources }: Font) => {
   const masters = Object.values(glyph.layers ?? {}).filter(
-    (layer) =>
-      isMasterLayer(layer) && sources?.[layer.associatedMasterId ?? layer.id]
+    (layer) => isMasterLayer(layer) && sources?.[masterIdOf(layer)]
   )
   if (masters.length > 0) return masters
   const layer = activeLayer(glyph)
   return isMasterLayer(layer) ? [layer] : []
 }
 
-const isBlank = ({ paths, componentRefs }: GlyphLayerData) =>
+export const isBlankLayer = ({ paths, componentRefs }: GlyphLayerData) =>
   paths.length === 0 && componentRefs.length === 0
 
-// Of 200. A single stroke is often drawn as one with what it touches.
-const THINNEST_PART = 10
-
-const isStroke = ({ box }: PartSlot) =>
-  Math.min(box.x2 - box.x1, box.y2 - box.y1) < THINNEST_PART
+export const frameOfLayer = (
+  { metrics }: GlyphLayerData,
+  font: Font
+): PartFrame => ({
+  advanceWidth: metrics.width || (font.unitsPerEm ?? 1000),
+  verticalBox: getFontVerticalBox(font),
+})
 
 // Null when it cannot be told.
 const listMissing = (
   layer: GlyphLayerData,
-  { font, slots, placed }: Pick<Input, 'font' | 'slots' | 'placed'>
-) => {
-  if (layer.componentRefs.length > 0) return null
-  const missing = findMissingParts(
-    layer.paths,
-    slots,
-    {
-      advanceWidth: layer.metrics.width || (font.unitsPerEm ?? 1000),
-      verticalBox: getFontVerticalBox(font),
-    },
-    placed?.(layer.id)
-  )
-  if (!missing || missing.length === 0) return missing
-  const parts = missing.filter((slot) => !isStroke(slot))
-  return parts.length > 0 ? parts : null
-}
+  { font, slots, habits, placed }: Omit<Input, 'before' | 'glyph'>
+) =>
+  layer.componentRefs.length > 0
+    ? null
+    : findMissingParts(
+        layer.paths,
+        slots,
+        frameOfLayer(layer, font),
+        habits?.faces.get(masterIdOf(layer)) ?? null,
+        placed?.(layer.id)
+      )
 
 // Moving or resizing what is there takes nothing away.
 const hasLostOutlines = (before: GlyphLayerData, layer: GlyphLayerData) => {
@@ -89,19 +99,31 @@ const hasLostOutlines = (before: GlyphLayerData, layer: GlyphLayerData) => {
 const findBeginning = (
   layer: GlyphLayerData,
   isMissingParts: boolean,
-  { before, ...input }: Input
+  { before, glyph, begun, ...input }: Input
 ): Beginning | undefined => {
-  if (!before) return isBlank(layer) ? 'glyph' : undefined
+  if (!before) {
+    // One that arrives with outlines is a copy, or came back.
+    const isEmpty = Object.values(glyph.layers ?? {}).every(isBlankLayer)
+    return begun?.[layer.id] ?? (isEmpty ? 'glyph' : undefined)
+  }
+  const layerBefore = before.layers?.[layer.id]
+  // An undo brought back what was cleared.
+  if (
+    layerBefore &&
+    !isBlankLayer(layerBefore) &&
+    !hasLostOutlines(layerBefore, layer)
+  ) {
+    return undefined
+  }
+  const known = begun?.[layer.id]
+  if (known) return known
   if (!hasDrawableGlyphContent(before)) return 'glyph'
   if (!isGlyphGeometryLoaded(before)) return undefined
-  const layerBefore = before.layers?.[layer.id]
-  if (!layerBefore) return isBlank(layer) ? 'layer' : undefined
-  if (isBlank(layerBefore)) return 'layer'
-  if (isBlank(layer)) return 'glyph'
+  if (!layerBefore) return isBlankLayer(layer) ? 'layer' : undefined
+  if (isBlankLayer(layerBefore)) return 'layer'
+  if (isBlankLayer(layer)) return 'glyph'
   // What a font already lacked is how it was made.
-  return isMissingParts &&
-    hasLostOutlines(layerBefore, layer) &&
-    listMissing(layerBefore, input)?.length === 0
+  return isMissingParts && listMissing(layerBefore, input)?.length === 0
     ? 'glyph'
     : undefined
 }
@@ -112,27 +134,38 @@ export const judgeGlyph = (
   // Of the masters that are not known to be complete.
   begun: Beginnings
   lacks: Lack[]
+  completeLayerIds: string[]
 } => {
-  const { glyph, font } = input
+  const { glyph, font, habits } = input
   const layers = listMasters(glyph, font)
-  const isDrawn = layers.some((layer) => !isBlank(layer))
+  const isDrawn = layers.some((layer) => !isBlankLayer(layer))
   const hasMasters = Object.keys(font.sources ?? {}).length > 1
   const begun: Beginnings = {}
   const lacks: Lack[] = []
+  const completeLayerIds: string[] = []
   for (const layer of layers) {
-    const missing = isBlank(layer) ? null : listMissing(layer, input)
-    if (missing?.length === 0) continue
-    const beginning =
-      input.begun?.[layer.id] ?? findBeginning(layer, missing !== null, input)
+    const isBlank = isBlankLayer(layer)
+    const missing = isBlank ? null : listMissing(layer, input)
+    if (missing?.length === 0) {
+      completeLayerIds.push(layer.id)
+      continue
+    }
+    const beginning = findBeginning(layer, missing !== null, input)
     if (!beginning) continue
     begun[layer.id] = beginning
-    if (isBlank(layer) ? isDrawn && beginning === 'glyph' : missing) {
+    // A font can have a master for some of its characters only.
+    const isLacking = isBlank
+      ? isDrawn &&
+        beginning === 'glyph' &&
+        habits?.usualMasters.has(masterIdOf(layer))
+      : missing
+    if (isLacking) {
       lacks.push({
         layerId: layer.id,
-        masterId: hasMasters ? (layer.associatedMasterId ?? layer.id) : null,
+        masterId: hasMasters ? masterIdOf(layer) : null,
         parts: [...new Set(missing?.map(({ form }) => form))],
       })
     }
   }
-  return { begun, lacks }
+  return { begun, lacks, completeLayerIds }
 }

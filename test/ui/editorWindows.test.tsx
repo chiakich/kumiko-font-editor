@@ -28,6 +28,11 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
       '湘\t氵:14,12,70,188:01\t相:66,10,186,190:01',
       '相\t木:14,12,98,188:01\t目:104,10,186,190:01',
       '泪\t氵:14,12,70,188:01\t月:66,10,186,190:01',
+      ...Array.from(
+        { length: 100 },
+        (_, index) =>
+          `${String.fromCodePoint(0x5000 + index)}\t氵:14,12,70,188:01\t古:66,10,186,190:01`
+      ),
     ].map((line) => {
       const { target, parts } = original.parseCompositionLine(line)!
       return [target, parts] as const
@@ -150,6 +155,16 @@ const glyph = (character: string, ...paths: PathData[]): GlyphData => ({
     },
   },
 })
+// Enough finished ones to tell where this font has the parts.
+const finished = Object.fromEntries(
+  Array.from({ length: 100 }, (_, index) => {
+    const character = String.fromCodePoint(0x5000 + index)
+    return [
+      character,
+      glyph(character, rect('l', 70, 340), rect('r', 350, 930)),
+    ]
+  })
+)
 const open = async (character: string) => {
   await act(async () => {
     store().setEditorTextState(character, [character], 1, 0)
@@ -608,19 +623,23 @@ it('fits again when the parts come up late, unless the view was moved', async ()
 it('says nothing of parts where they cannot be told or put in', async () => {
   const half = glyph('沽', rect('l', 70, 340))
   await show('沽', { glyphs: { 沽: half } })
-  expect(parts()).toBeInTheDocument()
+  expect(parts()).toBeNull()
+  cleanup()
+
+  await show('沽', { glyphs: { ...finished, 沽: half } })
+  await vi.waitFor(() => expect(parts()).toBeInTheDocument())
   cleanup()
 
   const withReference = glyph('沽', rect('l', 70, 340))
   withReference.layers!.m!.componentRefs = [
     { glyphId: 'A', x: 0, y: 0, scaleX: 1, scaleY: 1 } as never,
   ]
-  await show('沽', { glyphs: { 沽: withReference } })
+  await show('沽', { glyphs: { ...finished, 沽: withReference } })
   expect(parts()).toBeNull()
   cleanup()
 
   act(() => store().setDesignspaceScrubbing(true))
-  await show('沽', { glyphs: { 沽: half } })
+  await show('沽', { glyphs: { ...finished, 沽: half } })
   expect(parts()).toBeNull()
   act(() => store().setDesignspaceScrubbing(false))
 })

@@ -9,15 +9,29 @@ import {
   rect,
   water,
 } from '@/lib/components/testParts'
-import { judgeGlyph } from '@/lib/components/unfinishedLayers'
+import { judgeGlyph, type FontHabits } from '@/lib/components/unfinishedLayers'
 
+const face = {
+  x: { scale: 1, offset: 0 },
+  y: { scale: 1, offset: 0 },
+  unsureForms: new Set<string>(),
+}
+const habitsOf = (usual: string[]): FontHabits => ({
+  faces: new Map([
+    ['light', face],
+    ['bold', face],
+  ]),
+  usualMasters: new Set(usual),
+})
 const judge = (
   before: GlyphData | undefined,
   glyph: GlyphData,
-  masterIds = ['light']
+  masterIds = ['light'],
+  habits: FontHabits | null = habitsOf(masterIds)
 ) =>
   judgeGlyph({
     before,
+    habits,
     glyph,
     font: fontOf([glyph], masterIds),
     slots: listDirectSlots(compositionMap, glyph.id),
@@ -77,4 +91,33 @@ it('tells the masters apart', () => {
   expect(
     lacking({ light: whole, bold: whole }, { light: whole, bold: [hu] })
   ).toEqual(['bold 氵'])
+})
+
+it('asks for a master only where the font has it drawn as a rule', () => {
+  const blank = glyphOf('湖', { light: [], bold: [] })
+  const glyph = glyphOf('湖', { light: [water, hu], bold: [] })
+  const masters = ['light', 'bold']
+  expect(judge(blank, glyph, masters, habitsOf(['light'])).lacks).toEqual([])
+  expect(judge(blank, glyph, masters, null).lacks).toEqual([])
+  expect(judge(blank, glyph, masters).lacks).toHaveLength(1)
+})
+
+it('takes a copy that arrives with outlines for no beginning', () => {
+  const copy = glyphOf('湖', { light: [water], bold: [] })
+  expect(judge(undefined, copy, ['light', 'bold'])).toMatchObject({
+    begun: {},
+    lacks: [],
+  })
+})
+
+it('forgets that a layer was cleared once an undo brings it back', () => {
+  const glyph = glyphOf('湖', { light: [water] })
+  const font = fontOf([glyph])
+  const slots = listDirectSlots(compositionMap, '湖')
+  const habits = habitsOf(['light'])
+  const begun = { light: 'glyph' } as const
+  const input = { glyph, font, slots, habits, begun }
+  expect(judgeGlyph({ ...input, before: glyph }).begun).toEqual({})
+  const before = glyphOf('湖', { light: [hu] })
+  expect(judgeGlyph({ ...input, before }).lacks).toHaveLength(1)
 })

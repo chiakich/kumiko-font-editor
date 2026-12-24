@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import type { FontData, PathData } from '@/domain'
+import type { FontData, GlyphData, PathData } from '@/domain'
 import {
   readPlacedParts,
   writePlacedParts,
@@ -17,9 +17,11 @@ import { keyOfBox, listDirectSlots } from '@/lib/components/missingParts'
 import {
   compositionLines,
   compositionMap,
+  finishedCharacters,
   fontOf,
   glyphOf,
   hu,
+  listFinished,
   rect,
   water,
 } from '@/lib/components/testParts'
@@ -46,11 +48,27 @@ const draw = (paths: PathData[], layerId = 'light', id = '湖') => {
   ])
 }
 
+const whole = [water, hu]
 let projects = 0
+const fontWith = (...glyphs: GlyphData[]) =>
+  fontOf([...glyphs, ...listFinished()])
 const blank = () =>
-  fontOf([glyphOf('湖', { light: [] }), glyphOf('胡', { light: [] })])
-const save = (id: string, fontData: FontData) =>
-  saveProjectDraft({ id, title: 'P', lastModified: 1, fontData })
+  fontWith(glyphOf('湖', { light: [] }), glyphOf('胡', { light: [] }))
+// The finished ones stay in memory, and saving them takes a second.
+const save = (id: string, fontData: FontData) => {
+  const glyphs = Object.fromEntries(
+    Object.entries(fontData.glyphs).filter(
+      ([id]) => !finishedCharacters.includes(id)
+    )
+  )
+  const glyphOrder = Object.keys(glyphs)
+  return saveProjectDraft({
+    id,
+    title: 'P',
+    lastModified: 1,
+    fontData: { ...fontData, glyphs, glyphOrder },
+  })
+}
 
 vi.stubGlobal('fetch', async () => new Response(compositionLines.join('\n')))
 
@@ -91,7 +109,7 @@ it('follows a character from its first part to its last, and back', async () => 
 })
 
 it('says nothing about a character that was not begun here', async () => {
-  const font = fontOf([glyphOf('湖', { light: [water] })])
+  const font = fontWith(glyphOf('湖', { light: [water] }))
   await open(font)
   draw([rect('water', 90, -50, 350, 820)])
   store().addGlyphs([{ id: '胡', name: '胡', unicode: '80E1' }])
@@ -115,7 +133,7 @@ it('knows after a reload what is lacking, and what was put in', async () => {
   writePlacedParts([id, '湖', 'light'], new Map())
   await open(drawn, id)
   await expectShown({ 湖: [' 胡'] })
-  await open(fontOf([glyphOf('湖', { light: [water, hu] })]), id)
+  await open(fontWith(glyphOf('湖', { light: [water, hu] })), id)
   // It came with a pull. The version without it still lacks it.
   await expectShown({})
   await open(drawn, id)
@@ -144,7 +162,7 @@ it('never asks again once someone said that it is finished', async () => {
   await pause()
   await expectShown({})
   expect((await loadBegunGlyphs(id))?.湖).toMatchObject({ isFinished: true })
-  await open(fontOf([glyphOf('湖', { light: [water] })]), id)
+  await open(fontWith(glyphOf('湖', { light: [water] })), id)
   await expectShown({})
   setFinished(['湖'], false)
   await expectShown({ 湖: [' 胡'] })
@@ -162,16 +180,70 @@ it('follows a character to its new name', async () => {
 it('does not lose the last edit when another version is opened', async () => {
   const id = await open(blank())
   draw([water])
-  await open(fontOf([glyphOf('湖', { light: [water] })]), id)
+  await open(fontWith(glyphOf('湖', { light: [water] })), id)
   await expectShown({ 湖: [' 胡'] })
 })
 
 it('names the master that lacks it', async () => {
   await open(
-    fontOf([glyphOf('湖', { light: [], bold: [] })], ['light', 'bold'])
+    fontOf(
+      [
+        glyphOf('湖', { light: [], bold: [] }),
+        ...listFinished({ light: whole, bold: whole }),
+      ],
+      ['light', 'bold']
+    )
   )
   draw([water, hu])
   draw([hu], 'bold')
   await pause()
   await expectShown({ 湖: ['bold 氵'] })
+})
+
+it('says nothing about finished characters that are renamed or copied', async () => {
+  // The font has nothing in this master yet.
+  const glyphs = listFinished({ light: whole, bold: [] })
+  await open(fontOf(glyphs, ['light', 'bold']))
+  const [first, second, third] = glyphs.map(({ id }) => id)
+  store().renameGlyph(first!, 'renamed')
+  await pause()
+  store().deleteGlyphs([second!])
+  await pause()
+  useStore.temporal.getState().undo()
+  await pause()
+  store().pasteGlyphCopies([store().fontData!.glyphs[third!]!])
+  await pause()
+  store().addGlyphs([{ id: '湖', name: '湖', unicode: '6E56' }])
+  await pause()
+  draw(whole)
+  await pause()
+  await pause()
+  expect(shown()).toEqual({})
+})
+
+it('leaves a character without a part alone after it was cleared', async () => {
+  await open(fontWith(glyphOf('湖', { light: [water] })))
+  draw([])
+  await pause()
+  useStore.temporal.getState().undo()
+  await pause()
+  await pause()
+  expect(shown()).toEqual({})
+})
+
+it('keeps what was called finished in another tab', async () => {
+  const id = await open(blank())
+  draw([water])
+  await expectShown({ 湖: [' 胡'] })
+  const { saveKumikoUiValue } =
+    await import('@/lib/project/kumikoProjectPersistence')
+  await pause()
+  const stored = (await loadBegunGlyphs(id))!
+  await saveKumikoUiValue(id, 'begunGlyphs', {
+    ...stored,
+    湖: { ...stored.湖, isFinished: true },
+  })
+  draw([rect('water', 80, -40, 340, 820)])
+  await expectShown({})
+  expect((await loadBegunGlyphs(id))?.湖).toMatchObject({ isFinished: true })
 })

@@ -2,10 +2,18 @@ import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { on } from '@/lib/curves/testOutlines'
 import { parseCompositionLine } from '@/lib/glyph/glyphwikiComposition'
 
+// Characters that a font has already, each made of the parts of 湖.
+export const finishedCharacters = Array.from({ length: 120 }, (_, index) =>
+  String.fromCodePoint(0x5000 + index)
+)
+
 export const compositionLines = [
   '湖\t氵:14,12,70,188:01\t胡:66,10,186,190:01',
   '胡\t古:10,10,100,190:01\t月:105,10,190,190:01',
   '司\t一:20,62,140,66:j\t口:47,94,112,142:j',
+  ...finishedCharacters.map(
+    (character) => `${character}\t氵:14,12,70,188:01\t胡:66,10,186,190:01`
+  ),
 ]
 
 export const compositionMap = new Map(
@@ -89,3 +97,8 @@ export const fontOf = (
     ])
   ),
 })
+
+// Shares its outlines, which tests do not change.
+export const listFinished = (
+  layers: Record<string, PathData[]> = { light: [water, hu] }
+) => finishedCharacters.map((character) => glyphOf(character, layers))

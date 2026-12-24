@@ -4,6 +4,7 @@ import {
   readPlacedParts,
   writePlacedParts,
 } from '@/features/common/unfinished/placedParts'
+import { measureFontHabits } from '@/features/common/unfinished/fontHabits'
 import {
   keepBegunGlyphs,
   loadBegunGlyphs,
@@ -13,8 +14,11 @@ import {
   type BegunGlyphs,
 } from '@/features/common/unfinished/unfinishedStore'
 import { listDirectSlots } from '@/lib/components/missingParts'
-import { judgeGlyph } from '@/lib/components/unfinishedLayers'
-import { isMeantToBeDrawn } from '@/lib/glyph/glyphBlankness'
+import { judgeGlyph, type FontHabits } from '@/lib/components/unfinishedLayers'
+import {
+  isEmptyGlyphToEdit,
+  isMeantToBeDrawn,
+} from '@/lib/glyph/glyphBlankness'
 import { getGlyphCharacter, isCjkCharacter } from '@/lib/glyph/glyphRelations'
 import { getGlyphwikiCompositionMap } from '@/lib/glyph/glyphwikiComposition'
 import { loadProjectGlyphGeometries } from '@/lib/project/projectRepository'
@@ -47,16 +51,17 @@ const readPlaced = (projectId: string, glyphId: string, layerIds: string[]) => {
 
 const judge = async (
   { before, glyph }: Edit,
-  font: FontData,
+  { font, habits }: { font: FontData; habits: FontHabits | null },
   projectId: string,
   known: BegunGlyph | undefined
-): Promise<BegunGlyph> => {
-  if (!isMeantToBeDrawn(glyph)) return {}
-  const { begun, lacks } = judgeGlyph({
+): Promise<{ judged: BegunGlyph; completeLayerIds: string[] }> => {
+  if (!isMeantToBeDrawn(glyph)) return { judged: {}, completeLayerIds: [] }
+  const { begun, lacks, completeLayerIds } = judgeGlyph({
     before,
     glyph,
     font,
     slots: await listSlots(glyph),
+    habits,
     begun: known?.begun,
     placed: (layerId) => {
       const parts = readPlacedParts(projectId, glyph.id, layerId)
@@ -66,25 +71,77 @@ const judge = async (
     },
   })
   const layerIds = Object.keys(begun)
-  return layerIds.length > 0
-    ? { begun, lacks, ...readPlaced(projectId, glyph.id, layerIds) }
-    : {}
+  return {
+    completeLayerIds,
+    judged:
+      layerIds.length > 0
+        ? { begun, lacks, ...readPlaced(projectId, glyph.id, layerIds) }
+        : {},
+  }
 }
 
-// A glyph under another name keeps what was said about it.
-const findFormerId = (
-  { layers }: GlyphData,
+// How the layers were that were not begun here, for as long as the page lives.
+type Origins = Map<string, GlyphData>
+
+const originOf = (before: GlyphData, known: BegunGlyph | undefined) =>
+  known?.begun && before.layers
+    ? {
+        ...before,
+        layers: Object.fromEntries(
+          Object.entries(before.layers).filter(([id]) => !known.begun![id])
+        ),
+      }
+    : before
+
+const withCompleteLayers = (
+  origin: GlyphData,
+  { layers = {} }: GlyphData,
+  completeLayerIds: string[]
+): GlyphData => ({
+  ...origin,
+  layers: {
+    ...origin.layers,
+    ...Object.fromEntries(completeLayerIds.map((id) => [id, layers[id]!])),
+  },
+})
+
+const isSameGlyph = (left: GlyphData, right: GlyphData) =>
+  left.layers || right.layers
+    ? left.layers === right.layers
+    : left.unicodes?.join() === right.unicodes?.join()
+
+// Glyphs that go on under another name, by their new one.
+const listFormerIds = (
   before: FontData,
   now: FontData,
-  known: BegunGlyphs
-) =>
-  Object.keys(known).find(
-    (id) => !now.glyphs[id] && layers && before.glyphs[id]?.layers === layers
+  editedIds: string[]
+) => {
+  const added = editedIds.filter((id) => now.glyphs[id] && !before.glyphs[id])
+  if (added.length === 0) return new Map<string, string>()
+  const gone = Object.values(before.glyphs).filter(({ id }) => !now.glyphs[id])
+  return new Map(
+    added.flatMap((id) => {
+      const former = gone.find((glyph) => isSameGlyph(glyph, now.glyphs[id]!))
+      return former ? [[id, former.id] as const] : []
+    })
   )
+}
+
+const movePlacedParts = (
+  projectId: string,
+  formerId: string,
+  { id, layers = {} }: GlyphData
+) => {
+  for (const layerId of Object.keys(layers)) {
+    const parts = readPlacedParts(projectId, formerId, layerId)
+    if (parts) writePlacedParts([projectId, id, layerId], parts)
+  }
+}
 
 const judgeEdits = async (
   before: Seen,
-  { projectId, fontData, glyphEditTimes }: GlobalState
+  { projectId, fontData, glyphEditTimes }: GlobalState,
+  origins: Origins
 ) => {
   if (!projectId || !fontData || !before.fontData) return
   const pace = createPacer()
@@ -94,34 +151,41 @@ const judgeEdits = async (
       ? shown.glyphs
       : ((await loadBegunGlyphs(projectId)) ?? {})
   const changes: BegunGlyphs = {}
-  for (const id in glyphEditTimes) {
+  const editedIds = Object.keys(glyphEditTimes).filter(
+    (id) => glyphEditTimes[id] !== before.glyphEditTimes[id]
+  )
+  if (editedIds.length === 0) return
+  const formerIds = listFormerIds(before.fontData, fontData, editedIds)
+  const habits = await measureFontHabits()
+  for (const id of editedIds) {
     const glyph = fontData.glyphs[id]
-    const glyphBefore = before.fontData.glyphs[id]
-    if (
-      !glyph ||
-      !isGlyphGeometryLoaded(glyph) ||
-      glyph === glyphBefore ||
-      glyphEditTimes[id] === before.glyphEditTimes[id]
-    ) {
+    const formerId = formerIds.get(id) ?? id
+    const glyphBefore = before.fontData.glyphs[formerId]
+    if (!glyph || glyph === glyphBefore) continue
+    const knownGlyph = known[formerId]
+    if (!isGlyphGeometryLoaded(glyph)) {
+      if (formerId !== id && knownGlyph) changes[id] = knownGlyph
       continue
     }
-    const formerId = glyphBefore
-      ? undefined
-      : findFormerId(glyph, before.fontData, fontData, known)
-    const knownGlyph = known[formerId ?? id]
-    const judged = await judge(
-      { before: glyphBefore, glyph },
-      fontData,
+    if (formerId !== id) movePlacedParts(projectId, formerId, glyph)
+    const origin =
+      origins.get(formerId) ??
+      (glyphBefore ? originOf(glyphBefore, knownGlyph) : undefined)
+    const { judged, completeLayerIds } = await judge(
+      { before: origin, glyph },
+      { font: fontData, habits },
       projectId,
       knownGlyph
     )
-    // Someone may have said so while it was looked at.
-    const latest = useUnfinishedStore.getState()
-    const { isFinished } =
-      (latest.projectId === projectId ? latest.glyphs : known)[
-        formerId ?? id
-      ] ?? {}
-    if (isFinished) judged.isFinished = isFinished
+    origins.set(
+      id,
+      withCompleteLayers(
+        origin ?? originOf(glyph, judged),
+        glyph,
+        completeLayerIds
+      )
+    )
+    if (formerId !== id && knownGlyph?.isFinished) judged.isFinished = true
     if (knownGlyph || judged.begun) changes[id] = judged
     await pace()
   }
@@ -133,13 +197,27 @@ const lookAgain = async (
   known: BegunGlyphs,
   { projectId, projectLoadCount }: GlobalState
 ) => {
-  const ids = Object.keys(known).filter((id) => known[id]!.lacks?.length)
+  const { glyphs = {} } = useStore.getState().fontData ?? {}
+  const ids = Object.keys(known).filter(
+    (id) => known[id]!.begun && glyphs[id] && !isEmptyGlyphToEdit(glyphs[id])
+  )
+  if (ids.length === 0) return
+  const habits = await measureFontHabits()
   const pace = createPacer()
   for (let start = 0; start < ids.length; start += GLYPHS_PER_LOAD) {
     const batch = ids.slice(start, start + GLYPHS_PER_LOAD)
     const stored = await loadProjectGlyphGeometries(projectId!, batch)
     const changes: BegunGlyphs = {}
     for (const glyph of stored) {
+      const { fontData } = useStore.getState()
+      const before = known[glyph.id]
+      if (!before || !fontData) continue
+      const { judged } = await judge(
+        { before: undefined, glyph },
+        { font: fontData, habits },
+        projectId!,
+        before
+      )
       const state = useStore.getState()
       if (
         state.projectId !== projectId ||
@@ -147,17 +225,10 @@ const lookAgain = async (
       ) {
         return
       }
-      const before = known[glyph.id]
-      const { glyphs } = useUnfinishedStore.getState()
       // Edited since, which is judged by itself.
-      if (!before || glyphs[glyph.id] !== before || !state.fontData) continue
-      const { lacks = [] } = await judge(
-        { before: glyph, glyph },
-        state.fontData,
-        projectId!,
-        before
-      )
-      changes[glyph.id] = { ...before, lacks }
+      const { glyphs } = useUnfinishedStore.getState()
+      if (glyphs[glyph.id] !== before) continue
+      changes[glyph.id] = { ...before, lacks: judged.lacks ?? [] }
       await pace()
     }
     // Another version of the project may still lack it, so nothing is saved.
@@ -189,6 +260,7 @@ export const watchUnfinished = (quietMs = 400) => {
   let work = Promise.resolve()
   let timer: ReturnType<typeof setTimeout> | undefined
   let before: Seen | null = null
+  const origins: Origins = new Map()
   const enqueue = (task: () => Promise<void>) => {
     work = work.then(task).catch(console.warn)
   }
@@ -197,7 +269,7 @@ export const watchUnfinished = (quietMs = 400) => {
     const from = before
     before = null
     if (!from) return
-    enqueue(() => judgeEdits(from, now))
+    enqueue(() => judgeEdits(from, now, origins))
   }
   enqueue(() => open(useStore.getState()))
   const unsubscribe = useStore.subscribe((state, previous) => {
@@ -209,7 +281,10 @@ export const watchUnfinished = (quietMs = 400) => {
       if (state.projectId !== previous.projectId) {
         useUnfinishedStore.setState({ projectId: state.projectId, glyphs: {} })
       }
-      enqueue(() => open(state))
+      enqueue(() => {
+        origins.clear()
+        return open(state)
+      })
     } else if (
       state.glyphEditTimes !== previous.glyphEditTimes &&
       state.fontData !== previous.fontData

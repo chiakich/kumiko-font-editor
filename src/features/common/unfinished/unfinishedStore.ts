@@ -37,39 +37,72 @@ const merge = (before: BegunGlyphs, changes: BegunGlyphs) =>
     )
   )
 
+// Another tab may have saved its own since they were loaded.
+const save = (
+  projectId: string,
+  toChanges: (stored: BegunGlyphs) => BegunGlyphs
+) => {
+  saving = saving
+    .then(async () => {
+      const stored =
+        (await loadKumikoUiValue<BegunGlyphs>(projectId, UI_KEY)) ?? NONE
+      await saveKumikoUiValue(
+        projectId,
+        UI_KEY,
+        merge(stored, toChanges(stored))
+      )
+    })
+    .catch(console.warn)
+}
+
+const withFlag = (glyph: BegunGlyph | undefined, isFinished?: boolean) => {
+  const flagged = { ...glyph }
+  if (isFinished) flagged.isFinished = true
+  else delete flagged.isFinished
+  return flagged
+}
+
+// Only a person says that it is finished, here or in another tab.
+const keepFlags = (changes: BegunGlyphs, before: BegunGlyphs) =>
+  Object.fromEntries(
+    Object.entries(changes).map(([id, glyph]) => [
+      id,
+      withFlag(glyph, before[id]?.isFinished ?? glyph.isFinished),
+    ])
+  )
+
 export const showBegunGlyphs = (projectId: string, changes: BegunGlyphs) =>
   useUnfinishedStore.setState((state) =>
     state.projectId === projectId && Object.keys(changes).length > 0
-      ? { glyphs: merge(state.glyphs, changes) }
+      ? { glyphs: merge(state.glyphs, keepFlags(changes, state.glyphs)) }
       : state
   )
 
 export const keepBegunGlyphs = (projectId: string, changes: BegunGlyphs) => {
   if (Object.keys(changes).length === 0) return
   showBegunGlyphs(projectId, changes)
-  // Another tab may have saved its own since they were loaded.
-  saving = saving
-    .then(async () => {
-      const stored = await loadKumikoUiValue<BegunGlyphs>(projectId, UI_KEY)
-      await saveKumikoUiValue(projectId, UI_KEY, merge(stored ?? NONE, changes))
-    })
-    .catch(console.warn)
+  save(projectId, (stored) => {
+    const flags = Object.keys(changes).filter((id) => stored[id]?.isFinished)
+    const { glyphs } = useUnfinishedStore.getState()
+    showBegunGlyphs(
+      projectId,
+      Object.fromEntries(
+        flags.map((id) => [id, withFlag(glyphs[id] ?? changes[id], true)])
+      )
+    )
+    return keepFlags(changes, stored)
+  })
 }
 
 export const setFinished = (glyphIds: string[], isFinished: boolean) => {
   const { projectId, glyphs } = useUnfinishedStore.getState()
   if (!projectId) return
-  keepBegunGlyphs(
-    projectId,
+  const flag = (before: BegunGlyphs) =>
     Object.fromEntries(
-      glyphIds.map((id) => {
-        const glyph = { ...glyphs[id] }
-        if (isFinished) glyph.isFinished = true
-        else delete glyph.isFinished
-        return [id, glyph]
-      })
+      glyphIds.map((id) => [id, withFlag(before[id] ?? glyphs[id], isFinished)])
     )
-  )
+  useUnfinishedStore.setState({ glyphs: merge(glyphs, flag(glyphs)) })
+  save(projectId, flag)
 }
 
 export type Unfinished = ReadonlyMap<string, Lack[]>
