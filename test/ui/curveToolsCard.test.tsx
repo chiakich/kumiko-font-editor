@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { GlyphData } from '@/domain'
+import { activeLayer, type GlyphData } from '@/domain'
 import { Toaster } from '@/components/ui/toaster'
 import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
 import { curve, makePath, off, on } from '@/lib/curves/testOutlines'
@@ -31,6 +31,19 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => useStore.getState().closeProjectState())
+})
+
+it('does not offer to look for something when all is locked', () => {
+  const { paths } = activeLayer(useStore.getState().fontData!.glyphs.A!)
+  const lockedPathIds = new Set(paths.map(({ id }) => id))
+  renderWithProviders(
+    <CurveToolsCard
+      glyphIds={['A']}
+      selection={{ ...nothing, lockedPathIds }}
+    />
+  )
+  expect(button('加極值點')).toBeDisabled()
+  expect(button('清理節點')).toBeDisabled()
 })
 
 it('tells what it changed, and when there is nothing to change', async () => {

@@ -712,3 +712,50 @@ it('keeps masters alike when a repair copies a stroke with another weight', () =
   ])
   expect(pathsOf()[0]!.id).toBe('p0')
 })
+
+// A stroke that was drawn, and one out of a file, where the ids are numbers.
+it.each([
+  ['path_k3x9q2ab', 60],
+  ['path_k3x9q2ab', 100],
+  ['p3', 45],
+])('still finds the twin of %s after a backup is used as master', (id, by) => {
+  const shift = (x: number): Stroke => ({
+    ...STROKE,
+    line: [
+      { kind: 'oncurve', x: 100 + x, y: 300 },
+      { kind: 'oncurve', x: 500 + x, y: 300 },
+    ],
+  })
+  const draw = (stroke: Stroke) =>
+    drawStroke({ id, closed: true, nodes: [] }, stroke, 'cubic')!
+  store().loadProjectState('project-a', 'Project A', {
+    ...DESIGNSPACE,
+    glyphs: {
+      A: {
+        ...makeGlyph('A'),
+        layers: {
+          light: makeLayer('light', [draw(shift(0))]),
+          bold: makeLayer('bold', [draw(shift(by))]),
+        },
+      },
+    },
+  })
+  store().setSelectedGlyphId('A')
+  store().createBackupLayer('A')
+  const { id: backupId } = Object.values(
+    store().fontData!.glyphs.A!.layers!
+  ).find(({ type }) => type === 'backup')!
+  // Worked on since, so that it is not just the same outline.
+  useStore.setState((state) => {
+    const { light } = state.fontData!.glyphs.A!.layers!
+    light!.paths = [draw(shift(-4))]
+  })
+  store().promoteBackupToMaster('A', backupId)
+  const [path] = pathsOf()
+  store().updateStrokes('A', [
+    { pathId: path!.id, stroke: { ...readStroke(path!)!, cut: 'round' } },
+  ])
+  const bold = pathsOf('A', 'bold')[0]!
+  expect(readStroke(bold)!.cut).toBe('round')
+  expect(bold.nodes).toHaveLength(pathsOf()[0]!.nodes.length)
+})

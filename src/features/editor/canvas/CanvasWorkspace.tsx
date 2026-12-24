@@ -21,6 +21,15 @@ import { stepHistory } from '@/features/common/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
+import { findLockedContour } from '@/features/editor/locks/findLockedContour'
+import {
+  CanvasTopBars,
+  EditOnlyButton,
+  LockNotice,
+} from '@/features/editor/locks/LockBar'
+import { useCanIsolate } from '@/features/editor/locks/useCanIsolate'
+import { useContourLocking } from '@/features/editor/locks/useContourLocking'
+import { useLockMenu } from '@/features/editor/locks/useLockMenu'
 import { useLiveOutlineSource } from '@/features/editor/proof/liveOutline'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
@@ -80,6 +89,7 @@ export function CanvasWorkspace() {
   const [contextMenu, setContextMenu] = useState<{
     x: number
     y: number
+    lockedPathId: string | null
   } | null>(null)
 
   const fontData = useStore((state) => state.fontData)
@@ -598,6 +608,18 @@ export function CanvasWorkspace() {
     sceneControllerRef,
   })
   useStrokeWorkspace(activeEditorGlyphId, activeToolId, sceneControllerRef)
+  const { handleLockKey } = useContourLocking({
+    glyph: activeEditorGlyph,
+    toolId: activeToolId,
+    canEdit: !isReadOnlyPreview,
+    sceneControllerRef,
+  })
+  const lockMenu = useLockMenu(
+    activeEditorGlyph,
+    contextMenu !== null,
+    contextMenu?.lockedPathId ?? null
+  )
+  const canIsolate = useCanIsolate(activeEditorGlyph)
   useLiveOutlineSource(sceneControllerRef)
   useCanvasSceneModelSync({
     activeEditorGlyphId,
@@ -752,6 +774,9 @@ export function CanvasWorkspace() {
       setContextMenu({
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
+        lockedPathId:
+          sceneControllerRef.current &&
+          findLockedContour(sceneControllerRef.current, event),
       })
     }
 
@@ -778,6 +803,7 @@ export function CanvasWorkspace() {
     onCloseMenu: contextMenu ? () => setContextMenu(null) : undefined,
     onCopySelection: copySelection,
     onCutSelection: cutSelection,
+    onLockKey: handleLockKey,
     onPasteSelection: pasteSelection,
     onRedo: handleRedo,
     onSelectTool: handleToolSelect,
@@ -811,6 +837,7 @@ export function CanvasWorkspace() {
           convertLineSegmentToCurve={convertLineSegmentToCurve}
           cutSelection={cutSelection}
           fontData={fontData}
+          lockItems={lockMenu}
           pasteSelection={pasteSelection}
           position={contextMenu}
           reconnectSelectedNodes={reconnectSelectedNodes}
@@ -837,8 +864,19 @@ export function CanvasWorkspace() {
         onSelect={handleTextInputSelect}
       />
 
-      {activeToolId === 'pointer' && activeEditorGlyph && !isReadOnlyPreview ? (
-        <CanvasResizeOptions glyph={activeEditorGlyph} />
+      {activeEditorGlyph &&
+      !isReadOnlyPreview &&
+      !comments.isPlacing &&
+      activeToolId !== 'text' &&
+      activeToolId !== 'tracing' ? (
+        <CanvasTopBars>
+          <LockNotice glyph={activeEditorGlyph} />
+          {activeToolId === 'pointer' ? (
+            <CanvasResizeOptions glyph={activeEditorGlyph}>
+              {canIsolate ? <EditOnlyButton glyph={activeEditorGlyph} /> : null}
+            </CanvasResizeOptions>
+          ) : null}
+        </CanvasTopBars>
       ) : null}
 
       <StrokeOptions
