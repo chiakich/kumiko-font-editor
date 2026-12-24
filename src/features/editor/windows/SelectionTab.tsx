@@ -67,6 +67,7 @@ export const SelectionTab = memo(function SelectionTab({
         onOutlineOffset={panel.handleOutlineOffset}
       >
         <NodeSection
+          glyph={glyph}
           nodeType={
             selectedNodeIds.length === 1 ? panel.effectiveNodeType : undefined
           }

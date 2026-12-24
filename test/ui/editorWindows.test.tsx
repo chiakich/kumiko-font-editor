@@ -411,6 +411,45 @@ it('deletes one point of a centre line with the button, as with the key', async 
   expect(pathsOf('A')).toHaveLength(1)
 })
 
+it('changes a corner of a centre line in the window', async () => {
+  await show('A')
+  const line = [
+    { kind: 'oncurve' as const, x: 100, y: 300 },
+    { kind: 'oncurve' as const, x: 500, y: 300 },
+    { kind: 'oncurve' as const, x: 500, y: 0 },
+  ]
+  let pathId = ''
+  act(() => {
+    pathId = store().addStroke('A', {
+      line,
+      weight: { x: 80, y: 60 },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+    })!
+  })
+  await wait(400)
+  const lineNow = () => getStroke(pathsOf('A')[1]!)!.line
+  const type = (name: string) =>
+    within(details()!).queryByRole('button', { name })
+  expect(type('平滑')).toBeNull()
+  act(() =>
+    useStrokeState.setState({ activePoint: { pathId, index: 1, count: 3 } })
+  )
+  expect(type('折線')).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(type('平滑')!)
+  expect(lineNow()).toHaveLength(7)
+  expect(lineNow()[3]).toMatchObject({ x: 500, y: 300, smooth: true })
+  // The buttons stay with the point.
+  expect(type('平滑')).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(type('折線')!)
+  expect(lineNow()[3]).toMatchObject({ smooth: false })
+  act(() =>
+    useStrokeState.setState({ activePoint: { pathId, index: 0, count: 7 } })
+  )
+  expect(type('平滑')).toBeDisabled()
+})
+
 it('opens the row of a guide that is selected on the canvas', async () => {
   await show('沐')
   act(() => store().setSelectedNodeIds(POINTS))

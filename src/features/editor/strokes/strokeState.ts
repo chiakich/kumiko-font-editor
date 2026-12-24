@@ -15,6 +15,12 @@ export interface StrokeDrawing {
   start: Point
 }
 
+export interface ActiveStrokePoint {
+  pathId: string
+  index: number
+  count: number
+}
+
 interface StrokeState {
   penMode: PenMode
   // Null leaves the weight to the character and the font.
@@ -26,7 +32,7 @@ interface StrokeState {
   brushed: { glyphId: string; weight: StrokeWeight } | null
   // The point of a centre line that was clicked last. It is only that point
   // while the line has as many.
-  activePoint: { pathId: string; index: number; count: number } | null
+  activePoint: ActiveStrokePoint | null
   drawing: StrokeDrawing | null
 }
 
@@ -39,9 +45,7 @@ export const useStrokeState = create<StrokeState>(() => ({
   drawing: null,
 }))
 
-export const setActiveStrokePoint = (
-  activePoint: StrokeState['activePoint']
-) => {
+export const setActiveStrokePoint = (activePoint: ActiveStrokePoint | null) => {
   if (activePoint || useStrokeState.getState().activePoint) {
     useStrokeState.setState({ activePoint })
   }
