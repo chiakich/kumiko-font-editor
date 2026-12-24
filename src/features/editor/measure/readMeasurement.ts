@@ -212,8 +212,8 @@ export const createMeasurementReader = (controller: SceneController) => {
     const { sceneModel: model, canvasController, isDragging } = controller
     const shown = model.glyph
     const { ruler } = model
-    // The other tools change a path in place.
-    if (!ruler) known = null
+    // The other tools change a path in place, also while M is held in a drag.
+    if (!ruler || isDragging) known = null
     const isPointing =
       model.activeToolIdentifier === 'pointer' && isDragging && !model.turning
     if (!isPointing) {

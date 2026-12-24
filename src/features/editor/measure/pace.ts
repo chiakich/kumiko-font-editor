@@ -1,4 +1,5 @@
 const MEASURING_SHARE = 0.02
+const MAX_PAUSE_MS = 300
 
 // Moving points goes first, so measuring takes only a small share of the time and
 // the last answer stands in between.
@@ -24,7 +25,7 @@ export const createPace = (requestUpdate: () => void) => {
       }
       const result = measure()
       const end = performance.now()
-      next = end + (end - start) / MEASURING_SHARE
+      next = end + Math.min((end - start) / MEASURING_SHARE, MAX_PAUSE_MS)
       last = result
       return result
     },
