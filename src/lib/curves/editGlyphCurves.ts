@@ -16,6 +16,8 @@ export type CurveCommand = 'extremes' | 'clean' | 'balance'
 export interface CurveSelection {
   nodeIds: string[]
   segment: { pathId: string; startNodeId: string; endNodeId: string } | null
+  // Contours to leave alone, also when nothing is selected.
+  lockedPathIds?: ReadonlySet<string>
 }
 
 export interface CurveCounts {
@@ -147,6 +149,7 @@ export const editGlyphCurves = (
   let isEdited = false
   const counts = { changed: 0, removed: 0, smoothed: 0 }
   layer.paths.forEach((path, index) => {
+    if (selection?.lockedPathIds?.has(path.id)) return
     if (scope && !isPathSelected(path, scope)) return
     const contours = layers.flatMap(
       ({ paths }) => readContour(paths[index]!) ?? []

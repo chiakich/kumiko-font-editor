@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
+import { readLiveGlyph } from '@/features/editor/proof/liveOutline'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -198,4 +199,20 @@ it('keeps the shape on Delete, and not on Alt+Delete', () => {
   }
   expect(deletePoint(false)).toEqual(['n0', 'a', 'b', 'c'])
   expect(deletePoint(true)).toEqual(['n0', 'c'])
+})
+
+it('tells the proof what is being dragged', () => {
+  const press = (type: string) =>
+    act(() => {
+      document
+        .querySelector('canvas')!
+        .dispatchEvent(
+          new PointerEvent(type, { bubbles: true, isPrimary: true })
+        )
+    })
+  expect(readLiveGlyph()).toBeNull()
+  press('pointerdown')
+  expect(readLiveGlyph()?.glyphId).toBe('A')
+  press('pointerup')
+  expect(readLiveGlyph()).toBeNull()
 })
