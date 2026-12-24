@@ -7,6 +7,7 @@ import {
   getEditableStrokes,
   getOnlySelectedStroke,
 } from '@/lib/strokes/shownStrokes'
+import { isOnTurnKnob } from '@/sceneView/turnKnob'
 
 // How near a point keeps a press from opening the pin over it.
 const POINT_MARGIN = 10
@@ -28,8 +29,18 @@ const isOnPoint = (controller: SceneController, point: Point) => {
 }
 
 // What the pointer can drag comes before anything that lies over it.
-export const isOnEditPoint = (controller: SceneController, point: Point) =>
+export const isOnEditPoint = (
+  controller: SceneController,
+  point: Point,
+  isTouch = false
+) =>
   isOnPoint(controller, point) ||
+  isOnTurnKnob(
+    controller.sceneModel,
+    controller.canvasController,
+    point,
+    isTouch
+  ) ||
   Boolean(
     getTransformHandleAtPoint(
       point,

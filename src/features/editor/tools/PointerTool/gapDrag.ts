@@ -8,7 +8,9 @@ import { useStore } from '@/store'
 // Only for contours that are dragged as a whole, past others that stay.
 export const startGapFinder = (
   positioned: PositionedGlyph | undefined,
-  pointIndices: number[]
+  pointIndices: number[],
+  // The originals stay then.
+  isCopying = false
 ): GapFinder | undefined => {
   const { fontData, editLocation, activeMasterId } = useStore.getState()
   const glyph = fontData?.glyphs[positioned?.glyphId ?? '']
@@ -26,7 +28,7 @@ export const startGapFinder = (
   )
   const count = whole.reduce((sum, { nodes }) => sum + nodes.length, 0)
   const others = [
-    ...paths.filter((path) => !whole.includes(path)),
+    ...paths.filter((path) => isCopying || !whole.includes(path)),
     ...listComponentPaths(
       layer,
       fontData,

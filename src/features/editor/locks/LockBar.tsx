@@ -1,18 +1,37 @@
-import { Button, Flex, Text } from '@chakra-ui/react'
+import { Flex, Text } from '@chakra-ui/react'
 import { Lock } from 'iconoir-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
+import { BarButton } from '@/features/editor/canvas/workspace/components/BarButton'
 import {
   unlockAll,
   useLockedPathIds,
 } from '@/features/editor/locks/contourLocks'
 import { editOnlySelection } from '@/features/editor/locks/lockActions'
 
+// Read by the bars at the left, which are below these on a phone.
+export const TOP_BARS_HEIGHT = '--canvas-top-bars-height'
+
+const shareHeight = (bars: HTMLElement | null) => {
+  if (!bars) return
+  const { style } = bars.parentElement!
+  const share = () =>
+    style.setProperty(TOP_BARS_HEIGHT, `${bars.offsetHeight}px`)
+  share()
+  const observer = new ResizeObserver(share)
+  observer.observe(bars)
+  return () => {
+    observer.disconnect()
+    style.removeProperty(TOP_BARS_HEIGHT)
+  }
+}
+
 // At the top, as the box of a whole character reaches down to the toolbar.
 export function CanvasTopBars({ children }: { children: ReactNode }) {
   return (
     <Flex
+      ref={shareHeight}
       position="absolute"
       left="50%"
       top={{ base: 14, md: 4 }}
@@ -56,17 +75,12 @@ export function LockNotice({ glyph }: { glyph: GlyphData }) {
       <Text fontSize="xs" whiteSpace="nowrap" role="status">
         {t('editor.locks.count', { count })}
       </Text>
-      <Button
-        size="xs"
-        h={7}
-        px={2}
-        variant="outline"
-        color="whiteAlpha.900"
+      <BarButton
         title={t('editor.locks.unlockAllHint')}
         onClick={() => unlockAll(glyph.id)}
       >
         {t('editor.locks.unlockAll')}
-      </Button>
+      </BarButton>
     </Flex>
   )
 }
@@ -74,16 +88,11 @@ export function LockNotice({ glyph }: { glyph: GlyphData }) {
 export function EditOnlyButton({ glyph }: { glyph: GlyphData }) {
   const { t } = useTranslation()
   return (
-    <Button
-      size="xs"
-      h={7}
-      px={2}
-      variant="outline"
-      color="whiteAlpha.900"
+    <BarButton
       title={t('editor.locks.editOnlyHint')}
       onClick={() => editOnlySelection(glyph.id)}
     >
       {t('editor.locks.editOnly')}
-    </Button>
+    </BarButton>
   )
 }

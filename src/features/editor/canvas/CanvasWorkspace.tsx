@@ -26,6 +26,15 @@ import {
 import { useCanIsolate } from '@/features/editor/locks/useCanIsolate'
 import { useContourLocking } from '@/features/editor/locks/useContourLocking'
 import { useLockMenu } from '@/features/editor/locks/useLockMenu'
+import { findContourAt } from '@/features/editor/wholeShapes/findContourAt'
+import {
+  DuplicateButton,
+  TakeTouchedButton,
+} from '@/features/editor/wholeShapes/ShapeButtons'
+import { useHasWholeShapes } from '@/features/editor/wholeShapes/shapeCommands'
+import { useCanTakeTouched } from '@/features/editor/wholeShapes/touchedMarquee'
+import { usePartMenu } from '@/features/editor/wholeShapes/usePartMenu'
+import { useShapeMenu } from '@/features/editor/wholeShapes/useShapeMenu'
 import { useLiveOutlineSource } from '@/features/editor/proof/liveOutline'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
@@ -94,6 +103,7 @@ export function CanvasWorkspace() {
     x: number
     y: number
     lockedPathId: string | null
+    pathId: string | null
   } | null>(null)
 
   const fontData = useStore((state) => state.fontData)
@@ -652,6 +662,14 @@ export function CanvasWorkspace() {
     contextMenu?.lockedPathId ?? null
   )
   const canIsolate = useCanIsolate(activeEditorGlyph)
+  const canDuplicate = useHasWholeShapes(activeEditorGlyph)
+  const canTakeTouched = useCanTakeTouched(activeEditorGlyph)
+  const shapeMenu = useShapeMenu(activeEditorGlyph, canDuplicate)
+  const partMenu = usePartMenu(
+    activeEditorGlyph,
+    contextMenu !== null && activeToolId === 'pointer',
+    contextMenu?.pathId ?? null
+  )
   useLiveOutlineSource(sceneControllerRef)
   useCanvasSceneModelSync({
     activeEditorGlyphId,
@@ -816,6 +834,9 @@ export function CanvasWorkspace() {
         lockedPathId:
           sceneControllerRef.current &&
           findLockedContour(sceneControllerRef.current, event),
+        pathId:
+          sceneControllerRef.current &&
+          findContourAt(sceneControllerRef.current, event),
       })
     }
 
@@ -877,6 +898,8 @@ export function CanvasWorkspace() {
           cutSelection={cutSelection}
           fontData={fontData}
           lockItems={lockMenu}
+          shapeItems={shapeMenu}
+          partItems={partMenu}
           pasteSelection={pasteSelection}
           position={contextMenu}
           reconnectSelectedNodes={reconnectSelectedNodes}
@@ -913,7 +936,17 @@ export function CanvasWorkspace() {
           <LockNotice glyph={activeEditorGlyph} />
           {activeToolId === 'pointer' ? (
             <CanvasResizeOptions glyph={activeEditorGlyph}>
-              {canIsolate ? <EditOnlyButton glyph={activeEditorGlyph} /> : null}
+              {canIsolate || canDuplicate || canTakeTouched ? (
+                <>
+                  {canIsolate ? (
+                    <EditOnlyButton glyph={activeEditorGlyph} />
+                  ) : null}
+                  {canDuplicate ? (
+                    <DuplicateButton glyph={activeEditorGlyph} />
+                  ) : null}
+                  {canTakeTouched ? <TakeTouchedButton /> : null}
+                </>
+              ) : null}
             </CanvasResizeOptions>
           ) : null}
         </CanvasTopBars>

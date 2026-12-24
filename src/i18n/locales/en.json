@@ -119,7 +119,7 @@
       "missing": "Not in the font yet: {{characters}}",
       "noNeighbours": "No other glyph is finished yet. They show up here once they are."
     },
-    "pointerHint": "While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
+    "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
     "addAnchor": "Add anchor",
     "addThisPairToEditor": "Add this pair to editor",
     "addToEditor": "Add to editor",
@@ -451,6 +451,13 @@
       "scopeNote_one": "{{count}} locked contour stays as it is.",
       "scopeNote_other": "{{count}} locked contours stay as they are.",
       "holeOfLocked": "The selection belongs to the same shape as a locked contour. Unlock it first."
+    },
+    "shapes": {
+      "duplicate": "Duplicate",
+      "duplicateHint": "Places a copy next to it. You can also hold Alt while dragging selected contours",
+      "takeTouched": "Select whole contours",
+      "takeTouchedHint": "Selects all of every contour that the marquee touched",
+      "selectPart": "Select part “{{part}}”"
     },
     "comments": {
       "title": "Comments",

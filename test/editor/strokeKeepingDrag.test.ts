@@ -96,6 +96,7 @@ const setUp = (selected: number[], magnification = 1) => {
   } as unknown as SceneModel
   const canvasController = {
     canvas: new EventTarget(),
+    canvasPoint: (point: { x: number; y: number }) => point,
     localPoint: (point: { x: number; y: number }) => point,
     magnification,
     requestUpdate: vi.fn(),

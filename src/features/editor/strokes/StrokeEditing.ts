@@ -79,6 +79,11 @@ export class StrokeEditing {
     return target && (target.kind === 'weight' ? 'ew-resize' : 'pointer')
   }
 
+  // Infinity when no handle can be caught from here.
+  getHandleDistance(point: Point) {
+    return this.findTarget(point)?.target.away ?? Infinity
+  }
+
   // True when the press was meant for a stroke.
   async handlePress(press: Press): Promise<boolean> {
     const found = press.isToggling ? null : this.findTarget(press.point)
@@ -102,9 +107,7 @@ export class StrokeEditing {
     return this.controller.mouseClickMargin / this.canvas.magnification
   }
 
-  private findTarget(
-    point: Point
-  ): { shown: ShownStroke; target: StrokeTarget } | null {
+  private findTarget(point: Point) {
     const shown = getOnlySelectedStroke(
       getEditableStrokes(this.model),
       this.controller.selection
