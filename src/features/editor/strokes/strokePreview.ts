@@ -3,6 +3,7 @@ import { withPreviewPaths } from '@/features/editor/canvas/workspace/layout/posi
 import type { SceneControllerInterface } from '@/features/editor/tools/BaseTool'
 import { getPreviewGlyphMetrics } from '@/features/editor/tools/PointerTool/pathEditing'
 import { getEditableStrokes, listStrokeKeys } from '@/lib/strokes/shownStrokes'
+import { getShownBearings } from '@/sceneView/cellBearings'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
 import { useStore } from '@/store'
@@ -60,7 +61,12 @@ export class StrokePreview {
       this.shown.glyph.path,
       this.original.glyph.xAdvance
     )
-    if (metrics) this.controller.onPreviewGlyphMetrics?.(this.glyphId, metrics)
+    if (metrics) {
+      this.controller.onPreviewGlyphMetrics?.(this.glyphId, {
+        ...metrics,
+        vertical: getShownBearings(this.shown) ?? undefined,
+      })
+    }
   }
 
   // The outline can have got more or fewer points.

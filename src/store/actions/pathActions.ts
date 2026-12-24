@@ -17,6 +17,11 @@ import {
   lineToCurve,
   type CurvePlace,
 } from '@/lib/curves/insertPoint'
+import {
+  listGlyphFaults,
+  planGlyphFix,
+  touchesLocked,
+} from '@/lib/qualityCheck/glyphFaults'
 import type { MasterRepair } from '@/lib/masters/repairMasters'
 import {
   editGlyphCurves,
@@ -47,12 +52,14 @@ import { getBatchLayer } from '@/font/designspaceLocation'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { pairNearestEndpoints, performReconnect } from '@/domain/reconnectNodes'
 import { emboldenLayer } from '@/store/actions/strokeActions'
+import { pickLayerLocks, useContourLocks } from '@/store/contourLocks'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
 import { markGlyphDirty, markGlyphsDirty } from '@/store/dirtyState'
 import {
   editPaths,
   repairMasters,
   revertOtherMasters,
+  writeMasters,
 } from '@/store/masterEdits'
 
 type ImmerSet = Parameters<
@@ -135,7 +142,7 @@ const groupByPath = (
 }
 
 // Imported outlines have ids like p0 and p1, so ids alone show no change.
-const hasSameOutlines = (left: PathData[], right: PathData[]) =>
+export const hasSameOutlines = (left: PathData[], right: PathData[]) =>
   left.length === right.length &&
   left.every((path, index) => {
     const other = right[index]!
@@ -600,6 +607,30 @@ export const buildPathActions = (set: ImmerSet) => ({
       )
       if (isMoved) state.selectedSegment = null
     }),
+
+  // Tells whether the fault was still there to fix.
+  fixOutlineFault: (glyphId: string, faultId: string) => {
+    let isFixed = false
+    set((state) => {
+      const { fontData } = original(state)!
+      const glyph = fontData?.glyphs[glyphId]
+      const fault = listGlyphFaults(fontData, glyph).find(
+        ({ id }) => id === faultId
+      )
+      const plan =
+        fault &&
+        planGlyphFix(fontData, glyph, fault, {
+          isOnlyHere: !getKeepsMastersAlike(),
+        })
+      const locks = pickLayerLocks(useContourLocks.getState(), state, glyphId)
+      if (!plan || touchesLocked(plan, locks)) return
+      isFixed = true
+      writeMasters(state, glyphId, plan)
+      state.selectedNodeIds = []
+      state.selectedSegment = null
+    })
+    return isFixed
+  },
 
   deleteSelectedNodes: (
     glyphId: string,

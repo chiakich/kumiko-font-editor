@@ -6,6 +6,11 @@ import {
   saveKumikoUiValue,
 } from '@/lib/project/kumikoProjectPersistence'
 import {
+  faultDismissalKey,
+  isFaultDismissal,
+} from '@/lib/qualityCheck/glyphFaults'
+import type { OutlineFault } from '@/lib/qualityCheck/outlineFaults'
+import {
   dismissReasons,
   type QualityDismissals,
 } from '@/lib/qualityCheck/qualityDismissals'
@@ -47,10 +52,37 @@ export const dismissEvaluation = (evaluation: RadarGlyphEvaluation) =>
     ),
   }))
 
-export const restoreDismissed = (glyphIds: string[]) =>
+export const dismissFault = (glyphId: string, fault: OutlineFault) =>
+  change((before) => ({
+    ...before,
+    [glyphId]: { ...before[glyphId], [faultDismissalKey(fault)]: 1 },
+  }))
+
+// Outline hints and those of the comparison are listed apart.
+const isOfKind = (kind: 'outline' | 'comparison') => (key: string) =>
+  isFaultDismissal(key) === (kind === 'outline')
+
+export const listDismissedGlyphIds = (
+  dismissals: QualityDismissals,
+  kind: 'outline' | 'comparison'
+) =>
+  Object.keys(dismissals).filter((glyphId) =>
+    Object.keys(dismissals[glyphId]!).some(isOfKind(kind))
+  )
+
+export const restoreDismissed = (
+  glyphIds: string[],
+  kind?: 'outline' | 'comparison'
+) =>
   change((before) =>
     Object.fromEntries(
-      Object.entries(before).filter(([glyphId]) => !glyphIds.includes(glyphId))
+      Object.entries(before).flatMap(([glyphId, dismissed]) => {
+        if (!glyphIds.includes(glyphId)) return [[glyphId, dismissed]]
+        const kept = Object.entries(dismissed).filter(
+          ([key]) => kind && !isOfKind(kind)(key)
+        )
+        return kept.length > 0 ? [[glyphId, Object.fromEntries(kept)]] : []
+      })
     )
   )
 

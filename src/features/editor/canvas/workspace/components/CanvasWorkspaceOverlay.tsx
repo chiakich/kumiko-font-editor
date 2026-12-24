@@ -7,14 +7,11 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { AVAILABLE_TOOLS } from '@/features/editor/canvas/workspace/types'
 import { HistoryButton } from '@/features/editor/canvas/workspace/components/HistoryButton'
 import { ToolButton } from '@/features/editor/canvas/workspace/components/ToolButton'
-import { BrushOptions } from '@/features/editor/canvas/workspace/components/BrushOptions'
 import { isPenMode } from '@/features/editor/strokes/penMode'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
-import type { BrushSettings } from '@/features/editor/tools/vectorBrush'
 
 interface CanvasWorkspaceOverlayProps {
   activeToolId: ToolId
-  brushSettings: BrushSettings
   canRedo: boolean
   canUndo: boolean
   hasNextGlyph: boolean
@@ -22,7 +19,6 @@ interface CanvasWorkspaceOverlayProps {
   nextGlyphLabel: string | null
   onNextGlyph: () => void
   onPreviousGlyph: () => void
-  onBrushSettingsChange: (settings: Partial<BrushSettings>) => void
   previousGlyphLabel: string | null
   onRedo: () => void
   onSelectTool: (toolId: ToolId) => void
@@ -31,7 +27,6 @@ interface CanvasWorkspaceOverlayProps {
 
 export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
   activeToolId,
-  brushSettings,
   canRedo,
   canUndo,
   hasNextGlyph,
@@ -39,7 +34,6 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
   nextGlyphLabel,
   onNextGlyph,
   onPreviousGlyph,
-  onBrushSettingsChange,
   previousGlyphLabel,
   onRedo,
   onSelectTool,
@@ -56,12 +50,6 @@ export const CanvasWorkspaceOverlay = memo(function CanvasWorkspaceOverlay({
 
   return (
     <>
-      {activeToolId === 'brush' ? (
-        <BrushOptions
-          settings={brushSettings}
-          onChange={onBrushSettingsChange}
-        />
-      ) : null}
       <Button
         position="absolute"
         top={4}

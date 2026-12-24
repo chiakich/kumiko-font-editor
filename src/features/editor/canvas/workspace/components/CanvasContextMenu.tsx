@@ -1,11 +1,14 @@
-import { Box } from '@chakra-ui/react'
+import { Box, Flex } from '@chakra-ui/react'
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
-import type { SelectedSegmentState } from '@/store'
+import {
+  readBlockSelection,
+  spaceBlocks,
+} from '@/features/common/transform/utils/contourBlocks'
+import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
+import type { LockMenuItem } from '@/features/editor/locks/useLockMenu'
+import { useStore, type SelectedSegmentState } from '@/store'
 import { useTranslation } from 'react-i18next'
-
-const MENU_WIDTH = 176
-const MENU_HEIGHT = 320
 
 interface CanvasContextMenuProps {
   activeEditorGlyphId: string | null
@@ -18,6 +21,7 @@ interface CanvasContextMenuProps {
   ) => void
   cutSelection: () => Promise<void>
   fontData: FontData | null
+  lockItems: LockMenuItem[]
   pasteSelection: () => Promise<void>
   position: { x: number; y: number }
   reconnectSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
@@ -36,6 +40,7 @@ export function CanvasContextMenu({
   convertLineSegmentToCurve,
   cutSelection,
   fontData,
+  lockItems,
   pasteSelection,
   position,
   reconnectSelectedNodes,
@@ -68,6 +73,21 @@ export function CanvasContextMenu({
       }),
     [activeEditorGlyphId, fontData, selectedNodeIds]
   )
+
+  const glyph = fontData?.glyphs[activeEditorGlyphId ?? '']
+  const lockedPathIds = useLockedPathIds(glyph)
+  // Only offered where it would move something.
+  const spacings = useMemo(() => {
+    const selection = readBlockSelection(
+      (glyph && getGlyphLayer(glyph, null)?.paths) ?? [],
+      selectedNodeIds,
+      lockedPathIds
+    )
+    return (['y', 'x'] as const).flatMap((axis) => {
+      const { updates } = spaceBlocks(selection, axis)
+      return updates?.length ? [{ axis, updates }] : []
+    })
+  }, [glyph, lockedPathIds, selectedNodeIds])
 
   const handleSetStartPoint = useCallback(() => {
     if (!activeEditorGlyphId || !startPointTarget) {
@@ -166,84 +186,126 @@ export function CanvasContextMenu({
   }, [onClose, pasteSelection])
 
   return (
-    <Box
+    // The space before the menu gives way, so its size need not be known.
+    <Flex
       position="absolute"
-      // Stays inside the canvas, which cuts off what is past its edge.
-      left={`min(${position.x}px, calc(100% - ${MENU_WIDTH}px))`}
-      top={`max(0px, min(${position.y}px, calc(100% - ${MENU_HEIGHT}px)))`}
-      zIndex={20}
-      minW="168px"
-      py="4px"
-      bg="card"
-      border="1px solid"
-      borderColor="controlBorder"
-      borderRadius="6px"
-      boxShadow="0 10px 30px rgba(15, 23, 42, 0.18)"
+      inset={0}
       overflow="hidden"
-      onClick={(event: React.MouseEvent<HTMLDivElement>) =>
-        event.stopPropagation()
-      }
+      pointerEvents="none"
+      zIndex={20}
     >
-      <ContextMenuButton
-        isDisabled={selectedNodeIds.length === 0 && !selectedSegment}
-        onClick={handleCopySelection}
-      >
-        {t('editor.copy')}
-      </ContextMenuButton>
-      <ContextMenuButton
-        isDisabled={selectedNodeIds.length === 0}
-        onClick={handleCutSelection}
-      >
-        {t('editor.cut')}
-      </ContextMenuButton>
-      <ContextMenuButton onClick={handlePasteSelection}>
-        {t('editor.paste')}
-      </ContextMenuButton>
-      <Box h="1px" my="4px" bg="muted" />
-      <ContextMenuButton
-        isDisabled={selectedSegment?.type !== 'line'}
-        onClick={handleConvertSelectedSegment}
-      >
-        {t('editor.convertToCubicCurve')}
-      </ContextMenuButton>
-      <ContextMenuButton
-        isDisabled={selectedReversiblePathIds.length === 0}
-        onClick={handleReverseSelectedPaths}
-      >
-        {t('editor.reverseSelectedContourDirection')}
-      </ContextMenuButton>
-      <ContextMenuButton
-        isDisabled={!startPointTarget}
-        onClick={handleSetStartPoint}
-      >
-        {t('editor.setStartPoint')}
-      </ContextMenuButton>
-      <ContextMenuButton
-        isDisabled={selectedNodeIds.length < 2}
-        onClick={handleReconnectSelectedNodes}
-      >
-        {t('editor.reconnectControlPoints')}
-      </ContextMenuButton>
-      <Box h="1px" my="4px" bg="muted" />
-      <ContextMenuButton
-        onClick={() => {
-          onClose()
-          onAddComment()
-        }}
-      >
-        {t('editor.comments.addHere')}
-      </ContextMenuButton>
-    </Box>
+      <Box flex={`0 1 ${position.x}px`} minW={0} />
+      <Flex direction="column" flexShrink={0} maxW="100%">
+        <Box flex={`0 1 ${position.y}px`} minH={0} />
+        <Box
+          pointerEvents="auto"
+          flexShrink={0}
+          minW="168px"
+          py="4px"
+          bg="card"
+          border="1px solid"
+          borderColor="controlBorder"
+          borderRadius="6px"
+          boxShadow="0 10px 30px rgba(15, 23, 42, 0.18)"
+          maxH="100%"
+          overflowX="hidden"
+          overflowY="auto"
+          onClick={(event: React.MouseEvent<HTMLDivElement>) =>
+            event.stopPropagation()
+          }
+        >
+          <ContextMenuButton
+            isDisabled={selectedNodeIds.length === 0 && !selectedSegment}
+            onClick={handleCopySelection}
+          >
+            {t('editor.copy')}
+          </ContextMenuButton>
+          <ContextMenuButton
+            isDisabled={selectedNodeIds.length === 0}
+            onClick={handleCutSelection}
+          >
+            {t('editor.cut')}
+          </ContextMenuButton>
+          <ContextMenuButton onClick={handlePasteSelection}>
+            {t('editor.paste')}
+          </ContextMenuButton>
+          <Box h="1px" my="4px" bg="muted" />
+          <ContextMenuButton
+            isDisabled={selectedSegment?.type !== 'line'}
+            onClick={handleConvertSelectedSegment}
+          >
+            {t('editor.convertToCubicCurve')}
+          </ContextMenuButton>
+          <ContextMenuButton
+            isDisabled={selectedReversiblePathIds.length === 0}
+            onClick={handleReverseSelectedPaths}
+          >
+            {t('editor.reverseSelectedContourDirection')}
+          </ContextMenuButton>
+          <ContextMenuButton
+            isDisabled={!startPointTarget}
+            onClick={handleSetStartPoint}
+          >
+            {t('editor.setStartPoint')}
+          </ContextMenuButton>
+          <ContextMenuButton
+            isDisabled={selectedNodeIds.length < 2}
+            onClick={handleReconnectSelectedNodes}
+          >
+            {t('editor.reconnectControlPoints')}
+          </ContextMenuButton>
+          {spacings.map(({ axis, updates }) => (
+            <ContextMenuButton
+              key={axis}
+              onClick={() => {
+                useStore
+                  .getState()
+                  .updateNodePositions(activeEditorGlyphId!, updates)
+                onClose()
+                onRequestCanvasUpdate()
+              }}
+            >
+              {t(axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX')}
+            </ContextMenuButton>
+          ))}
+          <Box h="1px" my="4px" bg="muted" />
+          {lockItems.map(({ id, label, shortcut, isDisabled, run }) => (
+            <ContextMenuButton
+              key={id}
+              isDisabled={isDisabled}
+              shortcut={shortcut}
+              onClick={() => {
+                run()
+                onClose()
+              }}
+            >
+              {label}
+            </ContextMenuButton>
+          ))}
+          <Box h="1px" my="4px" bg="muted" />
+          <ContextMenuButton
+            onClick={() => {
+              onClose()
+              onAddComment()
+            }}
+          >
+            {t('editor.comments.addHere')}
+          </ContextMenuButton>
+        </Box>
+      </Flex>
+    </Flex>
   )
 }
 
 function ContextMenuButton({
   children,
   isDisabled = false,
+  shortcut,
   onClick,
 }: {
   children: ReactNode
   isDisabled?: boolean
+  shortcut?: string
   onClick: () => void
 }) {
   return (
@@ -269,6 +331,19 @@ function ContextMenuButton({
         }}
       >
         {children}
+        {shortcut ? (
+          <Box
+            as="kbd"
+            float="right"
+            ml={3}
+            fontFamily="mono"
+            fontSize="11px"
+            color="mutedForeground"
+            aria-hidden="true"
+          >
+            {shortcut}
+          </Box>
+        ) : null}
       </button>
     </Box>
   )

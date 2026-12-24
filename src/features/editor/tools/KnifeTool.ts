@@ -86,7 +86,7 @@ export class KnifeTool extends BaseTool {
     }
 
     this.sceneModel.knifeLine = undefined
-    if (didDrag && intersections.length > 0) {
+    if (didDrag && !eventStream.isCancelled && intersections.length > 0) {
       this.applyCuts(glyphId, intersections)
     }
     this.canvasController.requestUpdate()
@@ -274,6 +274,7 @@ export class KnifeTool extends BaseTool {
 
     const cuts: CutCandidate[] = []
     for (const path of activeLayer(glyph).paths) {
+      if (this.sceneModel.lockedPathIds?.has(path.id)) continue
       for (const segment of iterPathSegments(addImpliedPoints(path))) {
         const cut = this.findSegmentIntersection(segment, pointA, pointB)
         if (cut) {

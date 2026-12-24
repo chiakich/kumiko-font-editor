@@ -7,6 +7,10 @@ import { expect, it, vi } from 'vitest'
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 import {
+  listDismissedGlyphIds,
+  restoreDismissed,
+} from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import {
   GlyphInsightContext,
   idleGlyphInsight,
 } from '@/features/editor/insight/glyphInsight'
@@ -140,6 +144,27 @@ it('keeps what another tab dismissed and stays within the open project', async (
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   expect(await stored('p4')).toBeNull()
   expect(await stored('p3')).toHaveProperty('two')
+})
+
+it('restores hints of one kind and keeps those of the other', async () => {
+  const both = { 'ink:toFace': -5, 'outline:spike:x': 1 }
+  await saveKumikoUiValue('p5', 'qualityDismissals', {
+    one: both,
+    two: { 'outline:spike:x': 1 },
+  })
+  act(() => useStore.setState({ projectId: 'p5' }))
+  renderCard()
+  expect(await screen.findByText('良好')).toBeInTheDocument()
+  expect(
+    listDismissedGlyphIds({ one: both, two: { 'outline:a': 1 } }, 'comparison')
+  ).toEqual(['one'])
+  act(() => restoreDismissed(['one', 'two'], 'comparison'))
+  await waitFor(async () =>
+    expect(await loadKumikoUiValue('p5', 'qualityDismissals')).toEqual({
+      one: { 'outline:spike:x': 1 },
+      two: { 'outline:spike:x': 1 },
+    })
+  )
 })
 
 it('shows small differences of a good glyph only when asked', async () => {

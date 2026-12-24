@@ -1,4 +1,8 @@
 import { Badge, Box, Button, HStack, Stack, Tag, Text } from '@chakra-ui/react'
+import { useTranslation } from 'react-i18next'
+import { restoreDismissed } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import { FaultHabitNotes } from '@/features/common/qualityCheck/components/FaultHabitNotes'
+import type { FaultHabits } from '@/features/common/qualityCheck/hooks/useFaultHabits'
 import type {
   QualityIssue,
   QualityIssueSeverity,
@@ -15,15 +19,20 @@ const severityMeta: Record<
 
 interface LintPanelProps {
   issues: QualityIssue[]
+  faultHabits: FaultHabits
+  dismissedGlyphIds: string[]
   glyphCount: number
   onLocateIssue: (issue: QualityIssue) => void
 }
 
 export function LintPanel({
   issues,
+  faultHabits,
+  dismissedGlyphIds,
   glyphCount,
   onLocateIssue,
 }: LintPanelProps) {
+  const { t } = useTranslation()
   const groupedIssues = issues.reduce<Record<string, QualityIssue[]>>(
     (groups, issue) => {
       groups[issue.group] = [...(groups[issue.group] ?? []), issue]
@@ -36,12 +45,11 @@ export function LintPanel({
     return <EmptyPanel title="沒有可檢查的 glyph" />
   }
 
-  if (issues.length === 0) {
-    return <EmptyPanel title="目前沒有 lint 警告" />
-  }
-
   return (
     <Stack gap={3}>
+      {issues.length === 0 && !faultHabits.isCounting ? (
+        <EmptyPanel title="目前沒有 lint 警告" />
+      ) : null}
       {Object.entries(groupedIssues).map(([group, groupIssues]) => (
         <Box key={group} borderWidth={1} borderColor="border" bg="card">
           <HStack justify="space-between" px={3} py={2} bg="muted">
@@ -71,24 +79,44 @@ export function LintPanel({
                       {issue.message}
                     </Text>
                   </HStack>
-                  <HStack gap={2}>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => onLocateIssue(issue)}
-                    >
-                      定位
-                    </Button>
-                    <Button size="xs" variant="ghost">
-                      預覽
-                    </Button>
-                  </HStack>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    flexShrink={0}
+                    onClick={() => onLocateIssue(issue)}
+                  >
+                    {t(
+                      issue.faultId
+                        ? 'qualityCheck.showPlace'
+                        : 'qualityCheck.openGlyph'
+                    )}
+                  </Button>
                 </HStack>
               )
             })}
           </Stack>
         </Box>
       ))}
+      <Stack gap={1} px={3} _empty={{ display: 'none' }}>
+        <FaultHabitNotes {...faultHabits} />
+      </Stack>
+      {dismissedGlyphIds.length > 0 ? (
+        <HStack justify="space-between" px={3}>
+          <Text fontSize="xs" color="mutedForeground">
+            {t('qualityCheck.outlineDismissed', {
+              count: dismissedGlyphIds.length,
+            })}
+          </Text>
+          <Button
+            size="xs"
+            variant="ghost"
+            flexShrink={0}
+            onClick={() => restoreDismissed(dismissedGlyphIds, 'outline')}
+          >
+            {t('qualityCheck.restoreAll')}
+          </Button>
+        </HStack>
+      ) : null}
     </Stack>
   )
 }

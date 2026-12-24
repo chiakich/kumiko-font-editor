@@ -21,7 +21,7 @@ import { asyncEventIterator } from '@/features/editor/tools/toolPrimitives'
 import { distance, type Point } from '@/lib/curves/bezier'
 import { setHasDrawnStroke } from '@/lib/preferences/strokeHint'
 import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
-import { getEditableStrokes } from '@/lib/strokes/shownStrokes'
+import { getAlignableStrokes } from '@/lib/strokes/shownStrokes'
 import type { Stroke } from '@/lib/strokes/stroke'
 import { outlineStroke } from '@/lib/strokes/strokeOutline'
 import { straightenPoint, traceStroke } from '@/lib/strokes/traceStroke'
@@ -93,6 +93,7 @@ export class StrokeTool extends BaseTool {
     this.showPreview(null)
     // Another character or master can be shown by now.
     if (
+      eventStream.isCancelled ||
       this.sceneModel.glyph?.glyphId !== glyph?.glyphId ||
       getPaths(glyphId) !== paths ||
       !this.sceneModel.canEdit
@@ -148,7 +149,7 @@ export class StrokeTool extends BaseTool {
     this.sceneModel.alignmentGuides = []
     if (last && event.shiftKey) return lockToAxis(point, last)
     if (event.ctrlKey) return point
-    const others = getEditableStrokes(this.sceneModel).flatMap(({ stroke }) =>
+    const others = getAlignableStrokes(this.sceneModel).flatMap(({ stroke }) =>
       stroke.line.filter(({ kind }) => kind === 'oncurve')
     )
     const aligned = alignPoint(point, others, this.toUnits(SNAP_PIXELS))

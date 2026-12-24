@@ -11,6 +11,12 @@ import {
   type GlyphCompatibilityIssue,
 } from '@/font/glyphCompatibility'
 import {
+  copyVerticalMetrics,
+  getUsualVerticalPlace,
+  type FontLines,
+  type GlyphVerticalPlace,
+} from '@/lib/fontFormats/verticalMetrics'
+import {
   componentMatrixToRefFields,
   getComponentMatrix,
   type ComponentMatrix,
@@ -40,6 +46,8 @@ interface InterpolatableLayerValue {
   components: ComponentMatrix[]
   anchors: Array<{ x: number; y: number }>
   guidelines: Array<{ x: number; y: number; angle: number }>
+  // Height and origin, only where a master sets one.
+  vertical?: number[]
 }
 
 export interface GlyphInterpolationResult {
@@ -57,6 +65,8 @@ export interface InterpolateGlyphLayerOptions {
   layerId?: string
   layerName?: string
   includeBracketLayers?: boolean
+  // What masters without vertical metrics have, for those that differ.
+  fontLines?: FontLines
 }
 
 const getMasterLayerForSource = (
@@ -165,9 +175,18 @@ const pathCoordinates = (path: PathData): number[] =>
 const anchorMap = (anchors: GlyphAnchor[]) =>
   new Map(anchors.map((anchor) => [anchor.name, anchor]))
 
+const listVertical = (
+  layer: GlyphLayerData,
+  { origin, advance }: GlyphVerticalPlace
+) => {
+  const own = copyVerticalMetrics(layer).verticalMetrics
+  return [own?.height || advance, own?.origin ?? origin]
+}
+
 const layerToInterpolatableValue = (
   layer: GlyphLayerData,
-  baseLayer: GlyphLayerData
+  baseLayer: GlyphLayerData,
+  usualVertical: GlyphVerticalPlace | null
 ): InterpolatableLayerValue => {
   const anchors = anchorMap(layer.anchors)
   return {
@@ -185,6 +204,9 @@ const layerToInterpolatableValue = (
       ? layer.guidelines
       : baseLayer.guidelines
     ).map(({ x, y, angle }) => ({ x, y, angle })),
+    ...(usualVertical && {
+      vertical: listVertical(layer, usualVertical),
+    }),
   }
 }
 
@@ -248,6 +270,12 @@ const valueToLayer = (
     applyGuidelineLocation(guideline, value.guidelines[index])
   ),
   metrics: { ...value.metrics },
+  ...(value.vertical && {
+    verticalMetrics: {
+      height: value.vertical[0],
+      origin: value.vertical[1],
+    },
+  }),
 })
 
 const normalizeModelError = (
@@ -278,6 +306,7 @@ export const interpolateGlyphLayer = ({
   layerId = `${glyph.id}:interpolated`,
   layerName = 'Interpolated',
   includeBracketLayers = true,
+  fontLines,
 }: InterpolateGlyphLayerOptions): GlyphInterpolationResult => {
   const axisList = axes?.axes ?? []
   const allEntries = getSourceLayerEntries(
@@ -305,9 +334,14 @@ export const interpolateGlyphLayer = ({
       entries.map((entry) => entry.source.location),
       toDesignAxes(axisList)
     )
+    const usualVertical = layers.some(
+      (layer) => copyVerticalMetrics(layer).verticalMetrics
+    )
+      ? getUsualVerticalPlace(fontLines)
+      : null
     const sourceValues = entries.map((entry) =>
       entry.layer
-        ? layerToInterpolatableValue(entry.layer, baseLayer)
+        ? layerToInterpolatableValue(entry.layer, baseLayer, usualVertical)
         : undefined
     )
     const { subModel, subValues } = model.getSubModel(sourceValues)

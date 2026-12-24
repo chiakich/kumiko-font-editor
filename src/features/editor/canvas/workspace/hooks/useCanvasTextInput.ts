@@ -5,6 +5,7 @@ import {
   useState,
   type ChangeEvent,
   type CompositionEvent,
+  type KeyboardEvent,
   type RefObject,
   type SyntheticEvent,
 } from 'react'
@@ -12,6 +13,8 @@ import type { PositionedGlyph } from '@/sceneView'
 import type { FontData } from '@/domain'
 import type { ViewportState } from '@/store'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
+import { getUnitsPerEm } from '@/features/editor/vertical/cell'
+import { getColumnCursorY } from '@/features/editor/vertical/column'
 import {
   buildTextInputCommitPlan,
   buildGlyphIdByCharacter,
@@ -36,6 +39,7 @@ interface CanvasTextInputOptions {
   editorTextCursorIndex: number
   fontData: FontData | null
   inputRef: RefObject<HTMLTextAreaElement | null>
+  isInColumn?: boolean
   positionedGlyphs: PositionedGlyph[]
   setEditorActiveGlyphIndex: (index: number) => void
   setEditorTextCursorIndex: (index: number) => void
@@ -57,6 +61,7 @@ export function useCanvasTextInput({
   editorTextCursorIndex,
   fontData,
   inputRef,
+  isInColumn = false,
   positionedGlyphs,
   setEditorActiveGlyphIndex,
   setEditorTextCursorIndex,
@@ -127,6 +132,23 @@ export function useCanvasTextInput({
       return null
     }
 
+    const columnY = isInColumn
+      ? getColumnCursorY(positionedGlyphs, editorTextCursorIndex)
+      : null
+    if (isInColumn) {
+      return {
+        left:
+          canvasSize.width / 2 +
+          viewport.pan.x +
+          (getUnitsPerEm(fontData) / 2) * viewport.zoom,
+        top:
+          canvasSize.height / 2 +
+          viewport.pan.y -
+          (columnY ?? 0) * viewport.zoom,
+        isInColumn,
+      }
+    }
+
     return {
       left:
         canvasSize.width / 2 +
@@ -140,8 +162,11 @@ export function useCanvasTextInput({
     canvasSize.width,
     compositionText,
     editorTextCursorIndex,
+    fontData,
     getCursorX,
     isComposingText,
+    isInColumn,
+    positionedGlyphs,
     viewport.pan.x,
     viewport.pan.y,
     viewport.zoom,
@@ -225,6 +250,42 @@ export function useCanvasTextInput({
     ]
   )
 
+  const handleTextInputKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLTextAreaElement>) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+      if (
+        !step ||
+        !isInColumn ||
+        // The arrows choose a word while one is being typed.
+        event.nativeEvent.isComposing ||
+        event.shiftKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      ) {
+        return
+      }
+      event.preventDefault()
+      const cursorIndex = Math.max(
+        0,
+        Math.min(editorTextCursorIndex + step, editorGlyphIds.length)
+      )
+      // A selection event of this key would bring the old place back.
+      const offset = charIndexToCodeUnitIndex(textInputValue, cursorIndex)
+      event.currentTarget.setSelectionRange(offset, offset)
+      setEditorTextCursorIndex(cursorIndex)
+      setEditorActiveGlyphIndex(Math.max(0, cursorIndex - 1))
+    },
+    [
+      editorGlyphIds.length,
+      editorTextCursorIndex,
+      isInColumn,
+      setEditorActiveGlyphIndex,
+      setEditorTextCursorIndex,
+      textInputValue,
+    ]
+  )
+
   return {
     compositionOverlayStyle,
     compositionText,
@@ -233,6 +294,7 @@ export function useCanvasTextInput({
     handleTextInputCompositionEnd,
     handleTextInputCompositionStart,
     handleTextInputCompositionUpdate,
+    handleTextInputKeyDown,
     handleTextInputSelect,
     textInputValue,
   }
