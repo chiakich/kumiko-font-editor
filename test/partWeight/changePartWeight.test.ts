@@ -10,6 +10,7 @@ import { withHoles } from '@/lib/components/partWeight/holes'
 import {
   findUsualWeight,
   measureSpacing,
+  measureSpread,
   offerWeight,
   sampleWeight,
 } from '@/lib/components/partWeight/usualWeight'
@@ -46,6 +47,52 @@ const sun = () => [
   bar(160, 30, 440, 335, true),
   bar(160, 365, 440, 670, true),
 ]
+
+// A level stroke whose round end runs into an upright one.
+const roundJoint = () =>
+  makePath([
+    on(100, 0),
+    on(200, 0),
+    on(200, 370),
+    off(207, 358),
+    off(222, 350),
+    { ...on(240, 350), segmentType: 'cubic' as const },
+    on(700, 350),
+    on(700, 450),
+    on(240, 450),
+    off(222, 450),
+    off(207, 442),
+    { ...on(200, 430), segmentType: 'cubic' as const },
+    on(200, 800),
+    on(100, 800),
+  ])
+
+// A dot that stands on a level stroke with a neck this wide.
+const dotted = (neck: number) =>
+  shape([
+    [0, 0],
+    [600, 0],
+    [600, 60],
+    [200 + neck, 60],
+    [330, 200],
+    [270, 220],
+    [200, 60],
+    [0, 60],
+  ])
+
+const turnAt = (path: PathData, index: number) => {
+  const [before, at, after] = [index - 1, index, index + 1].map(
+    (one) => path.nodes.at(one % path.nodes.length)!
+  )
+  const [into, out] = [
+    Math.atan2(at!.y - before!.y, at!.x - before!.x),
+    Math.atan2(after!.y - at!.y, after!.x - at!.x),
+  ]
+  return (
+    (Math.abs(Math.atan2(Math.sin(out - into), Math.cos(out - into))) * 180) /
+    Math.PI
+  )
+}
 
 const boxOf = (paths: PathData[]) => {
   const points = paths.flatMap(listPoints)
@@ -189,6 +236,28 @@ describe('changePartWeight', () => {
     expect(paths.map(listPoints)).toEqual(
       wanted.paths.map((path) => listPoints(doubled(path, at)))
     )
+  })
+
+  it('keeps a curve that starts at such a point the same', () => {
+    const bent = makePath([
+      on(600, 700),
+      on(540, 700),
+      on(540, 184),
+      off(540, 116),
+      off(484, 60),
+      { ...on(416, 60), segmentType: 'cubic' as const },
+      on(0, 60),
+      on(0, 0),
+      on(416, 0),
+      off(517, 0),
+      off(600, 83),
+      { ...on(600, 184), segmentType: 'cubic' as const },
+    ])
+    const factor = { x: 1.6, y: 1.6 }
+    const [plain, twin] = [bent, doubled(bent, 12)].map(
+      (path) => changePartWeight([path], factor).paths[0]!
+    )
+    expect(listPoints(twin!).slice(0, 12)).toEqual(listPoints(plain!))
   })
 
   it('keeps the length of a slanted stroke on its own', () => {
@@ -444,7 +513,7 @@ describe('changePartWeight', () => {
         on(left, 700),
       ])
     const wedges = [wedge(0), wedge(300), wedge(600)]
-    expect(changePartWeight(wedges, { x: 1.8, y: 1.8 }).issue).not.toBeNull()
+    expect(changePartWeight(wedges, { x: 1.8, y: 1.8 }).issue).toBe('uneven')
 
     const near = [
       bar(0, 0, 60, 600),
@@ -453,6 +522,118 @@ describe('changePartWeight', () => {
     ]
     expect(changePartWeight(near, { x: 1.33, y: 1 }).issue).toBe('tight')
     expect(changePartWeight(near, { x: 1.1, y: 1 }).issue).toBeNull()
+  })
+
+  it.each([
+    [0.85, 48],
+    [0.7, 34],
+    [0.5, 20],
+  ])(
+    'moves a round end along with the stroke it runs into (%f)',
+    (by, neck) => {
+      const factor = { x: by, y: by }
+      const { paths, issue } = changePartWeight([roundJoint()], factor)
+      expect(issue).toBeNull()
+      const p = listPoints(paths[0]!)
+      // It was 60 before.
+      expect(p[11]![1]! - p[2]![1]!).toBe(neck)
+      expect(p[2]![0]).toBe(p[1]![0])
+      // Still round.
+      expect(p[2]![1]!).toBeGreaterThan(p[5]![1]! + 10)
+    }
+  )
+
+  it('tells of joints that get thin and refuses to cross them', () => {
+    const half = { x: 0.5, y: 0.5 }
+    expect(changePartWeight([dotted(40)], half).issue).toBeNull()
+    expect(changePartWeight([dotted(30)], half).issue).toBe('loose')
+    const parts = [dotted(30), bar(0, 400, 600, 460), bar(270, 460, 330, 700)]
+    expect(changePartWeight(parts, half).issue).toBe('noRoom')
+  })
+
+  it('tells of strokes that come apart', () => {
+    const lap = [
+      bar(0, 0, 60, 600),
+      bar(55, 300, 400, 360),
+      bar(400, 0, 460, 600),
+    ]
+    expect(changePartWeight(lap, { x: 0.9, y: 0.9 }).issue).toBe('loose')
+    expect(changePartWeight(lap, { x: 1.1, y: 1.1 }).issue).toBeNull()
+  })
+
+  it('tells of a tip that touches the next stroke', () => {
+    const dot = shape([
+      [250, 68],
+      [380, 200],
+      [336, 241],
+      [206, 109],
+    ])
+    const parts = [bar(0, 0, 600, 60), dot, bar(270, 400, 330, 700)]
+    expect(changePartWeight(parts, { x: 1.1, y: 1.1 }).issue).toBeNull()
+    expect(changePartWeight(parts, { x: 1.2, y: 1.2 }).issue).toBe('tight')
+  })
+
+  it('refuses to fill the gap between two strokes', () => {
+    const near = [
+      bar(0, 0, 60, 600),
+      bar(90, 0, 150, 600),
+      bar(400, 0, 460, 600),
+    ]
+    expect(changePartWeight(near, { x: 1.45, y: 1 }).issue).toBe('noRoom')
+  })
+
+  it('refuses a result with a new spike', () => {
+    const roof = shape([
+      [40, 0],
+      [93, 73],
+      [146, 0],
+      [186, 0],
+      [93, 161],
+      [0, 0],
+    ])
+    const parts = [
+      roof,
+      bar(0, -300, 186, -260),
+      bar(73, -260, 113, -100),
+      bar(0, 191, 186, 231),
+    ]
+    expect(changePartWeight(parts, { x: 1.6, y: 1.6 }).issue).toBe('distorted')
+  })
+
+  it('takes the try that has no new tip', () => {
+    const notched = shape([
+      [0, 0],
+      [400, 0],
+      [400, 60],
+      [235, 60],
+      [186, 37],
+      [200, 60],
+      [0, 60],
+    ])
+    const { paths } = changePartWeight([notched, bar(170, 60, 230, 400)], {
+      x: 1.6,
+      y: 1.6,
+    })
+    expect(turnAt(paths[0]!, 5)).toBeLessThan(124)
+  })
+
+  it('looks for the corner where two sides meet', () => {
+    const slope = shape([
+      [0, 0],
+      [400, 0],
+      [262, 60],
+      [262, 300],
+      [202, 300],
+      [202, 60],
+      [59, 60],
+    ])
+    const parts = [slope, bar(0, 400, 400, 440)]
+    expect(changePartWeight(parts, { x: 0.6, y: 0.6 }).issue).toBeNull()
+  })
+
+  it('says that strokes vary in weight only when they do', () => {
+    const thin = { x: 0.1, y: 0.1 }
+    expect(changePartWeight([foot()], thin).issue).toBe('distorted')
   })
 
   it('has no room for a stroke as wide as the part', () => {
@@ -527,14 +708,52 @@ describe('the weight of the font', () => {
     expect(sampleWeight([bar(0, 0, 600, 40), bar(0, 300, 600, 340)])).toBeNull()
   })
 
-  it('is offered only when it is clearly another one', () => {
+  it('is offered only when both directions are clearly off the same way', () => {
     const weight = { x: 60, y: 40, has: { x: true, y: true } }
-    expect(offerWeight(weight, { x: 65, y: 39 })).toEqual({ kind: 'close' })
-    expect(offerWeight(weight, { x: 70, y: 40 })).toBeNull()
-    expect(offerWeight(weight, { x: 80.4, y: 40 })).toEqual({
-      kind: 'change',
-      target: { x: 80, y: 40 },
+    expect(offerWeight(weight, { x: 65, y: 39 }, 'font')).toEqual({
+      kind: 'close',
     })
-    expect(offerWeight(weight, { x: 200, y: 40 })).toBeNull()
+    expect(offerWeight(weight, { x: 80, y: 40 }, 'font')).toBeNull()
+    expect(offerWeight(weight, { x: 80, y: 32 }, 'font')).toBeNull()
+    expect(offerWeight(weight, { x: 80, y: 47 }, 'font')).toBeNull()
+    const usual = { x: 80.4, y: 49 }
+    const offer = { kind: 'change', target: { x: 80, y: 49 } }
+    expect(offerWeight(weight, usual, 'font')).toEqual(offer)
+    // The strokes of one character tell less.
+    expect(offerWeight(weight, usual, 'character')).toBeNull()
+    expect(offerWeight(weight, { x: 200, y: 100 }, 'font')).toBeNull()
+    const single = { ...weight, has: { x: false, y: true } }
+    expect(offerWeight(single, usual, 'font')).toBeNull()
+  })
+
+  it('is not offered to parts as far off as finished ones are', () => {
+    const finished = (weights: number[]) =>
+      weights.map((size) => ({
+        weight: { x: 60, y: 40 },
+        spacing: 200,
+        parts: [{ x: 60 * size, y: 40 * size }],
+      }))
+    const even = measureSpread(finished([1, 1.02, 1, 0.98, 1, 1.03]))!
+    const uneven = measureSpread(finished([1, 1.4, 0.7, 1.4, 0.7, 1.3]))!
+    const light = { x: 45, y: 30, has: { x: true, y: true } }
+    const usual = { x: 60, y: 40 }
+    expect(offerWeight(light, usual, 'font', even)?.kind).toBe('change')
+    expect(offerWeight(light, usual, 'font', uneven)).toBeNull()
+    expect(measureSpread(finished([1, 1, 1, 1]))).toBeNull()
+  })
+
+  it('knows the weight of each shape of a finished character', () => {
+    const beside = sun().map((path) => ({
+      ...path,
+      id: `${path.id}-2`,
+      nodes: path.nodes.map((node) => ({ ...node, x: node.x * 2 + 600 })),
+    }))
+    const { parts } = sampleWeight([...sun(), ...beside])!
+    expect(parts).toMatchObject([
+      { x: 60, y: 30 },
+      { x: 120, y: 30 },
+    ])
+    // Strokes that are all separate have only one weight.
+    expect(sampleWeight(ladder(4))!.parts).toHaveLength(1)
   })
 })

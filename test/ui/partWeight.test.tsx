@@ -72,20 +72,24 @@ const movePoints =
       nodes: path.nodes.map((node) => ({ ...node, ...move(node) })),
     }))
 
-const BAR: Stroke = {
-  line: [
-    { kind: 'oncurve', x: 600, y: 300 },
-    { kind: 'oncurve', x: 900, y: 300 },
-  ],
+const BAR: Omit<Stroke, 'line'> = {
   weight: { x: 60, y: 40 },
   cut: 'square',
   startWeight: 100,
   endWeight: 100,
 }
-const liveBar = (id: string, y: number, weight = BAR.weight): PathData =>
+const liveStroke = (
+  id: string,
+  [from, to]: Array<{ x: number; y: number }>,
+  weight = BAR.weight
+): PathData =>
   drawStroke(
     { id, closed: true, nodes: [] },
-    { ...BAR, weight, line: BAR.line.map((node) => ({ ...node, y })) },
+    {
+      ...BAR,
+      weight,
+      line: [from!, to!].map((point) => ({ kind: 'oncurve', ...point })),
+    },
     'cubic'
   )!
 
@@ -489,27 +493,36 @@ describe('the button', () => {
   })
 
   it('works on live strokes, which stay live and in their box', async () => {
-    const bars = (weight = BAR.weight) =>
-      ['one', 'two', 'three'].map((id, index) =>
-        liveBar(id, 100 + 200 * index, weight)
-      )
-    // As far apart as the bars.
-    const wide = movePoints(({ x, y }) => ({
-      x: x > 300 ? x + 300 : x,
-      y: y > 200 ? y + (y > 500 ? 400 : 200) : y,
-    }))
-    open({ paths: bars(), bold: bars({ x: 90, y: 70 }), shape: wide })
+    const bars = (weight = BAR.weight) => [
+      ...['one', 'two', 'three'].map((id, index) => {
+        const y = 100 + 300 * index
+        const ends = [
+          { x: 600, y },
+          { x: 1000, y },
+        ]
+        return liveStroke(id, ends, weight)
+      }),
+      liveStroke(
+        'upright',
+        [
+          { x: 750, y: 700 },
+          { x: 750, y: 100 },
+        ],
+        weight
+      ),
+    ]
+    open({ paths: bars(), bold: bars({ x: 90, y: 70 }) })
     renderWithProviders(<Bar />)
     select()
     // The other bar has their numbers already.
     expect(screen.queryByRole('textbox')).toBeNull()
     fireEvent.click(await findMatch())
     const after = pathsNow()
-    expect(after.map((path) => readStroke(path)!.weight.y)).toEqual([
-      50, 50, 50,
-    ])
+    for (const path of after) {
+      expect(readStroke(path)!.weight).toEqual({ x: 80, y: 50 })
+    }
     const ys = after.flatMap(({ nodes }) => nodes.map(({ y }) => y))
-    expect([Math.min(...ys), Math.max(...ys)]).toEqual([80, 520])
+    expect([Math.min(...ys), Math.max(...ys)]).toEqual([80, 720])
     glyphNow().layers!.bold!.paths.forEach((path, index) => {
       expect(readStroke(path)!.weight).toEqual({ x: 90, y: 70 })
       expect(path.nodes).toHaveLength(after[index]!.nodes.length)
@@ -537,14 +550,20 @@ describe('locked contours', () => {
     expect(pathsNow().slice(3)).toEqual(before.slice(3))
   })
 
-  it('keep the shape around them or inside them from changing', () => {
+  it('keep only the shape around them or inside them from changing', () => {
     open({ paths: both(), finished: [] })
     renderWithProviders(<Bar />)
     lock(['lower100'])
     select(pathsNow().slice(0, 1))
     expect(screen.queryByRole('textbox')).toBeNull()
-    select(pathsNow().slice(3, 4))
-    expect(upright()).toHaveValue('60')
+    // The other shape can be changed, also with everything selected.
+    select()
+    const before = pathsNow()
+    act(() => upright().focus())
+    type(upright(), '80')
+    fireEvent.keyDown(upright(), { key: 'Enter' })
+    expect(pathsNow().slice(0, 3)).toEqual(before.slice(0, 3))
+    expect(measurePartWeight(pathsNow().slice(3))!.x).toBe(80)
   })
 
   it('end a preview when they are locked under it', () => {
