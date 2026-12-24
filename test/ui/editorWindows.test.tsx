@@ -296,6 +296,7 @@ it('follows the selection, but not against a tab chosen by hand', async () => {
   await act(async () => void fireEvent.pointerUp(document.body))
   // As between the two clicks on another contour.
   await wait(150)
+  expect(shownTab()).toBe('選取')
   act(() => store().setSelectedNodeIds(POINTS))
   await wait(320)
   expect(shownTab()).toBe('選取')
