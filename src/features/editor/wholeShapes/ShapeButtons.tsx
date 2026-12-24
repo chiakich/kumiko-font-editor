@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
 import { BarButton } from '@/features/editor/canvas/workspace/components/BarButton'
+import { removeActivePoint } from '@/features/editor/strokes/strokeKeys'
 import { duplicateSelection } from '@/features/editor/wholeShapes/shapeCommands'
 import { useStore } from '@/store'
 import { takeTouched } from '@/features/editor/wholeShapes/touchedMarquee'
@@ -63,6 +64,7 @@ export function DeleteButton({ glyph }: { glyph: GlyphData }) {
       label={t('editor.shapes.delete')}
       hint={t('editor.shapes.deleteHint')}
       onClick={() => {
+        if (removeActivePoint(glyph.id)) return
         const state = useStore.getState()
         state.deleteSelectedNodesKeepingShape(glyph.id, state.selectedNodeIds)
       }}
