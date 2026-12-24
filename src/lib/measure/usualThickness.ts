@@ -21,7 +21,7 @@ const MIN_SHARE = 0.4
 // Brush faces hardly have a straight level side. Per character, in ems.
 const MIN_LEVEL = 0.5
 
-// Measured with 47 installed fonts, see docs/measure-strokes.md.
+// Measured with installed fonts, see docs/measure-strokes.md.
 const THIN = 0.55
 const THICK = 1.6
 // Where level strokes are thin, the thick foot of 辶 or 乚 is level as well.
