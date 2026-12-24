@@ -21,12 +21,16 @@ export {
   customOverviewFilterNodeIdToFilterId,
   isCustomOverviewFilterNodeId,
   matchesOverviewCustomFilter,
+  TODO_FILTER_ID,
+  TODO_NODE_ID,
+  updateTodoFilter,
 } from '@/lib/glyph/overviewCustomFilters'
 export {
   flattenGlyphOverviewTree,
   getGlyphOverviewSections,
   getGlyphOverviewStats,
   getGlyphOverviewTree,
+  sortGlyphsByCodePoint,
 } from '@/lib/glyph/overviewSections'
 export {
   DEFAULT_OVERVIEW_SEARCH_FIELDS,

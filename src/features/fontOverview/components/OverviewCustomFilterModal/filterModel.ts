@@ -47,6 +47,7 @@ export const NUMBER_OPERATORS: OverviewCustomFilterRuleOperator[] = [
 export const BOOLEAN_FIELDS = new Set<OverviewCustomFilterRuleField>([
   'export',
   'empty',
+  'unfinished',
   'edited',
   'hasUnicode',
   'hasComponents',
@@ -93,6 +94,7 @@ export const RULE_FIELDS: OverviewCustomFilterRuleField[] = [
   'component',
   'export',
   'empty',
+  'unfinished',
   'edited',
   'hasUnicode',
   'hasComponents',
