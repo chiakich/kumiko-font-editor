@@ -135,6 +135,23 @@ describe('changePartWeight', () => {
     expect(corner).toEqual([560, 0])
   })
 
+  it('keeps the handle of a short quadratic curve between its ends', () => {
+    const bar = makePath([
+      on(0, 0),
+      off(12, 5),
+      quad(20, 6),
+      on(300, 6),
+      on(300, 46),
+      on(20, 46),
+      on(-10, 26),
+    ])
+    const { paths, issue } = changePartWeight([bar], { x: 0.6, y: 0.6 })
+    expect(issue).toBeNull()
+    const [start, handle, end] = paths[0]!.nodes
+    expect(handle!.x).toBeGreaterThan(start!.x)
+    expect(handle!.x).toBeLessThan(end!.x)
+  })
+
   it('refuses a weight that fills the counters or breaks the strokes', () => {
     expect(changePartWeight(sun(), { x: 1, y: 12 }).issue).toBe('noRoom')
     expect(changePartWeight(sun(), { x: 4, y: 1 }).issue).toBe('noRoom')

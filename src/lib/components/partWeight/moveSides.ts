@@ -115,6 +115,29 @@ const meet = (into: Side, out: Side): Point => {
   return length > longest ? times(move, longest / length) : move
 }
 
+// Keeps the shape of a curve on its new ends.
+const turnAlong = (
+  handle: Point,
+  [from, to]: [Point, Point],
+  [start, end]: [Point, Point]
+): Point => {
+  const [chord, moved, reach] = [
+    minus(to, from),
+    minus(end, start),
+    minus(handle, from),
+  ]
+  const square = dot(chord, chord)
+  if (square === 0) return add(start, reach)
+  const [along, across] = [
+    dot(chord, reach) / square,
+    cross(chord, reach) / square,
+  ]
+  return add(start, {
+    x: moved.x * along - moved.y * across,
+    y: moved.y * along + moved.x * across,
+  })
+}
+
 // Where a handle goes when the ends of its curve move and its tangent stays.
 const placeHandles = (controls: Point[], start: Point, end: Point): Point[] => {
   const [from, to] = [controls[0]!, controls.at(-1)!]
@@ -123,12 +146,11 @@ const placeHandles = (controls: Point[], start: Point, end: Point): Point[] => {
   if (handles.length === 1) {
     const [into, out] = [directionAtStart(controls), directionAtEnd(controls)]
     const turn = cross(into, out)
-    if (Math.abs(turn) < MIN_TURN) {
-      const shift = mix(minus(start, from), minus(end, to), 0.5)
-      return [add(handles[0]!, shift)]
-    }
-    const reach = cross(moved, out) / turn
-    return [reach > 0 ? add(start, times(into, reach)) : mix(start, end, 0.5)]
+    const [ahead, back] = [cross(moved, out) / turn, cross(into, moved) / turn]
+    // Past either end of the curve it would give a hook.
+    return Math.abs(turn) >= MIN_TURN && ahead > 0 && back > 0
+      ? [add(start, times(into, ahead))]
+      : [turnAlong(handles[0]!, [from, to], [start, end])]
   }
   const chord = minus(to, from)
   const length = Math.hypot(chord.x, chord.y)
