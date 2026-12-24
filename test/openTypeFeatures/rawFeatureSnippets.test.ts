@@ -179,6 +179,25 @@ describe('projects with features cut out of comments', () => {
     expect(upgradeRawFeatureRules(edited)).toBe(edited)
   })
 
+  it('leaves rules that were edited where the font does not use them', () => {
+    const saved = saveAsBefore(
+      `# feature vert { sub b by b.vert; } vert;\nlookup L { sub c by c.alt; } L;\n${LIVE}`
+    )
+    const edited = {
+      ...saved,
+      lookups: saved.lookups.map((lookup) =>
+        lookup.name === 'L' ? { ...lookup, rules: [] } : lookup
+      ),
+    }
+    expect(generateFea(edited).text).toBe(generateFea(saved).text)
+    expect(upgradeRawFeatureRules(edited)).toBe(edited)
+  })
+
+  it('reads the text again only where that changes the rules', () => {
+    const saved = saveAsBefore('feature ss01 { sub a by a.ss01; } # end\nss01;')
+    expect(upgradeRawFeatureRules(saved)).toBe(saved)
+  })
+
   it('does not bring back a class in a comment of an added file', () => {
     const added = appendRawFeatureText(
       setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), LIVE),

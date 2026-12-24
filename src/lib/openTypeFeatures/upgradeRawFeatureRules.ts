@@ -110,6 +110,21 @@ const restoreOrder = (
   ]
 }
 
+// Whether something made by hand uses a record that the text no longer gives.
+const losesUsedRecord = (
+  state: OpenTypeFeaturesState,
+  next: OpenTypeFeaturesState,
+  refIds: ReadonlySet<string>
+) => {
+  const nextIds = new Set(listRecords(next).map(({ id }) => id))
+  const otherRecords = JSON.stringify(
+    listRecords(state).filter(({ id }) => !refIds.has(id))
+  )
+  return [...refIds].some(
+    (id) => !nextIds.has(id) && otherRecords.includes(JSON.stringify(id))
+  )
+}
+
 const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   const section = state.sourceSections?.find(
     ({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID
@@ -167,17 +182,7 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
     ...state,
     rawFeatureSnippets: snippets,
   })
-  const nextIds = new Set(listRecords(next).map(({ id }) => id))
-  const otherRecords = JSON.stringify(
-    listRecords(state).filter(({ id }) => !refIds.has(id))
-  )
-  if (
-    [...refIds].some(
-      (id) => !nextIds.has(id) && otherRecords.includes(JSON.stringify(id))
-    )
-  ) {
-    return asItIs
-  }
+  if (losesUsedRecord(state, next, refIds)) return asItIs
   // A feature switched off before the text was read again is only in a snippet.
   const inactiveTags = new Set(
     [
@@ -205,16 +210,30 @@ const dropCommentedFeatures = (
   const cut = splitRawFeatureTextIntoSnippets(text)
   const oldCut = splitRawFeatureTextIntoSnippets(text, text)
   if (isSame(cut, oldCut)) return state
-  const asBefore = classifyRawFeatureTextSource({
-    ...createEmptyOpenTypeFeaturesState(),
-    rawFeatureSnippets: oldCut,
-    sourceSections: state.sourceSections
-      .filter(({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID)
-      .map((section) => ({ ...section, recordRefs: [] })),
+  const section = state.sourceSections.find(
+    ({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID
+  )!
+  const [now, before] = [cut, oldCut].map((rawFeatureSnippets) =>
+    classifyRawFeatureTextSource({
+      ...createEmptyOpenTypeFeaturesState(),
+      rawFeatureSnippets,
+      sourceSections: [{ ...section, recordRefs: [] }],
+    })
+  )
+  const textBefore = generateFea(before).text
+  const refIds = new Set(section.recordRefs.map(({ id }) => id))
+  if (
+    generateFea(now).text === textBefore ||
+    generateFea(state).text !== textBefore ||
+    !isUntouched(state, before, refIds)
+  ) {
+    return state
+  }
+  const next = classifyRawFeatureTextSource({
+    ...state,
+    rawFeatureSnippets: cut,
   })
-  return generateFea(asBefore).text === generateFea(state).text
-    ? classifyRawFeatureTextSource({ ...state, rawFeatureSnippets: cut })
-    : state
+  return losesUsedRecord(state, next, refIds) ? state : next
 }
 
 const upgraded = new WeakMap<OpenTypeFeaturesState, OpenTypeFeaturesState>()
