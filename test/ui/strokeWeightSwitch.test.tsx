@@ -111,7 +111,7 @@ afterEach(() => {
   useStore.getState().closeProjectState()
 })
 
-describe('the panel', () => {
+describe('the numbers of the selection', () => {
   beforeEach(() => toggleRow('turn', true))
 
   it('scales plainly until the switch is on, in one undo step', async () => {

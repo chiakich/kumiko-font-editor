@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { useStore } from '@/store'
 
-// What the left panel offers for the glyph that is edited.
+// What the parts window offers for the glyph that is edited.
 interface Offered {
   glyphId: string
   component: string | null

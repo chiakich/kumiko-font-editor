@@ -284,7 +284,7 @@ export interface GlobalState {
   masterEdit: MasterEdit | null
   workspaceView: WorkspaceView
   // One-shot request from other screens (e.g. the feature workspace) to open
-  // a specific editor right-panel tab; the panel consumes and clears it.
+  // a place in the window at the right of the editor, which clears it.
   editorPageRequest: EditorPage | null
   // Last feature-workspace UI state so leaving and returning does not reset
   // the preview text, direction, or open view. Session-only.
