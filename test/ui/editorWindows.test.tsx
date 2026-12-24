@@ -67,6 +67,7 @@ vi.mock('@/lib/components/componentSearchWorkerClient', () => ({
 
 import type { FontData, GlyphData, PathData } from '@/domain'
 import { EditorLayout } from '@/features/editor/EditorLayout'
+import { NOTE_OFFSET } from '@/features/editor/masters/noteOffset'
 import {
   announceOpening,
   followPartsNeed,
@@ -509,6 +510,22 @@ it('has the buttons of a point on top on a phone', async () => {
   expect(isAbove()).toBe(false)
   touch(1, 3)
   expect(isAbove()).toBe(true)
+})
+
+it('keeps the note on other masters off the sheet of a phone', async () => {
+  const offset = () =>
+    document.documentElement.style.getPropertyValue(NOTE_OFFSET)
+  width = 375
+  await show('A')
+  const sheet = () => document.querySelector('[data-window=details]')!
+  press(/^調整/)
+  for (const element of document.querySelectorAll('*')) {
+    element.getBoundingClientRect = () =>
+      new DOMRect(0, 400, 375, element === sheet() ? 300 : 0)
+  }
+  // Stands for the observer, which happy-dom never calls.
+  fireEvent(window, new Event('resize'))
+  expect(offset()).toBe(`${window.innerHeight - 400 + 8}px`)
 })
 
 it('opens the row of a guide that is selected on the canvas', async () => {

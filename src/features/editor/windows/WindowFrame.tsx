@@ -2,6 +2,7 @@ import { Box, Flex, Heading, IconButton } from '@chakra-ui/react'
 import { Xmark } from 'iconoir-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import {
   EDGE,
   PHONE_NAV_HEIGHT,
@@ -53,6 +54,8 @@ export function WindowFrame({
 
   return (
     <Flex
+      // The note would cover the button that was just pressed.
+      ref={isWide ? undefined : keepNoteAbove}
       {...CARD}
       as="section"
       role="region"
