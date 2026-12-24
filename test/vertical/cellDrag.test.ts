@@ -53,6 +53,7 @@ beforeEach(() => {
     context: { isPointInPath: () => false },
     magnification: 0.5,
     getViewBox: () => ({ xMin: -2000, yMin: -4000, xMax: 2000, yMax: 2000 }),
+    canvasPoint: (point: { x: number; y: number }) => point,
     localPoint: ({ x, y }: { x: number; y: number }) => ({ x, y }),
     requestUpdate: () => undefined,
   } as unknown as CanvasController

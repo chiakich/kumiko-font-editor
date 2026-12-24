@@ -49,6 +49,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Drawing tools**: pen, brush, knife, shapes and measuring, plus boolean operations and outline offset. Works on phones and tablets too.
 - **Pen pressure**: the brush gets wider and thinner with an Apple Pencil, a Wacom or another pressure pen, and simulates it for a mouse or a finger. The outline has few points, so it is easy to edit.
 - **Trace a drawing**: drop, paste or photograph a sheet and tap a character on it. The paper is removed and the ink is placed where the glyph goes. Pictures stay in your browser.
+- **Move whole strokes**: select a whole contour, then press anywhere inside it and drag. Hold Alt to drag a copy, which your other masters get too. Hold Alt with a marquee to take every contour it touches, or pick a part such as 氵 in the right-click menu. Turn it with the handle above the selection; turning again and again does not wear the shape down.
 - **Edit only this**: lock the other contours, so you no longer catch or drag the part that is already right. One click unlocks them all.
 - **Round corners**: starts from the radius the rest of your font uses, previews on the canvas, and turns arcs back into sharp corners. Compatible masters change along.
 - **Even spacing**: select three or more strokes and make the white between them equal in one step. A dragged stroke also snaps to where the white on both sides is the same.

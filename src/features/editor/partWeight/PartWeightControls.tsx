@@ -1,7 +1,8 @@
-import { Button, Flex, Text } from '@chakra-ui/react'
+import { Flex, Text } from '@chakra-ui/react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
+import { BarButton } from '@/features/editor/canvas/workspace/components/BarButton'
 import { stepHistory } from '@/features/common/stepHistory'
 import { keyOfPart } from '@/features/editor/partWeight/partWeightEdit'
 import { usePartWeight } from '@/features/editor/partWeight/usePartWeight'
@@ -94,10 +95,7 @@ export function PartWeightControls({
           </Flex>
         ) : null}
         {offer?.kind === 'change' ? (
-          <Button
-            size="xs"
-            h={7}
-            px={2}
+          <BarButton
             title={t(`editor.partWeightHint.${offer.from}`)}
             // Leaving a field would set its value first.
             onMouseDown={(event) => event.preventDefault()}
@@ -114,7 +112,7 @@ export function PartWeightControls({
             <Text as="span" fontFamily="mono" fontWeight="normal">
               {describe(offer.target)}
             </Text>
-          </Button>
+          </BarButton>
         ) : null}
         {offer?.kind === 'close' && !target ? (
           <Text fontSize="xs" color="whiteAlpha.700">

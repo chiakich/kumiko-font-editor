@@ -81,6 +81,12 @@ export interface SceneModel {
       y: number
     }>
   }
+  // Contours being turned, in the glyph's own coordinates.
+  turning?: {
+    pivot: { x: number; y: number }
+    pointer: { x: number; y: number }
+    label: string
+  }
   // Single reference-font character rendered behind the editing glyph
   // (glyph-local, font units). See lib/referenceFont.
   referencePath?: Path2D
