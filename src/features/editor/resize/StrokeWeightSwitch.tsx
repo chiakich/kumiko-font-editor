@@ -64,9 +64,12 @@ export const StrokeWeightSwitch = memo(function StrokeWeightSwitch({
 export function CanvasResizeOptions({
   glyph,
   children,
+  end,
 }: {
   glyph: GlyphData
   children?: ReactNode
+  // Stays in sight when the bar is too long for a phone.
+  end?: ReactNode
 }) {
   const selectedNodeIds = useStore((state) => state.selectedNodeIds)
   const isOn = useKeepsStrokeWeight()
@@ -91,23 +94,40 @@ export function CanvasResizeOptions({
       tabIndex={-1}
       outline="none"
       align="center"
-      {...ONE_ROW}
+      flexWrap={ONE_ROW.flexWrap}
+      justifyContent="center"
+      maxW="100%"
       columnGap={3}
       rowGap={1}
-      _empty={{ display: 'none' }}
       px={children ? 2 : 3}
       py={children ? 1 : 2}
       borderRadius={BAR_RADIUS}
-      css={{ ...ROUND_CONTROLS, ...SCROLLING_ROW }}
+      css={{
+        ...ROUND_CONTROLS,
+        '&:has(> :empty:only-child)': { display: 'none' },
+      }}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"
       color="whiteAlpha.900"
       backdropFilter="blur(10px)"
     >
-      <MatchWeightButton />
-      {hasSwitch ? <StrokeWeightSwitch blocker={blocker} /> : null}
-      {children}
+      <Flex
+        display={{ base: 'flex', lg: 'contents' }}
+        align="center"
+        minW={0}
+        columnGap={3}
+        // The bar cuts off what scrolls, not the edge of a button.
+        borderRadius="full"
+        {...ONE_ROW}
+        css={SCROLLING_ROW}
+        _empty={{ display: 'none' }}
+      >
+        <MatchWeightButton />
+        {hasSwitch ? <StrokeWeightSwitch blocker={blocker} /> : null}
+        {children}
+      </Flex>
+      {end}
     </Flex>
   )
 }

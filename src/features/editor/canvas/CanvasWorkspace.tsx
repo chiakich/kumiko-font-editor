@@ -918,7 +918,14 @@ export function CanvasWorkspace() {
         <CanvasTopBars>
           <LockNotice glyph={activeEditorGlyph} />
           {activeToolId === 'pointer' ? (
-            <CanvasResizeOptions glyph={activeEditorGlyph}>
+            <CanvasResizeOptions
+              glyph={activeEditorGlyph}
+              end={
+                selectedNodeIds.length > 0 ? (
+                  <DeleteButton glyphId={activeEditorGlyph.id} />
+                ) : null
+              }
+            >
               {selectedNodeIds.length > 0 ? (
                 <>
                   {canIsolate ? (
@@ -928,7 +935,6 @@ export function CanvasWorkspace() {
                     <DuplicateButton glyphId={activeEditorGlyph.id} />
                   ) : null}
                   {canTakeTouched ? <TakeTouchedButton /> : null}
-                  <DeleteButton glyphId={activeEditorGlyph.id} />
                 </>
               ) : null}
             </CanvasResizeOptions>
