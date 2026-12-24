@@ -99,6 +99,8 @@ export interface SceneModel {
   textCursor?: { x: number; yMin: number; yMax: number }
   initialClickedPointIndex?: number
   canEdit?: boolean
+  // Contours of the editing glyph that are only looked at.
+  lockedPathIds?: ReadonlySet<string>
   // Per-side distribution bands of the font population (glyph-local units).
   structureGuide?: StructureGuideModel
 }

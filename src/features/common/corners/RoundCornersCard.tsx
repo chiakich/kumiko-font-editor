@@ -55,7 +55,9 @@ export function RoundCornersCard({
             : t(
                 corners?.isSelection
                   ? 'corners.countSelection'
-                  : 'corners.countGlyph',
+                  : selection.lockedPathIds?.size
+                    ? 'corners.countUnlocked'
+                    : 'corners.countGlyph',
                 { count }
               )
         }

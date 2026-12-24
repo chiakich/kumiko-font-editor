@@ -24,7 +24,9 @@ export interface BlockSelection {
 
 export const readBlockSelection = (
   paths: PathData[],
-  selectedNodeIds: Iterable<string>
+  selectedNodeIds: Iterable<string>,
+  // Holes that must not move along with their outline.
+  lockedPathIds?: ReadonlySet<string>
 ): BlockSelection => {
   const selected = new Set(selectedNodeIds)
   if (selected.size === 0) return { blocks: [], points: [] }
@@ -42,7 +44,7 @@ export const readBlockSelection = (
     // A double-click selects the outline alone.
     if (whole.has(outline)) {
       groups.delete(hole)
-      groups.get(outline)?.push(hole)
+      if (!lockedPathIds?.has(hole.id)) groups.get(outline)?.push(hole)
     }
   }
   const moving = new Set([...groups.values()].flat())

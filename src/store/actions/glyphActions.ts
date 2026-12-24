@@ -15,6 +15,7 @@ import type {
   PathNode,
 } from '@/domain'
 import { listMovedStrokes, placeStrokes } from '@/store/actions/strokeActions'
+import { withPromotedIds } from '@/store/promotedPaths'
 import { createEmptyGlyph, type NewGlyph } from '@/store/emptyGlyph'
 import type { GlobalState } from '@/store/types'
 import { areKumikoColorsEqual } from '@/lib/color/kumikoColor'
@@ -765,11 +766,16 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       if (!glyph?.layers) {
         return
       }
+      const before = current(glyph)
       const nextGlyph = promoteBackupToMaster(
-        current(glyph),
+        before,
         layerId,
         backupLayerName()
       )
+      const master = nextGlyph.layers?.[nextGlyph.activeLayerId ?? '']
+      if (nextGlyph !== before && master) {
+        master.paths = withPromotedIds(master, before.layers?.[master.id])
+      }
       state.fontData!.glyphs[glyphId] = nextGlyph
       followReplacedLayer(state, layerId, nextGlyph)
       state.selectedNodeIds = []

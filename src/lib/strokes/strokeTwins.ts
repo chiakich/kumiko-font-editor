@@ -18,7 +18,7 @@ const SAMPLES = 24
 const NEAR = { sameId: 50, otherId: 30 }
 // Such an id is never given twice, so one path is a copy of the other. Paths
 // out of a file are only numbered.
-const DRAWN_ID = /^path_[a-z0-9]{5,}$/
+export const DRAWN_ID = /^path_[a-z0-9]{5,}$/
 const NEAR_COPY = 200
 
 interface Traced {

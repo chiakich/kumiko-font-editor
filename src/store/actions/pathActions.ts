@@ -135,7 +135,7 @@ const groupByPath = (
 }
 
 // Imported outlines have ids like p0 and p1, so ids alone show no change.
-const hasSameOutlines = (left: PathData[], right: PathData[]) =>
+export const hasSameOutlines = (left: PathData[], right: PathData[]) =>
   left.length === right.length &&
   left.every((path, index) => {
     const other = right[index]!

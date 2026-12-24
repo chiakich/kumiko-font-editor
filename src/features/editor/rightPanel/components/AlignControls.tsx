@@ -63,10 +63,10 @@ const findNote = (
   if (points.length > 0) {
     return count > 1 ? 'editor.alignNeedsWhole' : 'editor.alignNeedsMore'
   }
-  if (y.updates?.length === 0) {
+  if (!y.blocker && y.updates.length === 0) {
     return y.isEven ? 'editor.spacingIsEvenY' : 'editor.spacingIsSettledY'
   }
-  if (x.updates?.length === 0) {
+  if (!x.blocker && x.updates.length === 0) {
     return x.isEven ? 'editor.spacingIsEvenX' : 'editor.spacingIsSettledX'
   }
   if (x.updates || y.updates) return null

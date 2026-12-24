@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { saveProofText } from '@/lib/preferences/proofText'
 import {
   deleteKumikoProject,
   listProjectSummaries,
@@ -69,6 +70,7 @@ export const useProjectList = () => {
 
   const deleteProject = useCallback(async (projectId: string) => {
     await deleteKumikoProject(projectId)
+    saveProofText(projectId, '')
     setProjects((current) =>
       current.filter((project) => project.id !== projectId)
     )

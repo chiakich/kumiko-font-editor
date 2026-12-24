@@ -19,6 +19,7 @@ import {
   saveProjectDraft,
 } from '@/lib/project/projectRepository'
 import { useStore } from '@/store'
+import { useContourLocks } from '@/store/contourLocks'
 
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 const heldRead = vi.hoisted(() => ({
@@ -317,4 +318,13 @@ it('does not replace the project while a conflict is open', async () => {
   expect(replace).not.toHaveBeenCalled()
   expect(widthOf('B')).toBe(700)
   expect(store().dirtyGlyphIds).toEqual(['B'])
+})
+
+it('drops the locks of glyphs that come from another tab', async () => {
+  const locks = { layers: { [LAYER]: ['p0'] }, isIsolated: false }
+  useContourLocks.setState({ glyphs: { A: locks, B: locks } })
+  await saveInOtherTab([makeGlyph('A', 700)])
+  await applyProjectBroadcast(message({ glyphIds: ['A'] }))
+  expect(widthOf('A')).toBe(700)
+  expect(useContourLocks.getState().glyphs).toEqual({ B: locks })
 })
