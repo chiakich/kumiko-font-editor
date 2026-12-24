@@ -16,6 +16,7 @@ import {
 } from '@/lib/measure/strokeEnds'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { averageWeights, type StrokeWeight } from '@/lib/strokes/strokeDefaults'
+import { whenIdle } from '@/lib/whenIdle'
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 
@@ -90,19 +91,33 @@ const measureFont = async (projectId: string, fontData: FontData) => {
   }
 }
 
+let measuring: {
+  projectId: string
+  measured: ReturnType<typeof measureFont>
+} | null = null
+
 export const loadFontWeights = async () => {
   const { projectId, fontData } = useStore.getState()
   const { fontWeights } = useStrokeState.getState()
   if (fontWeights || !projectId || !fontData) return fontWeights ?? {}
-  const measured = await measureFont(projectId, fontData)
-  if (useStore.getState().projectId === projectId) {
-    useStrokeState.setState(measured)
+  if (measuring?.projectId !== projectId) {
+    measuring = { projectId, measured: measureFont(projectId, fontData) }
   }
-  return measured.fontWeights
+  const current = measuring
+  try {
+    const measured = await current.measured
+    if (useStore.getState().projectId === projectId) {
+      useStrokeState.setState(measured)
+    }
+    return measured.fontWeights
+  } finally {
+    if (measuring === current) measuring = null
+  }
 }
 
-// Measured when the first stroke is about to be drawn.
-export const useFontWeights = (isNeeded: boolean) => {
+// Measured before the first stroke: one that is drawn right after the tool is
+// chosen would not have the ends of the font yet.
+export const useFontWeights = (isNeeded: boolean, isNeededSoon: boolean) => {
   const projectId = useStore((state) => state.projectId)
   const masterId = useStore((state) => state.activeMasterId)
 
@@ -126,6 +141,9 @@ export const useFontWeights = (isNeeded: boolean) => {
   }, [masterId, projectId])
 
   useEffect(() => {
-    if (isNeeded && projectId) loadFontWeights().catch(console.error)
-  }, [isNeeded, projectId])
+    if (!projectId) return
+    const load = () => void loadFontWeights().catch(console.error)
+    if (isNeeded) load()
+    else if (isNeededSoon) return whenIdle(load)
+  }, [isNeeded, isNeededSoon, projectId])
 }

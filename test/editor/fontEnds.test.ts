@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { renderHook, waitFor } from '@testing-library/react'
+import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const { loadGlyphs } = vi.hoisted(() => ({ loadGlyphs: vi.fn() }))
@@ -15,8 +15,9 @@ import {
   getNextCut,
   getNextWeight,
 } from '@/features/editor/strokes/drawing'
-import { useFontWeights } from '@/features/editor/strokes/fontWeight'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
+import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { setIsBrushFlat } from '@/lib/preferences/brushPreference'
 import { outlineStroke } from '@/lib/strokes/strokeOutline'
 import { useStore } from '@/store'
@@ -87,6 +88,7 @@ const glyph = (
     ),
   }) as GlyphData
 
+const NO_SCENE = { current: null }
 const CHARACTERS = [...'一二三四五']
 const open = (
   projectId: string,
@@ -108,7 +110,13 @@ const openDrawnWith = (projectId: string, cut: StrokeCut) =>
     projectId,
     CHARACTERS.map((id) => glyph(id, { L: cross(cut) }))
   )
-const takeTool = () => renderHook(useFontWeights, { initialProps: true })
+const work = (glyphId: string, toolId: ToolId) =>
+  renderHook(
+    (props: { toolId: ToolId }) =>
+      useStrokeWorkspace(glyphId, props.toolId, NO_SCENE),
+    { initialProps: { toolId } }
+  )
+const takeTool = () => work('丫', 'stroke')
 const measured = () =>
   waitFor(() => expect(useStrokeState.getState().fontWeights).not.toBeNull())
 const LINE = [
@@ -116,8 +124,12 @@ const LINE = [
   { kind: 'oncurve' as const, x: 300, y: 0 },
 ]
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  loadGlyphs.mockClear()
+})
 afterEach(() => {
+  cleanup()
   useStore.getState().closeProjectState()
   useStrokeState.setState(useStrokeState.getInitialState(), true)
 })
@@ -228,4 +240,43 @@ it('keeps the ends chosen for the brush, round ones in a flat font too', async (
   setIsBrushFlat(false)
   expect(getIsBrushFlat()).toBe(false)
   expect(localStorage.getItem('kumiko.app.brushIsFlat.v1')).toBe('false')
+})
+
+it('knows the ends before the tool is chosen for an empty character', async () => {
+  openDrawnWith('early', 'round')
+  const { rerender } = work('丫', 'pointer')
+  await measured()
+  rerender({ toolId: 'stroke' })
+  expect(getNextCut()).toBe('round')
+  expect(loadGlyphs).toHaveBeenCalledOnce()
+})
+
+it('measures once when the tool is chosen meanwhile', async () => {
+  openDrawnWith('meanwhile', 'round')
+  let release = () => {}
+  const waiting = new Promise<void>((resolve) => (release = resolve))
+  const load = loadGlyphs.getMockImplementation()!
+  loadGlyphs.mockImplementation(async (...args) => {
+    await waiting
+    return load(...args)
+  })
+  const { rerender } = work('丫', 'pointer')
+  await waitFor(() => expect(loadGlyphs).toHaveBeenCalledOnce())
+  rerender({ toolId: 'stroke' })
+  release()
+  await measured()
+  expect(getNextCut()).toBe('round')
+  expect(loadGlyphs).toHaveBeenCalledOnce()
+})
+
+it('measures nothing when a finished character is only looked at', async () => {
+  vi.useFakeTimers()
+  try {
+    openDrawnWith('finished', 'round')
+    work('一', 'pointer')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(loadGlyphs).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })
