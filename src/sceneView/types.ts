@@ -82,6 +82,8 @@ export interface SceneModel {
   // (glyph-local, font units). See lib/referenceFont.
   referencePath?: Path2D
   referenceFillColor?: string
+  // Another character of the font, moved by x and y (glyph-local, font units).
+  comparedGlyph?: { fills: Path2D[]; outline: Path2D; x: number; y: number }
   // Drawing to trace, placed in the editing glyph (glyph-local, font units).
   tracingImage?: {
     picture: CanvasImageSource
