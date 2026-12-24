@@ -3,6 +3,7 @@ import { activeLayer, type GlyphData } from '@/domain'
 import { readEditedOutline } from '@/features/editor/compare/shownOutline'
 import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { useLayerSample } from '@/features/editor/partWeight/fontSample'
+import { useSamePartWeight } from '@/features/editor/partWeight/samePartWeight'
 import {
   approachWeight,
   changePart,
@@ -122,8 +123,22 @@ export const usePartWeight = (
   )
   const spread = useMemo(() => measureSpread(others), [others])
 
+  const readSearched = useStableCallback(() =>
+    glyph && layer && now ? { glyph, layer, part: listPart(now) } : null
+  )
+  const samePart = useSamePartWeight(
+    now && measured?.has.x && measured.has.y
+      ? [keyOfPart(now), measured.x, measured.y].join()
+      : null,
+    readSearched
+  )
+
   const offer = useMemo((): PartOffer | null => {
-    if (!now || !weight || !sample) return null
+    if (!now || !weight || !sample || samePart === undefined) return null
+    if (samePart) {
+      const offered = offerWeight(weight, samePart, 'font')
+      return offered && { ...offered, from: 'font' }
+    }
     const composed = listComponentPaths(glyph)
     const spacing = measureSpacing([...now.paths, ...composed])
     const usual = spacing && findUsualWeight(others, spacing)
@@ -139,7 +154,7 @@ export const usePartWeight = (
     const offered =
       rest?.has.x && rest.has.y ? offerWeight(weight, rest, 'character') : null
     return offered && { ...offered, from: 'character' }
-  }, [glyph, now, others, sample, spread, weight])
+  }, [glyph, now, others, sample, samePart, spread, weight])
 
   const cancel = useStableCallback(() => {
     clearPreview(pending?.preview)
