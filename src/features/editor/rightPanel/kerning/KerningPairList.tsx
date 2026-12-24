@@ -196,6 +196,7 @@ function KerningPairRow({
         {describeKerningSelector(pair.right, maps)}
       </Text>
       <SteppedNumberInput
+        label={t('editor.kerningValue')}
         value={draftValue ?? String(pair.value)}
         onChange={setDraftValue}
         onBlur={() => {

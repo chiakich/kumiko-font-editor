@@ -626,7 +626,7 @@
       "pickSource": "從哪個字拿「{{part}}」？點一下先在畫布上看。",
       "thenNext": "放好後換「{{part}}」。",
       "thenDone": "放好這個，這一欄會自己收起來。",
-      "noSource": "沒有別的字有完整的「{{part}}」可以拿。可以改放上面比較小的部件，或自己畫。"
+      "noSource": "沒有別的字把完整的「{{part}}」當部件，所以沒得拿。可以改放上面比較小的部件，或自己畫。"
     },
     "windows": {
       "close": "收起{{window}}",
@@ -676,7 +676,9 @@
       "ruler": "量測",
       "text": "打字",
       "hand": "平移"
-    }
+    },
+    "showLayer": "顯示圖層「{{name}}」",
+    "kerningValue": "字距"
   },
   "fontExport": {
     "close": "關閉",
@@ -1330,7 +1332,6 @@
     "localSaveRetryFailed": "本機儲存仍失敗",
     "localSaveRetrySucceeded": "本機儲存已更新",
     "localSaveNow": "立即儲存到本機",
-    "localSaveStatus": {},
     "locationJson": "Location JSON",
     "lookup": "lookup",
     "lookupFlags": "Lookup flags",

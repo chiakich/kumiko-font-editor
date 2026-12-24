@@ -631,7 +631,7 @@
       "pickSource": "Take {{part}} from which character? Click to see it on the canvas first.",
       "thenNext": "Then comes {{part}}.",
       "thenDone": "This closes by itself when the part is in.",
-      "noSource": "No other character has a whole {{part}} to take. Put in the smaller parts above, or draw it."
+      "noSource": "No other character has a complete “{{part}}” as a part to take. Put in the smaller parts above instead, or draw it."
     },
     "windows": {
       "close": "Close {{window}}",
@@ -681,7 +681,9 @@
       "ruler": "Ruler",
       "text": "Text",
       "hand": "Hand"
-    }
+    },
+    "showLayer": "Show the layer “{{name}}”",
+    "kerningValue": "Kerning"
   },
   "fontExport": {
     "close": "Close",
@@ -1336,7 +1338,6 @@
     "localSaveRetryFailed": "Local save still failed",
     "localSaveRetrySucceeded": "Local save updated",
     "localSaveNow": "Save locally now",
-    "localSaveStatus": {},
     "locationJson": "Location JSON",
     "lookup": "lookup",
     "lookupFlags": "Lookup flags",

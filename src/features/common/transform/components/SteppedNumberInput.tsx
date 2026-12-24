@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface SteppedNumberInputProps {
+  label: string
   value: string
   placeholder?: string
   isDisabled?: boolean
@@ -14,6 +15,7 @@ interface SteppedNumberInputProps {
 }
 
 export function SteppedNumberInput({
+  label,
   value,
   placeholder,
   isDisabled,
@@ -34,6 +36,7 @@ export function SteppedNumberInput({
       <Input
         size="sm"
         type="text"
+        aria-label={label}
         inputMode="decimal"
         pr="24px"
         step={step}

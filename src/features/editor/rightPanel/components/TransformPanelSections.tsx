@@ -107,6 +107,7 @@ function BoundsFields({
             {label}
           </Text>
           <SteppedNumberInput
+            label={label}
             value={focusedField === field ? draftValue : values[field]}
             isDisabled={isDisabled}
             onFocus={() => onFocus(field)}

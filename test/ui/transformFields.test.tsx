@@ -56,7 +56,8 @@ const renderCard = () => {
 
 it('moves nodes with decimals only when a value was typed', () => {
   const onMoveSelection = renderCard()
-  const x = screen.getByDisplayValue(/^100/)
+  const x = screen.getByRole('textbox', { name: 'X' })
+  expect(x).toHaveDisplayValue(/^100/)
   fireEvent.focus(x)
   fireEvent.blur(x)
   expect(onMoveSelection).not.toHaveBeenCalled()

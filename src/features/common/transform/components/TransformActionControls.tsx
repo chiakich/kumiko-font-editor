@@ -106,6 +106,7 @@ export function TransformActionRow({
           </IconButton>
         </Tooltip>
         <ActionValueInput
+          label={label}
           value={value}
           unit={unit}
           isDisabled={isDisabled}
@@ -228,6 +229,7 @@ function ScaleActionLine({
           </IconButton>
         </Tooltip>
         <ActionValueInput
+          label={label}
           value={value}
           unit="%"
           isDisabled={isDisabled}
@@ -252,12 +254,14 @@ function ScaleActionLine({
 }
 
 function ActionValueInput({
+  label,
   value,
   unit,
   isDisabled,
   onChange,
   onStep,
 }: {
+  label: string
   value: string
   unit: string
   isDisabled: boolean
@@ -275,6 +279,7 @@ function ActionValueInput({
       <Input
         size="sm"
         type="text"
+        aria-label={label}
         inputMode="decimal"
         textAlign="center"
         pr="42px"

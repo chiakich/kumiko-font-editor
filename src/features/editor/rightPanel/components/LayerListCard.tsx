@@ -128,6 +128,7 @@ export function LayerListCard({
             >
               <EyeToggle
                 visible={visible}
+                label={t('editor.showLayer', { name: layer.name || layer.id })}
                 onToggle={() =>
                   isActive
                     ? toggleActiveLayerHidden()
