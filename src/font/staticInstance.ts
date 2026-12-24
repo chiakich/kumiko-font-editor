@@ -4,6 +4,7 @@ import {
   getGlyphMasterLayerForSource,
   locationsMatch,
 } from '@/font/designspaceLocation'
+import type { FontLines } from '@/lib/fontFormats/verticalMetrics'
 import { activeLayer } from '@/domain/glyphLayer'
 import type {
   FontAxis,
@@ -101,7 +102,7 @@ const getExactSourceLayer = (input: {
 }
 
 export const bakeGlyphStaticInstance = (input: {
-  fontData: Pick<FontData, 'axes' | 'sources'>
+  fontData: Pick<FontData, 'axes' | 'sources'> & FontLines
   glyph: GlyphData
   instance: Pick<
     FontExportInstance,
@@ -152,6 +153,7 @@ export const bakeGlyphStaticInstance = (input: {
     layerId,
     layerName,
     includeBracketLayers: input.includeBracketLayers,
+    fontLines: input.fontData,
   })
 
   if (!result.layer) {
@@ -184,7 +186,7 @@ export const bakeGlyphStaticInstance = (input: {
 }
 
 export const bakeStaticInstanceGlyphs = (input: {
-  fontData: Pick<FontData, 'axes' | 'sources'>
+  fontData: Pick<FontData, 'axes' | 'sources'> & FontLines
   glyphs: GlyphData[]
   instance: FontExportInstance
   includeBracketLayers?: boolean

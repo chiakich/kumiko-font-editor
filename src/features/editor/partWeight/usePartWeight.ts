@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
+import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { useLayerSample } from '@/features/editor/partWeight/fontSample'
 import {
   approachWeight,
@@ -65,9 +66,10 @@ export const usePartWeight = (glyph: GlyphData, selectedNodeIds: string[]) => {
   const [pending, setPending] = useState<Pending | null>(null)
   const [done, setDone] = useState<Done | null>(null)
   const layer = activeLayer(glyph)
+  const lockedPathIds = useLockedPathIds(glyph)
   const now = useMemo(
-    () => readPart(glyph.id, layer, selectedNodeIds),
-    [glyph.id, layer, selectedNodeIds]
+    () => readPart(glyph.id, layer, selectedNodeIds, lockedPathIds),
+    [glyph.id, layer, selectedNodeIds, lockedPathIds]
   )
   const measured = useMemo(() => now && measurePart(now), [now])
   const sample = useLayerSample(layer, now !== null)

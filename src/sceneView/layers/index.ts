@@ -1,5 +1,6 @@
 // 導出所有預設圖層
 
+import '@/sceneView/layers/comparedGlyph'
 import '@/sceneView/layers/grid'
 import '@/sceneView/layers/guidelines'
 import '@/sceneView/layers/metrics'
@@ -10,6 +11,7 @@ import '@/sceneView/layers/stroke'
 import '@/sceneView/layers/structureGuide'
 import '@/sceneView/layers/textMetrics'
 import '@/sceneView/layers/tracingImage'
+import '@/sceneView/layers/verticalCell'
 
 export {
   registerVisualizationLayerDefinition,

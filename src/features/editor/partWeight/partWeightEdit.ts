@@ -34,13 +34,20 @@ export interface PartChange {
   issue: PartIssue | null
 }
 
-// Null when the selection has only bits of contours.
+const NO_IDS: ReadonlySet<string> = new Set()
+
+// Null when the selection has only bits of contours, or goes together with a
+// locked one.
 export const readPart = (
   glyphId: string,
   layer: GlyphLayerData,
-  selectedNodeIds: string[]
+  chosenNodeIds: string[],
+  lockedPathIds = NO_IDS
 ): PartSource | null => {
   const { paths } = layer
+  const selectedNodeIds = chosenNodeIds.filter(
+    (key) => !lockedPathIds.has(key.split(':')[0]!)
+  )
   const plain = paths.filter((path) => !getStroke(path))
   const part = findSelectedPart(plain, selectedNodeIds)
   const touched = new Set(selectedNodeIds.map((key) => key.split(':')[0]))
@@ -50,6 +57,7 @@ export const readPart = (
   if (part.blocker || part.paths.length + strokes.length === 0) return null
   // The hole of a stroke gives it its weight as much as its outside does.
   const whole = withHoles(plain, new Set(part.paths.map(({ id }) => id)))
+  if ([...whole].some((id) => lockedPathIds.has(id))) return null
   return {
     glyphId,
     layerId: layer.id,

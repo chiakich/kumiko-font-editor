@@ -3,7 +3,11 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 
 interface HiddenTextInputProps {
   activeToolId: ToolId
-  compositionOverlayStyle: { left: number; top: number } | null
+  compositionOverlayStyle: {
+    left: number
+    top: number
+    isInColumn?: boolean
+  } | null
   compositionText: string
   inputRef: React.RefObject<HTMLTextAreaElement | null>
   textInputValue: string
@@ -13,6 +17,7 @@ interface HiddenTextInputProps {
   onCompositionUpdate: (
     event: React.CompositionEvent<HTMLTextAreaElement>
   ) => void
+  onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
   onSelect: (event: React.SyntheticEvent<HTMLTextAreaElement>) => void
 }
 
@@ -26,6 +31,7 @@ export function HiddenTextInput({
   onCompositionEnd,
   onCompositionStart,
   onCompositionUpdate,
+  onKeyDown,
   onSelect,
 }: HiddenTextInputProps) {
   return (
@@ -35,6 +41,7 @@ export function HiddenTextInput({
         data-kumiko-hidden-text-input="true"
         value={textInputValue}
         onChange={onChange}
+        onKeyDown={onKeyDown}
         onSelect={onSelect}
         onCompositionStart={onCompositionStart}
         onCompositionUpdate={onCompositionUpdate}
@@ -54,7 +61,14 @@ export function HiddenTextInput({
           position="absolute"
           left={`${compositionOverlayStyle.left}px`}
           top={`${compositionOverlayStyle.top}px`}
-          transform="translateX(-1px)"
+          transform={
+            compositionOverlayStyle.isInColumn
+              ? 'translateX(-50%)'
+              : 'translateX(-1px)'
+          }
+          writingMode={
+            compositionOverlayStyle.isInColumn ? 'vertical-rl' : undefined
+          }
           px={1}
           py={0.5}
           fontSize="20px"

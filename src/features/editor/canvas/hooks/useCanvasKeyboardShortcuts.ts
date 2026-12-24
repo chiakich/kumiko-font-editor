@@ -4,6 +4,7 @@ import {
   isControlInput,
   shouldIgnoreGlobalShortcut,
 } from '@/features/common/keyboardShortcutTargets'
+import { stepComparison } from '@/features/editor/compare/compareStore'
 import { getNextPenTool } from '@/features/editor/strokes/penMode'
 import { handleStrokeKey } from '@/features/editor/strokes/strokeKeys'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
@@ -28,6 +29,7 @@ interface UseCanvasKeyboardShortcutsOptions {
   onCloseMenu?: () => void
   onCopySelection: () => Promise<void>
   onCutSelection: () => Promise<void>
+  onLockKey?: (event: KeyboardEvent) => boolean
   onPasteSelection: (pasted: Promise<PastedContent | null>) => Promise<void>
   onRedo: () => void
   onSelectTool: (toolId: ToolId) => void
@@ -169,6 +171,7 @@ export function useCanvasKeyboardShortcuts({
   onCloseMenu,
   onCopySelection,
   onCutSelection,
+  onLockKey,
   onPasteSelection,
   onRedo,
   onSelectTool,
@@ -370,6 +373,8 @@ export function useCanvasKeyboardShortcuts({
         useStore.getState().deleteSelectedGuideline(activeEditorGlyphId)
       ) {
         event.preventDefault()
+      } else if (!temporaryToolRef.current && onLockKey?.(event)) {
+        event.preventDefault()
       } else if (event.key === 'v' || event.key === 'V') {
         selectToolByKey(event, 'pointer')
       } else if (event.key === 'p' || event.key === 'P') {
@@ -388,6 +393,9 @@ export function useCanvasKeyboardShortcuts({
         selectToolByKey(event, 'hand')
       } else if (event.key === 't' || event.key === 'T') {
         selectToolByKey(event, 'text')
+      } else if (event.key === 'c' || event.key === 'C') {
+        event.preventDefault()
+        stepComparison(event.shiftKey ? -1 : 1)
       } else if (selectedNodeIds.length > 0 && event.key in NUDGES) {
         event.preventDefault()
         event.stopPropagation()
@@ -452,6 +460,7 @@ export function useCanvasKeyboardShortcuts({
     onCloseMenu,
     onCopySelection,
     onCutSelection,
+    onLockKey,
     onPasteSelection,
     onRedo,
     onSelectTool,

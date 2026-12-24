@@ -162,6 +162,7 @@ export const readGlyphCorners = (
   const touched: Array<{ path: PathCorners; corner: RoundedCorner }> = []
   const paths = layer.paths.flatMap((path, pathIndex): PathCorners[] => {
     const isPicked = ({ id }: { id: string }) => picked.has(`${path.id}:${id}`)
+    if (selection?.lockedPathIds?.has(path.id)) return []
     if (scope && !path.nodes.some(isPicked)) return []
     const read = layers.flatMap(
       ({ paths: all }) => readContour(all[pathIndex]!) ?? []

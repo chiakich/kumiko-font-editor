@@ -7,23 +7,11 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
-import {
-  AlignBottomBox,
-  AlignHorizontalCenters,
-  AlignLeftBox,
-  AlignRightBox,
-  AlignTopBox,
-  AlignVerticalCenters,
-  Intersect,
-  Cut,
-  Substract,
-  Union,
-} from 'iconoir-react'
+import { Intersect, Cut, Substract, Union } from 'iconoir-react'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
 import { SteppedNumberInput } from '@/features/common/transform/components/SteppedNumberInput'
 import { OriginPicker } from '@/features/common/transform/components/TransformPanelSections'
 import type {
-  AlignTarget,
   TransformField,
   TransformOrigin,
 } from '@/features/common/transform/utils/transformGeometry'
@@ -50,37 +38,11 @@ interface TransformFrameControlsProps extends Omit<
   boundsValues: Record<TransformField, string>
 }
 
-interface AlignControlsProps {
-  isDisabled: boolean
-  onAlign: (target: AlignTarget) => void
-}
-
 interface PathOpsControlsProps {
   canApply: boolean
   selectedClosedPathIds: string[]
   onPathOperation: (operation: PathBooleanOperation, pathIds: string[]) => void
 }
-
-const alignButtons: Array<{
-  icon: typeof AlignLeftBox
-  label: string
-  target: AlignTarget
-}> = [
-  { icon: AlignLeftBox, label: 'Align left', target: 'left' },
-  {
-    icon: AlignHorizontalCenters,
-    label: 'Align horizontal center',
-    target: 'centerX',
-  },
-  { icon: AlignRightBox, label: 'Align right', target: 'right' },
-  { icon: AlignTopBox, label: 'Align top', target: 'top' },
-  {
-    icon: AlignVerticalCenters,
-    label: 'Align vertical middle',
-    target: 'middleY',
-  },
-  { icon: AlignBottomBox, label: 'Align bottom', target: 'bottom' },
-]
 
 const pathActions: Array<{
   icon: typeof Union
@@ -161,33 +123,6 @@ function BoundsFields({
         </GridItem>
       ))}
     </Grid>
-  )
-}
-
-export function AlignControls({ isDisabled, onAlign }: AlignControlsProps) {
-  const { t } = useTranslation()
-
-  return (
-    <Stack gap={2}>
-      <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
-        {t('editor.align')}
-      </Text>
-      <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap={2}>
-        {alignButtons.map(({ icon: Icon, label, target }) => (
-          <Tooltip key={target} content={label}>
-            <IconButton
-              aria-label={label}
-              size="sm"
-              variant="outline"
-              disabled={isDisabled}
-              onClick={() => onAlign(target)}
-            >
-              <Icon width={16} height={16} />
-            </IconButton>
-          </Tooltip>
-        ))}
-      </Grid>
-    </Stack>
   )
 }
 

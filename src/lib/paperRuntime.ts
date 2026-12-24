@@ -8,6 +8,8 @@ export const setPaper = (value: Paper) => {
   runtime = value
 }
 
+export const isPaperLoaded = () => runtime !== null
+
 export const getPaper = () => {
   if (!runtime) {
     throw new Error('paper.js is not loaded')

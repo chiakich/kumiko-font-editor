@@ -36,6 +36,7 @@ vi.mock(
 
 import { activeLayer, type GlyphData, type PathData } from '@/domain'
 import { stepHistory } from '@/features/common/stepHistory'
+import { setLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { useFontSample } from '@/features/editor/partWeight/fontSample'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
 import { measurePartWeight } from '@/lib/components/partWeight/readWeight'
@@ -514,5 +515,48 @@ describe('the button', () => {
       expect(path.nodes).toHaveLength(after[index]!.nodes.length)
     })
     expect(steps()).toBe(1)
+  })
+})
+
+describe('locked contours', () => {
+  const both = () => [...sun(60, 40), ...sun(60, 40, 550)]
+  const lock = (ids: string[]) =>
+    act(() => setLockedPathIds(glyphNow(), new Set(ids)))
+  const SECOND = ['outer550', 'lower550', 'upper550']
+
+  it('stay as they are when they are selected as well', () => {
+    open({ paths: both(), finished: [] })
+    renderWithProviders(<Bar />)
+    lock(SECOND)
+    const before = pathsNow()
+    select()
+    act(() => upright().focus())
+    type(upright(), '80')
+    fireEvent.keyDown(upright(), { key: 'Enter' })
+    expect(measurePartWeight(pathsNow().slice(0, 3))!.x).toBe(80)
+    expect(pathsNow().slice(3)).toEqual(before.slice(3))
+  })
+
+  it('keep the shape around them or inside them from changing', () => {
+    open({ paths: both(), finished: [] })
+    renderWithProviders(<Bar />)
+    lock(['lower100'])
+    select(pathsNow().slice(0, 1))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    select(pathsNow().slice(3, 4))
+    expect(upright()).toHaveValue('60')
+  })
+
+  it('end a preview when they are locked under it', () => {
+    open({ paths: both(), finished: [] })
+    renderWithProviders(<Bar />)
+    const before = pathsNow()
+    select(before.slice(0, 3))
+    type(upright(), '80')
+    expect(preview()).not.toBeNull()
+    lock(['outer100', 'lower100', 'upper100'])
+    expect(preview()).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(pathsNow()).toBe(before)
   })
 })

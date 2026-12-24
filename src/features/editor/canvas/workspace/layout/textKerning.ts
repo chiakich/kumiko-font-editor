@@ -8,6 +8,7 @@ import type {
 import {
   getMasterKerningPairs,
   resolveKerningPair,
+  type KerningOrientation,
 } from '@/lib/kerning/resolveKerning'
 
 export function getTextKerningValue(
@@ -16,7 +17,8 @@ export function getTextKerningValue(
   rightGlyphId: string | null,
   // The master whose pair values apply (per-master kerning); null/omitted
   // kerns with the canonical (default master) set.
-  masterId?: string | null
+  masterId?: string | null,
+  orientation: KerningOrientation = 'horizontal'
 ) {
   if (!leftGlyphId || !rightGlyphId) return 0
 
@@ -25,7 +27,7 @@ export function getTextKerningValue(
   const resolved = resolveKerningPair(
     {
       kerningGroups: fontData.kerningGroups,
-      kerningPairs: getMasterKerningPairs(fontData, masterId),
+      kerningPairs: getMasterKerningPairs(fontData, masterId, orientation),
     },
     leftGlyphId,
     rightGlyphId
@@ -37,7 +39,8 @@ export function getTextKerningValue(
   const featureKerning = getFeatureKerningValue(
     fontData.openTypeFeatures,
     leftGlyphId,
-    rightGlyphId
+    rightGlyphId,
+    orientation
   )
   if (featureKerning !== null) {
     return featureKerning
@@ -64,14 +67,16 @@ export function getGlyphInkBounds(glyph: {
 function getFeatureKerningValue(
   state: OpenTypeFeaturesState | undefined,
   leftGlyphId: string,
-  rightGlyphId: string
+  rightGlyphId: string,
+  orientation: KerningOrientation
 ) {
   if (!state) return null
+  const tag = orientation === 'vertical' ? 'vkrn' : 'kern'
 
   const classById = new Map(state.glyphClasses.map((item) => [item.id, item]))
   const lookupById = new Map(state.lookups.map((item) => [item.id, item]))
   const kernLookupIds = state.features
-    .filter((feature) => feature.isActive && feature.tag === 'kern')
+    .filter((feature) => feature.isActive && feature.tag === tag)
     .flatMap((feature) => feature.entries.flatMap((entry) => entry.lookupIds))
 
   let value: number | null = null
@@ -86,7 +91,10 @@ function getFeatureKerningValue(
         rule.kind === 'pairPositioning' &&
         matchesPairRule(rule, leftGlyphId, rightGlyphId, classById)
       ) {
-        value = rule.firstValue?.xAdvance ?? 0
+        value =
+          (orientation === 'vertical'
+            ? rule.firstValue?.yAdvance
+            : rule.firstValue?.xAdvance) ?? 0
       }
     }
   }

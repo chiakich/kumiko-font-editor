@@ -267,6 +267,39 @@ describe('rules and substitutes', () => {
   })
 })
 
+describe('the vertical metrics of a substitute', () => {
+  const vertical = (width: number, height: string, origin: number) =>
+    glif('A.bracket.x', width)
+      .replace('/>', `${height}/>`)
+      .replace(
+        '</glyph>',
+        `<lib><dict><key>public.verticalOrigin</key><integer>${origin}</integer></dict></lib></glyph>`
+      )
+  const PATH = `Light.ufo/${SUBSTITUTE}`
+
+  it('are those of the pulled file, also without a height', async () => {
+    const repo = { ...ONE, [PATH]: vertical(111, ' height="1100"', 800) }
+    const project = await setup('vertical', {}, repo)
+    await saveEdited(project, ({ layers }) => {
+      layers.x!.verticalMetrics = { height: 1100, origin: 790 }
+    })
+    const head = await project.send()
+    const pulled = vertical(111, '', 650)
+    heads.set('owner/repo:main', await project.commit({ [PATH]: pulled }, head))
+    await project.pull()
+    expect((await project.glyphs()).get('A')!.layers.x!.verticalMetrics).toBe(
+      undefined
+    )
+    await saveEdited(project, ({ layers }) => {
+      layers.x!.metrics.width = 119
+    })
+    const sent = (await sendFiles(project))[PATH]!
+    expect(widthOf(sent)).toBe(119)
+    expect(sent).not.toContain('height=')
+    expect(sent).toMatch(/public\.verticalOrigin<\/key>\s*<(integer|real)>650</)
+  })
+})
+
 describe('a glyph with substitutes', () => {
   it('takes them along when it is deleted', async () => {
     const project = await setup('deleted', {}, ONE)

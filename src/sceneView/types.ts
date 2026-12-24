@@ -82,6 +82,8 @@ export interface SceneModel {
   // (glyph-local, font units). See lib/referenceFont.
   referencePath?: Path2D
   referenceFillColor?: string
+  // Another character of the font, moved by x and y (glyph-local, font units).
+  comparedGlyph?: { fills: Path2D[]; outline: Path2D; x: number; y: number }
   // Drawing to trace, placed in the editing glyph (glyph-local, font units).
   tracingImage?: {
     picture: CanvasImageSource
@@ -94,8 +96,15 @@ export interface SceneModel {
   // When true, the active layer's outline fill is not drawn.
   hideActiveLayer?: boolean
   textCursor?: { x: number; yMin: number; yMax: number }
+  // The same in a column.
+  columnCursor?: { y: number; xMin: number; xMax: number }
+  // What the canvas calls the room above and below a character.
+  cellLabels?: { top: string; bottom: string }
+  activeCellSide?: 'top' | 'bottom' | null
   initialClickedPointIndex?: number
   canEdit?: boolean
+  // Contours of the editing glyph that are only looked at.
+  lockedPathIds?: ReadonlySet<string>
   // Per-side distribution bands of the font population (glyph-local units).
   structureGuide?: StructureGuideModel
 }
@@ -141,6 +150,18 @@ export interface PositionedGlyph {
   sourceGlyphIds?: string[]
   sourceStartIndex?: number
   sourceLength?: number
+  // Only in a column.
+  vertical?: VerticalCell
+}
+
+export interface VerticalCell {
+  // Glyph-local; the cell reaches down from its top.
+  top: number
+  height: number
+  unitsPerEm: number
+  kerningWithPrevious: number
+  // The ink of the components, which nothing on the canvas changes.
+  componentsExtent?: { yMin: number; yMax: number } | null
 }
 
 export interface GlyphData {

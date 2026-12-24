@@ -5,7 +5,13 @@ import {
   glyphSelector,
 } from '@/sceneView/SceneView'
 import type { Point, PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
+import { getLocalViewBox } from '@/sceneView/localViewBox'
 import type { CanvasController } from '@/sceneView/CanvasController'
+import {
+  hasLocks,
+  isContourLocked,
+  isPointLocked,
+} from '@/lib/glyph/lockedContours'
 import { getEditableStrokes } from '@/lib/strokes/shownStrokes'
 import { extensionHanStack, isExtensionHan } from '@/design/typography'
 
@@ -22,14 +28,20 @@ function strokeLine(
   context.stroke()
 }
 
-// A stroke is changed by its centre line instead.
+// A stroke is changed by its centre line instead, a locked contour not at all.
 function listHiddenPoints(positionedGlyph: PositionedGlyph, model: SceneModel) {
-  return new Set(
-    getEditableStrokes({ ...model, glyph: positionedGlyph }).flatMap(
-      ({ firstPoint, pointCount }) =>
-        Array.from({ length: pointCount }, (_, index) => firstPoint + index)
+  const shown = { ...model, glyph: positionedGlyph }
+  const hidden = new Set(
+    getEditableStrokes(shown).flatMap(({ firstPoint, pointCount }) =>
+      Array.from({ length: pointCount }, (_, index) => firstPoint + index)
     )
   )
+  if (hasLocks(shown)) {
+    positionedGlyph.pointRefs?.forEach((_, index) => {
+      if (isPointLocked(shown, index)) hidden.add(index)
+    })
+  }
+  return hidden
 }
 
 function isHandTool(model: SceneModel) {
@@ -123,7 +135,8 @@ registerVisualizationLayerDefinition({
       (model.activeToolIdentifier !== 'text' && !positionedGlyph.isEditing) ||
       !positionedGlyph.isEmpty ||
       !positionedGlyph.displayCharacter ||
-      (positionedGlyph.isEditing && (model.referencePath || model.tracingImage))
+      (positionedGlyph.isEditing &&
+        (model.referencePath || model.tracingImage || model.comparedGlyph))
     ) {
       return
     }
@@ -162,9 +175,9 @@ registerVisualizationLayerDefinition({
   name: 'Path Stroke',
   selectionFunc: glyphSelector('editing'),
   zIndex: 500,
-  screenParameters: { strokeWidth: 2 },
-  colors: { strokeColor: '#080B0D' },
-  colorsDarkMode: { strokeColor: '#FFF' },
+  screenParameters: { strokeWidth: 2, lockedWidth: 1 },
+  colors: { strokeColor: '#080B0D', lockedColor: '#9AA59A' },
+  colorsDarkMode: { strokeColor: '#FFF', lockedColor: '#7C877C' },
   draw: (
     canvasController: CanvasController,
     positionedGlyph: PositionedGlyph,
@@ -188,7 +201,29 @@ registerVisualizationLayerDefinition({
         context.stroke(component.path2d)
       }
     }
-    context.stroke(glyph.path.toPath2D())
+    const shown = { ...model, glyph: positionedGlyph }
+    const { path } = glyph
+    if (!hasLocks(shown) || !path.contourToPath2D) {
+      context.stroke(path.toPath2D())
+      return
+    }
+    const contours = Array.from({ length: path.numContours }, (_, index) => ({
+      outline: path.contourToPath2D!(index),
+      isLocked: isContourLocked(shown, index),
+    }))
+    const strokeAll = (isLocked: boolean) =>
+      contours
+        .filter((contour) => contour.isLocked === isLocked)
+        .forEach(({ outline }) => context.stroke(outline))
+    context.save()
+    context.strokeStyle = parameters.lockedColor as string
+    context.lineWidth = screenLength(
+      canvasController,
+      parameters.lockedWidth as number
+    )
+    strokeAll(true)
+    context.restore()
+    strokeAll(false)
   },
 })
 
@@ -568,7 +603,11 @@ registerVisualizationLayerDefinition({
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (model.activeToolIdentifier !== 'text' || !model.textCursor) {
+    const { textCursor, columnCursor } = model
+    if (
+      model.activeToolIdentifier !== 'text' ||
+      (!textCursor && !columnCursor)
+    ) {
       return
     }
 
@@ -578,12 +617,17 @@ registerVisualizationLayerDefinition({
       canvasController,
       parameters.strokeWidth as number
     )
+    if (columnCursor) {
+      const { y, xMin, xMax } = columnCursor
+      strokeLine(context, xMin, y, xMax, y)
+    }
+    if (!textCursor) return
     strokeLine(
       context,
-      model.textCursor.x,
-      model.textCursor.yMin,
-      model.textCursor.x,
-      model.textCursor.yMax
+      textCursor.x,
+      textCursor.yMin,
+      textCursor.x,
+      textCursor.yMax
     )
   },
 })
@@ -946,7 +990,10 @@ registerVisualizationLayerDefinition({
       screenArray(canvasController, parameters.lineDash as number[])
     )
 
-    const { xMin, yMin, xMax, yMax } = controller.getViewBox()
+    const { xMin, yMin, xMax, yMax } = getLocalViewBox(
+      controller,
+      positionedGlyph
+    )
 
     strokeLine(context, pt.x, yMin, pt.x, yMax)
     strokeLine(context, xMin, pt.y, xMax, pt.y)

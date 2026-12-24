@@ -32,6 +32,9 @@ const isSameSelection = (one: CurveSelection, nodeIds: string[]) =>
   one.nodeIds.length === nodeIds.length &&
   one.nodeIds.every((id) => nodeIds.includes(id))
 
+const listLocked = (selection: CurveSelection | null) =>
+  [...(selection?.lockedPathIds ?? [])].join()
+
 const readPathsNow = (glyphId: string) =>
   Object.fromEntries(
     Object.values(
@@ -76,7 +79,8 @@ export const useCornerRounding = (
       ([id, { paths }]) =>
         paths === (done.paths[id] ?? done.source.glyph.layers?.[id]?.paths)
     ) &&
-    isSameSelection(selection, done.nodeIds)
+    isSameSelection(selection, done.nodeIds) &&
+    listLocked(selection) === listLocked(done.source.selection)
   const source = useMemo<CornerSource | null>(
     () =>
       isDoneHere ? done.source : layer ? { glyph, layer, selection } : null,

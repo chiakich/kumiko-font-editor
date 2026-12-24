@@ -23,6 +23,7 @@ import { parsePointSelection } from '@/lib/glyph/glyphSelection'
 import { drawStroke, pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import {
   findStrokeTarget,
+  getAlignableStrokes,
   getEditableStrokes,
   getOnlySelectedStroke,
   getSelectedStrokes,
@@ -340,7 +341,7 @@ export class StrokeEditing {
           )
         : [
             ...points.filter((at) => at !== index).map((at) => line[at]!),
-            ...getEditableStrokes(this.model)
+            ...getAlignableStrokes(this.model)
               .filter(({ stroke }) => stroke.line !== line)
               .flatMap(({ stroke }) =>
                 stroke.line.filter(({ kind }) => kind === 'oncurve')
