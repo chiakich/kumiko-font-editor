@@ -16,13 +16,14 @@ import {
   findMissingParts,
   keyOfBox,
   listDirectSlots,
+  type DirectSlot,
 } from '@/lib/components/missingParts'
 import type { PartSlot } from '@/lib/components/radicalForms'
 import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
 import { getGlyphCharacter, isCjkCharacter } from '@/lib/glyph/glyphRelations'
 import { useStore } from '@/store'
 
-const NONE: PartSlot[] = []
+const NONE: DirectSlot[] = []
 
 const listBoxes = (slots: readonly PartSlot[]) =>
   slots.map(({ form, box }) => `${form}${keyOfBox(box)}`).join()

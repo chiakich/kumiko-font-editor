@@ -81,8 +81,8 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
       css={{ ...ROUND_CONTROLS, ...TOUCH_BAR, ...SCROLLING_ROW }}
       transform="translateX(-50%)"
       w="max-content"
-      maxW="calc(100% - 8px)"
       {...ONE_ROW}
+      maxW="calc(100% - 8px)"
       align="center"
       columnGap={{ base: 2, md: 3 }}
       rowGap={1}
