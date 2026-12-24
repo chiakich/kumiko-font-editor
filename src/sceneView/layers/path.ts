@@ -119,30 +119,27 @@ registerVisualizationLayerDefinition({
 })
 
 registerVisualizationLayerDefinition({
-  identifier: 'main.edit.empty.placeholder',
-  name: 'Empty Glyph Placeholder',
+  identifier: 'main.edit.template',
+  name: 'Character Template',
   selectionFunc: glyphSelector('all'),
   zIndex: 499,
-  colors: { fillColor: 'rgba(102, 112, 100, 0.2)' },
+  colors: {
+    fillColor: 'rgba(102, 112, 100, 0.2)',
+    faintColor: 'rgba(102, 112, 100, 0.12)',
+  },
   draw: (
     canvasController: CanvasController,
     positionedGlyph: PositionedGlyph,
     parameters: Record<string, number | number[] | string>,
     model: SceneModel
   ) => {
-    if (
-      isHandTool(model) ||
-      (model.activeToolIdentifier !== 'text' && !positionedGlyph.isEditing) ||
-      !positionedGlyph.isEmpty ||
-      !positionedGlyph.displayCharacter ||
-      (positionedGlyph.isEditing &&
-        (model.referencePath || model.tracingImage || model.comparedGlyph))
-    ) {
-      return
-    }
+    const { displayCharacter: text, isEditing, isEmpty } = positionedGlyph
+    const isShown = isEditing
+      ? model.template && !model.referencePath
+      : isEmpty && model.activeToolIdentifier === 'text'
+    if (!isShown || !text) return
 
     const context = canvasController.context
-    const { displayCharacter: text } = positionedGlyph
     const width = positionedGlyph.glyph.xAdvance
     const family = isExtensionHan(text)
       ? extensionHanStack
@@ -152,7 +149,11 @@ registerVisualizationLayerDefinition({
     }
     context.save()
     context.scale(1, -1)
-    context.fillStyle = parameters.fillColor as string
+    context.fillStyle = (
+      isEditing && model.template?.isFaint
+        ? parameters.faintColor
+        : parameters.fillColor
+    ) as string
     context.textAlign = 'center'
     context.textBaseline = 'alphabetic'
     // As large as the glyph will be, to draw over it.
