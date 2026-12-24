@@ -227,6 +227,33 @@ describe.each([
   }
 )
 
+it.each(CHOICES)(
+  'asks about a glyph of ours that upstream moved after we deleted it: %s',
+  async (choice) => {
+    const id = `ours moved ${choice}`
+    const project = await setup(id, {})
+    await addGlyph(project, id, 'n', 300)
+    const sent = await project.filesAt(await project.send())
+    await removeGlyph(id, 'n')
+    const added = Object.fromEntries(
+      ['Light.ufo', 'Bold.ufo'].flatMap((ufo) => [
+        [`${ufo}/glyphs/moved.glif`, sent[`${ufo}/glyphs/n.glif`]!],
+      ])
+    )
+    await pushUpstream(project, {
+      ...added,
+      ...listed({ ...REST, D: 'D.glif', n: 'moved.glif' }),
+    })
+    const { conflictGroups } = await reportOf(project, id)
+    expect(conflictGroups).toMatchObject([
+      { glyphNames: ['n'], here: 'deleted', upstream: 'changed' },
+    ])
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect('n' in glyphs).toBe(choice === 'takeRemote')
+  }
+)
+
 it('keeps a new glyph out that upstream gave the name of a merged deletion', async () => {
   const project = await setup('squashed', {})
   await removeGlyph('squashed', 'D')

@@ -103,7 +103,9 @@ export const markContestedGlyphs = (
     ])
     return knownNames.has(name)
   }
-  const isRemovedHere = (name: string) => !liveNames.has(name) && isKnown(name)
+  const sentNames = new Set(head.nameByPath.values())
+  const isRemovedHere = (name: string) =>
+    !liveNames.has(name) && (sentNames.has(name) || isKnown(name))
   const isDropped = (name: string) =>
     !remoteNames.has(name) && (uprootedNames.has(name) || isKnown(name))
 
@@ -216,7 +218,7 @@ export const markContestedGlyphs = (
       const [there, formerName] = [nameThere(entry), formerNameOf(entry)]
       if (there !== undefined && there !== entry.entity.name) {
         entry.upstreamName = there
-        const isNew = !liveNames.has(there) && !isKnown(there)
+        const isNew = !liveNames.has(there) && !isRemovedHere(there)
         const movedTo = movedToOf(entry)
         if (movedTo && isNew && !takenOverNames.has(there)) {
           entry.movedTo = movedTo
@@ -226,17 +228,10 @@ export const markContestedGlyphs = (
     }
   }
 
-  const sentNames = new Set(head.nameByPath.values())
   for (const entry of glyphEntries) {
     if (entry.substitute) continue
     const there = nameThere(entry)
-    if (
-      there !== undefined &&
-      !liveNames.has(there) &&
-      (sentNames.has(there) || isKnown(there))
-    ) {
-      entry.returningName = there
-    }
+    if (there !== undefined && isRemovedHere(there)) entry.returningName = there
   }
 }
 

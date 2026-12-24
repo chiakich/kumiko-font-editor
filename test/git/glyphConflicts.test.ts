@@ -488,7 +488,7 @@ describe('the production name of a glyph renamed here', () => {
         lib(['A', 'B', 'C', 'D', 'L'], { D: 'D.prod' })
       ),
     })
-    await project.pull({})
+    await chooseAll(project, 'name used again', 'takeRemote')
     const { glyphs } = await expectSettled(project)
     expect(glyphs.L!.production).toBeNull()
     expect(glyphs.M!.production).toBe('D.prod')
