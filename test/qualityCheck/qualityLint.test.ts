@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import {
+  faultDismissalKey,
+  listGlyphFaults,
+} from '@/lib/qualityCheck/glyphFaults'
 import { buildQualityReport } from '@/lib/qualityCheck/qualityLint'
 import type { FontData, GlyphData, PathData } from '@/domain'
 import { normalizeGlyphToLayers } from '@/domain'
@@ -143,6 +147,72 @@ describe('quality lint report', () => {
     ])
 
     expect(issueKeys(fontData)).toContain('counter:nested-contour-direction')
+  })
+
+  it('does not take a stroke in the box of another for a hole', () => {
+    const fontData = makeFontData([
+      makeGlyph('angle', {
+        paths: [
+          makePath('angle', [
+            [0, 0],
+            [100, 0],
+            [100, 10],
+            [10, 10],
+            [10, 100],
+            [0, 100],
+          ]),
+          makePath('dot', [
+            [50, 50],
+            [70, 50],
+            [70, 70],
+            [50, 70],
+          ]),
+        ],
+      }),
+    ])
+
+    expect(issueKeys(fontData)).not.toContain('angle:nested-contour-direction')
+  })
+
+  it('leaves out what was marked as not a problem, but not what blocks', () => {
+    const square: Array<[number, number]> = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+    ]
+    const fontData = makeFontData([
+      makeGlyph('A', {
+        paths: [
+          makePath('one', square),
+          makePath('two', square),
+          makePath(
+            'open',
+            [
+              [300, 0],
+              [400, 0],
+              [400, 90],
+            ],
+            false
+          ),
+        ],
+      }),
+    ])
+    const faults = listGlyphFaults(fontData, fontData.glyphs.A!)
+    const dismissals = {
+      A: Object.fromEntries(
+        faults.map((fault) => [faultDismissalKey(fault), 1])
+      ),
+    }
+    const keysWith = (known?: typeof dismissals) =>
+      buildQualityReport({ fontData, scope: 'font', dismissals: known })
+        .issues.filter(({ faultId }) => faultId)
+        .map(({ id }) => id)
+
+    expect(keysWith()).toEqual(
+      expect.arrayContaining(['A:open-path', 'A:doubled-contour'])
+    )
+    expect(keysWith(dismissals)).toEqual(['A:open-path'])
   })
 
   it('uses the changed scope and deleted count in summaries', () => {

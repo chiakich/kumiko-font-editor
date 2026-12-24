@@ -27,6 +27,7 @@ import {
 import { useQualityAnalysis } from '@/features/common/qualityCheck/hooks/useQualityAnalysis'
 import {
   dismissEvaluation,
+  listDismissedGlyphIds,
   restoreDismissed,
   useQualityDismissals,
 } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
@@ -117,7 +118,7 @@ export function StructurePanel({
   )
   const dismissedGlyphIds = useMemo(
     () =>
-      Object.keys(dismissals).filter((glyphId) =>
+      listDismissedGlyphIds(dismissals, 'comparison').filter((glyphId) =>
         radar?.evaluationByGlyphId.has(glyphId)
       ),
     [dismissals, radar]
@@ -370,7 +371,9 @@ export function StructurePanel({
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => restoreDismissed(dismissedGlyphIds)}
+                onClick={() =>
+                  restoreDismissed(dismissedGlyphIds, 'comparison')
+                }
               >
                 全部還原
               </Button>

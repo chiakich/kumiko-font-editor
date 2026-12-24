@@ -21,6 +21,23 @@ export const useContourLocks = create<ContourLocks>(() => ({
   glyphs: {},
 }))
 
+export const readLoadKey = ({
+  projectId,
+  projectLoadCount,
+}: {
+  projectId: string | null
+  projectLoadCount: number
+}) => `${projectId}:${projectLoadCount}`
+
+const NONE: LayerLocks = {}
+
+export const pickLayerLocks = (
+  { loadKey, glyphs }: ContourLocks,
+  project: Parameters<typeof readLoadKey>[0],
+  glyphId: string
+): LayerLocks =>
+  loadKey === readLoadKey(project) ? (glyphs[glyphId]?.layers ?? NONE) : NONE
+
 // For glyphs that come anew from outside, where an id may mean another contour.
 export const forgetContourLocks = (glyphIds: string[]) => {
   const { glyphs } = useContourLocks.getState()

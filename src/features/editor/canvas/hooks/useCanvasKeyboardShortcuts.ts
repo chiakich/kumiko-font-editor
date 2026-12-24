@@ -312,9 +312,11 @@ export function useCanvasKeyboardShortcuts({
       }
       if (
         isCommentInFrontRef?.current &&
-        (event.key === 'Backspace' || event.key === 'Delete')
+        !isCommand &&
+        EDITING_KEYS.has(event.key)
       ) {
-        event.preventDefault()
+        // The arrows may still scroll it.
+        if (!(event.key in NUDGES)) event.preventDefault()
         return
       }
       // The hand tool hides the nodes these keys would change.

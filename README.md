@@ -31,6 +31,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
 - **Proof while drawing**: see the glyph in text, next to finished ones, while you draw it, or in a sentence of your own.
 - **Quality checks**: compares margins, size, gray value, balance and shared parts with the rest of the font, on the canvas or for the whole font. Advice you disagree with can be dismissed.
+- **Outline mistakes marked in place**: open contours, doubled points or contours, spikes and edges that are not quite straight are marked on the canvas while you edit, most with a one-click fix.
 
 ### AI assistant (beta)
 
