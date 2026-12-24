@@ -15,3 +15,15 @@ export const TOUCH_SHEET = {
 export const TOUCH_BAR = {
   [PHONE]: { '& button, & input': { minHeight: TARGET, minWidth: TARGET } },
 }
+
+// On a phone a bar stays one row, which scrolls where it is too long.
+export const ONE_ROW = {
+  flexWrap: { base: 'nowrap', lg: 'wrap' },
+  justifyContent: { base: 'safe center', lg: 'center' },
+  maxW: '100%',
+  overflowX: { base: 'auto', lg: 'visible' },
+} as const
+export const SCROLLING_ROW = {
+  scrollbarWidth: 'none',
+  '& > *': { flexShrink: 0 },
+} as const

@@ -37,6 +37,9 @@ export const PHONE_BAR_HEIGHT = 52
 export const PHONE_NAV_HEIGHT = 64
 export const SHEET_SHARE = 0.44
 const PHONE_TOOLBAR = 72
+// The bars with what is selected. Their lower edge is in the air of the frame.
+export const PHONE_BARS_TOP = PHONE_BAR_HEIGHT + 4
+const PHONE_BARS_HEIGHT = 40
 const TOOLBAR_HALF = 212
 // In a narrow window it moves aside for the switches at its left.
 export const TOOLBAR_CENTER = {
@@ -51,7 +54,7 @@ export const getInsets = ({ height }: Size): Insets => {
   const state = useWindowStore.getState()
   if (!isWideWindow()) {
     return {
-      top: PHONE_BAR_HEIGHT,
+      top: PHONE_BARS_TOP + PHONE_BARS_HEIGHT,
       right: 0,
       bottom:
         PHONE_NAV_HEIGHT +

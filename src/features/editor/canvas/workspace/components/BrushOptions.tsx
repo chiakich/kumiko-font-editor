@@ -6,7 +6,11 @@ import {
   ABOVE_TOOLBAR,
   TOOLBAR_CENTER,
 } from '@/features/editor/windows/freeArea'
-import { TOUCH_BAR } from '@/features/editor/windows/touchSizes'
+import {
+  ONE_ROW,
+  SCROLLING_ROW,
+  TOUCH_BAR,
+} from '@/features/editor/windows/touchSizes'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { MAX_WEIGHT, MIN_WEIGHT } from '@/features/editor/strokes/changeWeight'
 import { getBrushWeight } from '@/features/editor/strokes/drawing'
@@ -74,13 +78,12 @@ export function BrushOptions({ glyphId, ...history }: BrushOptionsProps) {
       position="absolute"
       left={TOOLBAR_CENTER}
       bottom={ABOVE_TOOLBAR}
-      css={{ ...ROUND_CONTROLS, ...TOUCH_BAR }}
+      css={{ ...ROUND_CONTROLS, ...TOUCH_BAR, ...SCROLLING_ROW }}
       transform="translateX(-50%)"
       w="max-content"
       maxW="calc(100% - 8px)"
-      wrap="wrap"
+      {...ONE_ROW}
       align="center"
-      justify="center"
       columnGap={{ base: 2, md: 3 }}
       rowGap={1}
       px={2}

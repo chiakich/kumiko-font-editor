@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { proofOpened } from '@/features/editor/proof/proofOpened'
-import { getFitInsets } from '@/features/editor/windows/freeArea'
+import { getFitBox, getFitInsets } from '@/features/editor/windows/freeArea'
 import {
   foldDetails,
   followPartsNeed,
@@ -40,6 +40,24 @@ afterEach(() => {
 })
 
 describe('the place of a character that is opened', () => {
+  it('is below the bar of the selection on a phone', () => {
+    const [barTop, barHeight] = [56, 52]
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    for (const [width, height] of [
+      [360, 640],
+      [390, 844],
+    ]) {
+      vi.stubGlobal('window', { innerWidth: width, innerHeight: height })
+      for (const need of ['missing', 'complete'] as const) {
+        open(need)
+        const box = getFitBox()
+        // Without the margins of the preview.
+        const top = box.top + box.height * (0.11 / 1.22)
+        expect(top).toBeGreaterThanOrEqual(barTop + barHeight)
+      }
+    }
+  })
+
   it.each([
     [1280, 800],
     [1440, 900],
