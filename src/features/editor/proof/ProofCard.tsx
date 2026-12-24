@@ -47,25 +47,30 @@ function ProofContents({ glyphId }: { glyphId: string }) {
   const isDark = (useResolvedColorMode() === 'dark') !== isReversed
   const projectId = useStore((state) => state.projectId)
   const [text, setText] = useState(() => loadProofText(projectId))
+  const [typed, setTyped] = useState(text)
   const [missing, setMissing] = useState<string[]>([])
   const { neighbourIds, isReady, canChange, shuffle, replace } =
     useProofNeighbours(glyphId)
-  const boxRef = useRef<HTMLDivElement>(null)
   const canvasesRef = useRef<ProofCanvases>({ block: null, lines: {} })
   const sceneRef = useRef<ReturnType<typeof createProofScene>>(null)
 
   useEffect(() => {
     const scene = createProofScene(canvasesRef.current, setMissing)
     sceneRef.current = scene
-    // A pane that was hidden has its width again.
-    const observer = new ResizeObserver(scene.resize)
-    if (boxRef.current) observer.observe(boxRef.current)
     return () => {
-      observer.disconnect()
       scene.stop()
       sceneRef.current = null
     }
   }, [])
+  useEffect(() => {
+    // Also when a pane that was hidden has its width again.
+    const observer = new ResizeObserver(() => sceneRef.current?.resize())
+    const { block, lines } = canvasesRef.current
+    for (const canvas of [block, ...Object.values(lines)]) {
+      if (canvas) observer.observe(canvas)
+    }
+    return () => observer.disconnect()
+  }, [isOpen])
   useEffect(() => {
     sceneRef.current?.show({ glyphId, neighbourIds, text, isDark })
   }, [glyphId, isDark, isOpen, neighbourIds, text])
@@ -85,6 +90,10 @@ function ProofContents({ glyphId }: { glyphId: string }) {
       />
     )
   }
+  const changeText = (next: string) => {
+    setText(next)
+    saveProofText(projectId, next)
+  }
   const nameOf = (id: string) => {
     const glyph = useStore.getState().fontData?.glyphs[id]
     return (glyph && getProofCharacter(glyph)) ?? id
@@ -100,7 +109,7 @@ function ProofContents({ glyphId }: { glyphId: string }) {
   )
 
   return (
-    <Box ref={boxRef}>
+    <Box>
       <HStack gap={2} minH={11}>
         <Button
           size="xs"
@@ -210,14 +219,20 @@ function ProofContents({ glyphId }: { glyphId: string }) {
             <Input
               size="xs"
               h={8}
-              value={text}
+              value={typed}
               maxLength={MAX_TEXT}
               placeholder={t('editor.proof.ownTextPlaceholder')}
               aria-label={t('editor.proof.ownText')}
-              onChange={({ target }) => {
-                setText(target.value)
-                saveProofText(projectId, target.value)
+              onChange={({ target, nativeEvent }) => {
+                setTyped(target.value)
+                // Half a character is not one that the font lacks.
+                if (!(nativeEvent as InputEvent).isComposing) {
+                  changeText(target.value)
+                }
               }}
+              onCompositionEnd={({ currentTarget }) =>
+                changeText(currentTarget.value)
+              }
               onKeyDown={(event) => {
                 if (
                   (event.key === 'Enter' || event.key === 'Escape') &&

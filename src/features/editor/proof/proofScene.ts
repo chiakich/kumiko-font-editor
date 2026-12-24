@@ -122,6 +122,21 @@ const strokeBox = (
   context.globalAlpha = 1
 }
 
+// Browser zoom and another screen change it without any change of size.
+const watchPixelRatio = (onChange: () => void) => {
+  let query: MediaQueryList | undefined
+  const watch = () => {
+    query = window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`)
+    query?.addEventListener('change', handleChange, { once: true })
+  }
+  const handleChange = () => {
+    watch()
+    onChange()
+  }
+  watch()
+  return () => query?.removeEventListener('change', handleChange)
+}
+
 export const createProofScene = (
   canvases: ProofCanvases,
   onMissingChange: (characters: string[]) => void
@@ -278,6 +293,7 @@ export const createProofScene = (
   }
 
   const shapes = createProofShapes(redraw)
+  const stopWatching = watchPixelRatio(redraw)
   const unsubscribe = useStore.subscribe((state, previous) => {
     if (SOURCES.some((key) => state[key] !== previous[key])) redraw()
   })
@@ -300,12 +316,13 @@ export const createProofScene = (
   return {
     show: (next: ProofContent) => {
       content = next
-      draw()
+      draw(readOwnLiveGlyph())
     },
-    resize: () => draw(),
+    resize: () => draw(readOwnLiveGlyph()),
     stop: () => {
       clearTimeout(timer)
       shapes.stop()
+      stopWatching()
       unsubscribe()
       window.removeEventListener('pointerdown', handlePress, true)
       window.removeEventListener('pointerup', handleRelease, true)

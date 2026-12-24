@@ -1,4 +1,4 @@
-import type { FontData, GlyphData } from '@/domain'
+import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
   buildPositionedGlyphs,
@@ -16,6 +16,8 @@ export interface ProofShape {
 }
 
 const MAX_LOADED = 400
+const FIRST_RETRY = 1000
+const LONGEST_RETRY = 30_000
 
 export const toProofShape = ({ glyph }: PositionedGlyph): ProofShape => {
   const outline = glyph.path.toPath2D()
@@ -39,21 +41,28 @@ const listComponentIds = ({ layers }: GlyphData) =>
 export const createProofShapes = (onLoaded: () => void) => {
   const layerGeometryCache = new Map<string, LayerGeometryCacheEntry>()
   const shapes = new WeakMap<object, ProofShape>()
-  // From the database, for as long as the store has the same glyph.
+  // From the database, for as long as the store has the same glyph and masters:
+  // a new master is written there without touching glyphs that are not loaded.
   const loaded = new Map<
     string,
-    { known: GlyphData; glyph: GlyphData | null }
+    {
+      known: GlyphData
+      sources: FontData['sources']
+      glyph: GlyphData | null
+    }
   >()
   const loading = new Set<string>()
   let isStopped = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let retryWait = FIRST_RETRY
 
   const load = async (
     projectId: string,
     ids: string[],
-    known: FontData['glyphs']
+    { glyphs: known, sources }: FontData
   ) => {
     ids.forEach((id) => loading.add(id))
-    let records: GlyphData[] = []
+    let records: GlyphData[] | null = null
     try {
       records = await loadProjectGlyphGeometryClosure(projectId, ids)
     } catch (error) {
@@ -61,18 +70,30 @@ export const createProofShapes = (onLoaded: () => void) => {
     }
     ids.forEach((id) => loading.delete(id))
     if (isStopped) return
+    if (!records) {
+      clearTimeout(retry)
+      retry = setTimeout(() => {
+        retry = undefined
+        onLoaded()
+      }, retryWait)
+      retryWait = Math.min(retryWait * 2, LONGEST_RETRY)
+      return
+    }
+    retryWait = FIRST_RETRY
     if (loaded.size > MAX_LOADED) loaded.clear()
-    // One that cannot be loaded is not asked for again.
-    for (const id of ids) loaded.set(id, { known: known[id]!, glyph: null })
+    // One that the database does not have is not asked for again.
+    for (const id of ids) {
+      loaded.set(id, { known: known[id]!, sources, glyph: null })
+    }
     for (const glyph of records) {
       if (known[glyph.id]) {
-        loaded.set(glyph.id, { known: known[glyph.id]!, glyph })
+        loaded.set(glyph.id, { known: known[glyph.id]!, sources, glyph })
       }
     }
     onLoaded()
   }
 
-  const collect = (glyphs: FontData['glyphs'], glyphIds: string[]) => {
+  const collect = ({ glyphs, sources }: FontData, glyphIds: string[]) => {
     const found: FontData['glyphs'] = {}
     const missing: string[] = []
     const queue = [...glyphIds]
@@ -80,17 +101,16 @@ export const createProofShapes = (onLoaded: () => void) => {
       const known = glyphs[id]
       if (!known || found[id]) continue
       const kept = loaded.get(id)
-      const glyph = isGlyphGeometryLoaded(known)
-        ? known
-        : kept?.known === known
-          ? kept.glyph
-          : undefined
+      const isLoaded = isGlyphGeometryLoaded(known)
+      // An old copy is shown until there is a new one.
+      const glyph = isLoaded ? known : kept?.glyph
       if (glyph) {
         found[id] = glyph
         queue.push(...listComponentIds(glyph))
-      } else if (glyph === undefined && !loading.has(id)) {
-        missing.push(id)
       }
+      const isFresh =
+        isLoaded || (kept?.known === known && kept.sources === sources)
+      if (!isFresh && !loading.has(id)) missing.push(id)
     }
     return { found, missing }
   }
@@ -103,15 +123,16 @@ export const createProofShapes = (onLoaded: () => void) => {
     const { fontData, projectId } = state
     if (!fontData) return new Map()
     const ids = [...new Set([currentId, ...glyphIds])]
-    const { found, missing } = collect(fontData.glyphs, ids)
+    const { found, missing } = collect(fontData, ids)
     // The canvas loads the one that is edited.
     const toLoad = missing.filter((id) => id !== currentId)
-    if (projectId && toLoad.length > 0) {
-      void load(projectId, toLoad, fontData.glyphs)
+    if (projectId && toLoad.length > 0 && retry === undefined) {
+      void load(projectId, toLoad, fontData)
     }
     // Their own layer stays the same when the glyph they are made of changes.
-    for (const [key, { components }] of layerGeometryCache) {
-      if (components.length > 0) layerGeometryCache.delete(key)
+    for (const [key, { layerRef }] of layerGeometryCache) {
+      const { componentRefs } = layerRef as GlyphLayerData
+      if (componentRefs.length > 0) layerGeometryCache.delete(key)
     }
     const positioned = buildPositionedGlyphs({
       activeMasterId: state.activeMasterId,
@@ -149,6 +170,7 @@ export const createProofShapes = (onLoaded: () => void) => {
     read,
     stop: () => {
       isStopped = true
+      clearTimeout(retry)
     },
   }
 }

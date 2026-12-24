@@ -25,6 +25,9 @@ it('puts the glyph into a sentence that does not have it', () => {
   expect(join(buildOwnItems('X\n葛\u{E0100}字', item('X'), inFont))).toBe(
     'X 葛字'
   )
+  expect(
+    join(buildOwnItems('X\u200B甲\u200D乙\u2060', item('X'), inFont))
+  ).toBe('X甲乙')
   expect(buildOwnItems('缺', item('X'), inFont)[0]).toEqual({
     character: '缺',
     glyphId: null,

@@ -12,9 +12,11 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
 
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 import { packPaths } from '@/font/packPaths'
+import { createProofScene } from '@/features/editor/proof/proofScene'
 import { useLiveOutlineSource } from '@/features/editor/proof/liveOutline'
 import { ProofCard } from '@/features/editor/proof/ProofCard'
 import type { SceneController } from '@/features/editor/tools'
+import { loadProofText } from '@/lib/preferences/proofText'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -29,25 +31,67 @@ class FakePath {
 }
 vi.stubGlobal('Path2D', FakePath)
 vi.stubGlobal('DOMMatrix', class {})
+const resizes = new Map<Element, () => void>()
 vi.stubGlobal(
   'ResizeObserver',
   class {
-    observe() {}
-    disconnect() {}
+    own: Element[] = []
+    onResize: () => void
+    constructor(onResize: () => void) {
+      this.onResize = onResize
+    }
+    observe(element: Element) {
+      this.own.push(element)
+      resizes.set(element, this.onResize)
+    }
+    disconnect() {
+      this.own.forEach((element) => resizes.delete(element))
+    }
   }
 )
+
+const media = new Map<string, Set<() => void>>()
+let isOsDark = false
+const matchMedia = (query: string) => {
+  const listeners = media.get(query) ?? new Set()
+  media.set(query, listeners)
+  return {
+    get matches() {
+      return isOsDark && query.includes('dark')
+    },
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+  }
+}
+vi.stubGlobal('matchMedia', matchMedia)
+window.matchMedia = matchMedia as never
+const changeMedia = (part: string) =>
+  act(() => {
+    for (const [query, listeners] of media) {
+      if (query.includes(part)) [...listeners].forEach((listener) => listener())
+    }
+  })
 
 // The outlines that each canvas shows now.
 const fills = new Map<HTMLCanvasElement, string[]>()
 const colors = new Map<HTMLCanvasElement, string>()
+// Where the baseline of each starts, in CSS pixels.
+const places = new Map<HTMLCanvasElement, number[]>()
 let boxes = 0
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
   function (this: HTMLCanvasElement) {
+    let left = 0
     const context = {
-      setTransform: () => {},
-      clearRect: () => fills.set(this, []),
+      setTransform: (...matrix: number[]) => (left = matrix[4]!),
+      clearRect: () => {
+        fills.set(this, [])
+        places.set(this, [])
+      },
       fill: (path: FakePath) => {
         fills.get(this)!.push(path.d)
+        places.get(this)!.push(left)
         colors.set(this, context.fillStyle)
       },
       strokeRect: () => (boxes += 1),
@@ -144,6 +188,8 @@ beforeEach(() => {
   fills.clear()
   boxes = 0
   width = 268
+  isOsDark = false
+  window.devicePixelRatio = 1
 })
 afterEach(() => {
   cleanup()
@@ -301,14 +347,94 @@ it('loads neighbours without putting them into the store', async () => {
   expect(loadGeometry).toHaveBeenCalledTimes(1)
 })
 
-it('asks once for a neighbour that cannot be loaded', async () => {
+const UNLOADED = () => Array.from('天地玄').map((character) => glyph(character))
+
+it('tries again after the database could not be read', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  load([TEN[0]!, ...Array.from('天地玄').map((character) => glyph(character))])
+  load([TEN[0]!, ...UNLOADED()])
   loadGeometry.mockRejectedValue(new Error('closed'))
   await renderOpen()
-  await settle(2000)
   expect(block()).toEqual([outline(100)])
+  await settle(60_000)
+  expect(loadGeometry.mock.calls.length).toBeGreaterThan(2)
+  expect(loadGeometry.mock.calls.length).toBeLessThan(10)
+  loadGeometry.mockResolvedValue(TEN)
+  await settle(31_000)
+  expect(block()).toHaveLength(9)
+})
+
+it('asks once for a neighbour that the database does not have', async () => {
+  load([TEN[0]!, ...UNLOADED()])
+  await renderOpen()
+  act(() => store().updateNodePosition('語', 'path', 'n1', { x: 700, y: 0 }))
+  await settle(2000)
   expect(loadGeometry).toHaveBeenCalledTimes(1)
+})
+
+const LIGHT = { id: 'light', name: 'Light', location: { Weight: 0 } }
+const BOLD = { id: 'bold', name: 'Bold', location: { Weight: 100 } }
+const HEAVY = { id: 'heavy', name: 'Heavy', location: { Weight: 200 } }
+const WEIGHT = {
+  axes: [
+    {
+      name: 'Weight',
+      label: 'Weight',
+      tag: 'wght',
+      minValue: 0,
+      defaultValue: 0,
+      maxValue: 200,
+    },
+  ],
+} as FontData['axes']
+
+const loadTwoMasters = () => {
+  const inMasters = (masters: Record<string, number>) => (character: string) =>
+    glyph(
+      character,
+      Object.fromEntries(
+        Object.entries(masters).map(([id, size]) => [id, layer(id, size)])
+      )
+    )
+  load([inMasters({ light: 100, bold: 300 })('語'), ...UNLOADED()], {
+    sources: { light: LIGHT, bold: BOLD },
+    axes: WEIGHT,
+  })
+  return (masters: Record<string, number>) =>
+    Array.from('天地玄').map(inMasters(masters))
+}
+const addHeavy = () => {
+  store().applyImportedMaster({
+    source: HEAVY,
+    layersByGlyphId: { 語: layer('heavy', 500) },
+  })
+  store().setActiveMasterId('heavy')
+}
+
+it('reads neighbours again when a master was added', async () => {
+  const stored = loadTwoMasters()
+  loadGeometry.mockResolvedValue(stored({ light: 100, bold: 300 }))
+  await renderOpen()
+  expect(block()).toEqual(Array(9).fill(outline(100)))
+  loadGeometry.mockResolvedValue(stored({ light: 100, bold: 300, heavy: 500 }))
+  act(addHeavy)
+  await settle()
+  await settle()
+  expect(block()).toEqual(Array(9).fill(outline(500)))
+})
+
+it('drops what was read before a master was added', async () => {
+  const stored = loadTwoMasters()
+  let finish: ((glyphs: GlyphData[]) => void) | undefined
+  loadGeometry.mockReturnValueOnce(
+    new Promise<GlyphData[]>((resolve) => (finish = resolve))
+  )
+  await renderOpen()
+  loadGeometry.mockResolvedValue(stored({ light: 100, bold: 300, heavy: 500 }))
+  act(addHeavy)
+  finish!(stored({ light: 100, bold: 300 }))
+  await settle()
+  await settle()
+  expect(block()).toEqual(Array(9).fill(outline(500)))
 })
 
 it('shows a component as it is now', async () => {
@@ -336,6 +462,36 @@ it('shows a component as it is now', async () => {
   await settle()
   expect(block()).not.toContain(outline(100))
   expect(block().filter((d) => d.includes('700')).length).toBeGreaterThan(1)
+})
+
+it('shows a composite when its base is read after it', async () => {
+  const composite = (character: string) =>
+    glyph(character, {
+      m: {
+        ...layer('m', 0),
+        paths: [],
+        componentRefs: [
+          {
+            id: 'c',
+            glyphId: '木',
+            x: 0,
+            y: 0,
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+          },
+        ],
+      },
+    })
+  load([composite('林'), glyph('木'), ...Array.from('森楚焚').map(composite)])
+  loadGeometry.mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    return [glyph('木', { m: layer('m', 100) })]
+  })
+  await renderOpen()
+  expect(block()).not.toContain(outline(100))
+  await settle(2000)
+  expect(block()).toEqual(Array(9).fill(outline(100)))
 })
 
 it('changes one neighbour, or all', async () => {
@@ -394,14 +550,187 @@ it('turns light on dark', async () => {
   fireEvent.click(screen.getByRole('button', { name: /改成/ }))
 })
 
-it('takes others when a neighbour is deleted', async () => {
+it('changes only the neighbour that was deleted or renamed', async () => {
+  load([
+    ...TEN,
+    ...Array.from('月盈昃辰宿列張寒').map((c, index) =>
+      glyph(c, { m: layer('m', 200 + index) })
+    ),
+  ])
+  await renderOpen()
+  fireEvent.click(screen.getAllByRole('button', { name: /換掉/ })[5]!)
+  await settle()
+  const names = () =>
+    screen
+      .getAllByRole('button', { name: /換掉/ })
+      .map((button) => button.getAttribute('aria-label')!.at(3)!)
+  for (const change of [
+    (id: string) => store().deleteGlyphs([id]),
+    (id: string) => store().renameGlyph(id, `${id}.old`),
+  ]) {
+    const before = names()
+    const gone = before[2]!
+    act(() => void change(gone))
+    await settle()
+    const after = names()
+    expect(after[2]).not.toBe(gone)
+    expect(after.toSpliced(2, 1)).toEqual(before.toSpliced(2, 1))
+    expect(new Set(after).size).toBe(8)
+  }
+  // Nor does one that is gone come back.
+  const gone = store().deletedGlyphIds
+  for (let count = 0; count < 6; count += 1) {
+    fireEvent.click(screen.getByRole('button', { name: '換一批字' }))
+    expect(names().filter((name) => gone.includes(name))).toEqual([])
+  }
+})
+
+it('kerns the lines', async () => {
+  const kern = (value: number) => [
+    {
+      id: 'k',
+      left: { kind: 'glyph' as const, glyph: '語' },
+      right: { kind: 'glyph' as const, glyph: '天' },
+      value,
+    },
+  ]
+  load(TEN, { kerningPairs: kern(-250) as never })
+  localStorage.setItem('kumiko.project.proofText.v1.p', '語天地')
+  await renderOpen()
+  const placesOf = () =>
+    places.get(
+      document.querySelector<HTMLCanvasElement>('[data-proof-line=large]')!
+    )
+  expect(placesOf()).toEqual([0, 30, 70])
+  act(() =>
+    useStore.setState((state) => {
+      state.fontData!.kerningPairs = kern(250) as never
+    })
+  )
+  await settle()
+  expect(placesOf()).toEqual([0, 50, 90])
+})
+
+it('shows what an edit will do', async () => {
   load(TEN)
   await renderOpen()
-  act(() => store().deleteGlyphs(['天']))
+  act(() =>
+    useStore.setState({
+      outlinePreview: { glyphId: '語', layerId: 'm', paths: square(640) },
+    } as never)
+  )
   await settle()
+  expect(block()[4]).toBe(outline(640))
+  act(() => useStore.setState({ outlinePreview: null }))
   await settle()
-  expect(block()).toHaveLength(9)
-  expect(block()).not.toContain(outline(101))
+  expect(block()[4]).toBe(outline(100))
+})
+
+it('leaves out the drag of another glyph', async () => {
+  load(TEN)
+  const path = packPaths(square(456))
+  const controller = {
+    isDragging: true,
+    sceneModel: { glyph: { glyphId: '天', glyph: { path, xAdvance: 1000 } } },
+  }
+  function Canvas() {
+    useLiveOutlineSource({
+      current: controller as unknown as SceneController,
+    })
+    return <canvas data-editor-canvas="true" />
+  }
+  renderWithProviders(
+    <>
+      <Canvas />
+      <ProofCard />
+    </>
+  )
+  await settle()
+  fireEvent.pointerDown(document.querySelector('[data-editor-canvas]')!)
+  act(() => store().updateNodePosition('語', 'path', 'n1', { x: 700, y: 0 }))
+  await settle()
+  expect(block()[4]).toContain('700')
+  expect(block()).not.toContain(outline(456))
+})
+
+it('draws nothing after it is stopped', async () => {
+  load(TEN)
+  const canvas = document.createElement('canvas')
+  const scene = createProofScene({ block: canvas, lines: {} }, () => {})
+  scene.show({ glyphId: '語', neighbourIds: [], text: '', isDark: false })
+  expect(fills.get(canvas)).toEqual([outline(100)])
+  scene.stop()
+  fills.clear()
+  store().updateNodePosition('語', 'path', 'n1', { x: 700, y: 0 })
+  changeMedia('dppx')
+  await settle()
+  expect(fills.size).toBe(0)
+})
+
+it('waits for the end of a composition', async () => {
+  load(TEN)
+  await renderOpen()
+  const input = screen.getByRole<HTMLInputElement>('textbox')
+  const type = (value: string, isComposing: boolean) => {
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value'
+    )!.set!
+    set.call(input, value)
+    act(() => {
+      input.dispatchEvent(
+        new InputEvent('input', { bubbles: true, isComposing })
+      )
+    })
+  }
+  const saved = () => loadProofText('p')
+  act(() => input.focus())
+  type('天ㄩˋ', true)
+  await settle()
+  expect(input.value).toBe('天ㄩˋ')
+  expect(saved()).toBe('')
+  expect(screen.queryByText(/字型裡還沒有/)).toBeNull()
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(document.activeElement).toBe(input)
+  type('天地', true)
+  fireEvent.compositionEnd(input)
+  await settle()
+  expect(saved()).toBe('天地')
+  expect(shown('[data-proof-line=large]')).toEqual([101, 102, 100].map(outline))
+})
+
+it('follows the colours of the system', async () => {
+  load(TEN)
+  await renderOpen()
+  const canvas =
+    document.querySelector<HTMLCanvasElement>('[data-proof-block]')!
+  expect(colors.get(canvas)).toBe('#080B0D')
+  isOsDark = true
+  changeMedia('dark')
+  await settle()
+  expect(colors.get(canvas)).toBe('#FFFFFF')
+  fireEvent.click(screen.getByRole('button', { name: '改成白底黑字' }))
+  await settle()
+  expect(colors.get(canvas)).toBe('#080B0D')
+  fireEvent.click(screen.getByRole('button', { name: /改成/ }))
+})
+
+it('fits its bitmaps to the width and the screen', async () => {
+  load(TEN)
+  await renderOpen()
+  const line = document.querySelector<HTMLCanvasElement>(
+    '[data-proof-line=medium]'
+  )!
+  expect(line.width).toBe(268)
+  width = 184
+  act(() => resizes.get(line)!())
+  expect(line.width).toBe(184)
+  for (const ratio of [2, 1.5]) {
+    window.devicePixelRatio = ratio
+    changeMedia('dppx')
+    await settle()
+    expect(line.width).toBe(184 * ratio)
+  }
 })
 
 it('leaves Escape in its sentence to itself', async () => {

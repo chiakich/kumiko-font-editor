@@ -23,7 +23,10 @@ export const buildUsualItems = (
 
 const listCharacters = (text: string) =>
   Array.from(
-    text.replace(/\s+/gu, ' ').replace(/[\p{Cc}\p{Variation_Selector}]/gu, '')
+    // Without what is not seen, like the joiners in emoji.
+    text
+      .replace(/\s+/gu, ' ')
+      .replace(/[\p{Cc}\p{Cf}\p{Variation_Selector}]/gu, '')
   )
 
 // The glyph being drawn is put in where the sentence does not have it.

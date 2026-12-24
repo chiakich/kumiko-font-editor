@@ -231,6 +231,36 @@ export const replaceNeighbour = (
   }
 }
 
+// After some were deleted or renamed, the others keep their places.
+export const replaceMissing = <T extends Neighbours & { pool: NeighbourPool }>(
+  current: T,
+  glyphs: Record<string, unknown>
+): T => {
+  const exists = (id: string) => glyphs[id] !== undefined
+  if (current.shown.every(exists)) return current
+  const pool: NeighbourPool = {
+    part: current.pool.part.filter(exists),
+    density: current.pool.density.filter(exists),
+    other: current.pool.other.filter(exists),
+  }
+  const kept = current.shown.filter(exists)
+  if (kept.length === 0) {
+    return { ...current, pool, ...pickNeighbours(pool, current.used) }
+  }
+  let next: Neighbours = current
+  current.shown.forEach((id, slot) => {
+    if (!exists(id)) next = replaceNeighbour(pool, next, slot)
+  })
+  return {
+    ...current,
+    pool,
+    used: next.used,
+    shown: next.shown.map((id, slot) =>
+      exists(id) ? id : kept[slot % kept.length]!
+    ),
+  }
+}
+
 export const canChangeNeighbours = (
   pool: NeighbourPool | null,
   shown: string[]

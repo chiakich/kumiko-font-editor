@@ -5,6 +5,7 @@ import {
   getProofCharacter,
   isHanCharacter,
   pickNeighbours,
+  replaceMissing,
   replaceNeighbour,
   type NeighbourPool,
   type Neighbours,
@@ -48,11 +49,18 @@ const pickFor = async (glyphId: string): Promise<Picked | null> => {
 
 export function useProofNeighbours(glyphId: string) {
   const [picked, setPicked] = useState<Picked | null>(null)
-  // One of them was deleted or renamed.
-  const isBroken = useStore(
-    (state) => picked?.shown.some((id) => !state.fontData?.glyphs[id]) ?? false
+  const isCurrent = picked?.glyphId === glyphId
+
+  useEffect(
+    () =>
+      useStore.subscribe(({ fontData }, previous) => {
+        if (!fontData || fontData.glyphs === previous.fontData?.glyphs) return
+        setPicked(
+          (current) => current && replaceMissing(current, fontData.glyphs)
+        )
+      }),
+    []
   )
-  const isCurrent = picked?.glyphId === glyphId && !isBroken
 
   useEffect(() => {
     if (isCurrent) return
@@ -68,10 +76,14 @@ export function useProofNeighbours(glyphId: string) {
     }
   }, [glyphId, isCurrent])
 
-  const change = (edit: (current: Picked) => Neighbours) =>
+  const change = (edit: (current: Picked) => Neighbours) => {
+    const { fontData } = useStore.getState()
     setPicked((current) =>
-      current?.glyphId === glyphId ? { ...current, ...edit(current) } : current
+      fontData && current?.glyphId === glyphId
+        ? replaceMissing({ ...current, ...edit(current) }, fontData.glyphs)
+        : current
     )
+  }
   return {
     // Those of the glyph before stay until there are new ones.
     neighbourIds: picked?.shown ?? NO_NEIGHBOURS,

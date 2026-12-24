@@ -4,6 +4,7 @@ import {
   buildNeighbourPool,
   canChangeNeighbours,
   pickNeighbours,
+  replaceMissing,
   replaceNeighbour,
 } from '@/features/editor/proof/proofNeighbours'
 
@@ -123,4 +124,23 @@ it('repeats the few that a new font has, and does without any', () => {
   expect(new Set(shown).size).toBe(3)
   expect(canChangeNeighbours(few, shown)).toBe(false)
   expect(pickNeighbours(pool('語', makeAll('語'))).shown).toEqual([])
+})
+
+it('forgets glyphs that are gone, and keeps the others in place', () => {
+  const glyphs = makeAll('語天地玄黃宇宙洪荒日')
+  const all = pool('語', glyphs)
+  const picked = { pool: all, ...pickNeighbours(all) }
+  expect(replaceMissing(picked, glyphs)).toBe(picked)
+
+  const gone = picked.shown[4]!
+  delete glyphs[gone]
+  const next = replaceMissing(picked, glyphs)
+  expect(next.shown.toSpliced(4, 1)).toEqual(picked.shown.toSpliced(4, 1))
+  expect(new Set(next.shown).size).toBe(8)
+  expect(canChangeNeighbours(next.pool, next.shown)).toBe(false)
+
+  const last = next.shown[0]!
+  const left = replaceMissing(next, { [last]: glyphs[last] })
+  expect(left.shown).toEqual(Array(8).fill(last))
+  expect(replaceMissing(left, {}).shown).toEqual([])
 })
