@@ -17,6 +17,7 @@ import { GlyphPreviewCard } from '@/features/editor/leftPanel/components/GlyphPr
 import { GlyphPreviewStrip } from '@/features/editor/leftPanel/components/GlyphPreviewStrip'
 import { getPreviewGlyphMap } from '@/features/editor/leftPanel/utils/previewGlyphMap'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
+import { WholeCharacterSection } from '@/features/editor/leftPanel/components/WholeCharacterSection'
 import { useGlyphReferenceSearch } from '@/features/editor/leftPanel/hooks/useGlyphReferenceSearch'
 import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
 import { RowButton } from '@/features/editor/windows/FoldedRow'
@@ -197,54 +198,60 @@ export const PartsContent = memo(function PartsContent({
           {t('editor.selectGlyphFirst')}
         </Text>
       ) : null}
-      {isCjkGlyph && selectedGlyph ? (
-        <>
-          <ComponentSearchSection
-            components={searchState.components}
-            loading={loading}
-            selectedComponent={component}
-            partBoxesByComponent={partBoxesByComponent ?? undefined}
-            isMissing={(value) => missingComponents.includes(value)}
-            onSelectComponent={(value) => {
-              setPicked(value)
-              setSelectedComponent(value)
-            }}
-          />
-          <PartFormSection
-            key={component}
-            component={component}
-            glyph={selectedGlyph}
-            missing={missing}
-            next={next}
-            onSmaller={goToSmaller}
-          />
-          <RowButton
-            label={
-              component
-                ? t('editor.parts.withPart', { part: component })
-                : t('editor.parts.related')
-            }
-            state={{ text: resultGlyphs.length.toLocaleString() }}
-            isOpen={isListOpen}
-            onClick={() => setIsListOpen(!isListOpen)}
-          />
-        </>
-      ) : null}
-      {isListShown ? (
-        <>
-          <GlyphPreviewStrip
-            glyphMap={glyphMap}
-            previewGlyphId={previewGlyph?.id ?? null}
-            resultGlyphs={resultGlyphs}
-            onPreviewGlyphChange={handlePreviewChange}
-            onRangeChange={handleStripRangeChange}
-          />
-          <GlyphPreviewCard
-            glyph={previewGlyph}
-            glyphMap={getPreviewGlyphMap(previewGlyph, glyphMap)}
-          />
-        </>
-      ) : null}
+      <WholeCharacterSection
+        key={selectedGlyph?.id}
+        glyphId={selectedGlyph?.id ?? null}
+        isWanted={isCjkGlyph}
+      >
+        {isCjkGlyph && selectedGlyph ? (
+          <>
+            <ComponentSearchSection
+              components={searchState.components}
+              loading={loading}
+              selectedComponent={component}
+              partBoxesByComponent={partBoxesByComponent ?? undefined}
+              isMissing={(value) => missingComponents.includes(value)}
+              onSelectComponent={(value) => {
+                setPicked(value)
+                setSelectedComponent(value)
+              }}
+            />
+            <PartFormSection
+              key={component}
+              component={component}
+              glyph={selectedGlyph}
+              missing={missing}
+              next={next}
+              onSmaller={goToSmaller}
+            />
+            <RowButton
+              label={
+                component
+                  ? t('editor.parts.withPart', { part: component })
+                  : t('editor.parts.related')
+              }
+              state={{ text: resultGlyphs.length.toLocaleString() }}
+              isOpen={isListOpen}
+              onClick={() => setIsListOpen(!isListOpen)}
+            />
+          </>
+        ) : null}
+        {isListShown ? (
+          <>
+            <GlyphPreviewStrip
+              glyphMap={glyphMap}
+              previewGlyphId={previewGlyph?.id ?? null}
+              resultGlyphs={resultGlyphs}
+              onPreviewGlyphChange={handlePreviewChange}
+              onRangeChange={handleStripRangeChange}
+            />
+            <GlyphPreviewCard
+              glyph={previewGlyph}
+              glyphMap={getPreviewGlyphMap(previewGlyph, glyphMap)}
+            />
+          </>
+        ) : null}
+      </WholeCharacterSection>
       {searchState.error ? (
         <Text fontSize="xs" color="dangerText">
           {searchState.error}

@@ -675,6 +675,14 @@
       "noWholeSource": "No other character has a complete “{{part}}” as a part to take. Put in {{smaller}} instead, or draw it.",
       "quoted": "“{{part}}”"
     },
+    "whole": {
+      "title": "Put in the whole character instead",
+      "ready": "The whole character, made from parts of {{sources}}. The canvas shows how it will look.",
+      "putIn": "Put in the whole character",
+      "otherMasters": "{{names}} will be made from the same parts too.",
+      "thenDone": "This closes by itself when it is in.",
+      "byParts": "Put in the parts one by one instead"
+    },
     "windows": {
       "close": "Close {{window}}",
       "characters": "Characters",

@@ -19,6 +19,7 @@ import { buildShapeActions } from '@/store/actions/shapeActions'
 import { buildStrokeActions } from '@/store/actions/strokeActions'
 import { buildPartWeightActions } from '@/store/actions/partWeightActions'
 import { buildProjectActions } from '@/store/actions/projectActions'
+import { buildWholeActions } from '@/store/actions/wholeActions'
 import { buildDraftActions } from '@/store/actions/draftActions'
 import { buildBehaviorActions } from '@/store/actions/behaviorActions'
 import { buildCommentActions } from '@/store/actions/commentActions'
@@ -148,6 +149,7 @@ export const useStore = create<GlobalState>()(
       // ── Glyph-level actions ──────────────────────────────────────────────
       ...buildGlyphActions(set),
       ...buildDraftActions(set),
+      ...buildWholeActions(set),
       ...buildBehaviorActions(set),
       ...buildKerningActions(set),
       ...buildGuidelineActions(set),

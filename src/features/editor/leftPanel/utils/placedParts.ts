@@ -1,4 +1,5 @@
 import { keyOfBox } from '@/lib/components/missingParts'
+import type { WholePart } from '@/lib/components/wholeCharacter'
 import type { GlyphwikiPartBox } from '@/lib/glyph/glyphwikiComposition'
 
 interface PlacedPart {
@@ -27,5 +28,22 @@ export const rememberPlacedPart = (
 ) => {
   const parts = new Map(getPlacedParts(...place))
   parts.set(keyOfBox(box), part)
+  placedParts.set(keyOf(...place), parts)
+}
+
+export const rememberPlacedWhole = (
+  place: Parameters<typeof keyOf>,
+  wholeParts: ReadonlyArray<Pick<WholePart, 'places'>>,
+  // Of each of these.
+  pathIds: string[][]
+) => {
+  const parts = new Map<string, PlacedPart>()
+  wholeParts.forEach(({ places }, index) =>
+    places.forEach(({ form, box }) => {
+      const key = keyOfBox(box)
+      const known = parts.get(key)?.pathIds ?? []
+      parts.set(key, { form, pathIds: [...known, ...pathIds[index]!] })
+    })
+  )
   placedParts.set(keyOf(...place), parts)
 }

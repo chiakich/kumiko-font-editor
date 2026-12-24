@@ -670,6 +670,14 @@
       "noWholeSource": "沒有別的字把完整的「{{part}}」當部件，可以改放{{smaller}}，或自己畫。",
       "quoted": "「{{part}}」"
     },
+    "whole": {
+      "title": "改成放整個字",
+      "ready": "用「{{sources}}」裡的部件拼成了整個字，畫布上是放進來的樣子。",
+      "putIn": "放進整個字",
+      "otherMasters": "{{names}} 也會用同樣的部件拼好。",
+      "thenDone": "放好後，這一欄會自己收起來。",
+      "byParts": "改成一個一個放部件"
+    },
     "windows": {
       "close": "收起{{window}}",
       "characters": "字的切換",

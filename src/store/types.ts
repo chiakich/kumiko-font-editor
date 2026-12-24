@@ -118,6 +118,13 @@ export interface GlyphDraft {
   width: number
 }
 
+// Outlines for a master that has none of the glyph yet.
+export interface WholeLayer {
+  masterId: string
+  width: number
+  paths: PathData[]
+}
+
 export interface GlyphPathReplacement {
   glyphId: string
   layerId: string
@@ -532,6 +539,13 @@ export interface GlobalState {
     removedPathIds: string[],
     paths: PathData[]
   ) => string[]
+  // Fills an empty layer; null when it is not empty or not open any more.
+  putWhole: (
+    glyphId: string,
+    layerId: string,
+    parts: PathData[][],
+    others?: WholeLayer[]
+  ) => string[][] | null
   appendNodesToPath: (
     glyphId: string,
     pathId: string,
