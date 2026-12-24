@@ -54,22 +54,30 @@ const alignButtons: Array<{
 ]
 
 const findNote = (
-  { blocks, points }: BlockSelection,
+  selection: BlockSelection,
   { x, y }: Record<'x' | 'y', BlockSpacing>
 ) => {
+  const { blocks, points } = selection
   const count = blocks.length + points.length
   if (count === 0) return null
   if (points.length > 0) {
     return count > 1 ? 'editor.alignNeedsWhole' : 'editor.alignNeedsMore'
   }
-  if (y.updates?.length === 0) return 'editor.spacingIsEvenY'
-  if (x.updates?.length === 0) return 'editor.spacingIsEvenX'
-  if (x.updates || y.updates) return null
-  if (count === 1) return 'editor.alignSingleContour'
-  if (x.blocker === 'crowded' || y.blocker === 'crowded') {
-    return 'editor.spacingCrowded'
+  if (y.updates?.length === 0) {
+    return y.isEven ? 'editor.spacingIsEvenY' : 'editor.spacingIsSettledY'
   }
-  return count === 2 ? 'editor.spacingNeedsThree' : 'editor.spacingUnordered'
+  if (x.updates?.length === 0) {
+    return x.isEven ? 'editor.spacingIsEvenX' : 'editor.spacingIsSettledX'
+  }
+  if (x.updates || y.updates) return null
+  // A line of two points can be aligned by itself.
+  if (count === 1 && !canAlign(selection)) return 'editor.alignSingleContour'
+  if (count < 3) return 'editor.spacingNeedsThree'
+  const blockers = [x.blocker, y.blocker]
+  if (blockers.includes('crowded')) return 'editor.spacingCrowded'
+  return blockers.includes('joined')
+    ? 'editor.spacingJoined'
+    : 'editor.spacingUnordered'
 }
 
 export function AlignControls({

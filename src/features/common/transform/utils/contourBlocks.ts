@@ -221,34 +221,33 @@ export const centerBlocks = (
 }
 
 export type BlockSpacing =
-  | { updates: NodePositionUpdate[]; blocker: null }
+  // Without updates, isEven tells whether really all of the white is the same.
+  | { updates: NodePositionUpdate[]; isEven: boolean; blocker: null }
   | { updates: null; blocker: SpacingBlocker }
 
 export const spaceBlocks = (
   selection: BlockSelection,
   axis: Axis
 ): BlockSpacing => {
+  if (selection.points.length > 0) return { updates: null, blocker: 'few' }
   const measure = ({ blocks }: BlockSelection) =>
     spaceEvenly(
       blocks.map(({ paths }) => paths),
       axis
     )
-  const { blocker } =
-    selection.points.length > 0
-      ? { blocker: 'few' as const }
-      : measure(selection)
-  return blocker
-    ? { updates: null, blocker }
-    : {
-        updates: settle(selection, (moved) => {
-          const { shifts } = measure(moved)
-          return {
-            points: moved.points,
-            blocks: moved.blocks.map((block, index) =>
-              shiftBlock(block, axis, shifts?.[index] ?? 0)
-            ),
-          }
-        }),
-        blocker: null,
+  const spacing = measure(selection)
+  if (spacing.blocker) return { updates: null, blocker: spacing.blocker }
+  return {
+    updates: settle(selection, (moved) => {
+      const { shifts } = moved === selection ? spacing : measure(moved)
+      return {
+        points: moved.points,
+        blocks: moved.blocks.map((block, index) =>
+          shiftBlock(block, axis, shifts?.[index] ?? 0)
+        ),
       }
+    }),
+    isEven: spacing.isEven,
+    blocker: null,
+  }
 }

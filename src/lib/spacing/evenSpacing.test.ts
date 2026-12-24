@@ -29,7 +29,8 @@ const shiftsOf = (
     shapes.map((shape) => [shape].flat()),
     axis
   )
-const even = (...shifts: number[]) => ({ shifts, blocker: null })
+const even = (...shifts: number[]) =>
+  expect.objectContaining({ shifts, blocker: null })
 
 describe('sharing the white between strokes', () => {
   it('evens the white and not the middles', () => {
@@ -111,14 +112,19 @@ describe('sharing the white between strokes', () => {
     ).toMatchObject({ blocker: null, shifts: [0, 50, 0] })
   })
 
-  it('evens strokes that overlap while there is white to share', () => {
-    expect(
-      shiftsOf([
-        box(0, 0, 900, 60),
-        box(0, 40, 900, 100),
-        box(0, 460, 900, 520),
-      ])
-    ).toEqual(even(0, 190, 0))
+  it('tells whether all of the white is the same', () => {
+    const rows = [
+      box(0, 0, 900, 60),
+      box(0, 200, 900, 260),
+      box(0, 400, 900, 460),
+    ]
+    expect(shiftsOf(rows)).toMatchObject({ shifts: [0, 0, 0], isEven: true })
+    // The dot is too small to make a row, and is nearer.
+    const dot = box(420, 500, 480, 560)
+    expect(shiftsOf([...rows, dot])).toMatchObject({
+      shifts: [0, 0, 0, 0],
+      isEven: false,
+    })
   })
 })
 
@@ -172,6 +178,67 @@ describe('strokes that belong to a frame', () => {
   })
 })
 
+describe('strokes that hold on to others', () => {
+  it('keeps the feet of a box under its lowest stroke', () => {
+    // Like 旦.
+    expect(
+      shiftsOf([
+        box(200, 260, 260, 800),
+        box(740, 260, 800, 800),
+        box(200, 740, 800, 800),
+        box(200, 500, 800, 560),
+        box(200, 300, 800, 360),
+        box(50, 0, 950, 60),
+      ])
+    ).toEqual(even(0, 0, 0, 20, 0, 0))
+  })
+
+  it('leaves a frame around others where it is, also below a stroke', () => {
+    // Like 高 and 雨.
+    const frame = makePath([
+      on(100, 0),
+      on(160, 0),
+      on(160, 540),
+      on(740, 540),
+      on(740, 0),
+      on(800, 0),
+      on(800, 600),
+      on(100, 600),
+    ])
+    expect(
+      shiftsOf([
+        box(50, 740, 850, 800),
+        frame,
+        box(250, 200, 650, 260),
+        box(250, 60, 650, 120),
+      ])
+    ).toEqual(even(0, 0, 100, 0))
+  })
+
+  it('leaves a post with strokes on its side where it is', () => {
+    expect(
+      shiftsOf([
+        box(0, 0, 900, 40),
+        box(0, 240, 420, 280),
+        box(0, 480, 420, 520),
+        box(0, 720, 900, 760),
+        box(420, 100, 480, 700),
+      ])
+    ).toEqual(even(0, 0, 0, 0, 0))
+  })
+
+  it('does not take a stroke off the end of its post', () => {
+    expect(
+      shiftsOf([
+        box(0, 0, 900, 40),
+        box(20, 120, 900, 160),
+        box(0, 700, 900, 740),
+        box(0, 20, 60, 300),
+      ])
+    ).toEqual({ shifts: null, blocker: 'unordered' })
+  })
+})
+
 describe('when it does not apply', () => {
   it('needs something between two others', () => {
     expect(shiftsOf([box(0, 0, 900, 60), box(0, 300, 900, 360)])).toEqual({
@@ -183,9 +250,36 @@ describe('when it does not apply', () => {
     ).toEqual({ shifts: null, blocker: 'few' })
   })
 
-  it('does not push strokes apart that have no room', () => {
+  it('does not pull strokes apart that touch or overlap', () => {
+    const high = box(0, 460, 900, 520)
+    for (const middle of [box(0, 40, 900, 100), box(0, 60, 900, 120)]) {
+      expect(shiftsOf([box(0, 0, 900, 60), middle, high])).toEqual({
+        shifts: null,
+        blocker: 'joined',
+      })
+    }
+  })
+
+  it('does not go by strokes that rise where others fall', () => {
+    // Like 氵.
     expect(
-      shiftsOf([box(0, 0, 900, 60), box(0, 40, 900, 100), box(0, 80, 900, 140)])
+      shiftsOf([
+        slanted(60, 780, 210, 690, 40),
+        slanted(20, 560, 170, 470, 40),
+        slanted(40, 0, 200, 340, 60),
+      ])
+    ).toEqual({ shifts: null, blocker: 'unordered' })
+  })
+
+  it('stays where a stroke would run into a dot', () => {
+    expect(
+      shiftsOf([
+        box(0, 0, 900, 40),
+        box(0, 100, 900, 140),
+        box(400, 160, 460, 200),
+        box(0, 600, 380, 640),
+        box(480, 600, 900, 640),
+      ])
     ).toEqual({ shifts: null, blocker: 'crowded' })
   })
 
@@ -207,4 +301,9 @@ it('goes by the boxes of dots that no line meets', () => {
       box(400, 700, 500, 800),
     ])
   ).toEqual(even(0, 200, 0))
+})
+
+it('goes by open strokes too', () => {
+  const line = (y: number) => makePath([on(0, y), on(900, y + 150)], false)
+  expect(shiftsOf([line(0), line(100), line(500)])).toEqual(even(0, 150, 0))
 })

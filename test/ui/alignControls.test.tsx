@@ -313,6 +313,8 @@ describe('aligning', () => {
   it('levels a line of two points that is all there is', () => {
     const line = makePath([on(100, 100), on(400, 130)], false, 'line')
     open([line], keysOf(line))
+    expect(screen.queryByText(i18n.t('editor.alignSingleContour'))).toBeNull()
+    expect(screen.getByText(i18n.t('editor.spacingNeedsThree'))).toBeTruthy()
     press('editor.alignTop')
     expect(placesNow('line')).toEqual([
       { x: 100, y: 130 },
@@ -432,6 +434,40 @@ describe('evening the space between strokes', () => {
     )
     expect(button('editor.spaceEvenlyY').disabled).toBe(true)
     expect(screen.getByText(i18n.t('editor.alignNeedsWhole'))).toBeTruthy()
+  })
+
+  it('moves dots side by side together, and only then calls it even', () => {
+    const paths = [
+      box('low', [50, 0, 950, 60]),
+      box('left', [200, 100, 280, 200]),
+      box('right', [700, 100, 780, 200]),
+      box('high', [100, 600, 900, 660]),
+    ]
+    open(paths, paths.flatMap(keysOf))
+    press('editor.spaceEvenlyY')
+    expect(placesNow('left')).toEqual(shifted(paths[1]!, 0, 180))
+    expect(placesNow('right')).toEqual(shifted(paths[2]!, 0, 180))
+    expect(screen.getByText(i18n.t('editor.spacingIsEvenY'))).toBeTruthy()
+  })
+
+  it('does not call it even beside a gap that has to stay', () => {
+    const paths = [...ROWS(), box('dot', [450, 720, 520, 790])]
+    open(paths, paths.flatMap(keysOf))
+    press('editor.spaceEvenlyY')
+    expect(placesNow('middle')).toEqual(shifted(paths[1]!, 0, 220))
+    expect(screen.queryByText(i18n.t('editor.spacingIsEvenY'))).toBeNull()
+    expect(screen.getByText(i18n.t('editor.spacingIsSettledY'))).toBeTruthy()
+  })
+
+  it('says that joined strokes stay together', () => {
+    const paths = [
+      box('low', [100, 0, 900, 60]),
+      box('post', [470, 40, 530, 660]),
+      box('high', [100, 640, 900, 700]),
+    ]
+    open(paths, paths.flatMap(keysOf))
+    expect(button('editor.spaceEvenlyY').disabled).toBe(true)
+    expect(screen.getByText(i18n.t('editor.spacingJoined'))).toBeTruthy()
   })
 
   it('settles at once for slanted and curved strokes', () => {

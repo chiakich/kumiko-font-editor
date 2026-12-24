@@ -4,6 +4,7 @@ import { VarPackedPath } from '@/font/VarPackedPath'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { Point, SceneModel } from '@/sceneView/SceneView'
 import { SceneController } from '@/features/editor/tools/SceneController'
+import { getSnappedDelta } from '@/features/editor/tools/PointerTool/snap'
 import { useStore } from '@/store'
 
 const on = (x: number, y: number, smooth = false): Point => ({
@@ -482,5 +483,99 @@ describe('dragging a stroke between two others', () => {
     openRows()
     select(4, 5)
     expect((await dragRow(94)).moved).toBe(94)
+  })
+
+  it('does not act when a point of another stroke moves along', async () => {
+    openRows()
+    select(0, 4, 5, 6, 7)
+    const { marks, moved } = await dragRow(94)
+    expect(marks).toEqual([])
+    expect(moved).toBe(94)
+  })
+
+  it('leaves a stroke that was a little off where it is put', async () => {
+    const rows = [ROWS[0]!, box(200, 290, 700, 350), ROWS[2]!]
+    openRows(1, rows)
+    send('pointerdown', [200, 290])
+    await settle()
+    send('pointermove', [330, 292])
+    await settle()
+    send('pointerup', [330, 292])
+    await settle()
+    expect(committed[0]).toEqual({ x: 330, y: 292 })
+    openRows(1, rows)
+    send('pointerdown', [200, 290])
+    await settle()
+    send('pointermove', [330, 296])
+    await settle()
+    send('pointerup', [330, 296])
+    await settle()
+    expect(committed[0]).toEqual({ x: 330, y: 300 })
+  })
+
+  it('stays in line while Shift is held beside slanted strokes', async () => {
+    const slant = (y: number) => [
+      on(0, y),
+      on(900, y + 300),
+      on(900, y + 360),
+      on(0, y + 60),
+    ]
+    openRows(1, [slant(0), box(200, 400, 700, 460), slant(700)])
+    for (const x of [230, 260, 290]) {
+      send('pointerdown', [200, 400])
+      await settle()
+      send('pointermove', [x, 403], { shiftKey: true })
+      await settle()
+      expect(model.glyph!.glyph.path.getPoint(4).y).toBe(400)
+      send('pointerup', [x, 403], { shiftKey: true })
+      await settle()
+      openRows(1, [slant(0), box(200, 400, 700, 460), slant(700)])
+    }
+  })
+
+  it('takes the ink of a component as the end of a gap', async () => {
+    openRows(1, ROWS.slice(0, 2))
+    const { A } = structuredClone(useStore.getState().fontData!.glyphs)
+    const shared = A!.layers!.m!
+    shared.paths = shared.paths.slice(0, 1)
+    useStore.setState((state) => {
+      const glyphs = state.fontData!.glyphs
+      const layer = glyphs.A!.layers!.m!
+      glyphs.B = { ...A!, id: 'B', name: 'B' }
+      layer.componentRefs = [
+        {
+          id: 'c',
+          glyphId: 'B',
+          x: 0,
+          y: 600,
+          scaleX: 1,
+          scaleY: 1,
+          rotation: 0,
+        },
+      ]
+    })
+    const { marks, moved } = await dragRow(94)
+    expect(moved).toBe(100)
+    expect(marks!.map(({ size }) => size)).toEqual([240, 240])
+  })
+
+  it('measures up and down after it has snapped sideways', () => {
+    const { x, y } = getSnappedDelta(
+      { iterPoints: function* () {} },
+      {
+        activePointIndices: [0],
+        mode: 'point-drag',
+        pathSnapshot: new Map([[0, on(0, 0)]]),
+        magnification: 1,
+        dx: 100,
+        dy: 100,
+        gaps: {
+          listSnaps: (axis, shift) =>
+            axis === 'x' ? [5] : [shift.x === 105 ? 3 : 7],
+          listMarks: () => [],
+        },
+      }
+    )
+    expect([x, y]).toEqual([105, 103])
   })
 })

@@ -118,6 +118,51 @@ export const sliceShape = (
   return slices.sort((left, right) => left.from - right.from)
 }
 
+// A line across shapes, that stands for a stretch as wide as its weight.
+export interface InkLine {
+  at: number
+  weight: number
+  slices: Array<Slice & { shape: number }>
+}
+
+const SAMPLES = 48
+const MIN_SAMPLES = 3
+
+// With some lines wherever another shape starts or ends.
+export const sliceLines = (shapes: Shape[], axis: Axis): InkLine[] => {
+  const across = acrossOf(axis)
+  const ends = [
+    ...new Set(
+      shapes.flatMap(({ box }) => [lowOf(box, across), highOf(box, across)])
+    ),
+  ].sort((left, right) => left - right)
+  const size = ends.at(-1)! - ends[0]!
+  return ends.slice(1).flatMap((end, index) => {
+    const start = ends[index]!
+    const count = Math.max(
+      MIN_SAMPLES,
+      Math.ceil(((end - start) / size) * SAMPLES)
+    )
+    const weight = (end - start) / count
+    return Array.from({ length: count }, (_, step) => {
+      const at = start + (step + 0.5) * weight
+      return {
+        at,
+        weight,
+        slices: shapes
+          .flatMap((shape, index) =>
+            sliceShape(shape, axis, at).map(({ from, to }) => ({
+              from,
+              to,
+              shape: index,
+            }))
+          )
+          .sort((left, right) => left.from - right.from),
+      }
+    })
+  })
+}
+
 export const median = (values: number[]) => {
   const sorted = [...values].sort((left, right) => left - right)
   const middle = sorted.length >> 1

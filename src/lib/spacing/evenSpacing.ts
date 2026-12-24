@@ -1,181 +1,237 @@
 import type { PathData } from '@/domain'
 import type { Axis } from '@/lib/curves/bezier'
+import type { InkBox } from '@/lib/curves/inkBox'
+import { readBoxRows, readRows, type Gap } from '@/lib/spacing/facingGaps'
 import {
-  acrossOf,
   highOf,
   lowOf,
-  median,
   readShape,
-  sliceShape,
+  sliceLines,
   type Shape,
-  type Slice,
 } from '@/lib/spacing/inkSlices'
+import { findContacts, joinShapes } from '@/lib/spacing/strokeJoins'
 
-// few: nothing lies between two others. crowded: no white is left to share.
-export type SpacingBlocker = 'few' | 'crowded' | 'unordered'
+// few: nothing lies between two others. joined: nothing can move by itself.
+// crowded: no white is left to share. unordered: the rows cannot be told.
+export type SpacingBlocker = 'few' | 'joined' | 'crowded' | 'unordered'
 
 export type EvenSpacing =
-  | { shifts: number[]; blocker: null }
+  // Even when every gap is the same, also between strokes that stay.
+  | { shifts: number[]; isEven: boolean; blocker: null }
   | { shifts: null; blocker: SpacingBlocker }
 
-interface Station extends Slice {
-  shape: number
+interface Neighbours {
+  below: Gap[]
+  above: Gap[]
 }
 
-const SAMPLES = 48
-const MIN_SAMPLES = 3
-// Where a much thicker slice touches another one, a stroke runs across it.
-const THICKER = 3
 const HALF_UNIT = 0.501
+const EVEN = 2
+const MAX_SPREAD = 0.25
+const MAX_SLOPE = 0.5
+const FLAT_SHARE = 0.1
 
-// Lines across the shapes, with some wherever another shape starts or ends.
-const listPlaces = (shapes: Shape[], axis: Axis) => {
-  const across = acrossOf(axis)
-  const ends = [
-    ...new Set(
-      shapes.flatMap(({ box }) => [lowOf(box, across), highOf(box, across)])
-    ),
-  ].sort((left, right) => left - right)
-  const size = ends.at(-1)! - ends[0]!
-  return ends.slice(1).flatMap((end, index) => {
-    const start = ends[index]!
-    const count = Math.max(
-      MIN_SAMPLES,
-      Math.ceil(((end - start) / size) * SAMPLES)
-    )
-    return Array.from(
-      { length: count },
-      (_, step) => start + ((step + 0.5) / count) * (end - start)
-    )
-  })
-}
-
-const toStations = (slices: Station[]) => {
-  const stations: Station[] = []
-  for (const slice of [...slices].sort(
-    (left, right) => left.from + left.to - right.from - right.to
-  )) {
-    const last = stations.at(-1)
-    if (last?.shape === slice.shape) {
-      last.from = Math.min(last.from, slice.from)
-      last.to = Math.max(last.to, slice.to)
-    } else {
-      stations.push({ ...slice })
-    }
-  }
-  return stations
-}
-
-const isRow = (stations: Station[]) =>
-  stations.slice(1).every((next, index) => {
-    const last = stations[index]!
-    if (next.from > last.to) return true
-    const sizes = [last.to - last.from, next.to - next.from]
-    return (
-      next.from > last.from &&
-      next.to > last.to &&
-      Math.max(...sizes) <= THICKER * Math.min(...sizes)
-    )
-  })
-
-// The first and the last one stay, and so does a frame around others.
-const listFixed = (stations: Station[]) => {
-  const [first, last] = [stations[0]!.shape, stations.at(-1)!.shape]
-  return stations.flatMap(({ shape }, index) =>
-    shape === first ||
-    shape === last ||
-    stations.filter((other) => other.shape === shape).length > 1
-      ? [index]
-      : []
+const isAround = (outer: InkBox, inner: InkBox) =>
+  (['x', 'y'] as const).every(
+    (axis) =>
+      lowOf(outer, axis) <= lowOf(inner, axis) + 1 &&
+      highOf(outer, axis) >= highOf(inner, axis) - 1
   )
+
+const makeOrder = (gaps: Gap[]) => {
+  const next = new Map<number, number[]>()
+  for (const { low, high } of gaps) {
+    next.set(low, [...(next.get(low) ?? []), high])
+  }
+  return (low: number, high: number) => {
+    const reached = new Set([low])
+    for (const row of reached) {
+      for (const other of next.get(row) ?? []) reached.add(other)
+    }
+    return low !== high && reached.has(high)
+  }
 }
 
-const findRow = (shapes: Shape[], axis: Axis): Station[][] => {
-  const rows = new Map<string, Station[][]>()
-  for (const at of listPlaces(shapes, axis)) {
-    const stations = toStations(
-      shapes.flatMap((shape, index) =>
-        sliceShape(shape, axis, at).map((slice) => ({ ...slice, shape: index }))
+// Without the gaps that lead past something else.
+const listDirect = (gaps: Gap[], isInOrder: ReturnType<typeof makeOrder>) =>
+  gaps.filter(
+    ({ low, high }) =>
+      !gaps.some(
+        (other) =>
+          (other.low === low && isInOrder(other.high, high)) ||
+          (other.high === high && isInOrder(low, other.low))
       )
-    )
-    if (
-      stations.length < 3 ||
-      listFixed(stations).length === stations.length ||
-      !isRow(stations)
-    ) {
-      continue
-    }
-    const key = stations.map(({ shape }) => shape).join()
-    const row = rows.get(key)
-    if (row) row.push(stations)
-    else rows.set(key, [stations])
-  }
-  return [...rows.values()].reduce<Station[][]>(
-    (best, row) =>
-      row[0]!.length > (best[0]?.length ?? 0) ||
-      (row[0]!.length === best[0]?.length && row.length > best.length)
-        ? row
-        : best,
-    []
   )
+
+const countsAtAll = ({ counts }: Gap) => counts[0] || counts[1]
+
+// Rows between two others, with the gaps that are to be the same.
+const findMovable = (
+  gaps: Gap[],
+  stays: boolean[],
+  countsFor: (gap: Gap, side: 0 | 1) => boolean
+) => {
+  const isInOrder = makeOrder(gaps.filter(countsAtAll))
+  const movable = new Map<number, Neighbours>()
+  for (const row of new Set(gaps.map(({ low }) => low))) {
+    if (stays[row]) continue
+    const below = listDirect(
+      gaps.filter((gap) => gap.high === row && countsFor(gap, 1)),
+      isInOrder
+    )
+    const above = listDirect(
+      gaps.filter((gap) => gap.low === row && countsFor(gap, 0)),
+      isInOrder
+    )
+    if (below.length > 0 && above.length > 0) movable.set(row, { below, above })
+  }
+  return movable
 }
 
-const shareWhite = (row: Station[][]): number[] | null => {
-  const stations = row[0]!
-  const whites = stations
-    .slice(1)
-    .map((_, index) =>
-      median(row.map((line) => line[index + 1]!.from - line[index]!.to))
-    )
-  const shifts = stations.map(() => 0)
-  const fixed = listFixed(stations)
-  for (let index = 1; index < fixed.length; index += 1) {
-    const start = fixed[index - 1]!
-    const between = whites.slice(start, fixed[index])
-    if (between.length < 2) continue
-    const share =
-      between.reduce((sum, white) => sum + white, 0) / between.length
-    if (share < 1) return null
-    let shift = 0
-    between.slice(0, -1).forEach((white, step) => {
-      shift += share - white
-      // Half a unit is as near as whole units get.
-      shifts[start + step + 1] =
-        Math.abs(shift) > HALF_UNIT ? Math.round(shift) : 0
+// Puts every row halfway between its neighbours, all at the same time.
+const solve = (movable: Map<number, Neighbours>): Map<number, number> => {
+  const rows = [...movable.keys()]
+  const table = rows.map((row, index) => {
+    const line = [...rows.map(() => 0), 0]
+    const add = (gaps: Gap[], sign: 1 | -1) => {
+      const total = gaps.reduce((sum, { weight }) => sum + weight, 0)
+      for (const { low, high, size, weight } of gaps) {
+        const other = rows.indexOf(sign === 1 ? high : low)
+        const share = weight / total
+        line[index]! += share
+        if (other >= 0) line[other]! -= share
+        line[rows.length]! += sign * share * size
+      }
+    }
+    add(movable.get(row)!.above, 1)
+    add(movable.get(row)!.below, -1)
+    return line
+  })
+  table.forEach((line, index) => {
+    const lead = line[index]!
+    line.forEach((value, column) => (line[column] = value / lead))
+    table.forEach((other, at) => {
+      const factor = other[index]!
+      if (at === index || factor === 0) return
+      other.forEach(
+        (value, column) => (other[column] = value - factor * line[column]!)
+      )
     })
-  }
-  return shifts
+  })
+  return new Map(rows.map((row, index) => [row, table[index]![rows.length]!]))
 }
+
+const spread = (values: number[]) =>
+  values.length > 1 ? Math.max(...values) - Math.min(...values) : 0
+
+const moveShape = (shape: Shape, axis: Axis, by: number): Shape => {
+  const moveBox = (box: InkBox): InkBox =>
+    axis === 'x'
+      ? { ...box, xMin: box.xMin + by, xMax: box.xMax + by }
+      : { ...box, yMin: box.yMin + by, yMax: box.yMax + by }
+  return {
+    box: moveBox(shape.box),
+    outlines: shape.outlines.map(({ points, closed, box }) => ({
+      closed,
+      box: moveBox(box),
+      points: points.map((point) => ({ ...point, [axis]: point[axis] + by })),
+    })),
+  }
+}
+
+const joinBoxes = (boxes: InkBox[]): InkBox => ({
+  xMin: Math.min(...boxes.map(({ xMin }) => xMin)),
+  xMax: Math.max(...boxes.map(({ xMax }) => xMax)),
+  yMin: Math.min(...boxes.map(({ yMin }) => yMin)),
+  yMax: Math.max(...boxes.map(({ yMax }) => yMax)),
+})
 
 // How far each group of contours has to move along the axis so that the white
-// between them is the same. Contours that run across the others stay.
+// between them is the same.
 export const spaceEvenly = (groups: PathData[][], axis: Axis): EvenSpacing => {
-  const shapes = groups.map(readShape)
   const blocked = (blocker: SpacingBlocker): EvenSpacing => ({
     shifts: null,
     blocker,
   })
-  const toShifts = (stations: Station[], moves: number[]): EvenSpacing => {
-    const shifts = groups.map(() => 0)
-    stations.forEach(({ shape }, index) => {
-      if (moves[index]) shifts[shape] = moves[index]
-    })
-    return { shifts, blocker: null }
-  }
-  const row = shapes.length > 1 ? findRow(shapes, axis) : []
-  if (row.length > 0) {
-    const moves = shareWhite(row)
-    return moves ? toShifts(row[0]!, moves) : blocked('crowded')
-  }
-  if (shapes.length < 3) return blocked('few')
-  // Dots that no single line meets, like those of 彡 far apart.
-  const boxes = toStations(
-    shapes.map(({ box }, shape) => ({
-      shape,
-      from: lowOf(box, axis),
-      to: highOf(box, axis),
-    }))
+  if (groups.length < 2) return blocked('few')
+  const shapes = groups.map(readShape)
+  const lines = sliceLines(shapes, axis)
+  const contacts = findContacts(shapes, axis, lines)
+  const pieces = joinShapes(shapes.length, contacts)
+  const boxes = Array.from({ length: Math.max(...pieces) + 1 }, (_, piece) =>
+    joinBoxes(
+      shapes.flatMap(({ box }, index) => (pieces[index] === piece ? [box] : []))
+    )
   )
-  const moves = isRow(boxes) ? shareWhite([boxes]) : null
-  return moves ? toShifts(boxes, moves) : blocked('unordered')
+  // A frame, or a post that others can slide on.
+  const posts = new Set(
+    [...contacts.values()].flatMap(({ post }) =>
+      post === null ? [] : [pieces[post]]
+    )
+  )
+  const stays = boxes.map(
+    (outer, piece) =>
+      posts.has(piece) ||
+      boxes.some((inner, other) => other !== piece && isAround(outer, inner))
+  )
+
+  const read = readRows(lines, contacts, pieces, boxes, stays, axis)
+  const { rows } = read
+  let { gaps } = read
+  let movable = findMovable(gaps, stays, ({ counts }, side) => counts[side])
+  if (movable.size === 0) movable = findMovable(gaps, stays, countsAtAll)
+  if (movable.size === 0 && !gaps.some(countsAtAll)) {
+    gaps = readBoxRows(boxes, axis)
+    movable = findMovable(gaps, stays, countsAtAll)
+  }
+  if (movable.size === 0) {
+    if (groups.length < 3) return blocked('few')
+    return blocked(boxes.length < groups.length ? 'joined' : 'unordered')
+  }
+
+  const exact = solve(movable)
+  const sizeAfter = ({ low, high, size }: Gap) =>
+    size + (exact.get(high) ?? 0) - (exact.get(low) ?? 0)
+  const whole = joinBoxes(boxes)
+  const height = highOf(whole, axis) - lowOf(whole, axis)
+  let narrowest = Infinity
+  for (const { below, above } of movable.values()) {
+    const beside = [...below, ...above]
+    const sizes = beside.map(sizeAfter)
+    if (!sizes.every(Number.isFinite)) return blocked('unordered')
+    if (Math.min(...sizes) < 1) return blocked('crowded')
+    const middle = sizes.reduce((sum, size) => sum + size, 0) / sizes.length
+    if (
+      spread(sizes) > Math.max(EVEN, MAX_SPREAD * middle) ||
+      // Like the third dot of 氵, that rises where the others fall.
+      spread(beside.flatMap(({ slope }) => slope ?? [])) >
+        Math.max(FLAT_SHARE * height, MAX_SLOPE * middle)
+    ) {
+      return blocked('unordered')
+    }
+    narrowest = Math.min(narrowest, ...sizes)
+  }
+  // Something that is in no row, like a dot, can be in the way.
+  if (gaps.some((gap) => sizeAfter(gap) < Math.min(gap.size, narrowest) / 2)) {
+    return blocked('crowded')
+  }
+
+  const shifts = pieces.map((piece) => {
+    const shift = exact.get(gaps === read.gaps ? rows[piece]! : piece) ?? 0
+    // Half a unit is as near as whole units get.
+    return Math.abs(shift) > HALF_UNIT ? Math.round(shift) : 0
+  })
+  if (shifts.some((shift) => shift !== 0)) {
+    const after = findContacts(
+      shapes.map((shape, index) => moveShape(shape, axis, shifts[index]!)),
+      axis
+    )
+    const isSame =
+      after.size === contacts.size &&
+      [...contacts].every(([key, { post }]) => after.get(key)?.post === post)
+    if (!isSame) return blocked('unordered')
+  }
+  const counted = gaps.filter(countsAtAll)
+  const sizes = listDirect(counted, makeOrder(counted)).map(({ size }) => size)
+  return { shifts, isEven: spread(sizes) <= EVEN, blocker: null }
 }
