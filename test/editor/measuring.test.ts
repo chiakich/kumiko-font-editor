@@ -11,7 +11,10 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
 import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { buildPositionedGlyphs } from '@/features/editor/canvas/workspace/layout/positionedGlyphs'
-import { updateFontThickness } from '@/features/editor/measure/fontThickness'
+import {
+  readFontThickness,
+  updateFontThickness,
+} from '@/features/editor/measure/fontThickness'
 import { createMeasurementReader } from '@/features/editor/measure/readMeasurement'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
@@ -384,6 +387,33 @@ describe('dragging with the pointer', () => {
     expect(read()).toBeNull()
   })
 
+  it('works out what is usual only after the drag', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    loadGlyphs.mockClear()
+    controller.setActiveTool('pointer')
+    controller.setSelection(new Set(['point/2', 'point/3']))
+    await send('pointerdown', 700, 360)
+    await send('pointermove', 700, 372, 'mouse', { ctrlKey: true })
+    expect(read()?.note?.text).toBe('橫 72')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    expect(loadGlyphs).not.toHaveBeenCalled()
+    await send('pointerup', 700, 372)
+    expect(read()).toBeNull()
+    await vi.waitFor(() => expect(readFontThickness(null)?.level).toBe(60))
+  })
+
+  it('waits with the other characters while something is dragged', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    loadGlyphs.mockClear()
+    let isBusy = true
+    const update = updateFontThickness(null, () => isBusy)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(loadGlyphs).not.toHaveBeenCalled()
+    isBusy = false
+    expect(await update).toBe(true)
+    expect(readFontThickness(null)?.level).toBe(60)
+  })
+
   it('leaves a written stroke alone, which shows its own weight', async () => {
     await open([layer('Light', strokes(60, 80))])
     model.glyph!.strokes = [
@@ -403,6 +433,29 @@ describe('dragging with the pointer', () => {
     expect(await drag([0, 1, 2, 3], [700, 360], [700, 410])).toBeUndefined()
   })
 
+  it('does not show the number of the drag before', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    let now = 0
+    // Measuring is slow, so there is a pause after it.
+    const clock = vi.spyOn(performance, 'now')
+    clock.mockImplementation(() => (now += 5))
+    expect(await drag([2, 3], [700, 360], [700, 372])).toMatch(/^橫 72/)
+    expect(read()).toBeNull()
+    show()
+    expect(await drag([0, 1, 2, 3], [700, 372], [720, 380])).toBeUndefined()
+    clock.mockRestore()
+  })
+
+  it('is over when the editor closes', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    controller.setActiveTool('pointer')
+    controller.setSelection(new Set(['point/2']))
+    await send('pointerdown', 700, 360)
+    expect(controller.isDragging).toBe(true)
+    controller.destroy()
+    expect(controller.isDragging).toBe(false)
+  })
+
   it('leaves the place beside the pointer to the angle', async () => {
     await open([layer('Light', strokes(60, 80))])
     controller.setActiveTool('pointer')
@@ -414,6 +467,43 @@ describe('dragging with the pointer', () => {
     model.turning = { pivot: at, pointer: at, label: '15°' }
     expect(read()).toBeNull()
     await send('pointerup', 700, 372)
+  })
+})
+
+describe('holding M', () => {
+  const start = async () => {
+    controller.setActiveTool('pointer')
+    controller.setSelection(new Set(['point/2', 'point/3']))
+    await send('pointerdown', 700, 360)
+  }
+  const thicken = (y: number) =>
+    send('pointermove', 700, y, 'mouse', { ctrlKey: true })
+  const measure = () => {
+    model.pointer = { x: 300, y: 330 }
+    return read()?.note?.text
+  }
+
+  it('follows the outline while the drag goes on', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    await start()
+    await thicken(370)
+    controller.setActiveTool('ruler')
+    expect(measure()).toMatch(/^橫 70/)
+    await thicken(380)
+    expect(measure()).toMatch(/^橫 80/)
+    await send('pointerup', 700, 380)
+  })
+
+  it('sees what another tool has changed since', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    const { path } = model.glyph!.glyph
+    expect(measure()).toMatch(/^橫 60/)
+    controller.setActiveTool('pointer')
+    read()
+    path.setPoint!(2, { ...path.getPoint!(2), y: 390 })
+    path.setPoint!(3, { ...path.getPoint!(3), y: 390 })
+    controller.setActiveTool('ruler')
+    expect(measure()).toMatch(/^橫 90/)
   })
 })
 

@@ -12,6 +12,7 @@ import {
 } from '@/features/editor/proof/proofNeighbours'
 import { measureDensities } from '@/features/editor/proof/systemDensity'
 import { getGlyphwikiCompositionMap } from '@/lib/glyph/glyphwikiComposition'
+import { whenIdle } from '@/lib/whenIdle'
 import { useStore } from '@/store'
 
 interface Picked extends Neighbours {
@@ -19,18 +20,7 @@ interface Picked extends Neighbours {
   pool: NeighbourPool
 }
 
-const LATEST_START = 1000
 const NO_NEIGHBOURS: string[] = []
-
-// Opening a glyph comes first.
-const whenIdle = (run: () => void) => {
-  if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(run, { timeout: LATEST_START })
-    return () => window.cancelIdleCallback(id)
-  }
-  const id = setTimeout(run, 200)
-  return () => clearTimeout(id)
-}
 
 const pickFor = async (glyphId: string): Promise<Picked | null> => {
   const character = getProofCharacter(
