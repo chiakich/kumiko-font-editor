@@ -22,6 +22,8 @@ interface CanvasContextMenuProps {
   cutSelection: () => Promise<void>
   fontData: FontData | null
   lockItems: LockMenuItem[]
+  shapeItems: LockMenuItem[]
+  partItems: LockMenuItem[]
   pasteSelection: () => Promise<void>
   position: { x: number; y: number }
   reconnectSelectedNodes: (glyphId: string, selectedNodeIds: string[]) => void
@@ -41,6 +43,8 @@ export function CanvasContextMenu({
   cutSelection,
   fontData,
   lockItems,
+  shapeItems,
+  partItems,
   pasteSelection,
   position,
   reconnectSelectedNodes,
@@ -185,6 +189,21 @@ export function CanvasContextMenu({
     onClose()
   }, [onClose, pasteSelection])
 
+  const showItems = (items: LockMenuItem[]) =>
+    items.map(({ id, label, shortcut, isDisabled, run }) => (
+      <ContextMenuButton
+        key={id}
+        isDisabled={isDisabled}
+        shortcut={shortcut}
+        onClick={() => {
+          run()
+          onClose()
+        }}
+      >
+        {label}
+      </ContextMenuButton>
+    ))
+
   return (
     // The space before the menu gives way, so its size need not be known.
     <Flex
@@ -229,6 +248,7 @@ export function CanvasContextMenu({
           <ContextMenuButton onClick={handlePasteSelection}>
             {t('editor.paste')}
           </ContextMenuButton>
+          {showItems(shapeItems)}
           <Box h="1px" my="4px" bg="muted" />
           <ContextMenuButton
             isDisabled={selectedSegment?.type !== 'line'}
@@ -269,19 +289,7 @@ export function CanvasContextMenu({
             </ContextMenuButton>
           ))}
           <Box h="1px" my="4px" bg="muted" />
-          {lockItems.map(({ id, label, shortcut, isDisabled, run }) => (
-            <ContextMenuButton
-              key={id}
-              isDisabled={isDisabled}
-              shortcut={shortcut}
-              onClick={() => {
-                run()
-                onClose()
-              }}
-            >
-              {label}
-            </ContextMenuButton>
-          ))}
+          {showItems(lockItems)}
           <Box h="1px" my="4px" bg="muted" />
           <ContextMenuButton
             onClick={() => {
@@ -291,6 +299,9 @@ export function CanvasContextMenu({
           >
             {t('editor.comments.addHere')}
           </ContextMenuButton>
+          {/* They can come late and must not move the others. */}
+          {partItems.length > 0 ? <Box h="1px" my="4px" bg="muted" /> : null}
+          {showItems(partItems)}
         </Box>
       </Flex>
     </Flex>

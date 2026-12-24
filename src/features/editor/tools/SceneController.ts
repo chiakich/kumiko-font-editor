@@ -298,6 +298,7 @@ export class SceneController {
 
   endPress() {
     if (this._eventStream && !this._eventStream.done_) {
+      this._eventStream.isForMenu = true
       this._eventStream.end()
       this._eventStream = null
       this.activePointerId = null
@@ -845,6 +846,7 @@ class EventStreamImpl {
   private resolvers: ((event: ToolEvent | undefined) => void)[] = []
   done_ = false
   isCancelled = false
+  isForMenu = false
 
   push(event: ToolEvent) {
     if (this.resolvers.length > 0) {

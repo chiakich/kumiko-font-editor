@@ -141,6 +141,7 @@ const setUp = (toolId: ToolId = 'pointer') => {
         isPointInPath: (path: BoxPath, x: number, y: number) => path.has(x, y),
         isPointInStroke: () => false,
       },
+      canvasPoint: (point: { x: number; y: number }) => point,
       localPoint: ({ x, y, pageX, pageY }: Record<string, number>) => ({
         x: x ?? pageX,
         y: y ?? pageY,

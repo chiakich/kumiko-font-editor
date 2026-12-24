@@ -69,6 +69,7 @@ const open = (points: Point[], magnification = 1) => {
     canvasController: {
       canvas,
       magnification,
+      canvasPoint: (point: { x: number; y: number }) => point,
       localPoint: ({ x, y }: Point) => ({ x, y }),
       requestUpdate: () => undefined,
     } as unknown as CanvasController,

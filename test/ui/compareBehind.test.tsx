@@ -30,6 +30,7 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
 
 import type { GlyphData, PathData } from '@/domain'
 import { CompareBar } from '@/features/editor/compare/CompareBar'
+import { CanvasTopBars, TOP_BARS_HEIGHT } from '@/features/editor/locks/LockBar'
 import { CompareButton } from '@/features/editor/compare/CompareButton'
 import {
   closeComparison,
@@ -553,4 +554,18 @@ it('fills a mirrored component apart from what it overlaps', () => {
   renderWithProviders(<Canvas />)
   act(() => compareWith('汗'))
   expect(drawn()!.fills).toHaveLength(2)
+})
+
+it('knows how high the bars above it are', () => {
+  const height = vi
+    .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+    .mockReturnValue(114)
+  renderWithProviders(
+    <div data-testid="canvas">
+      <CanvasTopBars>two rows</CanvasTopBars>
+    </div>
+  )
+  height.mockRestore()
+  const { style } = screen.getByTestId('canvas')
+  expect(style.getPropertyValue(TOP_BARS_HEIGHT)).toBe('114px')
 })

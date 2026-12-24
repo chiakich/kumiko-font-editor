@@ -88,7 +88,10 @@ export function CanvasResizeOptions({
       // The bar is dark in both modes.
       className="dark"
       colorPalette="gray"
-      gap={3}
+      flexWrap="wrap"
+      justify="center"
+      columnGap={3}
+      rowGap={1}
       px={children ? 2 : 3}
       py={children ? 1 : 2}
       borderRadius="sm"

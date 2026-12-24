@@ -8,6 +8,7 @@ import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
+import { findPath, loadGlyph, makeBox, makeMaster } from '../editor/shapeCanvas'
 
 const actions = {
   deleteSelectedNodes: vi.fn(),
@@ -286,6 +287,29 @@ it('goes to and fro between the two ways of the pen with its key', () => {
   press('p')
   expect(actions.onSelectTool).toHaveBeenLastCalledWith('stroke')
   useStrokeState.setState({ penMode: 'pen' })
+})
+
+it('moves the counter along when the whole outline is selected', () => {
+  loadGlyph([
+    makeMaster('light', [
+      makeBox('outer', [0, 0, 300, 300]),
+      makeBox('hole', [100, 100, 200, 200], true),
+    ]),
+  ])
+  const { fontData } = useStore.getState()
+  const keys = findPath('outer').nodes.map(({ id }) => `outer:${id}`)
+  const movedPaths = () =>
+    actions.updateNodePositions.mock.lastCall![1].map(
+      ({ pathId }: { pathId: string }) => pathId
+    )
+  render(<Canvas fontData={fontData} nodeIds={keys} />)
+  press('ArrowLeft')
+  expect(new Set(movedPaths())).toEqual(new Set(['outer', 'hole']))
+  cleanup()
+  render(<Canvas fontData={fontData} nodeIds={keys.slice(1)} />)
+  press('ArrowLeft')
+  expect(new Set(movedPaths())).toEqual(new Set(['outer']))
+  useStore.getState().closeProjectState()
 })
 
 it('starts comparing and steps with C, but still copies with Cmd+C', () => {
