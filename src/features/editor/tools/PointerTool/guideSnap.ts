@@ -14,7 +14,7 @@ export interface SnapLine {
 // What dragged points already line up with on one axis.
 export interface AxisSnap {
   diff: number
-  line: SnapLine
+  line?: SnapLine
 }
 
 // Moving by `distance` along the unit vector `across` reaches the line.

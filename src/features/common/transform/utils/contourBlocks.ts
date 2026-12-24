@@ -8,6 +8,7 @@ import { findHoleOwners } from '@/lib/components/componentAssembly'
 import { isWholeContour } from '@/lib/components/partResize'
 import type { Axis } from '@/lib/curves/bezier'
 import { measureInk, measurePoints, type InkBox } from '@/lib/curves/inkBox'
+import { spaceEvenly, type SpacingBlocker } from '@/lib/spacing/evenSpacing'
 
 // An outline with its holes, which keeps its shape.
 export interface ContourBlock {
@@ -219,4 +220,36 @@ export const centerBlocks = (
       blocks: moved.blocks.map((block) => shiftBlock(block, axis, by)),
     }
   })
+}
+
+export type BlockSpacing =
+  // Without updates, isEven tells whether really all of the white is the same.
+  | { updates: NodePositionUpdate[]; isEven: boolean; blocker: null }
+  | { updates: null; blocker: SpacingBlocker }
+
+export const spaceBlocks = (
+  selection: BlockSelection,
+  axis: Axis
+): BlockSpacing => {
+  if (selection.points.length > 0) return { updates: null, blocker: 'few' }
+  const measure = ({ blocks }: BlockSelection) =>
+    spaceEvenly(
+      blocks.map(({ paths }) => paths),
+      axis
+    )
+  const spacing = measure(selection)
+  if (spacing.blocker) return { updates: null, blocker: spacing.blocker }
+  return {
+    updates: settle(selection, (moved) => {
+      const { shifts } = moved === selection ? spacing : measure(moved)
+      return {
+        points: moved.points,
+        blocks: moved.blocks.map((block, index) =>
+          shiftBlock(block, axis, shifts?.[index] ?? 0)
+        ),
+      }
+    }),
+    isEven: spacing.isEven,
+    blocker: null,
+  }
 }

@@ -86,7 +86,7 @@ export class KnifeTool extends BaseTool {
     }
 
     this.sceneModel.knifeLine = undefined
-    if (didDrag && intersections.length > 0) {
+    if (didDrag && !eventStream.isCancelled && intersections.length > 0) {
       this.applyCuts(glyphId, intersections)
     }
     this.canvasController.requestUpdate()

@@ -72,6 +72,8 @@ import {
   getEditableStrokes,
   selectWholeStrokes,
 } from '@/lib/strokes/shownStrokes'
+import { startGapFinder } from '@/features/editor/tools/PointerTool/gapDrag'
+import type { GapFinder } from '@/lib/spacing/gapSnap'
 import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
 import {
   clearMarqueeOffer,
@@ -98,6 +100,7 @@ export class PointerTool extends BaseTool {
   // Set while a drag moves nothing but whole contours.
   private draggedShapes: WholeSelection | null = null
   private dragCopy: DragCopy | null = null
+  private gapFinder: GapFinder | undefined
   private readonly strokeEditing = new StrokeEditing(
     this.sceneModel,
     this.sceneController,
@@ -480,6 +483,9 @@ export class PointerTool extends BaseTool {
     this.switchCopying(event.altKey)
     const path = this.getDraggedPath()
     if (!path) {
+      this.sceneModel.alignmentGuides = []
+      this.sceneModel.gapMarks = []
+      this.canvasController.requestUpdate()
       return
     }
 
@@ -494,9 +500,18 @@ export class PointerTool extends BaseTool {
       isSnappingPaused: event.ctrlKey,
       targets: getMetricSnapTargets(this.sceneModel),
       guidelines: this.sceneModel.glyph?.glyph.guidelines,
+      gaps: this.gapFinder,
     })
     this.dragState.snappedDelta = snappedDelta
     this.sceneModel.alignmentGuides = snappedDelta.guides
+    this.sceneModel.gapMarks = event.ctrlKey
+      ? []
+      : (['x', 'y'] as const).flatMap((axis) =>
+          movement.lockedAxis === axis || snappedDelta[axis] === 0
+            ? []
+            : (this.gapFinder?.listMarks(axis, snappedDelta, currentPoint) ??
+              [])
+        )
 
     if (
       this.dragState.mode === 'point-drag' ||
@@ -564,6 +579,11 @@ export class PointerTool extends BaseTool {
     this.rememberPoints()
     this.dragState.activePointIndices =
       this.dragCopy?.pointIndices ?? shapes.pointIndices
+    this.gapFinder = startGapFinder(
+      this.sceneModel.glyph,
+      shapes.pointIndices,
+      Boolean(this.dragCopy)
+    )
     this.dragState.pathSnapshot = capturePointSnapshot(
       this.draggedGlyph?.glyph.path,
       this.dragState.activePointIndices
@@ -603,7 +623,7 @@ export class PointerTool extends BaseTool {
     const dx = currentPoint.x - anchorPoint.x
     const dy = currentPoint.y - anchorPoint.y
     if (!isConstrained) {
-      return { dx, dy }
+      return { dx, dy, lockedAxis: undefined }
     }
     const node = pathSnapshot.get(handleNodeIndices?.[0] ?? -1)
     const handle =
@@ -619,6 +639,8 @@ export class PointerTool extends BaseTool {
     void event
     this.strokeKeeping?.finish()
     this.strokeKeeping = null
+    this.gapFinder = undefined
+    this.sceneModel.gapMarks = []
     let finalRectSelection: Set<string> | undefined
     if (this.dragState.mode === 'rect-select') {
       finalRectSelection = this.getMarqueeSelection()
@@ -929,6 +951,7 @@ export class PointerTool extends BaseTool {
       )
       this.draggedShapes = shapes.isOnlyWhole && !isNewHandle ? shapes : null
       const linkedHandle = getLinkedHandleDrag(path, hit)
+      this.gapFinder = startGapFinder(this.sceneModel.glyph, activePointIndices)
       this.dragState.linkedHandle =
         linkedHandle && !activePointIndices.includes(linkedHandle.anchorIndex)
           ? linkedHandle

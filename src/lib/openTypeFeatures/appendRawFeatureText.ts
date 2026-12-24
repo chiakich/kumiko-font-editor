@@ -14,6 +14,7 @@ import {
   joinRawFeatureSnippets,
   splitRawFeatureTextIntoSnippets,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import { stripComments } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import type {
   OpenTypeFeaturesState,
   RawFeatureSnippet,
@@ -80,9 +81,10 @@ const readAdded = (
       ? withPrefix
       : readText(
           base,
-          [...(textWithPrefix.match(CLASS_DEFINITION) ?? []), newText].join(
-            '\n'
-          )
+          [
+            ...(stripComments(textWithPrefix).match(CLASS_DEFINITION) ?? []),
+            newText,
+          ].join('\n')
         ),
   }
 }

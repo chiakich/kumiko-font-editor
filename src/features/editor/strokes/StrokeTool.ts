@@ -93,6 +93,7 @@ export class StrokeTool extends BaseTool {
     this.showPreview(null)
     // Another character or master can be shown by now.
     if (
+      eventStream.isCancelled ||
       this.sceneModel.glyph?.glyphId !== glyph?.glyphId ||
       getPaths(glyphId) !== paths ||
       !this.sceneModel.canEdit

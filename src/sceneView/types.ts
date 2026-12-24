@@ -1,6 +1,7 @@
 // Plain data shapes shared by the scene view, the controller, and the layers.
 
 import type { GuidelineRef } from '@/domain'
+import type { GapMark } from '@/lib/spacing/gapSnap'
 import type { ShownStroke } from '@/lib/strokes/shownStrokes'
 
 export interface SceneModel {
@@ -57,6 +58,8 @@ export interface SceneModel {
     intersections: Array<{ x: number; y: number }>
   }
   alignmentGuides?: Array<{ x1: number; y1: number; x2: number; y2: number }>
+  // White that is equal while a stroke is dragged.
+  gapMarks?: GapMark[]
   selectedGuideline?: GuidelineRef | null
   hoveredGuideline?: GuidelineRef | null
   // Where a guide is shown while it is dragged.

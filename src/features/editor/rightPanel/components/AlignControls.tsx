@@ -7,6 +7,7 @@ import {
   AlignTopBox,
   AlignVerticalCenters,
 } from 'iconoir-react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@/components/ui/tooltip'
 import {
@@ -14,7 +15,9 @@ import {
   canAlign,
   canCenter,
   centerBlocks,
+  spaceBlocks,
   type BlockSelection,
+  type BlockSpacing,
 } from '@/features/common/transform/utils/contourBlocks'
 import type {
   AlignTarget,
@@ -50,6 +53,33 @@ const alignButtons: Array<{
   { icon: AlignBottomBox, label: 'editor.alignBottom', target: 'bottom' },
 ]
 
+const findNote = (
+  selection: BlockSelection,
+  { x, y }: Record<'x' | 'y', BlockSpacing>
+) => {
+  const { blocks, points } = selection
+  const count = blocks.length + points.length
+  if (count === 0) return null
+  if (points.length > 0) {
+    return count > 1 ? 'editor.alignNeedsWhole' : 'editor.alignNeedsMore'
+  }
+  if (!y.blocker && y.updates.length === 0) {
+    return y.isEven ? 'editor.spacingIsEvenY' : 'editor.spacingIsSettledY'
+  }
+  if (!x.blocker && x.updates.length === 0) {
+    return x.isEven ? 'editor.spacingIsEvenX' : 'editor.spacingIsSettledX'
+  }
+  if (x.updates || y.updates) return null
+  // A line of two points can be aligned by itself.
+  if (count === 1 && !canAlign(selection)) return 'editor.alignSingleContour'
+  if (count < 3) return 'editor.spacingNeedsThree'
+  const blockers = [x.blocker, y.blocker]
+  if (blockers.includes('crowded')) return 'editor.spacingCrowded'
+  return blockers.includes('joined')
+    ? 'editor.spacingJoined'
+    : 'editor.spacingUnordered'
+}
+
 export function AlignControls({
   selection,
   advance,
@@ -60,7 +90,11 @@ export function AlignControls({
   const lineMetrics = useStore(
     (state) => state.fontData?.lineMetricsHorizontalLayout
   )
-  const isEmpty = selection.blocks.length + selection.points.length === 0
+  const spacing = useMemo(
+    () => ({ x: spaceBlocks(selection, 'x'), y: spaceBlocks(selection, 'y') }),
+    [selection]
+  )
+  const note = findNote(selection, spacing)
 
   const center = (axis: 'x' | 'y') => {
     const { top, bottom } = getFontVerticalBox({
@@ -96,11 +130,26 @@ export function AlignControls({
           </Tooltip>
         ))}
       </Grid>
-      {!isEmpty && !canAlign(selection) ? (
-        <Text fontSize="xs" opacity={0.75}>
-          {t('editor.alignNeedsMore')}
-        </Text>
-      ) : null}
+      <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
+        {(['y', 'x'] as const).map((axis) => {
+          const { updates } = spacing[axis]
+          return (
+            <Tooltip key={axis} content={t('editor.spaceEvenlyHint')}>
+              <Button
+                size="sm"
+                variant="outline"
+                px={2}
+                disabled={!updates}
+                onClick={() => onMove(updates ?? [])}
+              >
+                {t(
+                  axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX'
+                )}
+              </Button>
+            </Tooltip>
+          )
+        })}
+      </Grid>
       <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
         {(['x', 'y'] as const).map((axis) => (
           <Button
@@ -115,9 +164,9 @@ export function AlignControls({
           </Button>
         ))}
       </Grid>
-      {selection.points.length > 0 ? (
+      {note ? (
         <Text fontSize="xs" opacity={0.75}>
-          {t('editor.centerNeedsWhole')}
+          {t(note)}
         </Text>
       ) : null}
     </Stack>
