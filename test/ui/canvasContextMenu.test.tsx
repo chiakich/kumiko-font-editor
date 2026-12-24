@@ -48,6 +48,8 @@ const open = (paths: PathData[], locked: string[] = []) => {
       cutSelection={nothing}
       fontData={useStore.getState().fontData}
       lockItems={[]}
+      shapeItems={[]}
+      partItems={[]}
       pasteSelection={nothing}
       position={{ x: 0, y: 0 }}
       reconnectSelectedNodes={nothing}

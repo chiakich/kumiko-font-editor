@@ -76,11 +76,23 @@ export const getTransformHandleAtPoint = (
     return undefined
   }
 
-  const handleRadius = margin / magnification
+  const reach = margin / magnification
+  // The middle of a small box is left to moving it.
+  const isInside =
+    point.x > bounds.xMin &&
+    point.x < bounds.xMax &&
+    point.y > bounds.yMin &&
+    point.y < bounds.yMax
+  const reachX = isInside
+    ? Math.min(reach, (bounds.xMax - bounds.xMin) / 4)
+    : reach
+  const reachY = isInside
+    ? Math.min(reach, (bounds.yMax - bounds.yMin) / 4)
+    : reach
   for (const handle of bounds.handles) {
     if (
-      Math.abs(point.x - handle.x) <= handleRadius &&
-      Math.abs(point.y - handle.y) <= handleRadius
+      Math.abs(point.x - handle.x) <= reachX &&
+      Math.abs(point.y - handle.y) <= reachY
     ) {
       return handle.id
     }

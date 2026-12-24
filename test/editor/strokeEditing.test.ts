@@ -114,6 +114,7 @@ const setUp = (toolId: 'pointer' | 'stroke' | 'pen', canEdit = true) => {
       context: {
         isPointInPath: (path: BoxPath, x: number, y: number) => path.has(x, y),
       },
+      canvasPoint: (point: { x: number; y: number }) => point,
       localPoint: (point: { x: number; y: number }) => point,
       magnification: 1,
       requestUpdate: () => undefined,

@@ -22,7 +22,7 @@ interface EditPathsOptions {
   mustMatchShape?: boolean
 }
 
-const readOpenLayer = (state: GlobalState, glyphId: string) => {
+export const readOpenLayer = (state: GlobalState, glyphId: string) => {
   const { fontData } = original(state)!
   const glyph = fontData?.glyphs[glyphId]
   const layer = getGlyphLayer(glyph, null)
@@ -32,7 +32,7 @@ const readOpenLayer = (state: GlobalState, glyphId: string) => {
 const isSameList = (one: PathData[], other: PathData[]) =>
   one.length === other.length && one.every((path, at) => path === other[at])
 
-const writePaths = (
+export const writePaths = (
   state: GlobalState,
   glyphId: string,
   layerId: string,

@@ -112,7 +112,7 @@ export const useCanvasComments = ({
     )
     if (!pin || activeToolId === 'hand' || !canAdd) return pin ?? null
     const local = toGlyphPoint(point, view)
-    return isOnEditPoint(controller, local) ? null : pin
+    return isOnEditPoint(controller, local, isTouch) ? null : pin
   }
 
   const addAt = (point: Point) => {
