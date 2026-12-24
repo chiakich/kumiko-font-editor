@@ -30,6 +30,9 @@ import {
 import { useCanIsolate } from '@/features/editor/locks/useCanIsolate'
 import { useContourLocking } from '@/features/editor/locks/useContourLocking'
 import { useLockMenu } from '@/features/editor/locks/useLockMenu'
+import { DuplicateButton } from '@/features/editor/wholeShapes/ShapeButtons'
+import { useHasWholeShapes } from '@/features/editor/wholeShapes/shapeCommands'
+import { useShapeMenu } from '@/features/editor/wholeShapes/useShapeMenu'
 import { useLiveOutlineSource } from '@/features/editor/proof/liveOutline'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
@@ -620,6 +623,8 @@ export function CanvasWorkspace() {
     contextMenu?.lockedPathId ?? null
   )
   const canIsolate = useCanIsolate(activeEditorGlyph)
+  const canDuplicate = useHasWholeShapes(activeEditorGlyph)
+  const shapeMenu = useShapeMenu(activeEditorGlyph, canDuplicate)
   useLiveOutlineSource(sceneControllerRef)
   useCanvasSceneModelSync({
     activeEditorGlyphId,
@@ -838,6 +843,7 @@ export function CanvasWorkspace() {
           cutSelection={cutSelection}
           fontData={fontData}
           lockItems={lockMenu}
+          shapeItems={shapeMenu}
           pasteSelection={pasteSelection}
           position={contextMenu}
           reconnectSelectedNodes={reconnectSelectedNodes}
@@ -873,7 +879,16 @@ export function CanvasWorkspace() {
           <LockNotice glyph={activeEditorGlyph} />
           {activeToolId === 'pointer' ? (
             <CanvasResizeOptions glyph={activeEditorGlyph}>
-              {canIsolate ? <EditOnlyButton glyph={activeEditorGlyph} /> : null}
+              {canIsolate || canDuplicate ? (
+                <>
+                  {canIsolate ? (
+                    <EditOnlyButton glyph={activeEditorGlyph} />
+                  ) : null}
+                  {canDuplicate ? (
+                    <DuplicateButton glyph={activeEditorGlyph} />
+                  ) : null}
+                </>
+              ) : null}
             </CanvasResizeOptions>
           ) : null}
         </CanvasTopBars>

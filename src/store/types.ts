@@ -493,6 +493,11 @@ export interface GlobalState {
     ratios: Record<string, { x: number; y: number }>
   ) => { changed: string[]; blocked: string[] }
   releaseStrokes: (glyphId: string, pathIds: string[]) => void
+  duplicatePaths: (
+    glyphId: string,
+    pathIds: string[],
+    by: { x: number; y: number }
+  ) => number
   // Skips glyphs whose outlines are no longer the expected ones.
   replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => string[]
   replacePaths: (

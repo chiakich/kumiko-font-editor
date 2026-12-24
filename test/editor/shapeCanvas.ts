@@ -68,6 +68,28 @@ export const makeMaster = (
   ...layer,
 })
 
+// Without it no master would have to go with another.
+export const WEIGHTS: Partial<FontData> = {
+  axes: {
+    axes: [
+      {
+        name: 'Weight',
+        tag: 'wght',
+        label: 'Weight',
+        minValue: 100,
+        defaultValue: 100,
+        maxValue: 900,
+      },
+    ],
+    mappings: [],
+    elidedFallbackName: '',
+  } as unknown as FontData['axes'],
+  sources: {
+    light: { id: 'light', name: 'light', location: { Weight: 100 } },
+    bold: { id: 'bold', name: 'bold', location: { Weight: 900 } },
+  } as unknown as FontData['sources'],
+}
+
 export const store = () => useStore.getState()
 export const glyphA = () => store().fontData!.glyphs['A']!
 export const pathsOf = (layerId?: string) =>
@@ -163,6 +185,7 @@ export const openCanvas = (magnification = 1) => {
     onCommitNodePositions: (id, updates) =>
       store().updateNodePositions(id, updates),
   })
+  const layerGeometryCache = new Map()
   const sync = () => {
     model.glyph = buildPositionedGlyphs({
       activeToolId: 'pointer',
@@ -171,7 +194,7 @@ export const openCanvas = (magnification = 1) => {
       editorGlyphIds: ['A'],
       fontData: store().fontData,
       selectedLayerId: null,
-      layerGeometryCache: new Map(),
+      layerGeometryCache,
     })[0]!
     model.lockedPathIds = getLockedPathIds(glyphA())
     const selected = new Set(store().selectedNodeIds)

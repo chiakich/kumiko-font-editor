@@ -15,6 +15,7 @@ import {
 import { buildUiActions } from '@/store/actions/uiActions'
 import { buildGlyphActions } from '@/store/actions/glyphActions'
 import { buildPathActions } from '@/store/actions/pathActions'
+import { buildShapeActions } from '@/store/actions/shapeActions'
 import { buildStrokeActions } from '@/store/actions/strokeActions'
 import { buildProjectActions } from '@/store/actions/projectActions'
 import { buildDraftActions } from '@/store/actions/draftActions'
@@ -166,6 +167,7 @@ export const useStore = create<GlobalState>()(
       // ── Path / node actions ──────────────────────────────────────────────
       ...buildPathActions(set),
       ...buildStrokeActions(set),
+      ...buildShapeActions(set),
 
       // ── Project lifecycle actions ────────────────────────────────────────
       ...buildProjectActions(

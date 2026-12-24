@@ -70,9 +70,12 @@ import {
   selectWholeStrokes,
 } from '@/lib/strokes/shownStrokes'
 import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
+import { DragCopy } from '@/features/editor/wholeShapes/dragCopy'
 import {
   isGrabbingInside,
+  readWholeSelection,
   withWholeShapes,
+  type WholeSelection,
 } from '@/features/editor/wholeShapes/wholeSelection'
 
 const INSIDE_DRAG_PIXELS = 4
@@ -82,6 +85,9 @@ export class PointerTool extends BaseTool {
 
   private dragState: PointerDragState = createInitialPointerDragState()
   private strokeKeeping: StrokeKeepingDrag | null = null
+  // Set while a drag moves nothing but whole contours.
+  private draggedShapes: WholeSelection | null = null
+  private dragCopy: DragCopy | null = null
   private readonly strokeEditing = new StrokeEditing(
     this.sceneModel,
     this.sceneController,
@@ -152,7 +158,13 @@ export class PointerTool extends BaseTool {
       this.setCursor(guide ? getGuideCursor(guide) : undefined)
     }
     if (!guide && this.isInsideSelection(this.localPoint(event), hit)) {
-      this.setCursor('move')
+      this.setCursor(
+        event.altKey &&
+          readWholeSelection(this.sceneModel, this.sceneController.selection)
+            .isOnlyWhole
+          ? 'copy'
+          : 'move'
+      )
     }
 
     this.canvasController.requestUpdate()
@@ -332,10 +344,8 @@ export class PointerTool extends BaseTool {
       this.preparePointInteraction(hit)
     }
 
-    this.draggedGlyph = this.sceneModel.glyph
-    this.pointsAtStart = capturePointSnapshot(this.draggedGlyph?.glyph.path, [
-      ...(this.draggedGlyph?.pointRefs ?? []).keys(),
-    ])
+    this.draggedShapes = null
+    this.rememberPoints()
     let lastEvent: ToolEvent | undefined
     const applyModifiers = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
       // A held key repeats, which is no movement.
@@ -398,6 +408,7 @@ export class PointerTool extends BaseTool {
       return
     }
 
+    this.switchCopying(event.altKey)
     const path = this.getDraggedPath()
     if (!path) {
       return
@@ -458,6 +469,44 @@ export class PointerTool extends BaseTool {
     return glyph && hasSamePoints(glyph, this.draggedGlyph)
       ? glyph.glyph.path
       : undefined
+  }
+
+  // Alt can be pressed and released on the way.
+  private switchCopying(isCopying: boolean) {
+    const shapes = this.draggedShapes
+    if (
+      !shapes ||
+      isCopying === Boolean(this.dragCopy) ||
+      !this.getDraggedPath()
+    ) {
+      return
+    }
+    this.draggedGlyph = this.sceneModel.glyph
+    this.takeBackDrag()
+    this.dragCopy?.cancel()
+    this.dragCopy = isCopying
+      ? DragCopy.start(
+          this.sceneModel,
+          this.sceneController,
+          this.canvasController,
+          shapes
+        )
+      : null
+    this.rememberPoints()
+    this.dragState.activePointIndices =
+      this.dragCopy?.pointIndices ?? shapes.pointIndices
+    this.dragState.pathSnapshot = capturePointSnapshot(
+      this.draggedGlyph?.glyph.path,
+      this.dragState.activePointIndices
+    )
+    this.setCursor(this.dragCopy ? 'copy' : 'move')
+  }
+
+  private rememberPoints() {
+    this.draggedGlyph = this.sceneModel.glyph
+    this.pointsAtStart = capturePointSnapshot(this.draggedGlyph?.glyph.path, [
+      ...(this.draggedGlyph?.pointRefs ?? []).keys(),
+    ])
   }
 
   // The outline is kept to be shown again when the user comes back to it.
@@ -523,7 +572,9 @@ export class PointerTool extends BaseTool {
       return
     }
 
-    if (finalRectSelection || this.getDraggedPath()) {
+    if (this.dragCopy) {
+      this.dragCopy.finish(this.dragState.snappedDelta)
+    } else if (finalRectSelection || this.getDraggedPath()) {
       commitMovedPoints(
         this.sceneModel.glyph,
         this.sceneController,
@@ -537,6 +588,7 @@ export class PointerTool extends BaseTool {
     this.sceneController.setHoverSelection(new Set())
     this.sceneController.setHoverPathHit(undefined)
     this.sceneModel.alignmentGuides = []
+    this.dragCopy = null
     this.updateSelectionTransformBounds()
     this.canvasController.requestUpdate()
   }
@@ -798,6 +850,11 @@ export class PointerTool extends BaseTool {
             this.sceneController.selection
           )
       this.dragState.activePointIndices = activePointIndices
+      const shapes = readWholeSelection(
+        this.sceneModel,
+        this.sceneController.selection
+      )
+      this.draggedShapes = shapes.isOnlyWhole && !isNewHandle ? shapes : null
       const linkedHandle = getLinkedHandleDrag(path, hit)
       this.dragState.linkedHandle =
         linkedHandle && !activePointIndices.includes(linkedHandle.anchorIndex)
