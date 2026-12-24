@@ -30,6 +30,7 @@ export interface ShownStroke {
 interface StrokeModel {
   activeToolIdentifier?: string
   canEdit?: boolean
+  lockedPathIds?: ReadonlySet<string>
   glyph?: { strokes?: ShownStroke[] }
 }
 
@@ -55,13 +56,22 @@ export const listShownStrokes = (paths: PathData[]): ShownStroke[] => {
 
 const NO_STROKES: ShownStroke[] = []
 
-// Other tools work on the outline and see all of its points.
-export const getEditableStrokes = (model: StrokeModel): ShownStroke[] =>
+// Other tools work on the outline and see all of its points. Locked strokes
+// are still there to line up with.
+export const getAlignableStrokes = (model: StrokeModel): ShownStroke[] =>
   model.canEdit !== false &&
   (model.activeToolIdentifier === 'pointer' ||
     model.activeToolIdentifier === 'stroke')
     ? (model.glyph?.strokes ?? NO_STROKES)
     : NO_STROKES
+
+export const getEditableStrokes = (model: StrokeModel): ShownStroke[] => {
+  const strokes = getAlignableStrokes(model)
+  const { lockedPathIds } = model
+  return lockedPathIds?.size
+    ? strokes.filter(({ pathId }) => !lockedPathIds.has(pathId))
+    : strokes
+}
 
 export const findStrokeOfPoint = (strokes: ShownStroke[], index: number) =>
   strokes.find(

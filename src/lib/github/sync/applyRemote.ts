@@ -600,7 +600,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
 
   const takeRemoteEntry = async (
     source: KumikoProjectUfoSource,
-    fileName: string
+    { fileName, glyphName, renamedFrom }: ProjectSyncReport['entries'][number]
   ) => {
     const { defaultLayer } = getUfoSource(project, source.ufoId, source)
     const remoteUfo =
@@ -613,11 +613,14 @@ export const applyKumikoRemoteSnapshot = async (input: {
     const parsedGlyph = parseGlifText(text, fileName)
     // The file now holds another glyph, so the one it held lost it.
     for (const name of namesByUfoId.get(source.ufoId)?.get(fileName) ?? []) {
-      if (
-        name !== parsedGlyph.glyphName &&
-        nextContentsByUfoId.get(source.ufoId)?.[name] === fileName &&
-        countRemoteDeleted(name, source)
-      ) {
+      const contents = nextContentsByUfoId.get(source.ufoId)
+      if (name === parsedGlyph.glyphName || contents?.[name] !== fileName) {
+        continue
+      }
+      // Upstream never had a glyph that got its name here, so it only moves.
+      if (renamedFrom && name === glyphName) {
+        delete contents[name]
+      } else if (countRemoteDeleted(name, source)) {
         deletedIds.add(name)
       }
     }
@@ -903,7 +906,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
           appliedCount += 1
           break
         }
-        if (await takeRemoteEntry(source, entry.fileName)) {
+        if (await takeRemoteEntry(source, entry)) {
           appliedCount += 1
         }
         break
@@ -923,7 +926,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
               deletedIds.add(entry.glyphName)
             }
             appliedCount += 1
-          } else if (await takeRemoteEntry(source, entry.fileName)) {
+          } else if (await takeRemoteEntry(source, entry)) {
             appliedCount += 1
           }
         } else if (resolution === 'keepLocal' && entry.glyphName) {
@@ -966,7 +969,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
     ) {
       continue
     }
-    setBackground(source, name, null)
+    if (!entry.renamedFrom) setBackground(source, name, null)
     const listing = nextBackgroundsByUfoId.get(source.ufoId)?.[
       entry.path.slice(source.relativePath.length + 1, dirEnd)
     ]

@@ -1,5 +1,5 @@
 import { Box, HStack, Text } from '@chakra-ui/react'
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -58,8 +58,13 @@ export function StrokeWeightSwitch({
 }
 
 // Strokes with a centre line keep their weight anyway.
-// At the top, as the box of a whole character reaches down to the toolbar.
-export function CanvasResizeOptions({ glyph }: { glyph: GlyphData }) {
+export function CanvasResizeOptions({
+  glyph,
+  children,
+}: {
+  glyph: GlyphData
+  children?: ReactNode
+}) {
   const selectedNodeIds = useStore((state) => state.selectedNodeIds)
   const isOn = useKeepsStrokeWeight()
   const { paths, blocker, hasWholeContour } = useMemo(
@@ -71,22 +76,21 @@ export function CanvasResizeOptions({ glyph }: { glyph: GlyphData }) {
     [glyph, selectedNodeIds]
   )
   // Without a whole contour the setting only matters to those who use it.
-  const isRelevant = hasWholeContour || (isOn && paths.length > 0)
-  if (selectedNodeIds.length < 2 || !isRelevant) {
+  const isRelevant =
+    selectedNodeIds.length >= 2 &&
+    (hasWholeContour || (isOn && paths.length > 0))
+  if (!isRelevant && !children) {
     return null
   }
 
   return (
-    <Box
+    <HStack
       // The bar is dark in both modes.
       className="dark"
       colorPalette="gray"
-      position="absolute"
-      left="50%"
-      top={{ base: 14, md: 4 }}
-      transform="translateX(-50%)"
-      px={3}
-      py={2}
+      gap={3}
+      px={children ? 2 : 3}
+      py={children ? 1 : 2}
       borderRadius="sm"
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
@@ -94,7 +98,8 @@ export function CanvasResizeOptions({ glyph }: { glyph: GlyphData }) {
       color="whiteAlpha.900"
       backdropFilter="blur(10px)"
     >
-      <StrokeWeightSwitch blocker={blocker} />
-    </Box>
+      {isRelevant ? <StrokeWeightSwitch blocker={blocker} /> : null}
+      {children}
+    </HStack>
   )
 }
