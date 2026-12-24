@@ -1,8 +1,13 @@
 import { Box, Flex } from '@chakra-ui/react'
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
+import {
+  readBlockSelection,
+  spaceBlocks,
+} from '@/features/common/transform/utils/contourBlocks'
+import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import type { LockMenuItem } from '@/features/editor/locks/useLockMenu'
-import type { SelectedSegmentState } from '@/store'
+import { useStore, type SelectedSegmentState } from '@/store'
 import { useTranslation } from 'react-i18next'
 
 interface CanvasContextMenuProps {
@@ -68,6 +73,21 @@ export function CanvasContextMenu({
       }),
     [activeEditorGlyphId, fontData, selectedNodeIds]
   )
+
+  const glyph = fontData?.glyphs[activeEditorGlyphId ?? '']
+  const lockedPathIds = useLockedPathIds(glyph)
+  // Only offered where it would move something.
+  const spacings = useMemo(() => {
+    const selection = readBlockSelection(
+      (glyph && getGlyphLayer(glyph, null)?.paths) ?? [],
+      selectedNodeIds,
+      lockedPathIds
+    )
+    return (['y', 'x'] as const).flatMap((axis) => {
+      const { updates } = spaceBlocks(selection, axis)
+      return updates?.length ? [{ axis, updates }] : []
+    })
+  }, [glyph, lockedPathIds, selectedNodeIds])
 
   const handleSetStartPoint = useCallback(() => {
     if (!activeEditorGlyphId || !startPointTarget) {
@@ -234,6 +254,20 @@ export function CanvasContextMenu({
           >
             {t('editor.reconnectControlPoints')}
           </ContextMenuButton>
+          {spacings.map(({ axis, updates }) => (
+            <ContextMenuButton
+              key={axis}
+              onClick={() => {
+                useStore
+                  .getState()
+                  .updateNodePositions(activeEditorGlyphId!, updates)
+                onClose()
+                onRequestCanvasUpdate()
+              }}
+            >
+              {t(axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX')}
+            </ContextMenuButton>
+          ))}
           <Box h="1px" my="4px" bg="muted" />
           {lockItems.map(({ id, label, shortcut, isDisabled, run }) => (
             <ContextMenuButton
