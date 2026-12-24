@@ -5,6 +5,8 @@ import {
   loadKumikoUiValue,
   saveKumikoUiValue,
 } from '@/lib/project/kumikoProjectPersistence'
+import { faultDismissalKey } from '@/lib/qualityCheck/glyphFaults'
+import type { OutlineFault } from '@/lib/qualityCheck/outlineFaults'
 import {
   dismissReasons,
   type QualityDismissals,
@@ -45,6 +47,12 @@ export const dismissEvaluation = (evaluation: RadarGlyphEvaluation) =>
       evaluation,
       before[evaluation.glyphId]
     ),
+  }))
+
+export const dismissFault = (glyphId: string, fault: OutlineFault) =>
+  change((before) => ({
+    ...before,
+    [glyphId]: { ...before[glyphId], [faultDismissalKey(fault)]: 1 },
   }))
 
 export const restoreDismissed = (glyphIds: string[]) =>

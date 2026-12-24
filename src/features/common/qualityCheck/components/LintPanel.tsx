@@ -1,4 +1,5 @@
 import { Badge, Box, Button, HStack, Stack, Tag, Text } from '@chakra-ui/react'
+import { useTranslation } from 'react-i18next'
 import type {
   QualityIssue,
   QualityIssueSeverity,
@@ -24,6 +25,7 @@ export function LintPanel({
   glyphCount,
   onLocateIssue,
 }: LintPanelProps) {
+  const { t } = useTranslation()
   const groupedIssues = issues.reduce<Record<string, QualityIssue[]>>(
     (groups, issue) => {
       groups[issue.group] = [...(groups[issue.group] ?? []), issue]
@@ -71,18 +73,18 @@ export function LintPanel({
                       {issue.message}
                     </Text>
                   </HStack>
-                  <HStack gap={2}>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => onLocateIssue(issue)}
-                    >
-                      定位
-                    </Button>
-                    <Button size="xs" variant="ghost">
-                      預覽
-                    </Button>
-                  </HStack>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    flexShrink={0}
+                    onClick={() => onLocateIssue(issue)}
+                  >
+                    {t(
+                      issue.faultId
+                        ? 'qualityCheck.showPlace'
+                        : 'qualityCheck.openGlyph'
+                    )}
+                  </Button>
                 </HStack>
               )
             })}

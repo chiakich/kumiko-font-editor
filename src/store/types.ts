@@ -555,6 +555,7 @@ export interface GlobalState {
   ) => string[]
   reversePaths: (glyphId: string, pathIds: string[]) => void
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
+  fixOutlineFault: (glyphId: string, faultId: string) => boolean
   deleteSelectedNodes: (
     glyphId: string,
     selectedNodeIds: string[],

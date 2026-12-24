@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { WorkspaceLayout } from '@/features/common/workspaceLayout/WorkspaceLayout'
 import type { WorkspacePane } from '@/features/common/workspaceLayout/workspacePane'
 import { useStore } from '@/store'
+import { useOutlineMarksStore } from '@/features/common/qualityCheck/outlineMarksStore'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { EditorViewTransitionLanding } from '@/features/editor/EditorViewTransitionLanding'
 import { GlyphInsightProvider } from '@/features/editor/insight/GlyphInsightProvider'
@@ -54,6 +55,16 @@ export function EditorLayout() {
           (state.adjustedFrom && !previous.adjustedFrom) ||
           (previous.picking && state.record !== previous.record)
         ) {
+          setActivePane('center')
+        }
+      }),
+    []
+  )
+
+  useEffect(
+    () =>
+      useOutlineMarksStore.subscribe((state, previous) => {
+        if (state.opened !== previous.opened && state.opened?.from === 'list') {
           setActivePane('center')
         }
       }),

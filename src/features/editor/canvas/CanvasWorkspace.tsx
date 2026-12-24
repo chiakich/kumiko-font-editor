@@ -37,6 +37,8 @@ import { useReferenceFontRestoration } from '@/features/editor/canvas/workspace/
 import { useCanvasLongPress } from '@/features/editor/canvas/hooks/useCanvasLongPress'
 import { CanvasComments } from '@/features/editor/comments/CanvasComments'
 import { useCanvasComments } from '@/features/editor/comments/useCanvasComments'
+import { CanvasOutlineMarks } from '@/features/editor/outlineMarks/CanvasOutlineMarks'
+import { useCanvasOutlineMarks } from '@/features/editor/outlineMarks/useCanvasOutlineMarks'
 import { useCanvasGuidelines } from '@/features/editor/canvas/hooks/useCanvasGuidelines'
 import { CanvasTracingImage } from '@/features/editor/tracingImage/CanvasTracingImage'
 import {
@@ -585,6 +587,17 @@ export function CanvasWorkspace() {
     settleTool,
   })
   const { handlePress: pressComment, handleClick: clickComment } = comments
+  const outlineMarks = useCanvasOutlineMarks({
+    glyphId: activeEditorGlyphId,
+    activeToolId,
+    canvasRef,
+    canvasSize,
+    comments,
+    origin: positionedGlyph,
+    sceneControllerRef,
+    viewport,
+  })
+  const { handlePress: pressMark, handleClick: clickMark } = outlineMarks
   useCanvasLongPress({
     canvasRef,
     isEnabled: activeToolId === 'pointer' || activeToolId === 'hand',
@@ -632,6 +645,7 @@ export function CanvasWorkspace() {
 
     const handlePointerDown = (event: PointerEvent) => {
       pressComment(event)
+      pressMark(event)
       pressPointRef.current = {
         x: event.pageX,
         y: event.pageY,
@@ -650,7 +664,7 @@ export function CanvasWorkspace() {
       ) {
         return
       }
-      if (clickComment(event)) {
+      if (clickComment(event) || clickMark()) {
         return
       }
       const localPoint = controller.localPoint({
@@ -717,9 +731,11 @@ export function CanvasWorkspace() {
     activeEditorGlyphId,
     activeToolId,
     clickComment,
+    clickMark,
     editorGlyphIds.length,
     handleToolSelect,
     pressComment,
+    pressMark,
     resolveGlyphFrameAtPoint,
     setEditorActiveGlyphIndex,
     setEditorTextCursorIndex,
@@ -875,6 +891,7 @@ export function CanvasWorkspace() {
         onUndo={handleUndo}
       />
       <CanvasTracingImage glyphId={activeEditorGlyphId} />
+      <CanvasOutlineMarks {...outlineMarks} />
       <CanvasComments {...comments} />
     </Box>
   )

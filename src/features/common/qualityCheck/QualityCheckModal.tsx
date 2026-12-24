@@ -20,7 +20,11 @@ import {
   SlidingTabsContentGroup,
   SlidingTabsRoot,
 } from '@/features/common/SlidingTabList'
+import { getGlyphLayer } from '@/domain/glyphLayer'
+import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
+import { useQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { useStore } from '@/store'
+import { masterIdOf } from '@/store/shownLayer'
 import { LintPanel } from '@/features/common/qualityCheck/components/LintPanel'
 import { MixedProofPanel } from '@/features/common/qualityCheck/components/MixedProofPanel'
 import { GrayProofPanel } from '@/features/common/qualityCheck/components/GrayProofPanel'
@@ -158,6 +162,8 @@ function QualityCheckDialog({
   const localDeletedGlyphIds = useStore((state) => state.localDeletedGlyphIds)
   const addGlyphToEditor = useStore((state) => state.addGlyphToEditor)
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
+  const setActiveMasterId = useStore((state) => state.setActiveMasterId)
+  const dismissals = useQualityDismissals()
   const isWholeFontScope = scope === 'font'
   const scopeLabel = t(scopeLabelKeys[scope])
   const qualityTabLabels = [
@@ -213,6 +219,7 @@ function QualityCheckDialog({
             selectedGlyphIds,
             dirtyGlyphIds: localDirtyGlyphIds,
             deletedGlyphIds: localDeletedGlyphIds,
+            dismissals,
           })
         )
         setIsReportPending(false)
@@ -226,6 +233,7 @@ function QualityCheckDialog({
       }
     }
   }, [
+    dismissals,
     fontData,
     isOpen,
     localDeletedGlyphIds,
@@ -245,8 +253,15 @@ function QualityCheckDialog({
     addGlyphToEditor(glyphId)
     setWorkspaceView('editor')
   }
-  const handleLocateIssue = (issue: QualityIssue) => {
-    handleLocateGlyph(issue.glyphId)
+  const handleLocateIssue = ({ faultId, glyphId }: QualityIssue) => {
+    // The master that was checked, which can be another one than is shown.
+    const { sources, glyphs: all } = fontData ?? {}
+    const layer = getGlyphLayer(all?.[glyphId], null)
+    const masterId = layer && masterIdOf(layer)
+    if (masterId && sources?.[masterId]) setActiveMasterId(masterId)
+    handleLocateGlyph(glyphId)
+    if (faultId) openMark({ glyphId, faultId, from: 'list' })
+    onClose()
   }
 
   return (

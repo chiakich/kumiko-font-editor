@@ -1,14 +1,19 @@
-import type {
-  FontData,
-  GlyphData,
-  GlyphLayerData,
-  PathData,
-  PathNode,
-} from '@/domain'
+import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 // Leaf modules rather than the src/store barrel: see the note in ufoFormat.
 import { getGlyphLayer } from '@/domain/glyphLayer'
-import { isOffCurveNode } from '@/domain/glyphGeometry'
+import {
+  listGlyphFaults,
+  withoutDismissedFaults,
+} from '@/lib/qualityCheck/glyphFaults'
 import { isHanGlyph } from '@/lib/qualityCheck/hanClassification'
+import type {
+  OutlineFault,
+  OutlineFaultKind,
+} from '@/lib/qualityCheck/outlineFaults'
+import type {
+  GlyphDismissals,
+  QualityDismissals,
+} from '@/lib/qualityCheck/qualityDismissals'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 
 export type QualityScope = 'changed' | 'current' | 'selected' | 'font'
@@ -21,6 +26,8 @@ export interface QualityIssue {
   glyphId: string
   glyphName: string
   message: string
+  // Where to look, for what is wrong at one place of the outline.
+  faultId?: string
 }
 
 export interface QualitySummary {
@@ -45,18 +52,10 @@ export interface BuildQualityReportInput {
   selectedGlyphIds?: string[]
   dirtyGlyphIds: string[]
   deletedGlyphIds: string[]
-}
-
-interface Bounds {
-  xMin: number
-  xMax: number
-  yMin: number
-  yMax: number
+  dismissals?: QualityDismissals
 }
 
 const DEFAULT_UNITS_PER_EM = 1000
-const TINY_CONTOUR_UNITS = 4
-const DUPLICATE_POINT_DISTANCE = 0.01
 
 const isFiniteNumber = (value: number) => Number.isFinite(value)
 
@@ -125,6 +124,7 @@ const makeIssue = (
     severity: QualityIssueSeverity
     group: string
     message: string
+    faultId?: string
   }
 ): QualityIssue => ({
   id: `${glyph.id}:${input.key}`,
@@ -133,20 +133,8 @@ const makeIssue = (
   glyphId: glyph.id,
   glyphName: glyph.name,
   message: input.message,
+  ...(input.faultId === undefined ? {} : { faultId: input.faultId }),
 })
-
-const getPathBounds = (path: PathData): Bounds | null => {
-  if (path.nodes.length === 0) {
-    return null
-  }
-
-  return {
-    xMin: Math.min(...path.nodes.map((node) => node.x)),
-    xMax: Math.max(...path.nodes.map((node) => node.x)),
-    yMin: Math.min(...path.nodes.map((node) => node.y)),
-    yMax: Math.max(...path.nodes.map((node) => node.y)),
-  }
-}
 
 export const getGlyphBounds = (glyph: Pick<GlyphLayerData, 'paths'>) => {
   const nodes = glyph.paths.flatMap((path) => path.nodes)
@@ -162,32 +150,66 @@ export const getGlyphBounds = (glyph: Pick<GlyphLayerData, 'paths'>) => {
   }
 }
 
-const getOnCurveNodes = (path: PathData) =>
-  path.nodes.filter((node) => !isOffCurveNode(node))
+const FAULT_RULES: Array<{
+  kind: OutlineFaultKind
+  isBlocking?: boolean
+  key: string
+  describe: (count: number) => string
+}> = [
+  {
+    kind: 'scrap',
+    isBlocking: true,
+    key: 'empty-contour',
+    describe: (count) => `${count} 條路徑節點不足`,
+  },
+  {
+    kind: 'scrap',
+    isBlocking: false,
+    key: 'tiny-contour',
+    describe: (count) => `${count} 個極小輪廓，可能是碎片`,
+  },
+  {
+    kind: 'doubledPoint',
+    key: 'duplicate-points',
+    describe: (count) => `${count} 組相鄰重複點`,
+  },
+  {
+    kind: 'doubledContour',
+    key: 'doubled-contour',
+    describe: (count) => `${count} 個輪廓在同一位置重複`,
+  },
+  {
+    kind: 'covered',
+    key: 'nested-contour-direction',
+    describe: (count) => `${count} 個輪廓被外圈蓋住，方向相同所以沒有挖空`,
+  },
+  {
+    kind: 'spike',
+    key: 'spike',
+    describe: (count) => `${count} 處線條原路折返`,
+  },
+  {
+    kind: 'nearLevel',
+    key: 'nearly-level',
+    describe: (count) => `${count} 條邊差 1 單位沒有水平或垂直`,
+  },
+]
 
-const getSignedArea = (nodes: PathNode[]) => {
-  if (nodes.length < 3) {
-    return 0
-  }
-
-  let area = 0
-  for (let index = 0; index < nodes.length; index += 1) {
-    const current = nodes[index]
-    const next = nodes[(index + 1) % nodes.length]
-    area += current.x * next.y - next.x * current.y
-  }
-  return area / 2
-}
-
-const containsBounds = (outer: Bounds, inner: Bounds) =>
-  outer.xMin <= inner.xMin &&
-  outer.xMax >= inner.xMax &&
-  outer.yMin <= inner.yMin &&
-  outer.yMax >= inner.yMax
-
-const isDuplicatePoint = (a: PathNode, b: PathNode) =>
-  Math.abs(a.x - b.x) <= DUPLICATE_POINT_DISTANCE &&
-  Math.abs(a.y - b.y) <= DUPLICATE_POINT_DISTANCE
+const buildFaultIssues = (glyph: GlyphData, faults: OutlineFault[]) =>
+  FAULT_RULES.flatMap(({ kind, isBlocking = false, key, describe }) => {
+    const found = faults.filter(
+      (fault) => fault.kind === kind && fault.isBlocking === isBlocking
+    )
+    return found.length > 0
+      ? makeIssue(glyph, {
+          key,
+          severity: isBlocking ? 'blocking' : 'warning',
+          group: '路徑',
+          message: describe(found.length),
+          faultId: found[0]!.id,
+        })
+      : []
+  })
 
 const hasComponentCycle = (
   fontData: FontData,
@@ -213,7 +235,8 @@ const hasComponentCycle = (
 const buildGlyphIssues = (
   glyph: GlyphData,
   fontData: FontData,
-  unitsPerEm: number
+  unitsPerEm: number,
+  dismissed: GlyphDismissals | undefined
 ) => {
   const issues: QualityIssue[] = []
   const activeLayer = getActiveLayer(glyph)
@@ -233,114 +256,30 @@ const buildGlyphIssues = (
     )
   }
 
-  const openPathCount = activeLayer.paths.filter((path) => !path.closed).length
-  if (openPathCount > 0) {
+  const faults = withoutDismissedFaults(
+    listGlyphFaults(fontData, glyph),
+    dismissed
+  )
+  const openPathIds = new Set(
+    activeLayer.paths.flatMap(({ id, closed }) => (closed ? [] : [id]))
+  )
+  if (openPathIds.size > 0) {
     issues.push(
       makeIssue(glyph, {
         key: 'open-path',
         severity: 'blocking',
         group: '路徑',
-        message: `${openPathCount} 條開放路徑`,
+        message: `${openPathIds.size} 條開放路徑`,
+        faultId: faults.find(({ pathId }) => openPathIds.has(pathId))?.id,
       })
     )
   }
-
-  const emptyClosedPathCount = activeLayer.paths.filter(
-    (path) => path.closed && path.nodes.length < 3
-  ).length
-  if (emptyClosedPathCount > 0) {
-    issues.push(
-      makeIssue(glyph, {
-        key: 'empty-contour',
-        severity: 'blocking',
-        group: '路徑',
-        message: `${emptyClosedPathCount} 條閉合路徑節點不足`,
-      })
-    )
-  }
-
-  const tinyContourCount = activeLayer.paths.filter((path) => {
-    if (!path.closed) {
-      return false
-    }
-    const bounds = getPathBounds(path)
-    return (
-      bounds &&
-      bounds.xMax - bounds.xMin <= TINY_CONTOUR_UNITS &&
-      bounds.yMax - bounds.yMin <= TINY_CONTOUR_UNITS
-    )
-  }).length
-  if (tinyContourCount > 0) {
-    issues.push(
-      makeIssue(glyph, {
-        key: 'tiny-contour',
-        severity: 'warning',
-        group: '路徑',
-        message: `${tinyContourCount} 個極小輪廓，可能是碎片`,
-      })
-    )
-  }
-
-  const duplicatePointCount = activeLayer.paths.reduce((count, path) => {
-    let pathCount = 0
-    for (let index = 1; index < path.nodes.length; index += 1) {
-      if (isDuplicatePoint(path.nodes[index - 1], path.nodes[index])) {
-        pathCount += 1
-      }
-    }
-    if (
-      path.closed &&
-      path.nodes.length > 1 &&
-      isDuplicatePoint(path.nodes[0], path.nodes[path.nodes.length - 1])
-    ) {
-      pathCount += 1
-    }
-    return count + pathCount
-  }, 0)
-  if (duplicatePointCount > 0) {
-    issues.push(
-      makeIssue(glyph, {
-        key: 'duplicate-points',
-        severity: 'warning',
-        group: '路徑',
-        message: `${duplicatePointCount} 組相鄰重複點`,
-      })
-    )
-  }
-
-  const closedContours = activeLayer.paths
-    .filter((path) => path.closed)
-    .map((path, index) => {
-      const onCurveNodes = getOnCurveNodes(path)
-      return {
-        index,
-        bounds: getPathBounds(path),
-        area: getSignedArea(onCurveNodes),
-      }
-    })
-    .filter(
-      (contour): contour is { index: number; bounds: Bounds; area: number } =>
-        Boolean(contour.bounds) && Math.abs(contour.area) > 0
-    )
-  const hasNestedSameDirectionContour = closedContours.some((inner) =>
-    closedContours.some(
-      (outer) =>
-        outer.index !== inner.index &&
-        Math.abs(outer.area) > Math.abs(inner.area) &&
-        Math.sign(outer.area) === Math.sign(inner.area) &&
-        containsBounds(outer.bounds, inner.bounds)
+  issues.push(
+    ...buildFaultIssues(
+      glyph,
+      faults.filter(({ pathId }) => !openPathIds.has(pathId))
     )
   )
-  if (hasNestedSameDirectionContour) {
-    issues.push(
-      makeIssue(glyph, {
-        key: 'nested-contour-direction',
-        severity: 'warning',
-        group: '路徑',
-        message: '巢狀輪廓方向疑似相同，counter 可能反向',
-      })
-    )
-  }
 
   if (
     activeLayer.metrics.width <= 0 &&
@@ -486,6 +425,7 @@ export const buildQualityReport = ({
   selectedGlyphIds = [],
   dirtyGlyphIds,
   deletedGlyphIds,
+  dismissals = {},
 }: BuildQualityReportInput): QualityReport => {
   const glyphs = getQualityScopeGlyphs({
     fontData,
@@ -496,7 +436,9 @@ export const buildQualityReport = ({
   })
   const unitsPerEm = fontData?.unitsPerEm ?? DEFAULT_UNITS_PER_EM
   const issues = fontData
-    ? glyphs.flatMap((glyph) => buildGlyphIssues(glyph, fontData, unitsPerEm))
+    ? glyphs.flatMap((glyph) =>
+        buildGlyphIssues(glyph, fontData, unitsPerEm, dismissals[glyph.id])
+      )
     : []
 
   return {

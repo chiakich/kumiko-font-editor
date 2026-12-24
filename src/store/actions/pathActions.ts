@@ -17,6 +17,8 @@ import {
   lineToCurve,
   type CurvePlace,
 } from '@/lib/curves/insertPoint'
+import { fixOutlineFault } from '@/lib/qualityCheck/fixOutline'
+import { listGlyphFaults } from '@/lib/qualityCheck/glyphFaults'
 import type { MasterRepair } from '@/lib/masters/repairMasters'
 import {
   editGlyphCurves,
@@ -600,6 +602,28 @@ export const buildPathActions = (set: ImmerSet) => ({
       )
       if (isMoved) state.selectedSegment = null
     }),
+
+  // Tells whether the fault was still there to fix.
+  fixOutlineFault: (glyphId: string, faultId: string) => {
+    let isFixed = false
+    set((state) => {
+      const { fontData } = original(state)!
+      const glyph = fontData?.glyphs[glyphId]
+      const fault = listGlyphFaults(fontData, glyph).find(
+        ({ id }) => id === faultId
+      )
+      if (!fontData || !fault?.canFix) return
+      const layer = editPaths(state, glyphId, (paths) =>
+        fixOutlineFault(paths, fault, fontData.unitsPerEm ?? 1000)
+      )
+      if (!layer) return
+      isFixed = true
+      recomputeGlyphSidebearings(layer)
+      state.selectedNodeIds = []
+      state.selectedSegment = null
+    })
+    return isFixed
+  },
 
   deleteSelectedNodes: (
     glyphId: string,

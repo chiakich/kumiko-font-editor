@@ -2,6 +2,7 @@ import { original } from 'immer'
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { recomputeGlyphSidebearings } from '@/domain/glyphGeometry'
 import { getGlyphLayer } from '@/domain/glyphLayer'
+import { pairContours, type ContourPairs } from '@/font/alikeMasters'
 import { listOtherMasters, listMastersTogether } from '@/font/fittingLayers'
 import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { followEdit } from '@/lib/masters/followEdit'
@@ -10,7 +11,6 @@ import {
   doPathsMatch,
   planMasterRepair,
 } from '@/lib/masters/repairMasters'
-import { getStroke } from '@/lib/strokes/stroke'
 import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { markGlyphDirty } from '@/store/dirtyState'
@@ -41,24 +41,6 @@ const writePaths = (
   const layer = state.fontData!.glyphs[glyphId]!.layers![layerId]!
   layer.paths = paths
   return layer
-}
-
-type ContourPairs = [own: PathData[], theirs: PathData[]]
-
-// Without the strokes, whose points are not drawn but follow from their centre
-// line in each master.
-const pairContours = (
-  own: PathData[],
-  theirs: PathData[]
-): ContourPairs | null => {
-  if (own.length !== theirs.length) return null
-  const isDrawn = own.map(
-    (path, index) => !getStroke(path) && !getStroke(theirs[index]!)
-  )
-  return [
-    own.filter((_, index) => isDrawn[index]),
-    theirs.filter((_, index) => isDrawn[index]),
-  ]
 }
 
 // Null when a stroke was changed too, which other masters cannot repeat.
@@ -128,6 +110,7 @@ export const editPaths = (
       theirs &&
       haveCompatiblePaths({ ...layer, paths: own }, { ...other, paths: theirs })
     const paths = wereAlike && follow(other, pairs!)
+    if (paths && isSameList(other.paths, paths)) continue
     if (paths) {
       followed.push({ id: other.id, before: other.paths, after: paths })
       recomputeGlyphSidebearings(writePaths(state, glyphId, other.id, paths))
