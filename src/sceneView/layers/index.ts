@@ -1,5 +1,6 @@
 // 導出所有預設圖層
 
+import '@/sceneView/layers/comparedGlyph'
 import '@/sceneView/layers/grid'
 import '@/sceneView/layers/guidelines'
 import '@/sceneView/layers/metrics'

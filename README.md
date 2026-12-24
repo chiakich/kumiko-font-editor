@@ -26,6 +26,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 
 - **Coverage lists**: see which characters of a set, such as JF7000, are missing and how many are still empty, and add the missing ones in one step.
 - **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
+- **Compare with another character**: show one from the same font behind your drawing, aligned as a whole or by the part they share, and step to the next with one key.
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
 - **Proof while drawing**: see the glyph in text, next to finished ones, while you draw it, or in a sentence of your own.

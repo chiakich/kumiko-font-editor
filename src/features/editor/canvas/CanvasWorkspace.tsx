@@ -54,6 +54,8 @@ import {
   moveTracingImage,
 } from '@/features/editor/tracingImage/tracingImageStore'
 import { useCanvasTracingImage } from '@/features/editor/tracingImage/useCanvasTracingImage'
+import { CompareBar } from '@/features/editor/compare/CompareBar'
+import { useComparison } from '@/features/editor/compare/useComparison'
 import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
@@ -608,6 +610,7 @@ export function CanvasWorkspace() {
     sceneControllerRef,
   })
   useStrokeWorkspace(activeEditorGlyphId, activeToolId, sceneControllerRef)
+  const comparison = useComparison(activeEditorGlyphId, sceneControllerRef)
   const { handleLockKey } = useContourLocking({
     glyph: activeEditorGlyph,
     toolId: activeToolId,
@@ -641,7 +644,8 @@ export function CanvasWorkspace() {
     referenceFontColor,
     referenceFontName,
     referenceFontOpacity,
-    referenceFontVisible,
+    // Two characters of two fonts at once cannot be told apart.
+    referenceFontVisible: referenceFontVisible && !comparison.isShown,
     sceneControllerRef,
     selectedNodeIds,
     visibleBackdropLayerIds,
@@ -914,6 +918,7 @@ export function CanvasWorkspace() {
         onSelectTool={handleToolSelect}
         onUndo={handleUndo}
       />
+      <CompareBar editedGlyphId={activeEditorGlyphId} comparison={comparison} />
       <CanvasTracingImage glyphId={activeEditorGlyphId} />
       <CanvasComments {...comments} />
     </Box>
