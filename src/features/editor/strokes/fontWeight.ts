@@ -11,8 +11,8 @@ import { useStore } from '@/store'
 
 const SAMPLE_SIZE = 32
 
-export const listSample = (glyphs: FontData['glyphs']) => {
-  const drawn = Object.values(glyphs).filter(
+export const listSample = (fontData: FontData) => {
+  const drawn = Object.values(fontData.glyphs).filter(
     (glyph) =>
       isCjkCharacter(getGlyphUnicodeChar(glyph)) &&
       hasDrawableGlyphContent(glyph)
@@ -26,12 +26,18 @@ export const listSample = (glyphs: FontData['glyphs']) => {
 
 export const keyOfMaster = (masterId: string | null) => masterId ?? ''
 
-const measureFont = async (projectId: string, fontData: FontData) => {
-  const sampled = new Set(listSample(fontData.glyphs))
+export const loadSampledGlyphs = async (
+  projectId: string,
+  glyphIds: string[]
+) => {
+  const sampled = new Set(glyphIds)
   // Kept out of the store, where it would count as a change of the font.
-  const glyphs = (
-    await loadProjectGlyphGeometryClosure(projectId, [...sampled])
-  ).filter(({ id }) => sampled.has(id))
+  const glyphs = await loadProjectGlyphGeometryClosure(projectId, glyphIds)
+  return glyphs.filter(({ id }) => sampled.has(id))
+}
+
+const measureFont = async (projectId: string, fontData: FontData) => {
+  const glyphs = await loadSampledGlyphs(projectId, listSample(fontData))
   const measured: Record<string, StrokeWeight> = {}
   for (const masterId of [null, ...Object.keys(fontData.sources ?? {})]) {
     const weight = averageWeights(

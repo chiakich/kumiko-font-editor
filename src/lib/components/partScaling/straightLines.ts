@@ -33,6 +33,20 @@ export const findSharedColumns = (
   }
   const maxOffset = stemSize * MAX_OFFSET
 
+  // Imported outlines often end on a second node at the place of the first.
+  let first = 0
+  segments.forEach(({ path, controls }, index) => {
+    const isLast = segments[index + 1]?.path !== path
+    const [end, start] = [
+      controls.at(-1)!,
+      segments[isLast ? first : index + 1]!.controls[0]!,
+    ]
+    if (isLast) first = index + 1
+    if (end.nodes.length > 1 || start.nodes.length > 1) return
+    join(end.nodes[0]! * 2, start.nodes[0]! * 2)
+    join(end.nodes[0]! * 2 + 1, start.nodes[0]! * 2 + 1)
+  })
+
   for (const [offset, axis, along] of [
     [0, 'x', 'y'],
     [1, 'y', 'x'],

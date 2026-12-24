@@ -27,10 +27,11 @@ let measured = new Map<string, Measured>()
 
 const measureMaster = async (
   project: string,
-  { axes, glyphs: known, sources, unitsPerEm = 1000 }: FontData,
+  fontData: FontData,
   masterId: string | null
 ) => {
-  const ids = listSample(known)
+  const { axes, glyphs: known, sources, unitsPerEm = 1000 } = fontData
+  const ids = listSample(fontData)
   // Kept out of the store, where it would count as a change of the font.
   const loaded = await loadProjectGlyphGeometryClosure(project, ids)
   // Those in the store may have changes that are not saved yet.
