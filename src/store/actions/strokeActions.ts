@@ -307,6 +307,7 @@ export const buildStrokeActions = (set: ImmerSet) => ({
     outline: (options: {
       kind: OutlineKind
       isClockwise: boolean
+      unitsPerEm?: number
     }) => PathNode[][]
   ) =>
     set((state) => {
@@ -317,6 +318,7 @@ export const buildStrokeActions = (set: ImmerSet) => ({
       const paths = outline({
         kind,
         isClockwise: runsClockwise(layer.paths, kind),
+        unitsPerEm: state.fontData?.unitsPerEm,
       }).map((nodes) => ({ id: generateId('path'), closed: true, nodes }))
       if (paths.length === 0) return
       layer.paths.push(...paths)

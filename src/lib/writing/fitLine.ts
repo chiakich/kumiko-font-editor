@@ -16,7 +16,7 @@ import { smoothPoints, STEP } from '@/lib/writing/smooth'
 
 // In degrees.
 const CORNER = 45
-const MAX_SPLITS = 5
+const MAX_SPLITS = 7
 const SPLITS = [0.3, 0.4, 0.5, 0.6, 0.7]
 // Of its length.
 const STRAIGHT_SLACK = 0.008

@@ -20,7 +20,7 @@ import {
 import type { Ink, InkPlace } from '@/lib/writing/ink'
 import { traceInk } from '@/lib/writing/inkEdge'
 
-type Options = OutlineOptions & { isClockwise?: boolean }
+type Options = OutlineOptions & { isClockwise?: boolean; unitsPerEm?: number }
 
 const listCircle = ({ x, y, ...place }: InkPlace): Curve[] => {
   const radius = Math.max(1, place.radius)
@@ -67,8 +67,24 @@ const listEdges = (sides: Side[]): Curve[] => {
   ])
 }
 
-const STEPS = 8
+const MIN_STEPS = 8
+const STEP_LENGTH = 10
+// In a font of 1000 units, or fewer.
 const MAX_AWAY = 4
+
+// So close that a long curve is not taken for its chords.
+const listPoints = (curve: Curve) => {
+  const length = curve
+    .slice(1)
+    .reduce((sum, point, index) => sum + distance(curve[index]!, point), 0)
+  const steps =
+    curve.length === 2
+      ? 1
+      : Math.max(MIN_STEPS, Math.ceil(length / STEP_LENGTH))
+  return Array.from({ length: steps + 1 }, (_, step) =>
+    pointAt(curve, step / steps)
+  )
+}
 
 const isNear = (point: Point, line: Point[], reach: number) =>
   line.slice(1).some((to, index) => {
@@ -88,25 +104,26 @@ const areaOf = (points: Point[]) =>
     0
   )
 
-const isFaithful = (sides: Side[], nodes: PathNode[], isClockwise = false) => {
+export const isFaithful = (
+  sides: Side[],
+  nodes: PathNode[],
+  { isClockwise = false, unitsPerEm = 1000 }: Omit<Options, 'kind'> = {}
+) => {
   const contour = readContour({ id: 'ink', closed: true, nodes })
   if (!contour) return false
   const line = contour.segments.flatMap((_, index) =>
-    listCurves(contour, index).flatMap((curve) =>
-      Array.from({ length: STEPS + 1 }, (_, step) =>
-        pointAt(curve, step / STEPS)
-      )
-    )
+    listCurves(contour, index).flatMap(listPoints)
   )
+  const reach = MAX_AWAY * Math.max(1, unitsPerEm / 1000)
   const ring = sides.flatMap(({ points }) => points)
   // Where the ink is thin, its two sides can get past each other.
   const share = (areaOf(line) / areaOf(ring)) * (isClockwise ? -1 : 1)
-  return share > 0.5 && ring.every((point) => isNear(point, line, MAX_AWAY))
+  return share > 0.5 && ring.every((point) => isNear(point, line, reach))
 }
 
 const outlineRing = (sides: Side[], options: Options) => {
   const nodes = outlineSides(sides, options)
-  if (nodes && isFaithful(sides, nodes, options.isClockwise)) return nodes
+  if (nodes && isFaithful(sides, nodes, options)) return nodes
   // Better too many points than a stroke that is gone.
   const edges = listEdges(sides)
   const corners = edges.map(([corner]) => roundPoint(corner!))

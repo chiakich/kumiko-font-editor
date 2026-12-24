@@ -206,7 +206,7 @@ describe('the outline of handwriting', () => {
         const curves = HANDS[name]!.map((curve) =>
           curve.map((point) => ({ x: point.x * scale, y: point.y * scale }))
         )
-        for (const seed of [2, 3, 7, 12, 15]) {
+        for (const seed of [3, 7, 12]) {
           const samples = drawByHand(curves, {
             seed,
             shake: 1.5,

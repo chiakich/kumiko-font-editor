@@ -488,6 +488,7 @@ export interface GlobalState {
     outline: (options: {
       kind: 'cubic' | 'quadratic'
       isClockwise: boolean
+      unitsPerEm?: number
     }) => PathNode[][]
   ) => void
   updateStrokes: (

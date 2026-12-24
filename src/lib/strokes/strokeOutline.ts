@@ -46,7 +46,6 @@ import {
 } from '@/lib/strokes/strokeSides'
 
 const TOLERANCE = 1
-const MAX_SPLITS = 3
 const SMOOTH_TURN = 6
 const STRAIGHT_TURN = 0.75
 export const KAPPA = 0.5522847498307936
@@ -118,11 +117,17 @@ const fitRoughly = (span: Curve[], start: SidePoint, end: SidePoint): Curve => {
   return isClose ? [start, ...handles, end] : [start, end]
 }
 
-type Split = (masters: SidePoint[][]) => ReturnType<typeof splitInMiddle>[]
+interface Splitting {
+  split: (masters: SidePoint[][]) => ReturnType<typeof splitInMiddle>[]
+  most: number
+}
 
-const splitAllInMiddle: Split = (masters) => masters.map(splitInMiddle)
+const IN_MIDDLE: Splitting = {
+  split: (masters) => masters.map(splitInMiddle),
+  most: 3,
+}
 
-const SPLITS = [0.3, 0.4, 0.5, 0.6, 0.7]
+const SPLITS = [0.15, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85]
 const MAX_TRIED = 24
 
 const thinOut = (points: SidePoint[]) => {
@@ -133,7 +138,7 @@ const thinOut = (points: SidePoint[]) => {
 }
 
 // Slower than the middle, but takes fewer pieces.
-const splitWhereBest: Split = (masters) => {
+const splitWhereBest: Splitting['split'] = (masters) => {
   const errorOf = (points: SidePoint[]) =>
     isStraight(points)
       ? 0
@@ -149,7 +154,14 @@ const splitWhereBest: Split = (masters) => {
     .halves
 }
 
-const fitSpan = (traces: SidePoint[][], split: Split, splits = 0): Piece[] => {
+// A small round end at a long side takes a few more.
+const WHERE_BEST: Splitting = { split: splitWhereBest, most: 6 }
+
+const fitSpan = (
+  traces: SidePoint[][],
+  splitting: Splitting,
+  splits = 0
+): Piece[] => {
   const masters = traces.map((trace) => {
     const points = roundEnds(trace)
     const isFlat = points.length < 3 || isStraight(points)
@@ -162,12 +174,12 @@ const fitSpan = (traces: SidePoint[][], split: Split, splits = 0): Piece[] => {
   const canSplit = masters.every(
     ({ points, isFlat }) => isFlat || points.length > 5
   )
-  if (!isGood && splits < MAX_SPLITS && canSplit) {
-    const halves = split(masters.map(({ points }) => points))
+  if (!isGood && splits < splitting.most && canSplit) {
+    const halves = splitting.split(masters.map(({ points }) => points))
     return [0, 1].flatMap((half) =>
       fitSpan(
         halves.map((parts) => parts[half]!),
-        split,
+        splitting,
         splits + 1
       )
     )
@@ -183,7 +195,7 @@ const fitSpan = (traces: SidePoint[][], split: Split, splits = 0): Piece[] => {
   ]
 }
 
-const fitSides = (sides: Side[], split = splitAllInMiddle): Piece[] =>
+const fitSides = (sides: Side[], splitting = IN_MIDDLE): Piece[] =>
   sides.every((side) => side.isStraight)
     ? [
         sides.map(({ points }) => [
@@ -192,7 +204,7 @@ const fitSides = (sides: Side[], split = splitAllInMiddle): Piece[] =>
         ]),
       ]
     : cutAtKnots(sides.map(({ points }) => points)).flatMap((span) =>
-        fitSpan(span, split)
+        fitSpan(span, splitting)
       )
 
 const reversePieces = (pieces: Piece[]) =>
@@ -479,7 +491,7 @@ export const outlineSides = (
   { kind, isClockwise }: OutlineOptions & { isClockwise?: boolean }
 ): PathNode[] | null => {
   const pieces = joinPieces(
-    joinTinyPieces(sides.flatMap((side) => fitSides([side], splitWhereBest)))
+    joinTinyPieces(sides.flatMap((side) => fitSides([side], WHERE_BEST)))
   )
   if (!pieces || pieces.length < 2) return null
   return makeNodes(isClockwise ? reversePieces(pieces) : pieces, kind)[0]!
