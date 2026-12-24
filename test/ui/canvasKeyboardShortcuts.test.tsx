@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
+import { useCompareStore } from '@/features/editor/compare/compareStore'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
@@ -244,4 +245,41 @@ it('goes to and fro between the two ways of the pen with its key', () => {
   press('p')
   expect(actions.onSelectTool).toHaveBeenLastCalledWith('stroke')
   useStrokeState.setState({ penMode: 'pen' })
+})
+
+it('starts comparing and steps with C, but still copies with Cmd+C', () => {
+  useCompareStore.setState({
+    isOpen: true,
+    glyphId: 'B',
+    offered: {
+      glyphId: 'A',
+      component: null,
+      previewId: null,
+      glyphIds: ['B', 'C'],
+    },
+  })
+  const glyph = (id: string) => [id, { id, name: id, unicodes: [] }]
+  useStore.setState({
+    selectedGlyphId: 'A',
+    editorGlyphIds: [],
+    fontData: { glyphs: Object.fromEntries(['A', 'B', 'C'].map(glyph)) },
+  } as never)
+  render(<Canvas />)
+  const shown = () => useCompareStore.getState().glyphId
+  press('c', document.body, { metaKey: true })
+  expect(actions.onCopySelection).toHaveBeenCalledTimes(1)
+  press('c', query('input[type=text]'))
+  expect(shown()).toBe('B')
+  press('c')
+  expect(shown()).toBe('C')
+  press('C', document.body, { shiftKey: true })
+  expect(shown()).toBe('B')
+  press('Escape')
+  press('Delete')
+  expect(useCompareStore.getState()).toMatchObject({
+    isOpen: true,
+    glyphId: 'B',
+  })
+  useCompareStore.setState({ isOpen: false, glyphId: null, offered: null })
+  useStore.setState({ fontData: null, selectedGlyphId: null })
 })

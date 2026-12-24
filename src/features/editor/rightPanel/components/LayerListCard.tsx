@@ -25,6 +25,11 @@ import {
 import { ReferenceFontSettingsModal } from '@/features/editor/rightPanel/components/ReferenceFontSettingsModal'
 import { MastersAlikeSwitch } from '@/features/editor/masters/MastersAlikeSwitch'
 import type { GlyphLayerData } from '@/domain'
+import {
+  closeComparison,
+  isComparedBehind,
+  useCompareStore,
+} from '@/features/editor/compare/compareStore'
 import { useStore } from '@/store'
 
 interface LayerListCardProps {
@@ -79,6 +84,10 @@ export function LayerListCard({
   const setReferenceFontVisible = useStore(
     (state) => state.setReferenceFontVisible
   )
+  const isComparing = useCompareStore((state) =>
+    isComparedBehind(state, glyphId)
+  )
+  const isReferenceShown = referenceFontVisible && !isComparing
   const layerColorMenuLayer =
     layers.find((layer) => layer.id === layerColorMenu?.layerId) ?? null
   const submitRename = (layer: GlyphLayerData) => {
@@ -291,9 +300,12 @@ export function LayerListCard({
 
         <HStack gap={2} px={2} py={1.5} borderRadius="sm">
           <EyeToggle
-            visible={referenceFontVisible}
+            visible={isReferenceShown}
             isDisabled={!referenceFontName}
-            onToggle={() => setReferenceFontVisible(!referenceFontVisible)}
+            onToggle={() => {
+              if (isComparing) closeComparison()
+              setReferenceFontVisible(!isReferenceShown)
+            }}
           />
           <Text
             fontSize="sm"

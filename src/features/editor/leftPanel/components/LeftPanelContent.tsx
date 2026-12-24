@@ -4,6 +4,13 @@ import type { ListRange } from 'react-virtuoso'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import type { GlyphData } from '@/domain'
+import { CompareButton } from '@/features/editor/compare/CompareButton'
+import {
+  compareWith,
+  forgetCompared,
+  offerCharacters,
+  useCompareStore,
+} from '@/features/editor/compare/compareStore'
 import { useStore } from '@/store'
 import { ComponentSearchSection } from '@/features/editor/leftPanel/components/ComponentSearchSection'
 import { GlyphPreviewCard } from '@/features/editor/leftPanel/components/GlyphPreviewCard'
@@ -35,7 +42,7 @@ export const LeftPanelContent = memo(function LeftPanelContent({
   const {
     isCjkGlyph,
     loading,
-    previewGlyph,
+    previewGlyph: suggestedGlyph,
     resultGlyphs,
     searchState,
     selectedComponent,
@@ -47,6 +54,33 @@ export const LeftPanelContent = memo(function LeftPanelContent({
     glyphMap,
     selectedGlyph,
   })
+
+  // The one on the canvas is the one to take parts from.
+  const comparedId = useCompareStore((state) =>
+    state.isOpen ? state.glyphId : null
+  )
+  const previewGlyph =
+    resultGlyphs.find((glyph) => glyph.id === comparedId) ?? suggestedGlyph
+  const component = selectedComponent ?? searchState.activeComponent
+  useEffect(() => {
+    if (selectedGlyph) {
+      offerCharacters({
+        glyphId: selectedGlyph.id,
+        component,
+        previewId: suggestedGlyph?.id ?? null,
+        glyphIds: resultGlyphs.map((glyph) => glyph.id),
+      })
+    }
+  }, [component, resultGlyphs, selectedGlyph, suggestedGlyph])
+
+  const handlePreviewChange = useCallback(
+    (glyphId: string) => {
+      setPreviewGlyphId(glyphId)
+      if (useCompareStore.getState().isOpen) compareWith(glyphId)
+      else forgetCompared()
+    },
+    [setPreviewGlyphId]
+  )
 
   const loadGeometry = useCallback(
     (glyphIds: string[]) => {
@@ -134,6 +168,7 @@ export const LeftPanelContent = memo(function LeftPanelContent({
             {isCjkGlyph ? '含此部件的字符' : '相關字符'}{' '}
             {resultGlyphs.length.toLocaleString()}
           </Text>
+          {selectedGlyph ? <CompareButton /> : null}
         </HStack>
       </VStack>
       <Separator mb={4} flexShrink={0} borderColor="haze" opacity={0.55} />
@@ -142,7 +177,7 @@ export const LeftPanelContent = memo(function LeftPanelContent({
           glyphMap={glyphMap}
           previewGlyphId={previewGlyph?.id ?? null}
           resultGlyphs={resultGlyphs}
-          onPreviewGlyphChange={setPreviewGlyphId}
+          onPreviewGlyphChange={handlePreviewChange}
           onRangeChange={handleStripRangeChange}
         />
 
