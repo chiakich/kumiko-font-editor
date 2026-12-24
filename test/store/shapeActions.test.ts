@@ -144,3 +144,51 @@ describe('duplicating contours', () => {
     expect(steps()).toBe(0)
   })
 })
+
+describe('turning contours', () => {
+  it('takes the other masters back when only this one was meant', () => {
+    expect(store().turnPaths('A', ['left'], 90)).toBe(true)
+    expect(pointsOf(pathsOf('bold')[0]!)).not.toEqual(pointsOf(BOLD[0]!))
+    store().revertOtherMasters()
+    expect(pathsOf('bold')).toEqual(BOLD)
+    expect(pointsOf(pathsOf('light')[0]!)[0]).toEqual([-150, 450])
+  })
+
+  it('names masters where it cannot tell the contour', () => {
+    const swapped = [BOLD[1]!, BOLD[0]!]
+    load(LIGHT, swapped)
+    store().turnPaths('A', ['left'], 30)
+    expect(pathsOf('bold')).toEqual(swapped)
+    expect(store().masterEdit).toMatchObject({
+      layers: [],
+      missedIds: ['bold'],
+    })
+  })
+
+  it('leaves strokes of all masters with a weight and points alike', () => {
+    load(
+      [...LIGHT, drawBar('path_abcdef', 850, 40)],
+      [...BOLD, drawBar('path_abcdef', 850, 120)]
+    )
+    store().setSelectedNodeIds(
+      pathsOf('light')[2]!.nodes.map(({ id }) => `path_abcdef:${id}`)
+    )
+    store().turnPaths('A', ['path_abcdef'], 30)
+    const [light, bold] = ['light', 'bold'].map((id) => pathsOf(id)[2]!)
+    expect(getStroke(light!)!.weight).toEqual({ x: 40, y: 40 })
+    expect(getStroke(bold!)!.weight).toEqual({ x: 120, y: 120 })
+    expect(getStroke(bold!)!.line[0]).toMatchObject({ x: 127, y: 950 })
+    expect(haveCompatiblePaths(layerOf('light'), layerOf('bold'))).toBe(true)
+    expect(store().selectedNodeIds).toEqual(
+      light!.nodes.map(({ id }) => `path_abcdef:${id}`)
+    )
+    expect(steps()).toBe(1)
+    undo()
+    expect(getStroke(pathsOf('bold')[2]!)!.line[0]).toMatchObject({ y: 850 })
+  })
+
+  it('does nothing without contours', () => {
+    expect(store().turnPaths('A', ['gone'], 30)).toBe(false)
+    expect(steps()).toBe(0)
+  })
+})

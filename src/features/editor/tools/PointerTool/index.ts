@@ -75,6 +75,8 @@ import {
   offerTouched,
   selectTouched,
 } from '@/features/editor/wholeShapes/touchedMarquee'
+import { dragTurn } from '@/features/editor/wholeShapes/turning'
+import { isOnTurnKnob } from '@/sceneView/turnKnob'
 import { DragCopy } from '@/features/editor/wholeShapes/dragCopy'
 import {
   isGrabbingInside,
@@ -120,6 +122,13 @@ export class PointerTool extends BaseTool {
     }
 
     this.updateSelectionTransformBounds()
+    if (this.isOnTurnKnob(event)) {
+      this.sceneController.setHoverSelection(new Set())
+      this.sceneController.setHoverPathHit(undefined)
+      this.setCursor('grab')
+      this.canvasController.requestUpdate()
+      return
+    }
     const strokeCursor = this.strokeEditing.getCursor(this.localPoint(event))
     if (strokeCursor) {
       this.sceneController.setHoverSelection(new Set())
@@ -224,6 +233,20 @@ export class PointerTool extends BaseTool {
     }
 
     const point = this.localPoint(initialEvent)
+    if (this.isOnTurnKnob(initialEvent)) {
+      this.setCursor('grabbing')
+      await dragTurn({
+        eventStream,
+        start: point,
+        localPoint: (event) => this.localPoint(event),
+        model: this.sceneModel,
+        controller: this.sceneController,
+        canvas: this.canvasController,
+      })
+      this.setCursor()
+      this.updateSelectionTransformBounds()
+      return
+    }
     const transformHandle = getTransformHandleAtPoint(
       point,
       this.sceneModel.selectionTransformBounds,
@@ -1022,6 +1045,15 @@ export class PointerTool extends BaseTool {
         this.sceneController.selectedPathHit
       )
     }
+  }
+
+  private isOnTurnKnob(event: ToolEvent) {
+    return isOnTurnKnob(
+      this.sceneModel,
+      this.canvasController,
+      this.localPoint(event),
+      event.pointerType === 'touch'
+    )
   }
 
   // With Alt, a drag from anything else starts a marquee.

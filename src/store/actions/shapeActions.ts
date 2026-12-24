@@ -1,11 +1,20 @@
 // Edits of whole contours that other masters repeat.
+import { current } from 'immer'
 import type { StateCreator } from 'zustand'
-import type { PathData } from '@/domain'
+import type { GlyphLayerData, PathData } from '@/domain'
 import { generateId, recomputeGlyphSidebearings } from '@/domain/glyphGeometry'
 import { listOtherMasters } from '@/font/fittingLayers'
 import type { Point } from '@/lib/curves/bezier'
+import { startTurn, toAngle } from '@/lib/glyph/turnPaths'
 import { findSameContours } from '@/lib/masters/sameContours'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
+import {
+  getOutlineKind,
+  listTwins,
+  matchTwins,
+  readLayer,
+  reselectPath,
+} from '@/store/actions/strokeActions'
 import { markGlyphDirty } from '@/store/dirtyState'
 import {
   readOpenLayer,
@@ -82,5 +91,79 @@ export const buildShapeActions = (set: ImmerSet) => ({
       count = copies.length
     })
     return count
+  },
+
+  // Clockwise. Each master turns them around their middle there.
+  turnPaths: (glyphId: string, pathIds: string[], degrees: number): boolean => {
+    let isDone = false
+    set((state) => {
+      const open = readOpenLayer(state, glyphId)
+      const wanted =
+        open?.layer.paths.filter(({ id }) => pathIds.includes(id)) ?? []
+      if (!open || wanted.length === 0) return
+      const { fontData, glyph, layer } = open
+      const plan = ({ id, paths: all }: GlyphLayerData, paths: PathData[]) => {
+        const kind = getOutlineKind(state, { ...layer, paths: all })
+        const turn = startTurn(paths, kind)
+        const angle = toAngle((turn?.degrees ?? 0) + degrees)
+        const results = turn?.to(angle)
+        if (!turn || !results) return null
+        const byPath = new Map(
+          paths.map((path, index) => [path, results[index]!])
+        )
+        return {
+          results,
+          write: () => {
+            turn.remember(angle, results)
+            writePaths(
+              state,
+              glyphId,
+              id,
+              all.map((path) => byPath.get(path) ?? path)
+            )
+          },
+        }
+      }
+      const own = plan(layer, wanted)
+      if (!own) return
+      const others = getKeepsMastersAlike()
+        ? listOtherMasters(fontData, glyph, layer)
+        : []
+      const layers = state.fontData!.glyphs[glyphId]!.layers!
+      // Told by where they are before anything moves.
+      const twins = listTwins(state, glyph, layer, readLayer(layer))
+      const twinsOf = new Map(
+        [...twins].map(([pathId, found]) => [
+          pathId,
+          found.map((twin) => ({ ...twin, layer: layers[twin.layer.id]! })),
+        ])
+      )
+      const missedIds: string[] = []
+      const followers = others.filter((other) => {
+        const same = findSameContours(layer, other, wanted)
+        const theirs = same.paths && plan(other, same.paths)
+        theirs?.write()
+        if (!theirs && same.areAlike) missedIds.push(other.id)
+        return theirs
+      })
+      own.write()
+      own.results.forEach((path) => {
+        if (path.stroke) reselectPath(state, path)
+      })
+      matchTwins(state, layers[layer.id]!, twinsOf, pathIds)
+      const followed = followers.map((other) => {
+        const draft = layers[other.id]!
+        // The very list that is in the layer afterwards.
+        const after = current(draft).paths
+        draft.paths = after
+        recomputeGlyphSidebearings(draft)
+        return { id: other.id, before: other.paths, after }
+      })
+      recomputeGlyphSidebearings(layers[layer.id]!)
+      rememberMasterEdit(state, glyphId, others, followed, missedIds)
+      markGlyphDirty(state, glyphId)
+      isDone = true
+    })
+    return isDone
   },
 })

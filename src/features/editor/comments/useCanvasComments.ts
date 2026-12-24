@@ -23,6 +23,7 @@ import {
   getEditableStrokes,
   getOnlySelectedStroke,
 } from '@/lib/strokes/shownStrokes'
+import { isOnTurnKnob } from '@/sceneView/turnKnob'
 import { useStore } from '@/store'
 
 // How near a point keeps a press from opening the pin over it.
@@ -138,6 +139,12 @@ export const useCanvasComments = ({
     if (!pin || activeToolId === 'hand' || !canAdd) return pin ?? null
     const local = toGlyphPoint(point, view)
     return isOnPoint(controller, local) ||
+      isOnTurnKnob(
+        controller.sceneModel,
+        controller.canvasController,
+        local,
+        isTouch
+      ) ||
       getTransformHandleAtPoint(
         local,
         controller.sceneModel.selectionTransformBounds,

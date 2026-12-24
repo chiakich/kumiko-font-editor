@@ -76,6 +76,7 @@ describe('SceneController pointers', () => {
       canvasController: {
         canvas,
         isTouching: false,
+        canvasPoint: (point: { x: number; y: number }) => point,
         localPoint: (point: { x: number; y: number }) => point,
         magnification: 1,
         pinch: () => undefined,

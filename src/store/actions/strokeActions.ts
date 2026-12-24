@@ -45,7 +45,7 @@ export interface StrokeCopies {
   blocked: string[]
 }
 
-const getOutlineKind = (state: GlobalState, layer: GlyphLayerData) =>
+export const getOutlineKind = (state: GlobalState, layer: GlyphLayerData) =>
   // Reading a whole font through a draft is slow.
   pickOutlineKind(layer.paths, original(state)?.fontData)
 
@@ -55,7 +55,7 @@ const selectPath = (state: GlobalState, path: PathData) => {
 }
 
 // The new outline can have more or fewer points than the one selected.
-const reselectPath = (state: GlobalState, { id, nodes }: PathData) => {
+export const reselectPath = (state: GlobalState, { id, nodes }: PathData) => {
   const isOther = (key: string) => !key.startsWith(`${id}:`)
   if (!state.selectedNodeIds.every(isOther)) {
     state.selectedNodeIds = [
@@ -102,13 +102,13 @@ interface Twin {
   id: string
 }
 
-const readLayer = ({ paths, metrics }: GlyphLayerData): StrokeLayer => ({
+export const readLayer = ({ paths, metrics }: GlyphLayerData): StrokeLayer => ({
   paths: isDraft(paths) ? current(paths) : paths,
   width: metrics.width,
 })
 
 // The same strokes in the other layers that masters are interpolated from.
-const listTwins = (
+export const listTwins = (
   state: GlobalState,
   glyph: GlyphData,
   layer: GlyphLayerData,
@@ -137,7 +137,7 @@ const readTwin = ({ layer, id }: Twin) =>
   current(layer).paths.find((path) => path.id === id)!
 
 // A bold master can need points that a light one does not, so both get them.
-const matchTwins = (
+export const matchTwins = (
   state: GlobalState,
   layer: GlyphLayerData,
   twinsOf: Map<string, Twin[]>,

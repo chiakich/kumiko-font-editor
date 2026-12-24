@@ -63,6 +63,7 @@ const open = (guidelines: GuidelineData[], canEdit = true, x = 0) => {
           x > 200 && x < 400 && y > 200 && y < 300,
       },
       magnification: 1,
+      canvasPoint: (point: { x: number; y: number }) => point,
       localPoint: ({ x, y }: Point) => ({ x, y }),
       requestUpdate: () => undefined,
     } as unknown as CanvasController,

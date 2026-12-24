@@ -498,6 +498,7 @@ export interface GlobalState {
     pathIds: string[],
     by: { x: number; y: number }
   ) => number
+  turnPaths: (glyphId: string, pathIds: string[], degrees: number) => boolean
   // Skips glyphs whose outlines are no longer the expected ones.
   replacePathsInGlyphs: (replacements: GlyphPathReplacement[]) => string[]
   replacePaths: (
