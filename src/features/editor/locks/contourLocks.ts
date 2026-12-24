@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { create } from 'zustand'
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import { haveCompatiblePaths } from '@/font/glyphCompatibility'
@@ -7,15 +6,7 @@ import { doPathsMatch } from '@/lib/masters/repairMasters'
 import { withWholeShapes } from '@/lib/pathBooleanOperations'
 import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
-
-type LayerLocks = Record<string, readonly string[]>
-
-interface ContourLocks {
-  // Loading a project can give the same id to another contour.
-  loadKey: string
-  // By glyph, then by layer.
-  glyphs: Record<string, LayerLocks>
-}
+import { useContourLocks, type LayerLocks } from '@/store/contourLocks'
 
 const readLoadKey = ({
   projectId,
@@ -25,23 +16,17 @@ const readLoadKey = ({
   projectLoadCount: number
 }) => `${projectId}:${projectLoadCount}`
 
-// Never part of the font: a lock only helps the one who is drawing.
-export const useContourLocks = create<ContourLocks>(() => ({
-  loadKey: '',
-  glyphs: {},
-}))
-
 const NO_IDS: ReadonlySet<string> = new Set()
 
 const listPresent = (
-  { loadKey, glyphs }: ContourLocks,
+  { loadKey, glyphs }: ReturnType<typeof useContourLocks.getState>,
   nowKey: string,
   glyphId: string | undefined,
   layer: GlyphLayerData | null
 ): ReadonlySet<string> => {
   const own =
     loadKey === nowKey && glyphId && layer
-      ? glyphs[glyphId]?.[layer.id]
+      ? glyphs[glyphId]?.layers[layer.id]
       : undefined
   if (!own || !layer) return NO_IDS
   const locked = new Set(own)
@@ -107,26 +92,42 @@ const listLayerLocks = (
   )
 }
 
-const saveLocks = (glyphId: string, layers: LayerLocks) => {
+const readLocks = (glyphId: string) => {
+  const { loadKey, glyphs } = useContourLocks.getState()
+  return loadKey === readLoadKey(useStore.getState())
+    ? glyphs[glyphId]
+    : undefined
+}
+
+export const isIsolated = (glyphId: string) =>
+  readLocks(glyphId)?.isIsolated ?? false
+
+const saveLocks = (glyphId: string, layers: LayerLocks, isIsolated = false) => {
   const loadKey = readLoadKey(useStore.getState())
   const { loadKey: oldKey, glyphs } = useContourLocks.getState()
   useContourLocks.setState({
     loadKey,
-    glyphs: { ...(oldKey === loadKey ? glyphs : {}), [glyphId]: layers },
+    glyphs: {
+      ...(oldKey === loadKey ? glyphs : {}),
+      [glyphId]: { layers, isIsolated },
+    },
   })
 }
 
 export const setLockedPathIds = (
   glyph: GlyphData,
-  pathIds: ReadonlySet<string>
+  pathIds: ReadonlySet<string>,
+  isIsolated = false
 ) => {
   const layer = getGlyphLayer(glyph, null)
   if (!layer) return
-  const { loadKey, glyphs } = useContourLocks.getState()
-  const before =
-    loadKey === readLoadKey(useStore.getState()) ? glyphs[glyph.id] : undefined
+  const before = readLocks(glyph.id)?.layers
   // Another master that is drawn otherwise keeps its own.
-  saveLocks(glyph.id, { ...before, ...listLayerLocks(glyph, layer, pathIds) })
+  saveLocks(
+    glyph.id,
+    { ...before, ...listLayerLocks(glyph, layer, pathIds) },
+    isIsolated
+  )
 }
 
 export const unlockAll = (glyphId: string) => saveLocks(glyphId, {})

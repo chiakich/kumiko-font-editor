@@ -290,6 +290,18 @@ describe('locking', () => {
     expect(locked()).toEqual([])
   })
 
+  it('does not unlock with L what was locked with Shift', () => {
+    const { pressL } = setUp()
+    act(() => selectPaths('left'))
+    pressL({ shiftKey: true, key: 'L' })
+    act(() => selectPaths('outer', 'hole'))
+    pressL()
+    expect(locked()).toEqual(['left'])
+    act(() => store().setSelectedNodeIds([]))
+    pressL()
+    expect(locked()).toEqual([])
+  })
+
   it('locks more and more with Shift, and lets go of what was selected', () => {
     const { pressL } = setUp()
     act(() => selectPaths('hole'))
@@ -321,6 +333,39 @@ describe('locking', () => {
   it('ends when a project is loaded, which can use the ids again', () => {
     isolateRight()
     load()
+    expect(locked()).toEqual([])
+  })
+
+  it('does not pass to other contours when a backup becomes the master', () => {
+    const count = (list: PathData[]) =>
+      list.map((path, index) => ({ ...path, id: `p${index}` }))
+    const reordered = count(listPaths('').reverse())
+    load(count(listPaths('')))
+    store().createBackupLayer('A')
+    const backupId = Object.values(glyphA().layers!).find(
+      ({ type }) => type === 'backup'
+    )!.id
+    useStore.setState((state) => {
+      state.fontData!.glyphs['A']!.layers![backupId]!.paths = reordered
+    })
+    act(() => {
+      selectPaths('p1')
+      editOnlySelection('A')
+    })
+    expect(locked()).toEqual(['p0'])
+
+    store().promoteBackupToMaster('A', backupId)
+    expect(glyphA().activeLayerId).toBe('light')
+    expect(paths()[0]!.nodes[0]!.x).toBe(reordered[0]!.nodes[0]!.x)
+    expect(locked()).toEqual([])
+    useStore.temporal.getState().undo()
+    expect(locked()).toEqual(['p0'])
+
+    useStore.temporal.getState().redo()
+    selectPaths(paths()[0]!.id)
+    lockSelection('A')
+    expect(locked()).toHaveLength(2)
+    useStore.temporal.getState().undo()
     expect(locked()).toEqual([])
   })
 
@@ -383,6 +428,21 @@ describe('the pointer', () => {
     await drag([150, 400], [160, 420], [180, 460])
     expect(place('left', 3)).toEqual([100, 700])
     expect(steps()).toBe(0)
+  })
+
+  it('reaches an open contour below a locked one', async () => {
+    const below = makeBox('below', [100, 100, 600, 600])
+    load([below, makeBox('above', [100, 50, 500, 650])], [])
+    const { click, controller } = setUp()
+    act(() => {
+      selectPaths('above')
+      lockSelection('A')
+    })
+    expect(
+      controller.hitTestAtPoint({ x: 300, y: 300 }, 5, new Set())
+    ).toMatchObject({ type: 'contour-interior', contourIndex: 0 })
+    await click(100, 600)
+    expect(store().selectedNodeIds).toEqual([`below:${below.nodes[3]!.id}`])
   })
 
   it('leaves locked contours out of a marquee', async () => {

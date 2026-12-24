@@ -1,6 +1,7 @@
 import { Box, Button, Heading, HStack, Stack, Text } from '@chakra-ui/react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { getGlyphLayer } from '@/domain'
 import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
 import { describeCurveEdit } from '@/features/common/curves/curveMessages'
@@ -30,6 +31,17 @@ export function CurveToolsCard({
   const editCurves = useStore((state) => state.editCurves)
   const [running, setRunning] = useState<CurveCommand | null>(null)
   const isRunningRef = useRef(false)
+  const isAllLocked = useStore(({ fontData }) => {
+    const locked = selection?.lockedPathIds
+    return (
+      Boolean(locked?.size) &&
+      glyphIds.every((id) =>
+        getGlyphLayer(fontData?.glyphs[id], null)?.paths.every((path) =>
+          locked!.has(path.id)
+        )
+      )
+    )
+  })
   const hasSelection = Boolean(selection && hasCurveSelection(selection))
   const commands: CurveCommand[] = selection
     ? ['extremes', 'clean', 'balance']
@@ -101,6 +113,7 @@ export function CurveToolsCard({
               loading={running === command}
               disabled={
                 isReadOnly ||
+                isAllLocked ||
                 running !== null ||
                 (command === 'balance' && !hasSelection)
               }

@@ -615,6 +615,7 @@ export function CanvasWorkspace() {
   })
   const lockMenu = useLockMenu(
     activeEditorGlyph,
+    contextMenu !== null,
     contextMenu?.lockedPathId ?? null
   )
   const canIsolate = useCanIsolate(activeEditorGlyph)

@@ -1,6 +1,7 @@
 import { activeLayer, type GlyphData } from '@/domain'
 import {
   getLockedPathIds,
+  isIsolated,
   listSelectedPathIds,
   listTouchedShapes,
   setLockedPathIds,
@@ -26,22 +27,29 @@ export const planIsolation = (
 const readGlyph = (glyphId: string) =>
   useStore.getState().fontData?.glyphs[glyphId]
 
-const change = (glyph: GlyphData, pathIds: ReadonlySet<string>) => {
+const change = (
+  glyph: GlyphData,
+  pathIds: ReadonlySet<string>,
+  isIsolation = false
+) => {
   finishDrawing()
-  setLockedPathIds(glyph, pathIds)
+  setLockedPathIds(glyph, pathIds, isIsolation)
 }
 
 export const editOnlySelection = (glyphId: string) => {
   const glyph = readGlyph(glyphId)
   const locked =
     glyph && planIsolation(glyph, listSelectedPathIds(useStore.getState()))
-  if (glyph && locked) change(glyph, locked)
+  if (glyph && locked) change(glyph, locked, true)
   return Boolean(locked)
 }
 
-// The same key goes there and back.
+// The same key goes there and back, but what was locked one by one stays while
+// something is selected: it is already the only part to edit.
 export const toggleIsolation = (glyphId: string) => {
-  if (!editOnlySelection(glyphId)) unlockAll(glyphId)
+  if (editOnlySelection(glyphId)) return
+  const hasSelection = listSelectedPathIds(useStore.getState()).length > 0
+  if (!hasSelection || isIsolated(glyphId)) unlockAll(glyphId)
 }
 
 export const lockSelection = (glyphId: string) => {

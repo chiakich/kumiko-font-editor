@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { activeLayer, type FontData, type PathData } from '@/domain'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { unlockAll } from '@/features/editor/locks/contourLocks'
+import { Toaster } from '@/components/ui/toaster'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -179,6 +180,8 @@ it('has the locks in the menu of the canvas', () => {
   const only = { name: '只編輯這裡，鎖定其他' }
   expect(screen.getByRole('button', only)).toBeDisabled()
   expect(screen.queryByRole('button', { name: '全部解鎖' })).toBeNull()
+  select('left', 'middle', 'right')
+  expect(screen.getByRole('button', only)).toBeDisabled()
   select('left')
   click('鎖定選取的輪廓')
   expect(notice()).toBe('已鎖定 1 個輪廓')
@@ -186,6 +189,8 @@ it('has the locks in the menu of the canvas', () => {
   openMenu()
   click(only.name)
   expect(notice()).toBe('已鎖定 2 個輪廓')
+  openMenu()
+  expect(screen.getByRole('button', only)).toBeDisabled()
 })
 
 it('emboldens only what is not locked, and nothing when all is', () => {
@@ -210,4 +215,47 @@ it('emboldens only what is not locked, and nothing when all is', () => {
   act(() => unlockAll('A'))
   fireEvent.click(button())
   expect(embolden).toHaveBeenLastCalledWith(10, true, null)
+})
+
+it('refuses to combine a shape that has a locked outline', async () => {
+  select('left')
+  press('L', { shiftKey: true })
+  // Drawn later, inside the locked outline.
+  const { nodes } = makeBox('hole', 0)
+  const hole = {
+    id: 'hole',
+    closed: true,
+    nodes: nodes
+      .map((node) => ({ ...node, x: 20 + node.x / 2, y: 20 + node.y / 2 }))
+      .reverse(),
+  }
+  act(() => {
+    store().createPath('A', hole)
+    store().setSelectedNodeIds([
+      ...nodes.map(({ id }) => `hole:${id}`),
+      ...keysOf('right'),
+    ])
+  })
+  const combine = vi.fn()
+  const Card = () => (
+    <TransformCard
+      glyph={useStore((state) => state.fontData!.glyphs.A!)}
+      selectedNodeIds={useStore((state) => state.selectedNodeIds)}
+      onMoveSelection={() => undefined}
+      onPathOperation={combine}
+      onOutlineOffset={() => undefined}
+    />
+  )
+  renderWithProviders(
+    <>
+      <Card />
+      <Toaster />
+    </>
+  )
+  click('Union')
+  expect(combine).not.toHaveBeenCalled()
+  expect(await screen.findByText(/同一個形狀/)).toBeInTheDocument()
+  act(() => unlockAll('A'))
+  click('Union')
+  expect(combine).toHaveBeenCalledWith('union', ['right', 'hole'])
 })

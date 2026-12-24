@@ -8,8 +8,10 @@ import {
 import {
   editOnlySelection,
   lockSelection,
+  planIsolation,
   unlockShape,
 } from '@/features/editor/locks/lockActions'
+import { isPaperLoaded } from '@/lib/paperRuntime'
 import { useStore } from '@/store'
 
 export interface LockMenuItem {
@@ -22,29 +24,30 @@ export interface LockMenuItem {
 
 export const useLockMenu = (
   glyph: GlyphData | null,
+  isOpen: boolean,
   // The locked contour that was clicked.
   pathId: string | null
 ): LockMenuItem[] => {
   const { t } = useTranslation()
   const lockedCount = useLockedPathIds(glyph).size
-  const hasSelection = useStore(
-    (state) => listSelectedPathIds(state).length > 0
-  )
-  if (!glyph) return []
+  const selectedNodeIds = useStore((state) => state.selectedNodeIds)
+  const selectedSegment = useStore((state) => state.selectedSegment)
+  if (!glyph || !isOpen) return []
+  const selected = listSelectedPathIds({ selectedNodeIds, selectedSegment })
   const { id } = glyph
   return [
     {
       id: 'editOnly',
       label: t('editor.locks.menuEditOnly'),
       shortcut: 'L',
-      isDisabled: !hasSelection,
+      isDisabled: !isPaperLoaded() || !planIsolation(glyph, selected),
       run: () => editOnlySelection(id),
     },
     {
       id: 'lock',
       label: t('editor.locks.menuLock'),
       shortcut: '⇧L',
-      isDisabled: !hasSelection,
+      isDisabled: selected.length === 0,
       run: () => lockSelection(id),
     },
     ...(pathId

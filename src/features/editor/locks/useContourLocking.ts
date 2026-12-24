@@ -3,7 +3,6 @@ import type { GlyphData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import {
   getLockedPathIds,
-  useContourLocks,
   useLockedPathIds,
 } from '@/features/editor/locks/contourLocks'
 import {
@@ -14,6 +13,7 @@ import type { SceneController } from '@/features/editor/tools'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { isContourLocked } from '@/lib/glyph/lockedContours'
 import { useStore } from '@/store'
+import { useContourLocks } from '@/store/contourLocks'
 
 // Undo, select all and other parts of the app can select what is locked.
 const deselectLocked = (glyphId: string) => {
