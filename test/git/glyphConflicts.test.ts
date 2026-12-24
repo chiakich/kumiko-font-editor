@@ -22,6 +22,7 @@ const {
   fontinfo,
   glif,
   inBoth,
+  lib,
   setup,
   summaryOfImport,
 } = await import('./multiMasterHarness')
@@ -439,3 +440,36 @@ describe.each([
     )
   }
 )
+
+describe('the production name of a glyph renamed here', () => {
+  it('comes back with the glyph that upstream moved', async () => {
+    const project = await setup('moved', {})
+    await rename('moved', project, 'D', 'L')
+    await pushUpstream(project, {
+      ...inBoth('glyphs/D.glif', () => null),
+      ...inBoth('glyphs/moved.glif', (master) => glif('D', 800 + master)),
+      ...listed({ ...REST, D: 'moved.glif' }),
+    })
+    await chooseAll(project, 'moved', 'takeRemote')
+    const { glyphs } = await expectSettled(project)
+    expect(glyphs.D!.production).toBe('D.prod')
+  })
+
+  it('does not go to a new glyph of the name it was sent under', async () => {
+    const project = await setup('name used again', {})
+    await rename('name used again', project, 'D', 'L')
+    await project.send()
+    await rename('name used again', project, 'L', 'M')
+    await pushUpstream(project, {
+      ...inBoth('glyphs/new.glif', (master) => glif('L', 800 + master)),
+      ...listed({ ...REST, D: 'D.glif', L: 'new.glif' }),
+      ...inBoth('lib.plist', () =>
+        lib(['A', 'B', 'C', 'D', 'L'], { D: 'D.prod' })
+      ),
+    })
+    await project.pull({})
+    const { glyphs } = await expectSettled(project)
+    expect(glyphs.L!.production).toBeNull()
+    expect(glyphs.M!.production).toBe('D.prod')
+  })
+})

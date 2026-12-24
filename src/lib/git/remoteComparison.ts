@@ -113,15 +113,16 @@ export const mergeLibBlobs = async (
     theirs: string | null | undefined
   },
   resolution: SyncConflictResolution = 'takeRemote',
-  // Their names come back too, whoever deleted them.
+  // Their names are what upstream says, whatever became of them here.
   glyphsBack: ReadonlySet<string> = new Set()
 ) => {
-  const [formerBase, ours, theirs] = await Promise.all([
+  const [formerBase, formerOurs, theirs] = await Promise.all([
     readPlistDict(worktree, orUndefined(oids.base)),
     readPlistDict(worktree, orUndefined(oids.ours)),
     readPlistDict(worktree, orUndefined(oids.theirs)),
   ])
   const base = withoutNames(formerBase, glyphsBack)
+  const ours = withoutNames(formerOurs, glyphsBack)
   return resolution === 'keepLocal'
     ? mergeUfoLib(base, theirs, ours)
     : mergeUfoLib(base, ours, theirs)
@@ -145,24 +146,56 @@ export const listGlyphsTakenBack = (
   entries: readonly EntitySyncEntry[],
   resolutions: Record<string, SyncConflictResolution>
 ) => {
-  const liveNames = new Set(
+  const liveNames = listLiveNames(entries)
+  return new Set(
+    entries.flatMap((entry) => {
+      const { path, status, followsPath, returningName } = entry
+      const name = returningName ?? nameGoneHere(entry)
+      const decidingPath = status === 'conflict' ? path : followsPath
+      const isTaken = decidingPath
+        ? resolutions[decidingPath] === 'takeRemote'
+        : returningName !== undefined
+      return name !== undefined && isTaken && !liveNames.has(name) ? [name] : []
+    })
+  )
+}
+
+const listLiveNames = (entries: readonly EntitySyncEntry[]) =>
+  new Set(
     entries.flatMap(({ entity, localOid, substitute }) =>
       entity.kind === 'glyph' && localOid !== null && !substitute
         ? [entity.name]
         : []
     )
   )
-  return new Set(
-    entries.flatMap((entry) => {
-      const name = nameGoneHere(entry)
-      return name !== undefined &&
-        entry.status === 'conflict' &&
-        resolutions[entry.path] === 'takeRemote' &&
-        !liveNames.has(name)
-        ? [name]
-        : []
-    })
-  )
+
+const markReturningGlyphs = (
+  entries: readonly EntitySyncEntry[],
+  formerTrees: readonly ListedTree[],
+  remoteTree: ListedTree
+) => {
+  let liveNames: Set<string> | undefined
+  let formerNames: Set<string> | undefined
+  for (const entry of entries) {
+    const name = remoteTree.nameByPath.get(entry.path)
+    if (
+      name === undefined ||
+      entry.entity.kind !== 'glyph' ||
+      entry.substitute ||
+      entry.renamedFrom ||
+      !['remoteAdded', 'remoteModified', 'conflict'].includes(entry.status) ||
+      (entry.localOid !== null && entry.entity.name === name)
+    ) {
+      continue
+    }
+    liveNames ??= listLiveNames(entries)
+    formerNames ??= new Set(
+      formerTrees.flatMap(({ nameByPath }) => [...nameByPath.values()])
+    )
+    if (!liveNames.has(name) && formerNames.has(name)) {
+      entry.returningName = name
+    }
+  }
 }
 
 // Only these files hold the comments of a glyph.
@@ -564,6 +597,7 @@ export const compareWithRemote = async (input: {
       }
     }
   }
+  markReturningGlyphs(entries, [baseTree, headTree], remoteTree)
 
   return {
     project,

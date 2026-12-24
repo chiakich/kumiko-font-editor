@@ -32,6 +32,8 @@ export interface EntitySyncEntry {
   upstreamName?: string
   // The name it had before both sides renamed it.
   formerName?: string
+  // A glyph that is gone here and that this file brings back from upstream.
+  returningName?: string
 }
 
 export interface EntitySyncInput {
