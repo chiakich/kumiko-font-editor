@@ -704,7 +704,10 @@ it('leads to a font or a picture where there is none to show', async () => {
   const picture = vi.spyOn(HTMLInputElement.prototype, 'click')
   press('底稿')
   expect(picture).toHaveBeenCalledOnce()
-  press('參考字')
-  expect(await screen.findByRole('dialog')).toBeInTheDocument()
   expect(button('參考字')).toHaveAttribute('aria-pressed', 'false')
+  // The font of the system until another one is chosen.
+  press('參考字')
+  expect(button('參考字')).toHaveAttribute('aria-pressed', 'true')
+  press('設定參考字體')
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
 })
