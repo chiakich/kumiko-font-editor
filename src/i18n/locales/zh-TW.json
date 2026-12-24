@@ -104,6 +104,19 @@
     }
   },
   "editor": {
+    "proof": {
+      "title": "試排",
+      "hint": "把正在畫的字和畫好的字排在一起，看看實際大小",
+      "replace": "換掉「{{character}}」",
+      "replaceHint": "點一下換別的字",
+      "shuffle": "換一批字",
+      "lightOnDark": "改成黑底白字",
+      "darkOnLight": "改成白底黑字",
+      "ownText": "試排的句子",
+      "ownTextPlaceholder": "自己的句子，會放進這個字",
+      "missing": "字型裡還沒有：{{characters}}",
+      "noNeighbours": "字型裡還沒有其他畫好的字，畫好後會出現在旁邊。"
+    },
     "pointerHint": "拖曳時按住 Shift 鎖定方向或等比縮放，按住 Ctrl 暫停吸附；Alt+Delete 刪除節點時不補形狀",
     "addAnchor": "新增錨點",
     "addThisPairToEditor": "Add this pair to editor",

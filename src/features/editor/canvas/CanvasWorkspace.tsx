@@ -21,6 +21,7 @@ import { stepHistory } from '@/features/common/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
+import { useLiveOutlineSource } from '@/features/editor/proof/liveOutline'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
 import { HiddenTextInput } from '@/features/editor/canvas/workspace/components/HiddenTextInput'
@@ -631,6 +632,7 @@ export function CanvasWorkspace() {
     sceneControllerRef,
   })
   useStrokeWorkspace(activeEditorGlyphId, activeToolId, sceneControllerRef)
+  useLiveOutlineSource(sceneControllerRef)
   useCanvasSceneModelSync({
     activeEditorGlyphId,
     activeToolId,
