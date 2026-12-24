@@ -102,7 +102,7 @@ const getAverage = (values: number[]) =>
     : null
 
 /** 確定性的偽隨機數（同一 seed 結果固定，proof 才能穩定重現） */
-const createSeededRandom = (seed: number) => {
+export const createSeededRandom = (seed: number) => {
   let state = seed >>> 0
   return () => {
     state = (state + 0x6d2b79f5) >>> 0

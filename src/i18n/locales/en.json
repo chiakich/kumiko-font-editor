@@ -106,6 +106,19 @@
     }
   },
   "editor": {
+    "proof": {
+      "title": "Proof",
+      "hint": "See the glyph next to finished ones at text sizes",
+      "replace": "Replace “{{character}}”",
+      "replaceHint": "Click for another character",
+      "shuffle": "Other characters",
+      "lightOnDark": "Show light on dark",
+      "darkOnLight": "Show dark on light",
+      "ownText": "Text for the proof",
+      "ownTextPlaceholder": "Your own text, with this glyph put in",
+      "missing": "Not in the font yet: {{characters}}",
+      "noNeighbours": "No other glyph is finished yet. They show up here once they are."
+    },
     "pointerHint": "While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
     "addAnchor": "Add anchor",
     "addThisPairToEditor": "Add this pair to editor",
