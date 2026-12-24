@@ -63,7 +63,11 @@ export function UnfinishedNotice({ glyphIds }: { glyphIds: string[] }) {
     const glyph = glyphIds.length === 1 ? state.glyphs[onlyId!] : undefined
     return Boolean(glyph?.isFinished && glyph.lacks?.length)
   })
+  // No master is chosen until someone does, and then the layer tells.
   const activeMasterId = useStore((state) => state.activeMasterId)
+  const activeLayerId = useStore(
+    (state) => state.fontData?.glyphs[onlyId ?? '']?.activeLayerId
+  )
   const setActiveMasterId = useStore((state) => state.setActiveMasterId)
 
   if (isSettled) {
@@ -88,9 +92,10 @@ export function UnfinishedNotice({ glyphIds }: { glyphIds: string[] }) {
     )
   }
   const lacks = unfinished.get(onlyId!)!
-  const elsewhere = lacks.every(({ masterId }) => masterId !== activeMasterId)
-    ? lacks[0]!.masterId
-    : null
+  const isHere = lacks.some(({ layerId, masterId }) =>
+    activeMasterId ? masterId === activeMasterId : layerId === activeLayerId
+  )
+  const elsewhere = isHere ? null : lacks[0]!.masterId
   return (
     <Notice isMarked text={describe(lacks)}>
       {elsewhere ? (

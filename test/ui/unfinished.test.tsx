@@ -110,6 +110,10 @@ it('says what is missing and asks no more once it is meant so', async () => {
   await click(screen.getByRole('button', { name: '切換過去' }))
   expect(store().activeMasterId).toBe('bold')
 
+  act(() => store().setActiveMasterId(null))
+  begin({ 湖: [lack('light', '胡'), lack('bold')] })
+  expect(screen.queryByRole('button', { name: '切換過去' })).toBeNull()
+
   await click(screen.getByRole('button', { name: '這樣就完成了' }))
   expect(useUnfinishedStore.getState().glyphs.湖!.isFinished).toBe(true)
   await click(screen.getByRole('button', { name: '還沒完成' }))
