@@ -1,3 +1,4 @@
+import { DOCK_WIDTH } from '@/features/editor/windows/dockSize'
 import {
   isDetailsFolded,
   useWindowStore,
@@ -32,11 +33,11 @@ export const PHONE_BAR_HEIGHT = 52
 export const PHONE_NAV_HEIGHT = 64
 export const SHEET_SHARE = 0.44
 const PHONE_TOOLBAR = 72
+const TOOLBAR_HALF = 212
 // In a narrow window it moves aside for the switches at its left.
 export const TOOLBAR_CENTER = {
   base: '50%',
-  lg: 'calc(100% - 399px)',
-  xl: '50%',
+  lg: `max(50%, calc(var(${DOCK_WIDTH}, 0px) + ${EDGE + 8 + TOOLBAR_HALF}px))`,
 }
 // For the bars with the options of a tool.
 export const ABOVE_TOOLBAR = { base: '134px', lg: '76px' }
@@ -72,28 +73,19 @@ export const useInsets = (size: Size) => {
   return getInsets(size)
 }
 
-// Keeps the place of the parts free where the character is no smaller for it,
-// so that it is at the same place whether they come up or not.
-export const getFitInsets = (size: Size, content: Size): Insets => {
-  const insets = getInsets(size)
-  if (!isWideWindow()) return insets
-  const zoom = (size.height - insets.top - insets.bottom) / content.height
-  return size.width - insets.right - SIDE >= content.width * zoom
-    ? { ...insets, left: SIDE }
-    : insets
-}
-
 // Where a character is drawn when it is opened, on the page.
 export const getFreeBox = () => {
   const size = { width: window.innerWidth, height: window.innerHeight }
-  const { top, right, bottom, left } = getFitInsets(size, {
-    width: 1.1,
-    height: 1,
-  })
+  const { top, right, bottom, left } = getInsets(size)
   return {
     top,
     left,
     width: size.width - left - right,
     height: size.height - top - bottom,
   }
+}
+
+export const useFreeBox = () => {
+  useInsets({ width: window.innerWidth, height: window.innerHeight })
+  return getFreeBox()
 }

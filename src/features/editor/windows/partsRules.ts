@@ -54,6 +54,15 @@ export const followParts = (
     : before
 }
 
+// By itself for a character that was just opened, not later or by hand.
+export const movesFreeArea = (before: PartsWindow, after: PartsWindow) => {
+  if (before.isOpen === after.isOpen) return false
+  if (after.isOpen) return !after.isByHand && !before.isDone
+  return (
+    after.isSettled && (!before.isSettled || after.glyphId !== before.glyphId)
+  )
+}
+
 // When the editor is left, so that the same character counts as opened anew.
 export const leaveParts = (before: PartsWindow): PartsWindow => ({
   ...before,

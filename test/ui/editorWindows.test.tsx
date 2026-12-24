@@ -299,18 +299,30 @@ it('never moves the canvas for a window', async () => {
   ).toMatchObject({ roomy: true })
 })
 
+const centre = () => {
+  const { zoom, pan } = store().viewport
+  return width / 2 + pan.x + 500 * zoom
+}
+
 it('fits a character into what the windows leave free', async () => {
   await show('沐')
-  const { zoom, pan } = store().viewport
-  const left = width / 2 + pan.x
-  expect(left).toBeGreaterThan(16 + 288)
-  expect(left + 1000 * zoom).toBeLessThan(width - 288 - 16)
+  const { zoom } = store().viewport
+  expect(centre()).toBeCloseTo((width - 304) / 2)
   // Then the view is the user's, until the next character.
   act(() => store().setSelectedNodeIds(POINTS))
   press('放大')
   expect(store().viewport.zoom).toBeGreaterThan(zoom)
   await open('枯')
   expect(store().viewport.zoom).toBeCloseTo(zoom)
+  expect(centre()).toBeCloseTo((width - 304) / 2)
+
+  // The parts come up for one and go again for the next.
+  await open('沽')
+  expect(parts()).toBeInTheDocument()
+  expect(centre()).toBeCloseTo(width / 2)
+  await open('沐')
+  expect(parts()).toBeNull()
+  expect(centre()).toBeCloseTo((width - 304) / 2)
 })
 
 it('starts with the right window folded where both do not fit', async () => {

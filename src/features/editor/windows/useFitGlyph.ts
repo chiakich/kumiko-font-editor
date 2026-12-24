@@ -2,7 +2,8 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { FontData } from '@/domain'
 import { consumePendingEditorViewportRect } from '@/features/common/viewTransition/pendingEditorViewport'
 import { getCellBox } from '@/features/editor/vertical/column'
-import { getFitInsets } from '@/features/editor/windows/freeArea'
+import { getInsets } from '@/features/editor/windows/freeArea'
+import { movesFreeArea } from '@/features/editor/windows/partsRules'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { getPreviewFrame } from '@/lib/glyph/glyphPreviewData'
@@ -75,10 +76,10 @@ export const useFitGlyph = ({
         : getGlyphFrame(positionedGlyph, fontData?.unitsPerEm)
     controller.fitRect(
       frame,
-      getFitInsets(
-        { width: controller.canvasWidth, height: controller.canvasHeight },
-        { width: frame.xMax - frame.xMin, height: frame.yMax - frame.yMin }
-      )
+      getInsets({
+        width: controller.canvasWidth,
+        height: controller.canvasHeight,
+      })
     )
     fittedView.current = controller.viewport
   })
@@ -96,17 +97,14 @@ export const useFitGlyph = ({
     fit(consumePendingEditorViewportRect())
   }, [canvasSize, fit, glyphId, openings, positionedGlyph])
 
-  // The parts can come up a moment after their character.
+  // The parts can come up or go a moment after their character is opened.
   useEffect(
     () =>
       useWindowStore.subscribe(({ parts }, { parts: before }) => {
         const view = canvasControllerRef.current?.viewport
         const fitted = fittedView.current
         if (
-          parts.isOpen &&
-          !parts.isByHand &&
-          !before.isOpen &&
-          !before.isDone &&
+          movesFreeArea(before, parts) &&
           view &&
           fitted &&
           view.zoom === fitted.zoom &&

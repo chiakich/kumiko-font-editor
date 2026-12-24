@@ -4,6 +4,7 @@ import {
   closeParts,
   followParts,
   leaveParts,
+  movesFreeArea,
   openParts,
   type PartsNeed,
   type PartsWindow,
@@ -99,5 +100,20 @@ describe('the window of the parts', () => {
     expect(leaveParts(openParts(left)).isOpen).toBe(true)
     const closed = leaveParts(closeParts(follow([['a', 'missing']])))
     expect(followParts(closed, 'a', 'missing').isOpen).toBe(false)
+  })
+
+  it('moves the character only when that was just opened', () => {
+    const complete = follow([['a', 'complete']])
+    const missing = follow([['a', 'missing']])
+    expect(movesFreeArea(CLOSED_PARTS, missing)).toBe(true)
+    expect(movesFreeArea(missing, followParts(missing, 'b', 'complete'))).toBe(
+      true
+    )
+    // By hand, with the last part, and when that is undone.
+    const done = followParts(missing, 'a', 'complete')
+    expect(movesFreeArea(complete, openParts(complete))).toBe(false)
+    expect(movesFreeArea(missing, closeParts(missing))).toBe(false)
+    expect(movesFreeArea(missing, done)).toBe(false)
+    expect(movesFreeArea(done, followParts(done, 'a', 'missing'))).toBe(false)
   })
 })
