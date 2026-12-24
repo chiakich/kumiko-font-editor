@@ -5,7 +5,15 @@ import {
   normalizeRawFeatureSnippets,
   splitRawFeatureTextIntoSnippets,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
-import { setRawFeatureTextSource } from '@/lib/openTypeFeatures/featureSourceSections'
+import { appendRawFeatureText } from '@/lib/openTypeFeatures/appendRawFeatureText'
+import { classifyRawFeatureTextSource } from '@/lib/openTypeFeatures/classifyRawFeatureText'
+import {
+  setRawFeatureSnippetsSource,
+  setRawFeatureTextSource,
+} from '@/lib/openTypeFeatures/featureSourceSections'
+import { generateFea } from '@/lib/openTypeFeatures/generateFea'
+import { selectUfoFeatureText } from '@/lib/openTypeFeatures/ufoFeatureText'
+import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
 
 const SAMPLE = [
@@ -119,5 +127,65 @@ describe('raw feature snippets', () => {
     expect(getRawFeatureText(migrated)).toContain('feature liga {')
 
     expect(normalizeRawFeatureSnippets(migrated)).toBe(migrated)
+  })
+})
+
+describe('projects with features cut out of comments', () => {
+  const LIVE = 'feature ss01 { sub a by a.ss01; } ss01;'
+  const saveAsBefore = (text: string) =>
+    classifyRawFeatureTextSource(
+      setRawFeatureSnippetsSource(
+        createEmptyOpenTypeFeaturesState(),
+        splitRawFeatureTextIntoSnippets(text, text),
+        { origin: 'ufo-import', verbatimText: text }
+      )
+    )
+
+  it.each([
+    ['on one line', `# feature vert { sub b by b.vert; } vert;\n${LIVE}\n`],
+    [
+      'on several lines',
+      `#feature vert {\n#  sub b by b.vert;\n#} vert;\n${LIVE}\n`,
+    ],
+    [
+      'beside rules that are only kept as text',
+      `# feature vert { sub b by b.vert; } vert;\n${LIVE}\nfeature zero { unknown; } zero;\n`,
+    ],
+    ['alone', '# feature vert { sub b by b.vert; } vert;\n'],
+  ])('drops them when they are %s', (_name, text) => {
+    const saved = saveAsBefore(text)
+    expect(generateFea(saved).text).toMatch(/^\s*feature vert/m)
+
+    const loaded = upgradeRawFeatureRules(saved)
+    expect(generateFea(loaded).text).not.toMatch(/^\s*feature vert/m)
+    expect(loaded.features.map(({ tag }) => tag)).not.toContain('vert')
+    expect(selectUfoFeatureText({ glyphs: {}, openTypeFeatures: loaded })).toBe(
+      text
+    )
+    expect(upgradeRawFeatureRules(loaded)).toBe(loaded)
+  })
+
+  it('leaves them where the rules were edited since', () => {
+    const saved = saveAsBefore(
+      `# feature vert { sub b by b.vert; } vert;\n${LIVE}`
+    )
+    const edited = {
+      ...saved,
+      features: saved.features.map((feature) => ({
+        ...feature,
+        isActive: feature.tag === 'vert',
+      })),
+    }
+    expect(upgradeRawFeatureRules(edited)).toBe(edited)
+  })
+
+  it('does not bring back a class in a comment of an added file', () => {
+    const added = appendRawFeatureText(
+      setRawFeatureTextSource(createEmptyOpenTypeFeaturesState(), LIVE),
+      '# @Old = [a b];\n@New = [a b];\nfeature ss02 { unknown @New; } ss02;'
+    )
+    const text = generateFea(added).text
+    expect(text).toContain('@New = [a b];')
+    expect(text).not.toMatch(/^\s*@Old/m)
   })
 })

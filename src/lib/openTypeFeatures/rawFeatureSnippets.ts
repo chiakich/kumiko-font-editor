@@ -18,7 +18,8 @@ const blankCommentsAndStrings = (text: string) =>
  * the snippets back reproduces the source (modulo surrounding whitespace).
  */
 export const splitRawFeatureTextIntoSnippets = (
-  text: string
+  text: string,
+  searchedText = blankCommentsAndStrings(text)
 ): RawFeatureSnippet[] => {
   const snippets: RawFeatureSnippet[] = []
   const usedIds = new Set<string>()
@@ -47,9 +48,7 @@ export const splitRawFeatureTextIntoSnippets = (
   }
 
   let cursor = 0
-  for (const match of blankCommentsAndStrings(text).matchAll(
-    FEATURE_BLOCK_PATTERN
-  )) {
+  for (const match of searchedText.matchAll(FEATURE_BLOCK_PATTERN)) {
     const start = match.index ?? 0
     const end = start + match[0].length
     pushPrefix(text.slice(cursor, start))

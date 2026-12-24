@@ -3,10 +3,15 @@ import {
   RAW_CLASSIFIER_VERSION,
 } from '@/lib/openTypeFeatures/classifyRawFeatureText'
 import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures/defaults'
-import { RAW_FEATURE_TEXT_SOURCE_ID } from '@/lib/openTypeFeatures/featureSourceSections'
+import {
+  RAW_FEATURE_TEXT_SOURCE_ID,
+  readRawFeatureVerbatimText,
+} from '@/lib/openTypeFeatures/featureSourceSections'
+import { generateFea } from '@/lib/openTypeFeatures/generateFea'
 import {
   isRawFeatureTextClassified,
   normalizeRawFeatureSnippets,
+  splitRawFeatureTextIntoSnippets,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
 import type {
   LookupRecord,
@@ -190,6 +195,28 @@ const upgrade = (state: OpenTypeFeaturesState): OpenTypeFeaturesState => {
   }
 }
 
+// Features in comments used to be cut out as live ones. What was edited since is
+// left alone, as nobody knows whether they are wanted by now.
+const dropCommentedFeatures = (
+  state: OpenTypeFeaturesState
+): OpenTypeFeaturesState => {
+  const text = readRawFeatureVerbatimText(state)
+  if (!text || !/[#"]/.test(text)) return state
+  const cut = splitRawFeatureTextIntoSnippets(text)
+  const oldCut = splitRawFeatureTextIntoSnippets(text, text)
+  if (isSame(cut, oldCut)) return state
+  const asBefore = classifyRawFeatureTextSource({
+    ...createEmptyOpenTypeFeaturesState(),
+    rawFeatureSnippets: oldCut,
+    sourceSections: state.sourceSections
+      .filter(({ id }) => id === RAW_FEATURE_TEXT_SOURCE_ID)
+      .map((section) => ({ ...section, recordRefs: [] })),
+  })
+  return generateFea(asBefore).text === generateFea(state).text
+    ? classifyRawFeatureTextSource({ ...state, rawFeatureSnippets: cut })
+    : state
+}
+
 const upgraded = new WeakMap<OpenTypeFeaturesState, OpenTypeFeaturesState>()
 
 // Projects saved before the classifier read whole feature blocks lack rules
@@ -199,7 +226,9 @@ export const upgradeRawFeatureRules = (
 ): OpenTypeFeaturesState => {
   const known = upgraded.get(state)
   if (known) return known
-  const next = upgrade(normalizeRawFeatureSnippets(state))
+  const next = dropCommentedFeatures(
+    upgrade(normalizeRawFeatureSnippets(state))
+  )
   upgraded.set(state, next)
   return next
 }
