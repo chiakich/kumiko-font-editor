@@ -7,6 +7,10 @@ import type {
 const FEATURE_BLOCK_PATTERN =
   /\bfeature\s+([A-Za-z0-9]{4})\s*\{[\s\S]*?\}\s*\1\s*;/g
 
+// Same length, so that what is found there can be cut from the text itself.
+const blankCommentsAndStrings = (text: string) =>
+  text.replace(/"[^"]*"|#.*/g, (match) => ' '.repeat(match.length))
+
 /**
  * Splits a raw FEA blob into per-feature / per-prefix snippets. Every
  * top-level `feature xxxx { ... } xxxx;` block becomes a 'feature' snippet;
@@ -43,17 +47,20 @@ export const splitRawFeatureTextIntoSnippets = (
   }
 
   let cursor = 0
-  for (const match of text.matchAll(FEATURE_BLOCK_PATTERN)) {
+  for (const match of blankCommentsAndStrings(text).matchAll(
+    FEATURE_BLOCK_PATTERN
+  )) {
     const start = match.index ?? 0
+    const end = start + match[0].length
     pushPrefix(text.slice(cursor, start))
     const tag = match[1]
     snippets.push({
       id: makeUniqueId(`snippet_feature_${toStableIdPart(tag)}`),
       kind: 'feature',
       tag,
-      text: match[0].trim(),
+      text: text.slice(start, end),
     })
-    cursor = start + match[0].length
+    cursor = end
   }
   pushPrefix(text.slice(cursor))
 

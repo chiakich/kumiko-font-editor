@@ -50,6 +50,30 @@ describe('raw feature snippets', () => {
     ])
   })
 
+  it('leaves features in comments and strings alone', () => {
+    const text = [
+      '# feature vert { sub one by one.vert; } vert;',
+      '#feature hwid {',
+      '#  sub one by one.hwid;',
+      '#} hwid;',
+      'feature ss01 {',
+      '  featureNames { name "feature liga { } liga; # 1"; };',
+      '  # } ss01;',
+      '  sub a by a.ss01;',
+      '} ss01; # feature ss02 { sub a by a.ss02; } ss02;',
+    ].join('\n')
+    const snippets = splitRawFeatureTextIntoSnippets(text)
+
+    expect(snippets.map((snippet) => [snippet.kind, snippet.tag])).toEqual([
+      ['prefix', undefined],
+      ['feature', 'ss01'],
+      ['prefix', undefined],
+    ])
+    expect(snippets.map((snippet) => snippet.text).join(' ')).toBe(
+      text.replace('hwid;\nfeature', 'hwid; feature')
+    )
+  })
+
   it('joins snippets back to equivalent source text', () => {
     const snippets = splitRawFeatureTextIntoSnippets(SAMPLE)
     const joined = joinRawFeatureSnippets(snippets)
