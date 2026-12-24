@@ -123,7 +123,8 @@ registerVisualizationLayerDefinition({
       (model.activeToolIdentifier !== 'text' && !positionedGlyph.isEditing) ||
       !positionedGlyph.isEmpty ||
       !positionedGlyph.displayCharacter ||
-      (positionedGlyph.isEditing && (model.referencePath || model.tracingImage))
+      (positionedGlyph.isEditing &&
+        (model.referencePath || model.tracingImage || model.comparedGlyph))
     ) {
       return
     }

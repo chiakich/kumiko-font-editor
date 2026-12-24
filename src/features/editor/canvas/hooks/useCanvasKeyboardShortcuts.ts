@@ -4,6 +4,7 @@ import {
   isControlInput,
   shouldIgnoreGlobalShortcut,
 } from '@/features/common/keyboardShortcutTargets'
+import { stepComparison } from '@/features/editor/compare/compareStore'
 import { getNextPenTool } from '@/features/editor/strokes/penMode'
 import { handleStrokeKey } from '@/features/editor/strokes/strokeKeys'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
@@ -388,6 +389,9 @@ export function useCanvasKeyboardShortcuts({
         selectToolByKey(event, 'hand')
       } else if (event.key === 't' || event.key === 'T') {
         selectToolByKey(event, 'text')
+      } else if (event.key === 'c' || event.key === 'C') {
+        event.preventDefault()
+        stepComparison(event.shiftKey ? -1 : 1)
       } else if (selectedNodeIds.length > 0 && event.key in NUDGES) {
         event.preventDefault()
         event.stopPropagation()
