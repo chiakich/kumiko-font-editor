@@ -32,6 +32,7 @@ export type { ProjectRoundTripFormat, ProjectSourceFormat }
 export type { OpenTypeFeaturesState }
 export type { OverviewCustomFilter }
 export type { PersistenceStatus }
+import type { CellBearings } from '@/sceneView/cellBearings'
 import type { RenamedAxes } from '@/font/renameAxes'
 import type {
   GlyphGuideline,
@@ -51,6 +52,12 @@ import type {
   GuidelineRef,
   GuidelineScope,
 } from '@/domain/guidelines'
+
+// What an edit will make of the metrics.
+export interface PreviewMetrics extends GlyphMetrics {
+  // Only in a column.
+  vertical?: CellBearings
+}
 
 export interface SelectedNodeRef {
   pathId: string
@@ -213,7 +220,10 @@ export interface GlobalState {
   // Glyphs currently needed by editor-side reference previews. Their geometry
   // should survive undo snapshots so previews do not immediately reload it.
   editorReferenceGlyphIds: string[]
-  previewGlyphMetrics: { glyphId: string; metrics: GlyphMetrics } | null
+  previewGlyphMetrics: {
+    glyphId: string
+    metrics: PreviewMetrics
+  } | null
   // Ghost outline previewed in the editor before inserting a component copy.
   componentGhostPaths: PathData[] | null
   // Outlines a part replacement would add and remove, shown before it applies.
@@ -479,6 +489,10 @@ export interface GlobalState {
     type: OnCurveNodeType
   ) => void
   updateGlyphMetrics: (glyphId: string, metrics: Partial<GlyphMetrics>) => void
+  updateGlyphVerticalMetrics: (
+    glyphId: string,
+    metrics: { height?: number; origin?: number }
+  ) => void
   createPath: (glyphId: string, path: PathData) => void
   // Tells the id of the new path, which is selected as well.
   addStroke: (glyphId: string, stroke: Stroke) => string | null
@@ -564,6 +578,7 @@ export interface GlobalState {
   ) => string[]
   reversePaths: (glyphId: string, pathIds: string[]) => void
   setStartPoint: (glyphId: string, pathId: string, nodeId: string) => void
+  fixOutlineFault: (glyphId: string, faultId: string) => boolean
   deleteSelectedNodes: (
     glyphId: string,
     selectedNodeIds: string[],
@@ -647,7 +662,7 @@ export interface GlobalState {
     // copies its base master's pairs); defaults to an empty set.
     kerning?: MasterKerningSeed
   }) => void
-  setPreviewGlyphMetrics: (glyphId: string, metrics: GlyphMetrics) => void
+  setPreviewGlyphMetrics: (glyphId: string, metrics: PreviewMetrics) => void
   setComponentGhostPaths: (paths: PathData[] | null) => void
   setOutlinePreview: (preview: OutlinePreview | null) => void
   setPartReplacementPreview: (

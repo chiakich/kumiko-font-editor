@@ -17,6 +17,14 @@ function isHandTool(model: SceneModel) {
   return model.activeToolIdentifier === 'hand'
 }
 
+const listCellEdges = ({ vertical }: PositionedGlyph): RulerGuideLine[] =>
+  vertical
+    ? [
+        { axis: 'y', value: vertical.top },
+        { axis: 'y', value: vertical.top - vertical.height },
+      ]
+    : []
+
 function screenLength(canvasController: CanvasController, value: number) {
   return value / canvasController.magnification
 }
@@ -65,6 +73,7 @@ registerVisualizationLayerDefinition({
     const guideLines: RulerGuideLine[] = [
       { axis: 'x', value: 0 },
       { axis: 'x', value: glyph.xAdvance },
+      ...listCellEdges(positionedGlyph),
     ]
 
     const { intersections, measurePoints } = computeRuler(

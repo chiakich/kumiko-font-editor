@@ -12,7 +12,7 @@ import {
   Portal,
 } from '@chakra-ui/react'
 import { DialogCloseButton } from '@/components/ui/dialog-close-button'
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { FrameSelect, GraphUp, List, MessageText } from 'iconoir-react'
 import {
@@ -20,7 +20,15 @@ import {
   SlidingTabsContentGroup,
   SlidingTabsRoot,
 } from '@/features/common/SlidingTabList'
+import { getGlyphLayer } from '@/domain/glyphLayer'
+import { useFaultHabits } from '@/features/common/qualityCheck/hooks/useFaultHabits'
+import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
+import {
+  listDismissedGlyphIds,
+  useQualityDismissals,
+} from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { useStore } from '@/store'
+import { masterIdOf } from '@/store/shownLayer'
 import { LintPanel } from '@/features/common/qualityCheck/components/LintPanel'
 import { MixedProofPanel } from '@/features/common/qualityCheck/components/MixedProofPanel'
 import { GrayProofPanel } from '@/features/common/qualityCheck/components/GrayProofPanel'
@@ -64,6 +72,7 @@ const scopeLabelKeys: Record<QualityScope, string> = {
 const EMPTY_QUALITY_REPORT: QualityReport = {
   glyphs: [],
   issues: [],
+  habitKinds: [],
   summary: {
     glyphCount: 0,
     blockingCount: 0,
@@ -158,6 +167,10 @@ function QualityCheckDialog({
   const localDeletedGlyphIds = useStore((state) => state.localDeletedGlyphIds)
   const addGlyphToEditor = useStore((state) => state.addGlyphToEditor)
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
+  const setActiveMasterId = useStore((state) => state.setActiveMasterId)
+  const dismissals = useQualityDismissals()
+  const faultHabits = useFaultHabits(isOpen)
+  const { isCounting, quietKinds } = faultHabits
   const isWholeFontScope = scope === 'font'
   const scopeLabel = t(scopeLabelKeys[scope])
   const qualityTabLabels = [
@@ -177,6 +190,7 @@ function QualityCheckDialog({
   const [qualityReport, setQualityReport] =
     useState<QualityReport>(EMPTY_QUALITY_REPORT)
   const [isReportPending, setIsReportPending] = useState(false)
+  const reported = useRef<{ fontData: typeof fontData; scope: string }>(null)
 
   useEffect(() => {
     if (!isOpen) {
@@ -197,13 +211,20 @@ function QualityCheckDialog({
 
     const stateTimeoutId = window.setTimeout(() => {
       if (!isOpen) {
+        reported.current = null
         setQualityReport(EMPTY_QUALITY_REPORT)
         setIsReportPending(false)
         return
       }
 
-      setIsReportPending(true)
-      setQualityReport(EMPTY_QUALITY_REPORT)
+      // The list stays in place when only a choice about it has changed.
+      if (
+        reported.current?.fontData !== fontData ||
+        reported.current.scope !== scope
+      ) {
+        setIsReportPending(true)
+        setQualityReport(EMPTY_QUALITY_REPORT)
+      }
       reportTimeoutId = window.setTimeout(() => {
         setQualityReport(
           buildQualityReport({
@@ -213,8 +234,11 @@ function QualityCheckDialog({
             selectedGlyphIds,
             dirtyGlyphIds: localDirtyGlyphIds,
             deletedGlyphIds: localDeletedGlyphIds,
+            dismissals,
+            quietKinds,
           })
         )
+        reported.current = { fontData, scope }
         setIsReportPending(false)
       }, 0)
     }, 0)
@@ -226,16 +250,23 @@ function QualityCheckDialog({
       }
     }
   }, [
+    dismissals,
     fontData,
     isOpen,
     localDeletedGlyphIds,
     localDirtyGlyphIds,
+    quietKinds,
     scope,
     selectedGlyphId,
     selectedGlyphIds,
   ])
 
-  const { glyphs, issues, summary } = qualityReport
+  const { glyphs, habitKinds, issues, summary } = qualityReport
+  const isInDoubt = isCounting && habitKinds.length > 0
+  const outlineDismissedIds = listDismissedGlyphIds(
+    dismissals,
+    'outline'
+  ).filter((glyphId) => glyphs.some(({ id }) => id === glyphId))
   const displayValue = (value: number | string) =>
     isReportPending ? '...' : value
   const displayGlyphCount = isReportPending
@@ -245,8 +276,15 @@ function QualityCheckDialog({
     addGlyphToEditor(glyphId)
     setWorkspaceView('editor')
   }
-  const handleLocateIssue = (issue: QualityIssue) => {
-    handleLocateGlyph(issue.glyphId)
+  const handleLocateIssue = ({ faultId, glyphId }: QualityIssue) => {
+    // The master that was checked, which can be another one than is shown.
+    const { sources, glyphs: all } = fontData ?? {}
+    const layer = getGlyphLayer(all?.[glyphId], null)
+    const masterId = layer && masterIdOf(layer)
+    if (masterId && sources?.[masterId]) setActiveMasterId(masterId)
+    handleLocateGlyph(glyphId)
+    if (faultId) openMark({ glyphId, faultId, from: 'list' })
+    onClose()
   }
 
   return (
@@ -320,7 +358,9 @@ function QualityCheckDialog({
                   />
                   <SummaryTile
                     label={t('qualityCheck.summary.warning')}
-                    value={displayValue(summary.warningCount)}
+                    value={
+                      isInDoubt ? '...' : displayValue(summary.warningCount)
+                    }
                     tone="orange"
                   />
                   <SummaryTile
@@ -356,6 +396,14 @@ function QualityCheckDialog({
                       ) : (
                         <LintPanel
                           issues={issues}
+                          faultHabits={{
+                            ...faultHabits,
+                            isCounting: isInDoubt,
+                            habits: faultHabits.habits.filter(({ kind }) =>
+                              habitKinds.includes(kind)
+                            ),
+                          }}
+                          dismissedGlyphIds={outlineDismissedIds}
                           glyphCount={glyphs.length}
                           onLocateIssue={handleLocateIssue}
                         />

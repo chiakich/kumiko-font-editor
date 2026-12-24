@@ -2,6 +2,7 @@
 
 import { Bezier } from 'bezier-js'
 import type { GuidelineRef } from '@/domain'
+import type { PreviewMetrics } from '@/store/types'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { PathHitInfo, Point, SceneModel } from '@/sceneView/SceneView'
 import {
@@ -62,10 +63,7 @@ export interface SceneControllerOptions {
     nodeId: string,
     type: 'corner' | 'smooth'
   ) => void
-  onPreviewGlyphMetrics?: (
-    glyphId: string,
-    metrics: { lsb: number; rsb: number; width: number }
-  ) => void
+  onPreviewGlyphMetrics?: (glyphId: string, metrics: PreviewMetrics) => void
   onClearPreviewGlyphMetrics?: (glyphId?: string) => void
   onSelectGuideline?: (guide: GuidelineRef | null) => void
   onMoveGuideline?: (
