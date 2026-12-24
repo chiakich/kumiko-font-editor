@@ -10,7 +10,6 @@ import {
 } from 'iconoir-react'
 import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import { ProjectBar } from '@/features/common/projectControl/ProjectBar'
 import { useReturnToOverview } from '@/features/editor/leftPanel/hooks/useReturnToOverview'
 import { useCanvasCommands } from '@/features/editor/windows/canvasCommands'
@@ -58,11 +57,7 @@ function BarButton({
   )
 }
 
-export function PhoneBar({
-  panel,
-}: {
-  panel: ReturnType<typeof useRightPanelModel>
-}) {
+export function PhoneBar() {
   const { t } = useTranslation()
   const { undo, redo, canStepHistory } = useCanvasCommands()
   const canUndo = useTemporalStore((state) => state.pastStates.length > 0)
@@ -106,7 +101,7 @@ export function PhoneBar({
           isDisabled={!canRedo || !canStepHistory}
           onClick={redo}
         />
-        <ProjectBar panel={panel} isCompact />
+        <ProjectBar isCompact />
       </HStack>
     </Flex>
   )

@@ -31,7 +31,6 @@ import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
 import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
 import { useFontExport } from '@/features/common/fontExport/useFontExport'
 import { GitHubCommitModal } from '@/features/common/glyphInspector/components/GitHubCommitModal'
-import type { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import { AppSettingsModal } from '@/features/common/projectControl/AppSettingsModal'
 import { saveFontSettings } from '@/features/common/projectControl/fontSettings/utils/saveFontSettings'
 import { FontSettingsModal } from '@/features/common/projectControl/FontSettingsModal'
@@ -40,6 +39,7 @@ import { getActiveVersion } from '@/features/common/projectControl/projectVersio
 import { SaveStatus } from '@/features/common/projectControl/SaveStatus'
 import { getSendState } from '@/features/common/projectControl/sendState'
 import { FontQualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
+import { useProjectBarModel } from '@/features/common/projectControl/useProjectBarModel'
 import { useStore } from '@/store'
 
 const SEND_COLORS = {
@@ -94,10 +94,8 @@ function MenuRow({
 }
 
 export function ProjectBar({
-  panel,
   isCompact = false,
 }: {
-  panel: ReturnType<typeof useRightPanelModel>
   // A phone has room for the menu only, which then holds all of it.
   isCompact?: boolean
 }) {
@@ -119,7 +117,13 @@ export function ProjectBar({
   const isAssistantConnected = useAssistantStore(
     ({ status }) => status === 'on'
   )
-  const { gitHubCommitFlow, hasGitHubSource } = panel
+  const {
+    fontData,
+    projectTitle,
+    gitHubCommitFlow,
+    commitQualityReport,
+    hasGitHubSource,
+  } = useProjectBarModel()
   const { versionMenuProps } = gitHubCommitFlow
   const send = getSendState({
     ...gitHubCommitFlow,
@@ -334,16 +338,16 @@ export function ProjectBar({
       />
       {fontSettingsModal.open ? (
         <FontSettingsModal
-          fontData={panel.fontData}
+          fontData={fontData}
           isOpen={fontSettingsModal.open}
-          projectTitle={panel.projectTitle}
+          projectTitle={projectTitle}
           onClose={fontSettingsModal.onClose}
           onSave={saveFontSettings}
         />
       ) : null}
       <GitHubCommitModal
         {...gitHubCommitFlow.modalProps}
-        qualitySummary={panel.commitQualityReport.summary}
+        qualitySummary={commitQualityReport.summary}
         onOpenQualityCheck={() => openQuality('changed')}
       />
       <FontQualityCheckModal

@@ -56,12 +56,16 @@ vi.mock('@/lib/components/componentSearchWorkerClient', () => ({
   },
 }))
 
-import type { GlyphData, PathData } from '@/domain'
+import type { FontData, GlyphData, PathData } from '@/domain'
 import { EditorLayout } from '@/features/editor/EditorLayout'
 import {
   announceOpening,
+  followPartsNeed,
+  leaveEditor,
   useWindowStore,
 } from '@/features/editor/windows/windowStore'
+import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -144,7 +148,7 @@ const open = async (character: string) => {
     await new Promise((resolve) => setTimeout(resolve, 40))
   })
 }
-const show = async (character: string) => {
+const show = async (character: string, font: Partial<FontData> = {}) => {
   store().loadProjectState('p', 'P', {
     unitsPerEm: 1000,
     glyphOrder: ['沽', '沐', '枯', 'A'],
@@ -153,7 +157,9 @@ const show = async (character: string) => {
       沐: glyph('沐', rect('l', 70, 340), rect('r', 350, 930)),
       枯: glyph('枯', rect('l', 70, 340), rect('r', 350, 930)),
       A: glyph('A', rect('a', 100, 600)),
+      ...font.glyphs,
     },
+    ...(font.sources ? { sources: font.sources } : {}),
   })
   store().setEditorTextState(character, [character], 1, 0)
   const view = renderWithProviders(
@@ -196,8 +202,18 @@ const pressFolded = (name: string) =>
   )
 const shownTab = () =>
   document.querySelector('[role=tab][aria-selected=true]')!.textContent
-const pathsOf = (id: string) => store().fontData!.glyphs[id]!.layers!.m!.paths
+const layerOf = (id: string) => store().fontData!.glyphs[id]!.layers!.m!
+const pathsOf = (id: string) => layerOf(id).paths
 const POINTS = ['l:l0', 'l:l1', 'l:l2']
+const wait = (ms: number) =>
+  act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+// happy-dom has no layout, and only what is seen can take the focus.
+Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.closest('[hidden]') ? null : this.parentElement
+  },
+})
 
 beforeEach(() => {
   width = 1440
@@ -268,15 +284,92 @@ it('follows the selection, but not against a tab chosen by hand', async () => {
   act(() => store().setSelectedNodeIds(POINTS))
   expect(shownTab()).toBe('這個字')
   act(() => store().setSelectedNodeIds([]))
+  await wait(320)
   act(() => store().setSelectedNodeIds(POINTS))
   expect(shownTab()).toBe('選取')
 
   // A press on the canvas clears the selection before it makes another.
   fireEvent.pointerDown(document.body)
   act(() => store().setSelectedNodeIds([]))
+  await wait(320)
   expect(shownTab()).toBe('選取')
   await act(async () => void fireEvent.pointerUp(document.body))
+  // As between the two clicks on another contour.
+  await wait(150)
+  act(() => store().setSelectedNodeIds(POINTS))
+  await wait(320)
+  expect(shownTab()).toBe('選取')
+  act(() => store().setSelectedNodeIds([]))
+  await wait(320)
   expect(shownTab()).toBe('這個字')
+})
+
+it('shows in a tab what was selected while the other one was open', async () => {
+  await show('沐')
+  act(() => store().setSelectedNodeIds(POINTS.slice(0, 1)))
+  await wait(50)
+  expect(button('折線')).toBeInTheDocument()
+  // Both ends of a line are selected with a click on it.
+  act(() => store().setSelectedNodeIds(POINTS.slice(0, 2)))
+  press('改成曲線')
+  expect(pathsOf('沐')[0]!.nodes).toHaveLength(6)
+})
+
+it('forgets the selected nodes that an undo takes away', async () => {
+  await show('沐')
+  act(() => {
+    store().replacePaths('沐', [], [rect('new', 400, 500)])
+    store().setSelectedNodeIds(['new:new0', 'new:new1', 'l:l0'])
+  })
+  fireEvent.keyDown(window, { key: 'z', metaKey: true })
+  expect(pathsOf('沐')).toHaveLength(2)
+  expect(store().selectedNodeIds).toEqual(['l:l0'])
+})
+
+it('deletes one point of a centre line with the button, as with the key', async () => {
+  await show('A')
+  const [start, bend, end] = [
+    { kind: 'oncurve' as const, x: 100, y: 300 },
+    { kind: 'oncurve' as const, x: 500, y: 300 },
+    { kind: 'oncurve' as const, x: 500, y: 0 },
+  ]
+  act(() => {
+    const pathId = store().addStroke('A', {
+      line: [start, bend, end],
+      weight: { x: 80, y: 60 },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+    })!
+    useStrokeState.setState({ activePoint: { pathId, index: 1, count: 3 } })
+  })
+  press('刪除')
+  expect(getStroke(pathsOf('A')[1]!)!.line).toEqual([start, end])
+  press('刪除')
+  expect(pathsOf('A')).toHaveLength(1)
+})
+
+it('opens the row of a guide that is selected on the canvas', async () => {
+  await show('沐')
+  act(() => store().setSelectedNodeIds(POINTS))
+  act(() => {
+    store().addGuideline('沐', 'glyph', { x: 0, y: 200, angle: 0 })
+    store().setSelectedNodeIds(POINTS)
+  })
+  const guide = layerOf('沐').guidelines[0]!
+  act(() =>
+    store().selectGuideline({ glyphId: '沐', id: guide.id!, scope: 'glyph' })
+  )
+  expect(shownTab()).toBe('這個字')
+  expect(button(/^參考線/)).toHaveAttribute('aria-expanded', 'true')
+})
+
+it('tells the layers apart for a screen reader', async () => {
+  await show('沐')
+  const eye = button('顯示圖層「m」')
+  expect(eye).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(eye)
+  expect(eye).toHaveAttribute('aria-pressed', 'false')
 })
 
 it('never moves the canvas for a window', async () => {
@@ -334,6 +427,70 @@ it('follows the parts where there is no room for them otherwise', async () => {
   expect(centre()).toBeCloseTo(before)
 })
 
+it('fits again when the parts come up late, unless the view was moved', async () => {
+  width = 1100
+  await show('沐')
+  pressFolded('這個字')
+  await open('沐')
+  const before = centre()
+  const comeUp = () =>
+    act(() => {
+      leaveEditor()
+      followPartsNeed('late', 'loading')
+      followPartsNeed('late', 'missing')
+    })
+  comeUp()
+  expect(centre()).toBeGreaterThan(before + 50)
+
+  act(leaveEditor)
+  await open('沐')
+  expect(centre()).toBeCloseTo(before)
+  press('放大')
+  const view = store().viewport
+  comeUp()
+  expect(store().viewport).toEqual(view)
+})
+
+it('says nothing of parts where they cannot be told or put in', async () => {
+  const half = glyph('沽', rect('l', 70, 340))
+  await show('沽', { glyphs: { 沽: half } })
+  expect(parts()).toBeInTheDocument()
+  cleanup()
+
+  const withReference = glyph('沽', rect('l', 70, 340))
+  withReference.layers!.m!.componentRefs = [
+    { glyphId: 'A', x: 0, y: 0, scaleX: 1, scaleY: 1 } as never,
+  ]
+  await show('沽', { glyphs: { 沽: withReference } })
+  expect(parts()).toBeNull()
+  cleanup()
+
+  act(() => store().setDesignspaceScrubbing(true))
+  await show('沽', { glyphs: { 沽: half } })
+  expect(parts()).toBeNull()
+  act(() => store().setDesignspaceScrubbing(false))
+})
+
+it('offers the parts in the next master too, when it is empty there', async () => {
+  const drawn = glyph('沐', rect('l', 70, 340), rect('r', 350, 930))
+  drawn.layerOrder = ['m', 'n']
+  drawn.layers!.n = {
+    ...drawn.layers!.m!,
+    id: 'n',
+    name: 'n',
+    associatedMasterId: 'n',
+    paths: [],
+  }
+  const source = (id: string) => ({ id, name: id, location: {} })
+  await show('沐', {
+    glyphs: { 沐: drawn },
+    sources: { m: source('m'), n: source('n') } as never,
+  })
+  expect(parts()).toBeNull()
+  await act(async () => store().setActiveMasterId('n'))
+  await waitFor(() => expect(parts()).toBeInTheDocument())
+})
+
 it('starts with the right window folded where both do not fit', async () => {
   width = 1100
   await show('沐')
@@ -358,6 +515,21 @@ it('closes a window with Escape and goes back to its button', async () => {
   chip.focus()
   fireEvent.keyDown(chip, { key: 'Escape' })
   expect(parts()).toBeNull()
+  expect(button('部件')).toHaveFocus()
+})
+
+it('keeps the focus when the right window is folded by key, and back', async () => {
+  await show('沐')
+  press('收起')
+  const folded = document.activeElement as HTMLElement
+  expect(folded).toHaveTextContent('這個字')
+  fireEvent.click(folded)
+  expect(document.activeElement).toHaveAttribute('role', 'tab')
+  expect(document.activeElement).toHaveTextContent('這個字')
+  // The arrow keys go on moving nodes after a click with the pointer.
+  ;(document.activeElement as HTMLElement).blur()
+  fireEvent.click(button('收起'), { detail: 1 })
+  expect(document.body).toHaveFocus()
 })
 
 it('has one sheet at a time on a phone, below a canvas that stays', async () => {

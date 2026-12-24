@@ -7,7 +7,7 @@ import {
   AlignTopBox,
   AlignVerticalCenters,
 } from 'iconoir-react'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@/components/ui/tooltip'
 import {
@@ -24,6 +24,7 @@ import type {
   NodePositionUpdate,
 } from '@/features/common/transform/utils/transformGeometry'
 import { Section } from '@/features/common/section/Section'
+import { useStableCallback } from '@/hooks/useStableCallback'
 import { getFontVerticalBox } from '@/lib/components/componentAssembly'
 import { useStore } from '@/store'
 
@@ -97,7 +98,13 @@ export function AlignControls({
   )
   const note = findNote(selection, spacing)
 
-  const center = (axis: 'x' | 'y') => {
+  const align = useStableCallback((target: AlignTarget) =>
+    onMove(alignBlocks(selection, target))
+  )
+  const space = useStableCallback((axis: 'x' | 'y') =>
+    onMove(spacing[axis].updates ?? [])
+  )
+  const center = useStableCallback((axis: 'x' | 'y') => {
     const { top, bottom } = getFontVerticalBox({
       unitsPerEm: unitsPerEm ?? 1000,
       lineMetricsHorizontalLayout: lineMetrics,
@@ -109,62 +116,20 @@ export function AlignControls({
         axis === 'x' ? advance / 2 : (top + bottom) / 2
       )
     )
-  }
+  })
 
   return (
     <Section title={t('editor.align')}>
       <Stack gap={2}>
-        <Grid templateColumns="repeat(6, minmax(0, 1fr))" gap={1}>
-          {alignButtons.map(({ icon: Icon, label, target }) => (
-            <Tooltip key={target} content={t(label)}>
-              <IconButton
-                aria-label={t(label)}
-                size="sm"
-                variant="outline"
-                disabled={!canAlign(selection)}
-                onClick={() => onMove(alignBlocks(selection, target))}
-              >
-                <Icon width={16} height={16} />
-              </IconButton>
-            </Tooltip>
-          ))}
-        </Grid>
-        <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
-          {(['y', 'x'] as const).map((axis) => {
-            const { updates } = spacing[axis]
-            return (
-              <Tooltip key={axis} content={t('editor.spaceEvenlyHint')}>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  px={2}
-                  disabled={!updates}
-                  onClick={() => onMove(updates ?? [])}
-                >
-                  {t(
-                    axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX'
-                  )}
-                </Button>
-              </Tooltip>
-            )
-          })}
-        </Grid>
-        <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
-          {(['x', 'y'] as const).map((axis) => (
-            <Button
-              key={axis}
-              size="sm"
-              variant="outline"
-              px={2}
-              disabled={!canCenter(selection)}
-              onClick={() => center(axis)}
-            >
-              {t(
-                axis === 'x' ? 'editor.centerInWidth' : 'editor.centerInHeight'
-              )}
-            </Button>
-          ))}
-        </Grid>
+        <AlignButtons
+          canAlign={canAlign(selection)}
+          canCenter={canCenter(selection)}
+          canSpaceX={spacing.x.updates !== null}
+          canSpaceY={spacing.y.updates !== null}
+          onAlign={align}
+          onCenter={center}
+          onSpace={space}
+        />
         {note ? (
           <Text fontSize="xs" opacity={0.75}>
             {t(note)}
@@ -174,3 +139,72 @@ export function AlignControls({
     </Section>
   )
 }
+
+// Much to draw, and the same while the selection moves.
+const AlignButtons = memo(function AlignButtons({
+  canAlign,
+  canCenter,
+  canSpaceX,
+  canSpaceY,
+  onAlign,
+  onCenter,
+  onSpace,
+}: {
+  canAlign: boolean
+  canCenter: boolean
+  canSpaceX: boolean
+  canSpaceY: boolean
+  onAlign: (target: AlignTarget) => void
+  onCenter: (axis: 'x' | 'y') => void
+  onSpace: (axis: 'x' | 'y') => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <Grid templateColumns="repeat(6, minmax(0, 1fr))" gap={1}>
+        {alignButtons.map(({ icon: Icon, label, target }) => (
+          <Tooltip key={target} content={t(label)}>
+            <IconButton
+              aria-label={t(label)}
+              size="sm"
+              variant="outline"
+              disabled={!canAlign}
+              onClick={() => onAlign(target)}
+            >
+              <Icon width={16} height={16} />
+            </IconButton>
+          </Tooltip>
+        ))}
+      </Grid>
+      <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
+        {(['y', 'x'] as const).map((axis) => (
+          <Tooltip key={axis} content={t('editor.spaceEvenlyHint')}>
+            <Button
+              size="sm"
+              variant="outline"
+              px={2}
+              disabled={axis === 'y' ? !canSpaceY : !canSpaceX}
+              onClick={() => onSpace(axis)}
+            >
+              {t(axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX')}
+            </Button>
+          </Tooltip>
+        ))}
+      </Grid>
+      <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
+        {(['x', 'y'] as const).map((axis) => (
+          <Button
+            key={axis}
+            size="sm"
+            variant="outline"
+            px={2}
+            disabled={!canCenter}
+            onClick={() => onCenter(axis)}
+          >
+            {t(axis === 'x' ? 'editor.centerInWidth' : 'editor.centerInHeight')}
+          </Button>
+        ))}
+      </Grid>
+    </>
+  )
+})

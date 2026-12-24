@@ -2,7 +2,7 @@ import { Button, Stack, Text } from '@chakra-ui/react'
 import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Refresh } from 'iconoir-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
 import { Section } from '@/features/common/section/Section'
@@ -43,6 +43,7 @@ import {
   type TransformOrigin,
 } from '@/features/common/transform/utils/transformGeometry'
 import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
+import { useStableCallback } from '@/hooks/useStableCallback'
 import { useTranslation } from 'react-i18next'
 
 interface TransformCardProps {
@@ -251,7 +252,7 @@ export function TransformCard({
     )
   }
 
-  const applyOffset = (direction: 1 | -1) => {
+  const applyOffset = useStableCallback((direction: 1 | -1) => {
     const amount = Number.parseFloat(offsetDraft)
     if (!Number.isFinite(amount) || amount === 0) {
       return
@@ -276,7 +277,20 @@ export function TransformCard({
           ? unlockedPaths.map(({ id }) => id)
           : null
     )
-  }
+  })
+  const stepOffset = useCallback(
+    (delta: number) =>
+      setOffsetDraft((current) =>
+        String(parseTransformNumber(current || '0') + delta)
+      ),
+    []
+  )
+  const makeThinner = useCallback(() => applyOffset(-1), [applyOffset])
+  const makeBolder = useCallback(() => applyOffset(1), [applyOffset])
+  const toggleCleanup = useCallback(
+    () => setCleanupOverlaps((current) => !current),
+    []
+  )
 
   const applyPathOperation = (
     operation: PathBooleanOperation,
@@ -379,14 +393,10 @@ export function TransformCard({
           cleanup={cleanupOverlaps}
           isDisabled={!canOffset}
           onChange={setOffsetDraft}
-          onStep={(delta) =>
-            setOffsetDraft((current) =>
-              String(parseTransformNumber(current || '0') + delta)
-            )
-          }
-          onThin={() => applyOffset(-1)}
-          onEmbolden={() => applyOffset(1)}
-          onCleanupToggle={() => setCleanupOverlaps((current) => !current)}
+          onStep={stepOffset}
+          onThin={makeThinner}
+          onEmbolden={makeBolder}
+          onCleanupToggle={toggleCleanup}
         />
       </Section>
       {isDisabled ? null : (

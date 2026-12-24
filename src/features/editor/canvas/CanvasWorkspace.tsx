@@ -192,10 +192,8 @@ export function CanvasWorkspace() {
   )
   const isReadOnlyPreview = isDesignspaceScrubbing || isInterpolatedPreview
 
-  const pastStatesLength = useTemporalStore((state) => state.pastStates.length)
-  const futureStatesLength = useTemporalStore(
-    (state) => state.futureStates.length
-  )
+  const canUndo = useTemporalStore((state) => state.pastStates.length > 0)
+  const canRedo = useTemporalStore((state) => state.futureStates.length > 0)
 
   // Previous and next glyph read the overview list, so it must not keep a glyph
   // that undo removed.
@@ -566,6 +564,7 @@ export function CanvasWorkspace() {
     glyphId: activeEditorGlyphId,
     positionedGlyph,
   })
+  const fitByHand = useStableCallback(() => fitGlyph())
   const zoom = useZoom(canvasControllerRef)
   const { settleTool } = useCanvasTracingImage({
     projectId,
@@ -923,13 +922,13 @@ export function CanvasWorkspace() {
               {selectedNodeIds.length > 0 ? (
                 <>
                   {canIsolate ? (
-                    <EditOnlyButton glyph={activeEditorGlyph} />
+                    <EditOnlyButton glyphId={activeEditorGlyph.id} />
                   ) : null}
                   {canDuplicate ? (
-                    <DuplicateButton glyph={activeEditorGlyph} />
+                    <DuplicateButton glyphId={activeEditorGlyph.id} />
                   ) : null}
                   {canTakeTouched ? <TakeTouchedButton /> : null}
-                  <DeleteButton glyph={activeEditorGlyph} />
+                  <DeleteButton glyphId={activeEditorGlyph.id} />
                 </>
               ) : null}
             </CanvasResizeOptions>
@@ -956,14 +955,14 @@ export function CanvasWorkspace() {
 
       <CanvasToolbar
         activeToolId={activeToolId}
-        canRedo={futureStatesLength > 0 && activeToolId !== 'tracing'}
-        canUndo={pastStatesLength > 0 && activeToolId !== 'tracing'}
+        canRedo={canRedo && activeToolId !== 'tracing'}
+        canUndo={canUndo && activeToolId !== 'tracing'}
         onRedo={handleRedo}
         onSelectTool={handleToolSelect}
         onUndo={handleUndo}
         onFit={fitGlyph}
       />
-      <ZoomBar onZoom={zoom} onFit={() => fitGlyph()} />
+      <ZoomBar onZoom={zoom} onFit={fitByHand} />
       <ColumnStrip
         toolId={activeToolId}
         glyphId={activeEditorGlyphId}

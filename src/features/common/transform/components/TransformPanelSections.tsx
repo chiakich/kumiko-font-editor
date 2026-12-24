@@ -4,6 +4,7 @@ import { Switch } from '@/components/ui/switch'
 import { Flip, Minus, Plus } from 'iconoir-react'
 import { TransformActionRow } from '@/features/common/transform/components/TransformActionControls'
 import type { TransformOrigin } from '@/features/common/transform/utils/transformGeometry'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface OriginPickerProps {
@@ -28,7 +29,7 @@ interface OffsetControlsProps {
   onCleanupToggle: () => void
 }
 
-export function OriginPicker({
+export const OriginPicker = memo(function OriginPicker({
   origin,
   isDisabled,
   onOriginChange,
@@ -83,7 +84,7 @@ export function OriginPicker({
       </Grid>
     </Box>
   )
-}
+})
 
 export function MirrorControls({ isDisabled, onMirror }: MirrorControlsProps) {
   const { t } = useTranslation()
@@ -121,7 +122,7 @@ export function MirrorControls({ isDisabled, onMirror }: MirrorControlsProps) {
   )
 }
 
-export function OffsetControls({
+export const OffsetControls = memo(function OffsetControls({
   value,
   cleanup,
   isDisabled,
@@ -165,4 +166,4 @@ export function OffsetControls({
       }
     />
   )
-}
+})

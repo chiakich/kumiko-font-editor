@@ -1,5 +1,5 @@
 import { Text } from '@chakra-ui/react'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
 import { RoundCornersCard } from '@/features/common/corners/RoundCornersCard'
@@ -13,13 +13,20 @@ import { FoldedRow } from '@/features/editor/windows/FoldedRow'
 import { SectionList } from '@/features/editor/windows/SectionList'
 import { keepExisting } from '@/lib/curves/editGlyphCurves'
 
-export function SelectionTab({
-  panel,
-  glyph,
-}: {
+interface SelectionTabProps {
   panel: ReturnType<typeof useRightPanelModel>
   glyph: GlyphData
-}) {
+  isShown: boolean
+}
+
+// Out of sight it waits, and takes up the changes when it is shown.
+const isHidden = (_: SelectionTabProps, next: SelectionTabProps) =>
+  !next.isShown
+
+export const SelectionTab = memo(function SelectionTab({
+  panel,
+  glyph,
+}: SelectionTabProps) {
   const { t } = useTranslation()
   const { activeLayer, selectedNodeIds, selectedSegment } = panel
   const isReadOnly = panel.isInterpolatedPreview
@@ -66,8 +73,8 @@ export function SelectionTab({
           isEndpointNode={panel.isEndpointNode}
           isStroke={isStrokeSelected(glyph, selectedNodeIds)}
           segmentType={
-            selectedSegment
-              ? selectedSegment.type === 'line'
+            panel.shownSegment
+              ? panel.shownSegment.type === 'line'
                 ? 'line'
                 : 'curve'
               : null
@@ -92,4 +99,4 @@ export function SelectionTab({
       </FoldedRow>
     </SectionList>
   )
-}
+}, isHidden)

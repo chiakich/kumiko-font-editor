@@ -1,6 +1,6 @@
 import { Flex, Text } from '@chakra-ui/react'
 import { Lock } from 'iconoir-react'
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import type { GlyphData } from '@/domain'
@@ -10,6 +10,9 @@ import {
   useLockedPathIds,
 } from '@/features/editor/locks/contourLocks'
 import { editOnlySelection } from '@/features/editor/locks/lockActions'
+import { PHONE_BARS_TOP } from '@/features/editor/windows/freeArea'
+
+const SMALL_PHONE = '@media (max-width: 374px)'
 
 // At the top, as the box of a whole character reaches down to the toolbar.
 export function CanvasTopBars({ children }: { children: ReactNode }) {
@@ -17,7 +20,7 @@ export function CanvasTopBars({ children }: { children: ReactNode }) {
     <Flex
       position="absolute"
       left="50%"
-      top={{ base: '60px', lg: '76px', xl: '16px' }}
+      top={{ base: `${PHONE_BARS_TOP}px`, lg: '76px', xl: '16px' }}
       transform="translateX(-50%)"
       direction="column"
       align="center"
@@ -74,15 +77,22 @@ export function LockNotice({ glyph }: { glyph: GlyphData }) {
   )
 }
 
-export function EditOnlyButton({ glyph }: { glyph: GlyphData }) {
+export const EditOnlyButton = memo(function EditOnlyButton({
+  glyphId,
+}: {
+  glyphId: string
+}) {
   const { t } = useTranslation()
   return (
     <BarButton
       title={t('editor.locks.editOnlyHint')}
-      onClick={() => editOnlySelection(glyph.id)}
+      aria-label={t('editor.locks.editOnly')}
+      onClick={() => editOnlySelection(glyphId)}
     >
       <Lock width={14} height={14} aria-hidden="true" />
-      {t('editor.locks.editOnly')}
+      <Text as="span" css={{ [SMALL_PHONE]: { display: 'none' } }}>
+        {t('editor.locks.editOnly')}
+      </Text>
     </BarButton>
   )
-}
+})

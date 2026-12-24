@@ -1,4 +1,5 @@
 import { Box, type BoxProps, Flex, HStack, Text } from '@chakra-ui/react'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import { CompareOptions } from '@/features/editor/compare/CompareOptions'
@@ -75,7 +76,7 @@ function Switches({ glyphId }: { glyphId: string | null }) {
 }
 
 // What is looked at together with the character.
-export function CompareDock({
+export const CompareDock = memo(function CompareDock({
   editedGlyphId,
   comparison,
 }: {
@@ -183,4 +184,4 @@ export function CompareDock({
       </CornerCard>
     </Flex>
   )
-}
+})

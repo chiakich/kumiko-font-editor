@@ -29,6 +29,7 @@ export function WindowFrame({
   isShown,
   maxHeight,
   isTall = false,
+  stickyHeight = 0,
   children,
   onClose,
 }: {
@@ -41,6 +42,8 @@ export function WindowFrame({
   maxHeight?: string
   // A sheet whose content changes while it is open keeps its height.
   isTall?: boolean
+  // Of what stays above the content, which would cover a focused control.
+  stickyHeight?: number
   children: ReactNode
   onClose?: () => void
 }) {
@@ -113,7 +116,13 @@ export function WindowFrame({
           ) : null}
         </Flex>
       ) : null}
-      <Box flex="1" minH={0} overflowY="auto" overscrollBehavior="contain">
+      <Box
+        flex="1"
+        minH={0}
+        overflowY="auto"
+        overscrollBehavior="contain"
+        scrollPaddingTop={`${stickyHeight}px`}
+      >
         {children}
       </Box>
     </Flex>

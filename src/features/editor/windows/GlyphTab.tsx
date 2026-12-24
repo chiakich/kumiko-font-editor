@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { GlyphData } from '@/domain'
 import type { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import { DesignspaceLocationControl } from '@/features/editor/canvas/workspace/components/DesignspaceLocationControl'
@@ -13,7 +14,24 @@ import { SectionList } from '@/features/editor/windows/SectionList'
 
 type Panel = ReturnType<typeof useRightPanelModel>
 
-export function GlyphTab({ panel, glyph }: { panel: Panel; glyph: GlyphData }) {
+interface GlyphTabProps {
+  panel: Panel
+  glyph: GlyphData
+  isShown: boolean
+}
+
+// All else that it shows follows the store by itself. Out of sight it waits.
+const isUnchanged = (drawn: GlyphTabProps, next: GlyphTabProps) =>
+  !next.isShown ||
+  (drawn.glyph === next.glyph &&
+    drawn.panel.isInterpolatedPreview === next.panel.isInterpolatedPreview &&
+    drawn.panel.interpolationDiagnostics ===
+      next.panel.interpolationDiagnostics)
+
+export const GlyphTab = memo(function GlyphTab({
+  panel,
+  glyph,
+}: GlyphTabProps) {
   const isReadOnly = panel.isInterpolatedPreview
   return (
     <SectionList>
@@ -46,4 +64,4 @@ export function GlyphTab({ panel, glyph }: { panel: Panel; glyph: GlyphData }) {
       <FeaturesRow glyphId={glyph.id} />
     </SectionList>
   )
-}
+}, isUnchanged)

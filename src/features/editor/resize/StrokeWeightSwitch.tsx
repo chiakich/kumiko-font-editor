@@ -1,5 +1,5 @@
 import { Box, HStack, Text } from '@chakra-ui/react'
-import { useMemo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import { Switch } from '@/components/ui/switch'
@@ -14,6 +14,7 @@ import {
   useKeepsStrokeWeight,
 } from '@/lib/preferences/strokeWeightPreference'
 import { getStroke } from '@/lib/strokes/stroke'
+import { ONE_ROW, SCROLLING_ROW } from '@/features/editor/windows/touchSizes'
 import { useStore } from '@/store'
 
 interface StrokeWeightSwitchProps {
@@ -21,7 +22,7 @@ interface StrokeWeightSwitchProps {
   isDisabled?: boolean
 }
 
-export function StrokeWeightSwitch({
+export const StrokeWeightSwitch = memo(function StrokeWeightSwitch({
   blocker,
   isDisabled,
 }: StrokeWeightSwitchProps) {
@@ -56,7 +57,7 @@ export function StrokeWeightSwitch({
       ) : null}
     </Box>
   )
-}
+})
 
 // Strokes with a centre line keep their weight anyway.
 export function CanvasResizeOptions({
@@ -89,14 +90,13 @@ export function CanvasResizeOptions({
       // The bar is dark in both modes.
       className="dark"
       colorPalette="gray"
-      flexWrap="wrap"
-      justify="center"
+      {...ONE_ROW}
       columnGap={3}
       rowGap={1}
       px={children ? 2 : 3}
       py={children ? 1 : 2}
       borderRadius={BAR_RADIUS}
-      css={ROUND_CONTROLS}
+      css={{ ...ROUND_CONTROLS, ...SCROLLING_ROW }}
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"

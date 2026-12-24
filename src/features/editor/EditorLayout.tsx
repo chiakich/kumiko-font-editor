@@ -1,6 +1,5 @@
 import '@/lib/registerPaper'
 import { Box } from '@chakra-ui/react'
-import { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import { ProjectBar } from '@/features/common/projectControl/ProjectBar'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { EditorViewTransitionLanding } from '@/features/editor/EditorViewTransitionLanding'
@@ -16,7 +15,6 @@ import { useIsWide } from '@/features/editor/windows/windowSize'
 
 // The canvas is as large as the window; all else floats over it.
 export function EditorLayout() {
-  const panel = useRightPanelModel()
   const isWide = useIsWide()
   useFollowEditor()
 
@@ -31,7 +29,7 @@ export function EditorLayout() {
         overflow="hidden"
         data-editor-frame=""
       >
-        {isWide ? <TopLeftBar /> : <PhoneBar panel={panel} />}
+        {isWide ? <TopLeftBar /> : <PhoneBar />}
         <PartsWindow />
         <Box as="main" position="absolute" inset={0}>
           <CanvasWorkspace />
@@ -43,10 +41,10 @@ export function EditorLayout() {
             right={`${EDGE}px`}
             zIndex={12}
           >
-            <ProjectBar panel={panel} />
+            <ProjectBar />
           </Box>
         ) : null}
-        <DetailsWindow panel={panel} />
+        <DetailsWindow />
         {isWide ? null : <PhoneNav />}
       </Box>
       <EditorViewTransitionLanding />

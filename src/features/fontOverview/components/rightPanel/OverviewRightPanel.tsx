@@ -51,7 +51,7 @@ export function OverviewRightPanel({
       backgroundRepeat="repeat"
     >
       <Stack gap={4}>
-        <ProjectBar panel={panel} />
+        <ProjectBar />
 
         {hasMultiSelection ? (
           <>

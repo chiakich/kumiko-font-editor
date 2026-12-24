@@ -1,7 +1,6 @@
 import { toaster } from '@/components/ui/toaster'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getProjectArchiveMetadata } from '@/lib/project/projectArchive'
 import { listGlyphLayers } from '@/domain/glyphLayerOps'
 import {
   getEffectiveNodeType,
@@ -15,17 +14,11 @@ import { deleteGlyphsWithUndo } from '@/features/common/glyphInspector/utils/del
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore } from '@/store'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
-import { useGitHubCommitFlow } from '@/features/common/glyphInspector/hooks/useGitHubCommitFlow'
-import { useProjectSyncDirtyStatus } from '@/features/common/glyphInspector/hooks/useProjectSyncDirtyStatus'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
 import type { GlyphCompatibilityIssue } from '@/font/glyphCompatibility'
-import { useFaultHabits } from '@/features/common/qualityCheck/hooks/useFaultHabits'
-import { useQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
-import { canBeHabit } from '@/lib/qualityCheck/faultHabits'
-import { listGlyphFaults } from '@/lib/qualityCheck/glyphFaults'
-import { buildQualityReport } from '@/lib/qualityCheck/qualityLint'
+import { findSelectedLine } from '@/lib/curves/selectedLine'
 import {
   parseNumberInput,
   parseSelectedNode,
@@ -49,11 +42,6 @@ export function useRightPanelModel() {
   const isDesignspaceScrubbing = useStore(
     (state) => state.isDesignspaceScrubbing
   )
-  const projectId = useStore((state) => state.projectId)
-  const projectTitle = useStore((state) => state.projectTitle)
-  const hasLocalChanges = useStore((state) => state.hasLocalChanges)
-  const localDirtyGlyphIds = useStore((state) => state.localDirtyGlyphIds)
-  const localDeletedGlyphIds = useStore((state) => state.localDeletedGlyphIds)
   const updateNodePosition = useStore((state) => state.updateNodePosition)
   const updateNodePositions = useStore((state) => state.updateNodePositions)
   const updateNodeType = useStore((state) => state.updateNodeType)
@@ -71,69 +59,6 @@ export function useRightPanelModel() {
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
   const { t } = useTranslation()
   const flushCurrentDraft = useFlushCurrentDraft()
-  const selectedProjectMetadata = getProjectArchiveMetadata() as {
-    activeUfoId?: string | null
-    githubSource?: {
-      owner?: string
-      repo?: string
-      defaultBranch?: string
-    } | null
-  } | null
-  const hasGitHubSource = Boolean(selectedProjectMetadata?.githubSource)
-  const githubRepoFullName =
-    selectedProjectMetadata?.githubSource?.owner &&
-    selectedProjectMetadata?.githubSource?.repo
-      ? `${selectedProjectMetadata.githubSource.owner}/${selectedProjectMetadata.githubSource.repo}`
-      : null
-  const persistedSyncDirtyQuery = useProjectSyncDirtyStatus({
-    projectId,
-    enabled: hasGitHubSource,
-  })
-  // Font settings (for example, family name) dirty the project rather than an
-  // individual glyph. `hasLocalChanges` covers that in-memory interval before
-  // IndexedDB has finished persisting its project-level sync flag.
-  const hasRuntimeGitHubChanges =
-    hasLocalChanges ||
-    localDirtyGlyphIds.length > 0 ||
-    localDeletedGlyphIds.length > 0
-  const hasPersistedGitHubChanges = persistedSyncDirtyQuery.data ?? false
-  const canCommitToGitHub = Boolean(
-    projectId &&
-    projectTitle &&
-    hasGitHubSource &&
-    (hasRuntimeGitHubChanges || hasPersistedGitHubChanges)
-  )
-  const dismissals = useQualityDismissals()
-  const { quietKinds } = useFaultHabits(
-    useMemo(
-      () =>
-        localDirtyGlyphIds.some((id) =>
-          listGlyphFaults(fontData, fontData?.glyphs[id]).some(canBeHabit)
-        ),
-      [fontData, localDirtyGlyphIds]
-    )
-  )
-  const commitQualityReport = useMemo(
-    () =>
-      buildQualityReport({
-        fontData,
-        scope: 'changed',
-        selectedGlyphId,
-        dirtyGlyphIds: localDirtyGlyphIds,
-        deletedGlyphIds: localDeletedGlyphIds,
-        dismissals,
-        quietKinds,
-      }),
-    [
-      dismissals,
-      fontData,
-      localDeletedGlyphIds,
-      localDirtyGlyphIds,
-      quietKinds,
-      selectedGlyphId,
-    ]
-  )
-
   const glyph =
     selectedGlyphId && fontData ? fontData.glyphs[selectedGlyphId] : null
   const isInterpolatedLocation = isInterpolatedGlyphLocation(
@@ -210,18 +135,6 @@ export function useRightPanelModel() {
       ? isPathEndpointNode(selectedPath, selectedNode.id)
       : false
 
-  const gitHubCommitFlow = useGitHubCommitFlow({
-    projectId,
-    projectTitle,
-    fontData,
-    hasGitHubSource,
-    githubRepoFullName,
-    canCommitToGitHub,
-    hasBlockingQualityIssues: commitQualityReport.summary.hasBlockingIssues,
-    localDirtyGlyphIds,
-    localDeletedGlyphIds,
-  })
-
   const handleCoordinateChange = (axis: 'x' | 'y', value: string) => {
     if (isInterpolatedPreview || !glyph || !nodeRef || !selectedNode) {
       return
@@ -264,21 +177,24 @@ export function useRightPanelModel() {
     }
   )
 
+  const shownSegment =
+    selectedSegment ??
+    findSelectedLine(activeLayer?.paths ?? [], selectedNodeIds)
   const handleConvertSelectedSegment = () => {
     if (
       isInterpolatedPreview ||
       !glyph ||
-      !selectedSegment ||
-      selectedSegment.type !== 'line'
+      !shownSegment ||
+      shownSegment.type !== 'line'
     ) {
       return
     }
 
     convertLineSegmentToCurve(
       glyph.id,
-      selectedSegment.pathId,
-      selectedSegment.startNodeId,
-      selectedSegment.endNodeId
+      shownSegment.pathId,
+      shownSegment.startNodeId,
+      shownSegment.endNodeId
     )
   }
 
@@ -357,7 +273,7 @@ export function useRightPanelModel() {
   // Layer panel rows: a font source switches the active master (font-wide),
   // anything else (backups) is a per-glyph layer selection.
   const selectLayer = (layerId: string) => {
-    if (fontData?.sources?.[layerId]) {
+    if (useStore.getState().fontData?.sources?.[layerId]) {
       setActiveMasterId(layerId)
     } else {
       setSelectedLayerId(layerId)
@@ -371,20 +287,15 @@ export function useRightPanelModel() {
     activeLayerMetrics,
     effectiveNodeType,
     glyph,
-    gitHubCommitFlow,
-    commitQualityReport,
-    hasGitHubSource,
-    hasLocalChanges,
     interpolationDiagnostics,
     isInterpolatedPreview,
     isEndpointNode,
     isOnCurveNode,
     nodeRef,
-    projectId,
-    projectTitle,
     selectedNodeIds,
     selectedNode,
     selectedSegment,
+    shownSegment,
     workspaceView,
     fontData,
     handleConvertSelectedSegment,

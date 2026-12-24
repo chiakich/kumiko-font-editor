@@ -1,5 +1,6 @@
 import { Button, IconButton, Text } from '@chakra-ui/react'
 import { Minus, Plus } from 'iconoir-react'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@/components/ui/tooltip'
 import { CornerCard } from '@/features/editor/windows/CornerCard'
@@ -7,7 +8,7 @@ import { EDGE } from '@/features/editor/windows/freeArea'
 import { useIsWide } from '@/features/editor/windows/windowSize'
 import { useStore } from '@/store'
 
-export function ZoomBar({
+export const ZoomBar = memo(function ZoomBar({
   onZoom,
   onFit,
 }: {
@@ -67,4 +68,4 @@ export function ZoomBar({
       </Tooltip>
     </CornerCard>
   )
-}
+})
