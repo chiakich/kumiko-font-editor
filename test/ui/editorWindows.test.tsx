@@ -15,7 +15,7 @@ vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 vi.mock('@/lib/registerPaper', () => ({}))
 vi.mock('@/lib/glyph/glyphwikiVariants', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getGlyphwikiVariantMap: async () => new Map(),
+  getGlyphwikiVariantMap: async () => new Map([['⺼', '月']]),
 }))
 vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
   const original =
@@ -25,6 +25,9 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
       '沽\t氵:14,12,70,188:01\t古:66,10,186,190:01',
       '沐\t氵:14,12,70,188:01\t木:66,10,186,190:01',
       '枯\t木:14,12,70,188:01\t古:66,10,186,190:01',
+      '湘\t氵:14,12,70,188:01\t相:66,10,186,190:01',
+      '相\t木:14,12,98,188:01\t目:104,10,186,190:01',
+      '泪\t氵:14,12,70,188:01\t月:66,10,186,190:01',
     ].map((line) => {
       const { target, parts } = original.parseCompositionLine(line)!
       return [target, parts] as const
@@ -41,7 +44,13 @@ vi.mock('@/lib/components/componentSearchWorkerClient', () => ({
     character: string
     selectedComponent: string | null
   }) => {
-    const parts = { 沽: ['氵', '古'], 沐: ['氵', '木'], 枯: ['木', '古'] }
+    const parts = {
+      沽: ['氵', '古'],
+      沐: ['氵', '木'],
+      枯: ['木', '古'],
+      湘: ['氵', '相', '木', '目'],
+      泪: ['氵', '⺼', '月'],
+    }
     const components = parts[character as keyof typeof parts] ?? []
     const activeComponent = selectedComponent ?? components[0] ?? null
     return {
@@ -252,6 +261,41 @@ it('offers the parts of an empty character, one after the other, and goes', asyn
   await waitFor(() => expect(parts()).toBeInTheDocument())
 })
 
+it('goes on with a smaller part where nothing has the whole one', async () => {
+  await show('湘', { glyphs: { 湘: glyph('湘') } })
+  const chip = (part: string) => button(new RegExp(`^${part}`))
+  await waitFor(() => expect(button('放進來')).toBeEnabled())
+  press('放進來')
+  await waitFor(() =>
+    expect(chip('木')).toHaveAttribute('aria-pressed', 'true')
+  )
+  await waitFor(() => expect(button('放進來')).toBeEnabled())
+  expect(parts()).not.toHaveTextContent('放好')
+
+  // Chosen by hand it stays, and tells what there is instead.
+  press(/^相/)
+  await waitFor(() => expect(parts()).toHaveTextContent('可以改放「木」，'))
+  press(/^木/)
+  await waitFor(() => expect(button('放進來')).toBeEnabled())
+  press('放進來')
+  await waitFor(() =>
+    expect(chip('目')).toHaveAttribute('aria-pressed', 'true')
+  )
+  await waitFor(() => expect(parts()).toHaveTextContent('要自己畫'))
+  expect(parts()).not.toHaveTextContent('改放')
+})
+
+it('says once that a part with two names is missing', async () => {
+  await show('泪', { glyphs: { 泪: glyph('泪') } })
+  const missing = () =>
+    [...parts()!.querySelectorAll('button')]
+      .map((item) => item.textContent)
+      .filter((text) => text.includes('還缺'))
+  await waitFor(() => expect(missing()).toEqual(['氵還缺', '月還缺']))
+  press('⺼')
+  expect(missing()).toEqual(['氵還缺', '⺼還缺'])
+})
+
 it('stays closed for the character it was closed for', async () => {
   await show('沽')
   press('收起放部件')
@@ -303,6 +347,23 @@ it('follows the selection, but not against a tab chosen by hand', async () => {
   act(() => store().setSelectedNodeIds([]))
   await wait(320)
   expect(shownTab()).toBe('這個字')
+})
+
+it('leaves alone what was just deselected', async () => {
+  await show('沐')
+  act(() => store().setSelectedNodeIds(POINTS))
+  await wait(50)
+  press('整圈加粗、變細')
+  await wait(20)
+  const before = pathsOf('沐')
+  const shown = () => details()!.textContent
+  const text = shown()
+  act(() => store().setSelectedNodeIds([]))
+  // Nothing jumps away below the pointer either.
+  expect(shown()).toBe(text)
+  press('加粗')
+  await wait(50)
+  expect(pathsOf('沐')).toBe(before)
 })
 
 it('shows in a tab what was selected while the other one was open', async () => {
@@ -555,6 +616,32 @@ it('has one sheet at a time on a phone, below a canvas that stays', async () => 
   expect(button('更多工具')).toBeInTheDocument()
   expect(store().viewport).toEqual(view)
   expect(document.querySelector('[data-editor-canvas]')).toBe(canvas)
+})
+
+it('gives a character the whole phone after its last part', async () => {
+  width = 390
+  await show('沽')
+  const { zoom } = store().viewport
+  const putAll = async () => {
+    for (const count of [1, 2]) {
+      await waitFor(() => expect(button('放進來')).toBeEnabled())
+      press('放進來')
+      await waitFor(() => expect(pathsOf('沽')).toHaveLength(count))
+    }
+    await waitFor(() => expect(parts()).toBeNull())
+  }
+  await putAll()
+  expect(store().viewport.zoom).toBeGreaterThan(zoom)
+  act(() => useStore.temporal.getState().undo())
+  await waitFor(() => expect(parts()).toBeInTheDocument())
+  expect(store().viewport.zoom).toBeCloseTo(zoom)
+  act(() => useStore.temporal.getState().undo())
+
+  // Not when the view was moved.
+  fireEvent.keyDown(window, { key: '-' })
+  const view = store().viewport
+  await putAll()
+  expect(store().viewport).toEqual(view)
 })
 
 it('zooms and fits by key, and deletes from the selection bar', async () => {

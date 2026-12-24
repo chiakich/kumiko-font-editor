@@ -14,6 +14,7 @@ import { EDGE, WINDOW_TOP } from '@/features/editor/windows/freeArea'
 import { GlyphPageView } from '@/features/editor/windows/GlyphPageView'
 import { GlyphTab } from '@/features/editor/windows/GlyphTab'
 import { focusOpener, OPENER } from '@/features/editor/windows/opener'
+import { useIsLeaving } from '@/features/editor/windows/useIsLeaving'
 import { SelectionTab } from '@/features/editor/windows/SelectionTab'
 import { WindowFrame } from '@/features/editor/windows/WindowFrame'
 import { useIsRoomy, useIsWide } from '@/features/editor/windows/windowSize'
@@ -154,10 +155,7 @@ const TabPanels = memo(function TabPanels({
   const panel = useRightPanelModel()
   const page = useWindowStore((state) => state.page)
   // Another tab comes in a moment, so this one is not emptied before.
-  const isLeaving =
-    useWindowStore((state) => state.hasSelection) &&
-    panel.selectedNodeIds.length === 0 &&
-    !panel.selectedSegment
+  const isLeaving = useIsLeaving()
   const { glyph } = panel
   return (
     <Box px={4} pb={3} pt={1}>
@@ -167,7 +165,16 @@ const TabPanels = memo(function TabPanels({
         </Text>
       ) : (
         <>
-          <Tabs.Content value="0" p={0}>
+          <Tabs.Content
+            value="0"
+            p={0}
+            // What it shows is not selected any more.
+            onClickCapture={(event) => {
+              if (!isLeaving) return
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+          >
             <SelectionTab
               panel={panel}
               glyph={glyph}

@@ -1,14 +1,14 @@
 import { Button, Grid, Text } from '@chakra-ui/react'
-import { memo, useContext, useRef } from 'react'
+import { memo, useContext, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Section } from '@/features/common/section/Section'
 import { stepHistory } from '@/features/common/stepHistory'
 import { describeWeight } from '@/features/editor/partWeight/describeWeight'
 import {
-  useWeightOffer,
   WeightFieldsContext,
   WeightOfferContext,
 } from '@/features/editor/partWeight/partWeightContext'
+import { useIsLeaving } from '@/features/editor/windows/useIsLeaving'
 import { useIsWide } from '@/features/editor/windows/windowSize'
 import { WeightField } from '@/features/editor/partWeight/WeightField'
 
@@ -16,9 +16,21 @@ import { WeightField } from '@/features/editor/partWeight/WeightField'
 export const PartWeightSection = memo(function PartWeightSection() {
   const { t } = useTranslation()
   const group = useRef<HTMLDivElement>(null)
-  const part = useContext(WeightFieldsContext)
-  const offer = useContext(WeightOfferContext)
-  const change = useWeightOffer()
+  const current = {
+    part: useContext(WeightFieldsContext),
+    offer: useContext(WeightOfferContext),
+  }
+  // Stays with the rest of the tab until that goes.
+  const isLeaving = useIsLeaving()
+  const [kept, setKept] = useState(current)
+  if (
+    !isLeaving &&
+    (kept.part !== current.part || kept.offer !== current.offer)
+  ) {
+    setKept(current)
+  }
+  const { part, offer } = isLeaving ? kept : current
+  const change = offer?.kind === 'change' ? offer : null
   const isWide = useIsWide()
   if (!part?.key) return null
   const { hasFields, weight, target, issue } = part
