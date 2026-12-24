@@ -2,6 +2,8 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
+import { createEmptyOpenTypeFeaturesState } from '@/lib/openTypeFeatures'
+import { setRawFeatureTextSource } from '@/lib/openTypeFeatures/featureSourceSections'
 import { setSetInColumns } from '@/lib/preferences/writingDirection'
 import { useStore } from '@/store'
 import { renderWithProviders } from '../ui/renderWithProviders'
@@ -91,4 +93,26 @@ it('tells of the vertical form of the glyph being edited', () => {
   fireEvent.click(screen.getByRole('button', { name: '改直排的字形' }))
   expect(store().selectedGlyphId).toBe('comma.vert')
   expect(screen.queryByRole('button', { name: '改直排的字形' })).toBeNull()
+})
+
+it('says so where a vertical form cannot be told', () => {
+  const note = '有些字的直排字形無法預覽，先顯示原字'
+  const setRules = (body: string) =>
+    act(() =>
+      useStore.setState({
+        fontData: {
+          ...store().fontData!,
+          openTypeFeatures: setRawFeatureTextSource(
+            createEmptyOpenTypeFeaturesState(),
+            `feature aalt { feature vert; } aalt; feature vert { ${body} } vert;`
+          ),
+        },
+      })
+    )
+  setRules('sub comma by comma.vert;')
+  expect(screen.queryByText(note)).toBeNull()
+  setRules("sub ri comma' by comma.vert;")
+  expect(screen.getByText(note)).toBeInTheDocument()
+  act(() => setSetInColumns(null, false))
+  expect(screen.queryByText(note)).toBeNull()
 })

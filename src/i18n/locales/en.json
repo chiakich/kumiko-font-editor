@@ -195,6 +195,7 @@
     "writingHorizontal": "Horizontal",
     "writingVertical": "Vertical",
     "verticalAlternate": "Vertical text uses “{{glyph}}” instead",
+    "verticalFormUnknown": "Some vertical forms cannot be previewed, so the plain ones are shown",
     "verticalAlternateOpen": "Edit the vertical form",
     "verticalTop": "Above",
     "verticalHeight": "Height",

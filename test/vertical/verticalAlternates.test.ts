@@ -94,5 +94,7 @@ it('claims nothing about lookups that could not be read', () => {
   const state = vertRule('one', 'alt')!
   const unread = { ...state.lookups[0], editable: false, rules: [] }
   expect(find({ ...state, lookups: [unread] })).toBeNull()
-  expect(find(withText('feature vert { sub one by alt; } vert;'))).toBeNull()
+  expect(
+    find(withText('feature vert useExtension { sub one by alt; } vert;'))
+  ).toBeNull()
 })

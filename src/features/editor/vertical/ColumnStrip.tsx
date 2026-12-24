@@ -4,7 +4,10 @@ import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { openInColumn } from '@/features/editor/vertical/writingDirection'
 import { WritingDirectionSwitch } from '@/features/editor/vertical/WritingDirectionSwitch'
-import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
+import {
+  findVerticalAlternate,
+  isVerticalFormUnknown,
+} from '@/lib/openTypeFeatures/verticalAlternates'
 import { useStore } from '@/store'
 
 interface ColumnStripProps {
@@ -30,7 +33,13 @@ export function ColumnStrip({
   const alternate = useStore((state) =>
     canTell && glyphId ? findVerticalAlternate(state.fontData, glyphId) : null
   )
-  if (!isTyping && !alternate) return null
+  const hasUnknownForm = useStore(
+    ({ fontData, editorGlyphIds }) =>
+      isInColumn &&
+      (isTyping || canTell) &&
+      editorGlyphIds.some((id) => isVerticalFormUnknown(fontData, id))
+  )
+  if (!isTyping && !alternate && !hasUnknownForm) return null
 
   return (
     <Flex
@@ -72,6 +81,11 @@ export function ColumnStrip({
             {t('editor.verticalAlternateOpen')}
           </Button>
         </>
+      ) : null}
+      {hasUnknownForm ? (
+        <Text fontSize="xs" role="status" color="whiteAlpha.700">
+          {t('editor.verticalFormUnknown')}
+        </Text>
       ) : null}
     </Flex>
   )

@@ -1,8 +1,13 @@
 import type { FontData } from '@/domain'
+import { stripComments } from '@/lib/openTypeFeatures/rawFeatureTextUtils'
 import {
   getRawFeatureText,
   isRawFeatureTextClassified,
 } from '@/lib/openTypeFeatures/rawFeatureSnippets'
+import {
+  readVerticalRules,
+  type Substitute,
+} from '@/lib/openTypeFeatures/rawVerticalRules'
 import type {
   GlyphSelector,
   LookupRecord,
@@ -11,9 +16,6 @@ import type {
 } from '@/lib/openTypeFeatures/types'
 
 const TAG = 'vert'
-
-// Takes a glyph to the one that the font sets, null where only the font knows.
-type Substitute = (glyphId: string) => string | null
 
 const substituteByState = new WeakMap<OpenTypeFeaturesState, Substitute>()
 
@@ -40,24 +42,44 @@ const readSubstitute = (state: OpenTypeFeaturesState): Substitute => {
   const classes = new Map(state.glyphClasses.map((item) => [item.id, item]))
   const lookups = new Map(state.lookups.map((lookup) => [lookup.id, lookup]))
   const order = new Map(state.lookups.map(({ id }, index) => [id, index]))
-  const matches = (selector: GlyphSelector, glyphId: string) =>
-    selector.kind === 'glyph'
-      ? selector.glyph === glyphId
-      : Boolean(classes.get(selector.classId)?.glyphs.includes(glyphId))
+  const classesByName = new Map(
+    state.glyphClasses.map((item) => [
+      item.name.startsWith('@') ? item.name : `@${item.name}`,
+      item.glyphs,
+    ])
+  )
+  // Rules and classes can name other classes where a glyph is expected.
+  const resolve = (name: string, seen: string[] = []): string[] =>
+    name.startsWith('@') && !seen.includes(name)
+      ? (classesByName.get(name) ?? []).flatMap((item) =>
+          resolve(item, [...seen, name])
+        )
+      : [name]
+  const listGlyphs = (selector: GlyphSelector) =>
+    (selector.kind === 'glyph'
+      ? [selector.glyph]
+      : (classes.get(selector.classId)?.glyphs ?? [])
+    ).flatMap((name) => resolve(name))
 
   const applyLookup = (
     { rules, lookupFlag }: LookupRecord,
     glyphId: string
   ): string | null => {
     const rule = rules.find((item) =>
-      listRuleSelectors(item).some((selector) => matches(selector, glyphId))
+      listRuleSelectors(item).some((selector) =>
+        listGlyphs(selector).includes(glyphId)
+      )
     )
     if (!rule) return glyphId
     const isPlain =
       rules.every(({ kind }) => kind === 'singleSubstitution') &&
       !Object.values(lookupFlag ?? {}).some(Boolean)
-    return isPlain && rule.kind === 'singleSubstitution'
-      ? rule.replacement
+    if (!isPlain || rule.kind !== 'singleSubstitution') return null
+    const targets = listGlyphs(rule.target)
+    const forms = resolve(rule.replacement)
+    if (forms.length === 1) return forms[0]
+    return forms.length === targets.length
+      ? forms[targets.indexOf(glyphId)]
       : null
   }
 
@@ -87,30 +109,54 @@ const readSubstitute = (state: OpenTypeFeaturesState): Substitute => {
 
   // The language of the text is not known, so all have to agree.
   return (glyphId) => {
-    const [first = null, ...others] = lookupLists.map((ids) =>
+    const [first = glyphId, ...others] = lookupLists.map((ids) =>
       applyLookups(ids, glyphId)
     )
     return others.every((result) => result === first) ? first : null
   }
 }
 
+// The font holds the rules of both, in an order that is not known here.
+const join =
+  (left: Substitute, right: Substitute): Substitute =>
+  (glyphId) => {
+    const [a, b] = [left(glyphId), right(glyphId)]
+    if (a === null || b === null) return null
+    if (a === glyphId) return left(b) === b ? b : null
+    return b === glyphId && right(a) === a ? a : null
+  }
+
 const makeSubstitute = (state: OpenTypeFeaturesState): Substitute => {
-  const isInText = /\bfeature\s+vert\b/.test(getRawFeatureText(state) ?? '')
+  const isIn = (text: string | undefined) =>
+    /\bfeature\s+vert\b[^;{]*\{/.test(stripComments(text ?? ''))
   const hasFeature = state.features.some(({ tag }) => tag === TAG)
-  // Until there is such a feature, the name tells what is meant.
-  if (!isInText && !hasFeature) return (glyphId) => `${glyphId}.${TAG}`
+  if (!hasFeature && !isIn(getRawFeatureText(state))) {
+    // Until there is such a feature, the name tells what is meant.
+    return (glyphId) => `${glyphId}.${TAG}`
+  }
+  const rules = readSubstitute(state)
   // Text that could not be read as rules is written into the font as it is.
-  return hasFeature && (!isInText || isRawFeatureTextClassified(state))
-    ? readSubstitute(state)
-    : () => null
+  const text = getRawFeatureText(state, { includeDisabled: false })
+  return text && isIn(text) && !isRawFeatureTextClassified(state)
+    ? join(rules, readVerticalRules(text, TAG))
+    : rules
 }
 
 const getSubstitute = (state: OpenTypeFeaturesState) => {
   const known = substituteByState.get(state)
   if (known) return known
   const substitute = makeSubstitute(state)
-  substituteByState.set(state, substitute)
-  return substitute
+  const results = new Map<string, string | null>()
+  const remember: Substitute = (glyphId) => {
+    let result = results.get(glyphId)
+    if (result === undefined) {
+      result = substitute(glyphId)
+      results.set(glyphId, result)
+    }
+    return result
+  }
+  substituteByState.set(state, remember)
+  return remember
 }
 
 type Font = Pick<FontData, 'glyphs' | 'openTypeFeatures'>
@@ -127,3 +173,13 @@ export const findVerticalAlternate = (
     ? alternate
     : null
 }
+
+// Whether the font may set another form that cannot be told here.
+export const isVerticalFormUnknown = (
+  fontData: Font | null | undefined,
+  glyphId: string
+) =>
+  Boolean(
+    fontData?.openTypeFeatures &&
+    getSubstitute(fontData.openTypeFeatures)(glyphId) === null
+  )

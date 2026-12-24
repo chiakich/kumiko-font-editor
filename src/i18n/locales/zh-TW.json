@@ -195,6 +195,7 @@
     "writingHorizontal": "橫排",
     "writingVertical": "直排",
     "verticalAlternate": "直排時會換成「{{glyph}}」",
+    "verticalFormUnknown": "有些字的直排字形無法預覽，先顯示原字",
     "verticalAlternateOpen": "改直排的字形",
     "verticalTop": "上邊距",
     "verticalHeight": "字高",
