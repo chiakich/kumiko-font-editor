@@ -4,6 +4,7 @@ import {
 } from '@/sceneView/SceneView'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import type { PositionedGlyph, SceneModel } from '@/sceneView/SceneView'
+import type { VerticalCell } from '@/sceneView/types'
 
 function screenLength(canvasController: CanvasController, value: number) {
   return value / canvasController.magnification
@@ -66,6 +67,53 @@ function getWidthLabelX(positionedGlyph: PositionedGlyph) {
   return positionedGlyph.glyph.xAdvance / 2
 }
 
+function drawColumnMetrics(
+  canvasController: CanvasController,
+  { glyph }: PositionedGlyph,
+  vertical: VerticalCell,
+  parameters: Record<string, number | number[] | string>
+) {
+  const context = canvasController.context
+  const size = screenLength(canvasController, parameters.crossSize as number)
+  const offset = screenLength(
+    canvasController,
+    parameters.labelOffset as number
+  )
+  const half = vertical.unitsPerEm / 2
+  const left = glyph.xAdvance / 2 - half
+  const right = glyph.xAdvance / 2 + half
+  const bottom = vertical.top - vertical.height
+
+  context.save()
+  context.strokeStyle = parameters.markerColor as string
+  context.lineWidth = screenLength(
+    canvasController,
+    parameters.strokeWidth as number
+  )
+  for (const x of [left, right]) {
+    drawCross(context, x, vertical.top, size)
+    drawCross(context, x, bottom, size)
+  }
+  context.restore()
+
+  drawLabel(
+    canvasController,
+    right + offset,
+    vertical.top - vertical.height / 2,
+    formatMetric(vertical.height),
+    parameters
+  )
+  if (vertical.kerningWithPrevious !== 0) {
+    drawLabel(
+      canvasController,
+      right + offset,
+      vertical.top,
+      formatMetric(vertical.kerningWithPrevious),
+      { ...parameters, labelColor: parameters.kernColor }
+    )
+  }
+}
+
 registerVisualizationLayerDefinition({
   identifier: 'main.textMetricsOverlay',
   name: 'Text Metrics Overlay',
@@ -91,6 +139,16 @@ registerVisualizationLayerDefinition({
     model: SceneModel
   ) => {
     if (model.activeToolIdentifier !== 'text') {
+      return
+    }
+
+    if (positionedGlyph.vertical) {
+      drawColumnMetrics(
+        canvasController,
+        positionedGlyph,
+        positionedGlyph.vertical,
+        parameters
+      )
       return
     }
 

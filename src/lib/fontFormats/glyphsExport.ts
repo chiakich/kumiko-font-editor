@@ -25,6 +25,10 @@ import {
   type GlyphsSourceDocument,
 } from '@/lib/fontFormats/glyphsMasters'
 import {
+  readGlyphsOriginLine,
+  writeGlyphsVerticalMetrics,
+} from '@/lib/fontFormats/glyphsVerticalMetrics'
+import {
   buildGlyphsKerning,
   makeGlyphsKerningGroupFields,
   type GlyphsKerningGroupFields,
@@ -494,6 +498,11 @@ export const applyLayerEdits = (
   targetLayer.associatedMasterId = layer.associatedMasterId ?? layer.id
   targetLayer.name = layer.name
   targetLayer.width = Math.round(layer.metrics.width)
+  writeGlyphsVerticalMetrics(
+    targetLayer,
+    layer,
+    context?.originLines.get(layer.associatedMasterId ?? layer.id)
+  )
   if (targetLayer.color === undefined) {
     assignOptional(
       targetLayer,
@@ -642,6 +651,20 @@ const writeMasterGuides = (
   return next
 }
 
+const buildMasters = (input: Parameters<typeof buildGlyphsMasterFields>[0]) => {
+  const { fields, masterIds } = buildGlyphsMasterFields(input)
+  const { fontMasters } = input.metadata
+  const parameters = writeGlyphsParameters(
+    fields as Record<string, unknown>,
+    fields.fontMaster as Record<string, unknown>[],
+    input.fontData.fontInfo,
+    Array.isArray(fontMasters)
+      ? (fontMasters[0] as Record<string, unknown> | undefined)
+      : undefined
+  )
+  return { fields, masterIds, parameters }
+}
+
 export const createBaseGlyphsDocument = (
   fontData: FontData,
   projectMetadata: Record<string, unknown> | null,
@@ -655,20 +678,12 @@ export const createBaseGlyphsDocument = (
     source?.formatVersion === formatVersion
       ? (source.fields as GlyphsDocument)
       : {}
-  const { fields, masterIds } = buildGlyphsMasterFields({
+  const { fields, masterIds, parameters } = buildMasters({
     fontData,
     metadata,
     formatVersion,
     source,
   })
-  const parameters = writeGlyphsParameters(
-    fields as Record<string, unknown>,
-    fields.fontMaster as Record<string, unknown>[],
-    fontData.fontInfo,
-    Array.isArray(metadata.fontMasters)
-      ? (metadata.fontMasters[0] as Record<string, unknown> | undefined)
-      : undefined
-  )
   return {
     ...sameVersionFields,
     '.formatVersion': formatVersion === 3 ? 3 : undefined,
@@ -719,6 +734,8 @@ export interface GlyphsRecordContext {
   // Where each master is on the axes.
   locations: ReadonlyMap<string, Record<string, number>>
   defaults: Record<string, number>
+  // From where the file counts vertical origins, by master.
+  originLines: ReadonlyMap<string, number | undefined>
   // Of older projects: from the project's names to those of the file.
   renamedAxes: Record<string, string>
   place: Omit<GlyphsPlaceContext, 'masterLocation'>
@@ -729,12 +746,14 @@ export const makeGlyphsRecordContext = (
   projectMetadata: Record<string, unknown> | null,
   { formatVersion, source }: GlyphsDocumentOptions
 ): GlyphsRecordContext => {
-  const info = describeGlyphsAxes({
+  const input = {
     fontData,
     metadata: { ...source?.fields, ...projectMetadata },
     formatVersion,
     source,
-  })
+  }
+  const info = describeGlyphsAxes(input)
+  const { fields, masterIds, parameters } = buildMasters(input)
   const { axisNames, isFromG2, defaults, renamed } = info
   return {
     groupFields: makeGlyphsKerningGroupFields(fontData, formatVersion),
@@ -746,6 +765,12 @@ export const makeGlyphsRecordContext = (
       ])
     ),
     defaults,
+    originLines: new Map(
+      masterIds.map((id, index) => [
+        id,
+        readGlyphsOriginLine(parameters.fontMaster[index], fields.metrics),
+      ])
+    ),
     place: { axisNames, formatVersion, isFromG2 },
   }
 }
