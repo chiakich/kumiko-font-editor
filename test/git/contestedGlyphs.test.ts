@@ -994,6 +994,32 @@ it.each(CHOICES)(
   }
 )
 
+it.each(CHOICES)(
+  'asks when the name of a glyph renamed here is used again and upstream moves the old one: %s',
+  async (choice) => {
+    const id = `name used again ${choice}`
+    const project = await setup(id, {})
+    await renameGlyph(project, id, 'C', 'L')
+    await project.send()
+    await addGlyph(project, id, 'C', 300)
+    await project.setWidth('L', 'Bold', 331)
+    await pushUpstream(project, {
+      ...inBoth('glyphs/C.glif', () => null),
+      ...inBoth('glyphs/moved.glif', () => glif('C', 700)),
+      ...listed({ A: 'A.glif', B: 'B.glif', C: 'moved.glif', D: 'D.glif' }),
+    })
+    const { conflictGroups } = await reportOf(project, id)
+    expect(conflictGroups.flatMap(({ glyphNames }) => glyphNames)).toEqual(
+      expect.arrayContaining(['C', 'L'])
+    )
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect(glyphs.C!.layers.Light!.metrics.width).toBe(
+      choice === 'keepLocal' ? 300 : 700
+    )
+  }
+)
+
 it('merges a background removed here with an outline edited upstream', async () => {
   const project = await setup('background gone', {})
   await setBackground(project, 'A', false)

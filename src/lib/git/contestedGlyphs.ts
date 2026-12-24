@@ -79,18 +79,14 @@ export const markContestedGlyphs = (
 
   // Gone here, and the name went to another glyph.
   const replacedNames = new Set(
-    glyphEntries.flatMap(({ path, localOid, substitute }) => {
-      const name = base.nameByPath.get(path)
-      const key = `${dirOf(path)}${name}`
+    glyphEntries.flatMap((entry) => {
+      const name = base.nameByPath.get(entry.path)
+      const key = `${dirOf(entry.path)}${name}`
       const own = entryHere.get(key)
-      return name !== undefined &&
-        localOid === null &&
-        own &&
-        own.localOid !== null &&
-        own !== entryThere.get(key) &&
-        !substitute
-        ? [name]
-        : []
+      if (name === undefined || entry.substitute) return []
+      if (!own || own === entry || own.localOid === null) return []
+      const isNew = entry.localOid === null || !base.nameByPath.has(own.path)
+      return isNew && own !== entryThere.get(key) ? [name] : []
     })
   )
 
