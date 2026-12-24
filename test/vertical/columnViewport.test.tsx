@@ -123,6 +123,36 @@ it('leaves a glyph where it is while it is in view', () => {
   expect(boxOf(line).top).toBeCloseTo(before.top)
 })
 
+it('turns back to the view it was turned from', () => {
+  const line = { ids: TEN, at: 3, isInColumn: false }
+  const column = { ...line, isInColumn: true }
+  const { rerender } = open(line)
+  const view = { zoom: 0.5, pan: { x: -1600, y: 120 } }
+  controller.setViewport(view)
+  rerender(column)
+  expect(controller.viewport.zoom).toBeLessThan(view.zoom)
+  rerender(line)
+  expect(controller.viewport).toEqual(view)
+
+  // Not over a view that was moved since.
+  rerender(column)
+  controller.panBy(5, 0)
+  rerender(line)
+  expect(controller.viewport.zoom).toBeLessThan(view.zoom)
+})
+
+it('leaves a character that is clear of the toolbar', () => {
+  const line = { ids: ['A'], at: 0, isInColumn: false }
+  const { rerender } = open(line)
+  // Down to 40 px above the toolbar.
+  controller.setViewport({ zoom: 0.5, pan: { x: -250, y: 224 } })
+  const before = boxOf(line)
+  expect(before.bottom).toBeCloseTo(684)
+  const column = { ...line, isInColumn: true }
+  rerender(column)
+  expect(boxOf(column).top).toBeCloseTo(before.top)
+})
+
 it('stays at the glyph whose cell is changed', () => {
   const line = { ids: TEN, at: 2, isInColumn: true }
   const { rerender } = open(line)

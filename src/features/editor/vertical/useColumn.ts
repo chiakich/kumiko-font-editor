@@ -4,11 +4,11 @@ import { getUnitsPerEm } from '@/features/editor/vertical/cell'
 import { getCellBox, getColumnCursorY } from '@/features/editor/vertical/column'
 import { getFitInsets, getInsets } from '@/features/editor/windows/freeArea'
 import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
-import type { CanvasController, PositionedGlyph } from '@/sceneView'
+import type { CanvasController, PositionedGlyph, Viewport } from '@/sceneView'
+import { copyView, isSameView } from '@/sceneView/viewport'
 
-// Taken by the buttons at the top and the toolbar at the bottom.
-const TOP_ROOM = 64
-const BOTTOM_ROOM = 130
+// The bar that is above the toolbar while text is typed.
+const TYPING_BAR = 54
 
 const getSize = ({ canvasWidth, canvasHeight }: CanvasController) => ({
   width: canvasWidth,
@@ -45,19 +45,16 @@ const showNeighbours = (
     .map(getCellBox)
   const top = Math.max(...boxes.map(({ yMax }) => yMax))
   const bottom = Math.min(...boxes.map(({ yMin }) => yMin))
-  const room = controller.canvasHeight - TOP_ROOM - BOTTOM_ROOM
+  const size = getSize(controller)
+  const insets = getInsets(size)
+  const room = size.height - insets.top - insets.bottom
   const zoom = room / (top - bottom)
   if (boxes.length < 2 || room <= 0 || zoom >= controller.magnification) return
   const xMin = Math.min(...boxes.map((box) => box.xMin))
   const xMax = Math.max(...boxes.map((box) => box.xMax))
-  const size = getSize(controller)
   controller.fitRect(
     { xMin, xMax, yMin: bottom, yMax: top },
-    getFitInsets(
-      size,
-      { width: xMax - xMin, height: top - bottom },
-      { ...getInsets(size), top: TOP_ROOM, bottom: BOTTOM_ROOM }
-    )
+    getFitInsets(size, { width: xMax - xMin, height: top - bottom })
   )
 }
 
@@ -69,8 +66,9 @@ const showCursor = (
 ) => {
   const zoom = controller.magnification
   const view = controller.getViewBox()
-  const top = view.yMax - TOP_ROOM / zoom
-  const bottom = view.yMin + BOTTOM_ROOM / zoom
+  const insets = getInsets(getSize(controller))
+  const top = view.yMax - insets.top / zoom
+  const bottom = view.yMin + (insets.bottom + TYPING_BAR) / zoom
   const box = getCellBox(active)
   const fits = box.yMax - box.yMin <= top - bottom
   const yMax = fits ? Math.max(box.yMax, cursorY) : cursorY
@@ -109,14 +107,14 @@ const showActive = (
 ) => {
   const zoom = controller.magnification
   const view = controller.getViewBox()
-  const { left, right } = getInsets(getSize(controller))
+  const { top, right, bottom, left } = getInsets(getSize(controller))
   const moveX = getMoveInto(
     { min: box.xMin, max: box.xMax },
     { min: view.xMin + left / zoom, max: view.xMax - right / zoom }
   )
   const moveY = getMoveInto(
     { min: box.yMin, max: box.yMax },
-    { min: view.yMin + BOTTOM_ROOM / zoom, max: view.yMax - TOP_ROOM / zoom }
+    { min: view.yMin + bottom / zoom, max: view.yMax - top / zoom }
   )
   if (moveX || moveY) controller.panBy(moveX * zoom, -moveY * zoom)
 }
@@ -131,6 +129,23 @@ interface Shown {
   x: number
   y: number
 }
+
+// Turning back undoes what turning moved.
+interface Turned {
+  line: Shown
+  from: Viewport
+  to: Viewport
+}
+
+const isBackAt = (
+  { line, to }: Turned,
+  now: Shown,
+  { viewport }: CanvasController
+) =>
+  isSameView(to, viewport) &&
+  (['index', 'length', 'typedGlyphId', 'x', 'y'] as const).every(
+    (key) => line[key] === now[key]
+  )
 
 // Lets the line move around the edited glyph, not the glyph under the hand.
 export const useColumnViewport = ({
@@ -154,6 +169,7 @@ export const useColumnViewport = ({
   positionedGlyphs: PositionedGlyph[]
 }) => {
   const shownRef = useRef<Shown | null>(null)
+  const turnedRef = useRef<Turned | null>(null)
   useEffect(() => {
     const before = shownRef.current
     const now =
@@ -175,6 +191,20 @@ export const useColumnViewport = ({
       return
     }
     const hasTurned = before.isInColumn !== isInColumn
+    const turned = turnedRef.current
+    if (hasTurned) turnedRef.current = null
+    if (
+      hasTurned &&
+      !isInColumn &&
+      turned &&
+      isBackAt(turned, now, controller)
+    ) {
+      controller.setViewport(turned.from)
+      // Tells the store as well.
+      controller.panBy(0, 0)
+      return
+    }
+    const from = copyView(controller.viewport)
     const isSame = hasTurned
       ? before.typedGlyphId === now.typedGlyphId
       : isInColumn && before.glyphId === now.glyphId
@@ -206,6 +236,13 @@ export const useColumnViewport = ({
     ) {
       const cursorY = getColumnCursorY(positionedGlyphs, cursorIndex)
       if (cursorY !== null) showCursor(controller, positionedGlyph, cursorY)
+    }
+    if (hasTurned && isInColumn) {
+      turnedRef.current = {
+        line: before,
+        from,
+        to: copyView(controller.viewport),
+      }
     }
   }, [
     activeGlyphId,

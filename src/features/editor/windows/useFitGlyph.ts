@@ -8,6 +8,7 @@ import { useWindowStore } from '@/features/editor/windows/windowStore'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { getPreviewFrame } from '@/lib/glyph/glyphPreviewData'
 import type { CanvasController, PositionedGlyph, Rect } from '@/sceneView'
+import { copyView, isSameView } from '@/sceneView/viewport'
 
 const moveBy = (rect: Rect, { x, y }: { x: number; y: number }): Rect => ({
   xMin: rect.xMin + x,
@@ -81,7 +82,7 @@ export const useFitGlyph = ({
         { width: frame.xMax - frame.xMin, height: frame.yMax - frame.yMin }
       )
     )
-    fittedView.current = controller.viewport
+    fittedView.current = copyView(controller.viewport)
   })
 
   useEffect(() => {
@@ -107,9 +108,7 @@ export const useFitGlyph = ({
           movesFreeArea(before, parts) &&
           view &&
           fitted &&
-          view.zoom === fitted.zoom &&
-          view.pan.x === fitted.pan.x &&
-          view.pan.y === fitted.pan.y
+          isSameView(view, fitted)
         ) {
           fit()
         }
