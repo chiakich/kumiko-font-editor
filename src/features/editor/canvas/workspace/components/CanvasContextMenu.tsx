@@ -1,11 +1,16 @@
 import { Box } from '@chakra-ui/react'
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
-import type { SelectedSegmentState } from '@/store'
+import {
+  readBlockSelection,
+  spaceBlocks,
+} from '@/features/common/transform/utils/contourBlocks'
+import { useStore, type SelectedSegmentState } from '@/store'
 import { useTranslation } from 'react-i18next'
 
 const MENU_WIDTH = 176
 const MENU_HEIGHT = 320
+const MENU_ITEM_HEIGHT = 36
 
 interface CanvasContextMenuProps {
   activeEditorGlyphId: string | null
@@ -68,6 +73,19 @@ export function CanvasContextMenu({
       }),
     [activeEditorGlyphId, fontData, selectedNodeIds]
   )
+
+  // Only offered where it would move something.
+  const spacings = useMemo(() => {
+    const glyph = fontData?.glyphs[activeEditorGlyphId ?? '']
+    const selection = readBlockSelection(
+      (glyph && getGlyphLayer(glyph, null)?.paths) ?? [],
+      selectedNodeIds
+    )
+    return (['y', 'x'] as const).flatMap((axis) => {
+      const { updates } = spaceBlocks(selection, axis)
+      return updates?.length ? [{ axis, updates }] : []
+    })
+  }, [activeEditorGlyphId, fontData, selectedNodeIds])
 
   const handleSetStartPoint = useCallback(() => {
     if (!activeEditorGlyphId || !startPointTarget) {
@@ -170,7 +188,7 @@ export function CanvasContextMenu({
       position="absolute"
       // Stays inside the canvas, which cuts off what is past its edge.
       left={`min(${position.x}px, calc(100% - ${MENU_WIDTH}px))`}
-      top={`max(0px, min(${position.y}px, calc(100% - ${MENU_HEIGHT}px)))`}
+      top={`max(0px, min(${position.y}px, calc(100% - ${MENU_HEIGHT + spacings.length * MENU_ITEM_HEIGHT}px)))`}
       zIndex={20}
       minW="168px"
       py="4px"
@@ -224,6 +242,20 @@ export function CanvasContextMenu({
       >
         {t('editor.reconnectControlPoints')}
       </ContextMenuButton>
+      {spacings.map(({ axis, updates }) => (
+        <ContextMenuButton
+          key={axis}
+          onClick={() => {
+            useStore
+              .getState()
+              .updateNodePositions(activeEditorGlyphId!, updates)
+            onClose()
+            onRequestCanvasUpdate()
+          }}
+        >
+          {t(axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX')}
+        </ContextMenuButton>
+      ))}
       <Box h="1px" my="4px" bg="muted" />
       <ContextMenuButton
         onClick={() => {

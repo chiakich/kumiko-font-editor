@@ -9,6 +9,7 @@ import { AlignControls } from '@/features/editor/rightPanel/components/AlignCont
 import {
   alignBlocks,
   readBlockSelection,
+  spaceBlocks,
 } from '@/features/common/transform/utils/contourBlocks'
 import type { AlignTarget } from '@/features/common/transform/utils/transformGeometry'
 import i18n from '@/i18n'
@@ -323,7 +324,7 @@ describe('aligning', () => {
     const paths = [box('one', [100, 600, 700, 660])]
     open(paths, paths.flatMap(keysOf))
     expect(button('editor.alignLeft').disabled).toBe(true)
-    expect(screen.getByText(i18n.t('editor.alignNeedsMore'))).toBeTruthy()
+    expect(screen.getByText(i18n.t('editor.alignSingleContour'))).toBeTruthy()
   })
 })
 
@@ -355,6 +356,123 @@ describe('centring in the body', () => {
     const paths = [box('one', [100, 600, 700, 660])]
     open(paths, keysOf(paths[0]!).slice(0, 2))
     expect(button('editor.centerInWidth').disabled).toBe(true)
-    expect(screen.getByText(i18n.t('editor.centerNeedsWhole'))).toBeTruthy()
+    expect(screen.getByText(i18n.t('editor.alignNeedsWhole'))).toBeTruthy()
+  })
+})
+
+describe('evening the space between strokes', () => {
+  const ROWS = () => [
+    box('low', [100, 0, 900, 60]),
+    box('middle', [200, 100, 800, 160]),
+    box('high', [100, 640, 900, 700]),
+  ]
+
+  it('moves the inner stroke in one step, in the shown master only', () => {
+    const paths = ROWS()
+    open(paths, paths.flatMap(keysOf))
+    useStore.temporal.getState().clear()
+    press('editor.spaceEvenlyY')
+    expect(placesNow('middle')).toEqual(shifted(paths[1]!, 0, 220))
+    expect(placesNow('low')).toEqual(placesOf(paths[0]!))
+    expect(placesNow('high')).toEqual(placesOf(paths[2]!))
+    expect(placesOf(glyphNow().layers!['bold']!.paths[1]!)).toEqual(
+      placesOf(paths[1]!)
+    )
+    expect(screen.getByText(i18n.t('editor.spacingIsEvenY'))).toBeTruthy()
+
+    press('editor.spaceEvenlyY')
+    expect(useStore.temporal.getState().pastStates).toHaveLength(1)
+    act(() => useStore.temporal.getState().undo())
+    expect(placesNow('middle')).toEqual(placesOf(paths[1]!))
+  })
+
+  it('keeps a stroke a stroke and takes a hole along', () => {
+    const [low, , high] = ROWS()
+    const stroke = drawStroke(
+      { id: 'stroke', closed: true, nodes: [] },
+      {
+        line: [
+          { x: 200, y: 100, kind: 'oncurve' },
+          { x: 800, y: 100, kind: 'oncurve' },
+        ],
+        weight: { x: 40, y: 40 },
+        cut: 'square',
+        startWeight: 100,
+        endWeight: 100,
+      },
+      'cubic'
+    )!
+    const ring = [
+      box('hole', [240, 240, 760, 360], true),
+      box('ring', [200, 200, 800, 400]),
+    ]
+    const paths = [low!, stroke, ...ring, high!]
+    open(paths, [low!, stroke, ring[1]!, high!].flatMap(keysOf))
+    press('editor.spaceEvenlyY')
+    // 340 of white in three gaps.
+    expect(getStroke(pathNow('stroke'))!.line[0]!.y).toBe(193)
+    expect(placesNow('ring')).toEqual(shifted(ring[1]!, 0, 127))
+    expect(placesNow('hole')).toEqual(shifted(ring[0]!, 0, 127))
+  })
+
+  it('is off with a reason when it does not apply', () => {
+    const paths = ROWS()
+    open(paths, paths.flatMap(keysOf))
+    expect(button('editor.spaceEvenlyY').disabled).toBe(false)
+    expect(button('editor.spaceEvenlyX').disabled).toBe(true)
+    act(() =>
+      useStore.getState().setSelectedNodeIds(paths.slice(1).flatMap(keysOf))
+    )
+    expect(button('editor.spaceEvenlyY').disabled).toBe(true)
+    expect(screen.getByText(i18n.t('editor.spacingNeedsThree'))).toBeTruthy()
+    act(() =>
+      useStore
+        .getState()
+        .setSelectedNodeIds([...paths.flatMap(keysOf)].slice(1))
+    )
+    expect(button('editor.spaceEvenlyY').disabled).toBe(true)
+    expect(screen.getByText(i18n.t('editor.alignNeedsWhole'))).toBeTruthy()
+  })
+
+  it('settles at once for slanted and curved strokes', () => {
+    let seed = 3
+    const random = (size: number) => {
+      seed = (seed * 16807) % 2147483647
+      return seed % size
+    }
+    const evened = (paths: PathData[]) => {
+      const { updates } = spaceBlocks(
+        readBlockSelection(paths, paths.flatMap(keysOf)),
+        'y'
+      )
+      const places = new Map(
+        updates?.map(({ pathId, nodeId, newPos }) => [
+          `${pathId}:${nodeId}`,
+          newPos,
+        ])
+      )
+      return paths.map((path) => ({
+        ...path,
+        nodes: path.nodes.map((node) => ({
+          ...node,
+          ...places.get(`${path.id}:${node.id}`),
+        })),
+      }))
+    }
+    for (let run = 0; run < 200; run += 1) {
+      const paths = Array.from({ length: 3 + random(4) }, (_, index) => {
+        const [y, rise] = [index * 140 + random(60), random(50)]
+        const fine = run % 3 === 0 ? 0.3 : 0
+        return makePath([
+          on(random(200), y + fine),
+          off(400, y + random(40)),
+          quad(800 + random(100), y + rise),
+          on(800 + random(100), y + rise + 40),
+          on(random(200), y + 40 + fine),
+        ])
+      })
+      const once = evened(paths)
+      expect(evened(once)).toEqual(once)
+    }
   })
 })
