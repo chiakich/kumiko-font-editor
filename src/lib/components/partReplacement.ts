@@ -300,7 +300,8 @@ const MAX_FIT_SCORE = 0.6
 
 export const rankPartDonors = (
   donors: Array<{ glyphId: string; slots: PartSlot[] }>,
-  target: PartSlot
+  target: PartSlot,
+  maxScore = MAX_FIT_SCORE
 ) => {
   const byForm = new Map<string, PartDonor[]>()
   for (const { glyphId, slots } of donors) {
@@ -308,7 +309,7 @@ export const rankPartDonors = (
     for (const slot of slots) {
       const score = scorePartFit(slot.box, target.box)
       if (
-        score <= MAX_FIT_SCORE &&
+        score <= maxScore &&
         score < (best.get(slot.form)?.score ?? Number.POSITIVE_INFINITY)
       ) {
         best.set(slot.form, { glyphId, slot, score })

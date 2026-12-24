@@ -668,6 +668,7 @@
       "isMissing": "missing",
       "withPart": "With {{part}}",
       "pickSource": "Take {{part}} from which character? Click to see it on the canvas first.",
+      "pickFarSource": "Every {{part}} in the font has another size than this place needs. Put one in, then drag its frame to resize it.",
       "thenNext": "Then comes {{part}}.",
       "thenDone": "This closes by itself when the part is in.",
       "noSource": "No other character has a complete “{{part}}” as a part to take, so it has to be drawn.",

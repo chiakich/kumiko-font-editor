@@ -17,6 +17,9 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
       '仕\t亻:13,15,70,186:01\t士:61,19,187,173:j',
       '付\t亻:13,15,70,186:01\t寸:61,19,187,173',
       '从\t人:10,20,90,185\t人:100,20,190,185',
+      '酩\t酉:12,31,96,166\t名:100,14,190,185',
+      '銘\t金:10,14,90,185\t名:100,14,190,185',
+      '茗\t艹:14,10,186,60\t名:20,70,180,190',
     ].map((line) => {
       const { target, parts } = original.parseCompositionLine(line)!
       return [target, parts] as const
@@ -305,4 +308,41 @@ it('offers a part beside one that was put in too wide', async () => {
   expect(
     await screen.findByRole('button', { name: '放進來' })
   ).toBeInTheDocument()
+})
+
+it('offers a part of another size when there is no better one', async () => {
+  const user = userEvent.setup()
+  setGlyphs([
+    glyph('銘', [rect('jin', 50, -50, 440, 805)]),
+    glyph('名', [rect('ming', 60, -50, 930, 820)]),
+    glyph('茗', [
+      rect('cao', 70, 580, 930, 830),
+      rect('ming2', 100, -70, 900, 520),
+    ]),
+  ])
+  const target = useStore.getState().fontData!.glyphs['銘']!
+  renderWithProviders(<PartFormSection component="名" glyph={target} />)
+
+  expect(await screen.findByText(/大小不同/)).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: '名' }))
+  expect(screen.getByRole('button', { name: '茗' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '放進來' }))
+  expect(pathsOf('銘')).toHaveLength(2)
+})
+
+it('takes a part from a character that is drawn far below the boxes', async () => {
+  setGlyphs([
+    glyph('銘', [rect('jin', 50, -50, 440, 805)]),
+    glyph('名', [rect('ming', 60, -50, 930, 820)]),
+    glyph('酩', [
+      rect('you', 60, -80, 480, 595),
+      rect('ming2', 500, -175, 950, 680),
+    ]),
+  ])
+  const target = useStore.getState().fontData!.glyphs['銘']!
+  renderWithProviders(<PartFormSection component="名" glyph={target} />)
+
+  expect(await screen.findByRole('button', { name: '酩' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: '名' })).toBeNull()
+  expect(screen.queryByText(/大小不同/)).toBeNull()
 })

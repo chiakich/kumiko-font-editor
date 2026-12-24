@@ -663,6 +663,7 @@
       "isMissing": "還缺",
       "withPart": "含「{{part}}」的字",
       "pickSource": "從哪個字拿「{{part}}」？點一下先在畫布上看。",
+      "pickFarSource": "字體裡的「{{part}}」都和這裡需要的大小不同。放進來後，拖曳外框調整大小。",
       "thenNext": "放好後換「{{part}}」。",
       "thenDone": "放好這個，這一欄會自己收起來。",
       "noSource": "沒有別的字把完整的「{{part}}」當部件，所以沒得拿，要自己畫。",

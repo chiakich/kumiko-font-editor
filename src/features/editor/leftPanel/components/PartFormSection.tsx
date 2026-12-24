@@ -140,7 +140,12 @@ export function PartFormSection({
       ) : (
         <>
           <Text fontSize="xs" color="mutedForeground">
-            {t('editor.parts.pickSource', { part: part.form })}
+            {t(
+              part.isFar
+                ? 'editor.parts.pickFarSource'
+                : 'editor.parts.pickSource',
+              { part: part.form }
+            )}
           </Text>
           <Grid
             // One row on a phone, so that the button below stays in sight.
