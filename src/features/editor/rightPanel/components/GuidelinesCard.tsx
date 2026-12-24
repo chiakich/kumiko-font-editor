@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   HStack,
-  Heading,
   IconButton,
   Menu,
   Portal,
@@ -19,6 +18,7 @@ import {
   type GlyphLayerData,
   type GuidelineScope,
 } from '@/domain'
+import { Section } from '@/features/common/section/Section'
 import { GuidelineRow } from '@/features/editor/rightPanel/components/GuidelineRow'
 import { findSourceIdAtLocation } from '@/font/designspaceLocation'
 import { findGuidelineSource } from '@/font/fontGuidelines'
@@ -157,11 +157,10 @@ export function GuidelinesCard({
     isShown ? 'editor.hideGuidelines' : 'editor.showGuidelines'
   )
   return (
-    <Box ref={cardRef} p={4} bg="card" borderRadius="sm">
-      <HStack justify="space-between" mb={3}>
-        <Heading size="sm" textTransform="uppercase" color="foreground">
-          {t('editor.guidelines')}
-        </Heading>
+    <Section
+      ref={cardRef}
+      title={t('editor.guidelines')}
+      aside={
         <Tooltip content={visibilityLabel}>
           <IconButton
             size="xs"
@@ -177,7 +176,8 @@ export function GuidelinesCard({
             )}
           </IconButton>
         </Tooltip>
-      </HStack>
+      }
+    >
       <Stack gap={3} opacity={isShown ? 1 : 0.5}>
         {renderSection(
           'font',
@@ -188,6 +188,6 @@ export function GuidelinesCard({
         )}
         {renderSection('glyph', t('editor.guidelinesOfGlyph'), layer)}
       </Stack>
-    </Box>
+    </Section>
   )
 }

@@ -26,16 +26,16 @@ export const GlyphColorLabelPicker = memo(function GlyphColorLabelPicker({
 
   return (
     <Box>
-      <Text fontSize="xs" color="mutedForeground" mb={1} fontFamily="mono">
+      <Text fontSize="xs" color="mutedForeground" mb={1}>
         {t('glyphInspector.colorLabel')}
       </Text>
-      <Flex gap="5px" wrap="wrap">
+      <Flex gap={{ base: 0, lg: '4px' }} wrap="wrap">
         <Tooltip content={t('glyphInspector.colorLabels.none')}>
           <IconButton
             aria-label={t('glyphInspector.colorLabels.none')}
             aria-pressed={hasNoColor}
-            boxSize="15px"
-            minW="15px"
+            boxSize={{ base: 11, lg: '15px' }}
+            minW={{ base: 11, lg: '15px' }}
             p={0}
             borderRadius="full"
             variant="ghost"
@@ -73,8 +73,8 @@ export const GlyphColorLabelPicker = memo(function GlyphColorLabelPicker({
               <IconButton
                 aria-label={label}
                 aria-pressed={isSelected}
-                boxSize="15px"
-                minW="15px"
+                boxSize={{ base: 11, lg: '15px' }}
+                minW={{ base: 11, lg: '15px' }}
                 p={0}
                 borderRadius="full"
                 variant="ghost"

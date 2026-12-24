@@ -5,6 +5,8 @@ import {
   subscribeEditorViewTransitionLanding,
 } from '@/features/common/viewTransition/editorViewTransitionLandingStore'
 import { GlyphPreview } from '@/features/common/glyphPreview/GlyphPreview'
+import { getFreeBox } from '@/features/editor/windows/freeArea'
+import { useIsWide } from '@/features/editor/windows/windowSize'
 import { useStore } from '@/store'
 
 export function EditorViewTransitionLanding() {
@@ -19,14 +21,16 @@ export function EditorViewTransitionLanding() {
     ? (glyphMap[landingGlyphId] ?? null)
     : null
 
+  useIsWide()
+  const { top, left, width, height } = getFreeBox()
+
   return (
     <Box
       position="fixed"
-      top="0px"
-      left="50%"
-      transform="translateX(-50%)"
-      w="110vh"
-      h="100vh"
+      top={`${top}px`}
+      left={`${left}px`}
+      w={`${width}px`}
+      h={`${height}px`}
       color="white"
       pointerEvents="none"
       aria-hidden="true"

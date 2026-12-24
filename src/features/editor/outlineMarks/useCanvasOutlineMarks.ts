@@ -19,6 +19,7 @@ import {
 } from '@/features/editor/comments/useCanvasComments'
 import { isInTag, placeTags } from '@/features/editor/outlineMarks/markPlaces'
 import { useShownFaults } from '@/features/editor/outlineMarks/useShownFaults'
+import { getInsets } from '@/features/editor/windows/freeArea'
 import type { SceneController } from '@/features/editor/tools'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore } from '@/store'
@@ -244,7 +245,11 @@ export const useCanvasOutlineMarks = ({
   const isFromList = openedMark !== null && openedHere?.from === 'list'
   const reveal = useStableCallback(() => {
     if (!openedMark) return
-    const move = getMoveIntoView(openedMark.point, canvasSize)
+    const move = getMoveIntoView(
+      openedMark.point,
+      canvasSize,
+      getInsets(canvasSize)
+    )
     if (move.x !== 0 || move.y !== 0) {
       sceneControllerRef.current?.canvasController.panBy(move.x, move.y)
     }

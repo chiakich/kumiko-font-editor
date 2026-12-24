@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { FontData } from '@/domain'
 import { getUnitsPerEm } from '@/features/editor/vertical/cell'
 import { getCellBox, getColumnCursorY } from '@/features/editor/vertical/column'
+import { getInsets } from '@/features/editor/windows/freeArea'
 import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
 import type { CanvasController, PositionedGlyph } from '@/sceneView'
 
 // Taken by the buttons at the top and the toolbar at the bottom.
 const TOP_ROOM = 64
 const BOTTOM_ROOM = 130
+
+const getSideRooms = ({ canvasWidth, canvasHeight }: CanvasController) =>
+  getInsets({ width: canvasWidth, height: canvasHeight })
 
 // The glyphs whose outlines the line needs.
 export const useLineGlyphIds = (
@@ -42,12 +46,16 @@ const showNeighbours = (
   const room = controller.canvasHeight - TOP_ROOM - BOTTOM_ROOM
   const zoom = room / (top - bottom)
   if (boxes.length < 2 || room <= 0 || zoom >= controller.magnification) return
-  controller.fitRect({
-    xMin: Math.min(...boxes.map(({ xMin }) => xMin)),
-    xMax: Math.max(...boxes.map(({ xMax }) => xMax)),
-    yMin: bottom - BOTTOM_ROOM / zoom,
-    yMax: top + TOP_ROOM / zoom,
-  })
+  const { left, right } = getSideRooms(controller)
+  controller.fitRect(
+    {
+      xMin: Math.min(...boxes.map(({ xMin }) => xMin)),
+      xMax: Math.max(...boxes.map(({ xMax }) => xMax)),
+      yMin: bottom,
+      yMax: top,
+    },
+    { top: TOP_ROOM, bottom: BOTTOM_ROOM, left, right }
+  )
 }
 
 // Follows the text cursor together with the glyph above it.
@@ -98,9 +106,10 @@ const showActive = (
 ) => {
   const zoom = controller.magnification
   const view = controller.getViewBox()
+  const { left, right } = getSideRooms(controller)
   const moveX = getMoveInto(
     { min: box.xMin, max: box.xMax },
-    { min: view.xMin, max: view.xMax }
+    { min: view.xMin + left / zoom, max: view.xMax - right / zoom }
   )
   const moveY = getMoveInto(
     { min: box.yMin, max: box.yMax },

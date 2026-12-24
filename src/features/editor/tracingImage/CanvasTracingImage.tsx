@@ -1,6 +1,10 @@
 import { Box, Button, Flex, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
+import {
+  ABOVE_TOOLBAR,
+  TOOLBAR_CENTER,
+} from '@/features/editor/windows/freeArea'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { findTracingPlaces } from '@/features/editor/tracingImage/tracingPlaces'
 import { TracingImagePicker } from '@/features/editor/tracingImage/TracingImagePicker'
@@ -62,8 +66,8 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
           role="toolbar"
           aria-label={t('editor.tracingAdjust')}
           position="absolute"
-          left="50%"
-          bottom={20}
+          left={TOOLBAR_CENTER}
+          bottom={ABOVE_TOOLBAR}
           transform="translateX(-50%)"
           align="center"
           gap={3}
@@ -71,7 +75,7 @@ export function CanvasTracingImage({ glyphId }: { glyphId: string | null }) {
           py={2}
           w="max-content"
           maxW="calc(100% - 16px)"
-          borderRadius="sm"
+          borderRadius="lg"
           bg="rgba(8, 11, 13, 0.9)"
           border="1px solid"
           borderColor="rgba(247, 235, 64, 0.58)"

@@ -1,6 +1,7 @@
 import { Button } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Redo, Undo } from 'iconoir-react'
+import { useTranslation } from 'react-i18next'
 
 interface HistoryButtonProps {
   action: 'undo' | 'redo'
@@ -14,7 +15,8 @@ export function HistoryButton({
   onClick,
 }: HistoryButtonProps) {
   const Icon = action === 'undo' ? Undo : Redo
-  const label = action === 'undo' ? 'Undo' : 'Redo'
+  const { t } = useTranslation()
+  const label = t(`editor.tools.${action}`)
 
   return (
     <Tooltip content={label}>

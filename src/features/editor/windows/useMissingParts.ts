@@ -1,0 +1,118 @@
+import { useEffect, useMemo } from 'react'
+import { activeLayer, type GlyphData } from '@/domain'
+import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
+import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
+import { frameOf } from '@/features/editor/leftPanel/utils/partGlyphs'
+import { getPlacedParts } from '@/features/editor/leftPanel/utils/placedParts'
+import type { PartsNeed } from '@/features/editor/windows/partsRules'
+import { useEditedGlyphId } from '@/features/editor/windows/useAdjacentGlyphs'
+import {
+  followPartsNeed,
+  leaveEditor,
+  useWindowStore,
+} from '@/features/editor/windows/windowStore'
+import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
+import {
+  findMissingParts,
+  keyOfBox,
+  listDirectSlots,
+} from '@/lib/components/missingParts'
+import type { PartSlot } from '@/lib/components/radicalForms'
+import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
+import { getGlyphCharacter, isCjkCharacter } from '@/lib/glyph/glyphRelations'
+import { useStore } from '@/store'
+
+const NONE: PartSlot[] = []
+
+const listBoxes = (slots: readonly PartSlot[]) =>
+  slots.map(({ form, box }) => `${form}${keyOfBox(box)}`).join()
+
+const isEmptyLayer = (glyph: GlyphData) => {
+  if (!isGlyphGeometryLoaded(glyph)) return isEmptyGlyphToEdit(glyph)
+  const { paths, componentRefs } = activeLayer(glyph)
+  return paths.length === 0 && componentRefs.length === 0
+}
+
+// Tells the window which parts the edited character lacks.
+export const useMissingParts = () => {
+  const datasets = usePartDatasets()
+  const projectId = useStore((state) => state.projectId)
+  const glyphId = useEditedGlyphId()
+  const glyph = useStore((state) =>
+    glyphId ? state.fontData?.glyphs[glyphId] : undefined
+  )
+  const isReadOnly = useStore(
+    (state) =>
+      state.isDesignspaceScrubbing ||
+      isInterpolatedGlyphLocation(
+        state.fontData,
+        glyph ?? null,
+        state.editLocation
+      )
+  )
+  const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm)
+  const lineMetricsHorizontalLayout = useStore(
+    (state) => state.fontData?.lineMetricsHorizontalLayout
+  )
+
+  const character = getGlyphCharacter(glyph ?? null)
+  const slots = useMemo(
+    () =>
+      datasets && character && isCjkCharacter(character)
+        ? listDirectSlots(datasets.compositionMap, character)
+        : NONE,
+    [character, datasets]
+  )
+
+  const { need, missing } = useMemo((): {
+    need: PartsNeed
+    missing: PartSlot[]
+  } => {
+    if (!glyph) return { need: 'loading', missing: NONE }
+    if (!isCjkCharacter(character) || isReadOnly) {
+      return { need: 'unknown', missing: NONE }
+    }
+    if (isEmptyLayer(glyph)) {
+      const need = datasets && slots.length === 0 ? 'unknown' : 'missing'
+      return { need, missing: slots }
+    }
+    if (!datasets || !isGlyphGeometryLoaded(glyph)) {
+      return { need: 'loading', missing: NONE }
+    }
+    const layer = activeLayer(glyph)
+    const placed = getPlacedParts(projectId, glyph.id, layer.id)
+    const found =
+      layer.componentRefs.length > 0
+        ? null
+        : findMissingParts(
+            layer.paths,
+            slots,
+            frameOf(
+              { unitsPerEm, lineMetricsHorizontalLayout },
+              layer.metrics.width
+            ),
+            new Map([...placed].map(([box, { pathIds }]) => [box, pathIds]))
+          )
+    if (!found) return { need: 'unknown', missing: NONE }
+    return { need: found.length > 0 ? 'missing' : 'complete', missing: found }
+  }, [
+    character,
+    datasets,
+    glyph,
+    isReadOnly,
+    lineMetricsHorizontalLayout,
+    projectId,
+    slots,
+    unitsPerEm,
+  ])
+
+  const key = glyphId === null ? null : `${projectId}/${glyphId}`
+  useEffect(() => {
+    const before = useWindowStore.getState().missing
+    if (listBoxes(before) !== listBoxes(missing)) {
+      useWindowStore.setState({ missing })
+    }
+    followPartsNeed(key, need)
+  }, [key, missing, need])
+  useEffect(() => leaveEditor, [])
+}

@@ -2,27 +2,14 @@ import {
   Box,
   Button,
   HStack,
-  IconButton,
   Popover,
   Portal,
   Stack,
   Text,
 } from '@chakra-ui/react'
-import { Tooltip } from '@/components/ui/tooltip'
-import { GitBranch } from 'iconoir-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GitHubForkStatus } from '@/lib/github/githubAuth'
-import type { GitHubSyncTarget } from '@/lib/github/sync/types'
-
-export interface ProjectVersionMenuProps {
-  activeTarget: GitHubSyncTarget | null
-  changeDrafts: GitHubSyncTarget[]
-  forkStatus: GitHubForkStatus | null
-  isSwitching: boolean
-  onSwitchToDraft: (ref: string) => void
-  onSwitchToMergeTarget: () => void
-}
+import { type ProjectVersionMenuProps } from '@/features/common/projectControl/projectVersions'
 
 interface VersionRow {
   key: string
@@ -36,18 +23,23 @@ interface VersionRow {
 // Switching versions reloads the whole project — it changes what you are
 // editing, which is why it lives in the project chrome and not in the submit
 // panel, and why it asks before it runs.
-export function ProjectVersionMenu({
+export function ProjectVersionPopover({
   activeTarget,
   changeDrafts,
   forkStatus,
   isSwitching,
   onSwitchToDraft,
   onSwitchToMergeTarget,
-}: ProjectVersionMenuProps) {
+  triggerId,
+  isOpen,
+  onOpenChange,
+}: ProjectVersionMenuProps & {
+  // The button of the project menu, which this opens below.
+  triggerId: string
+  isOpen: boolean
+  onOpenChange: (isOpen: boolean) => void
+}) {
   const { t } = useTranslation()
-  // One button triggers both, so they have to look it up by the same id.
-  const triggerId = useId()
-  const [isOpen, setIsOpen] = useState(false)
   const [pendingKey, setPendingKey] = useState<string | null>(null)
 
   const sourceRepo = forkStatus?.sourceRepo ?? null
@@ -107,9 +99,7 @@ export function ProjectVersionMenu({
         ]
       : []
   const rows = [...unlistedActiveRow, ...listedRows]
-  const activeRow = rows.find((row) => row.isActive) ?? null
   const pendingRow = rows.find((row) => row.key === pendingKey) ?? null
-  const chipLabel = activeRow?.ref ?? t('gitFlow.version.unknown')
 
   const sections = [
     {
@@ -124,42 +114,19 @@ export function ProjectVersionMenu({
       ids={{ trigger: triggerId }}
       open={isOpen}
       onOpenChange={(event) => {
-        setIsOpen(event.open)
+        onOpenChange(event.open)
         setPendingKey(null)
       }}
-      positioning={{ placement: 'bottom-start' }}
+      positioning={{ placement: 'bottom-end' }}
     >
-      <Tooltip
-        ids={{ trigger: triggerId }}
-        content={t('gitFlow.version.tooltip', { ref: chipLabel })}
-      >
-        <Popover.Trigger asChild>
-          <IconButton
-            aria-label={t('gitFlow.version.openMenu')}
-            size="sm"
-            w={9}
-            minW={0}
-            flexShrink={1}
-            h={9}
-            px={0}
-            borderRadius="full"
-            variant="ghost"
-            color="foreground"
-            loading={isSwitching}
-            _hover={{ bg: 'foreground', color: 'background' }}
-          >
-            <GitBranch
-              width={18}
-              height={18}
-              strokeWidth={1.9}
-              aria-hidden="true"
-            />
-          </IconButton>
-        </Popover.Trigger>
-      </Tooltip>
       <Portal>
         <Popover.Positioner>
-          <Popover.Content width="372px" maxW="calc(100vw - 16px)" p={1}>
+          <Popover.Content
+            width="372px"
+            maxW="calc(100vw - 16px)"
+            p={1}
+            aria-label={t('gitFlow.version.openMenu')}
+          >
             <Stack gap={0}>
               {sections.map((section) => (
                 <Stack key={section.label} gap={0}>
@@ -337,7 +304,7 @@ export function ProjectVersionMenu({
                       onClick={() => {
                         pendingRow.onSwitch()
                         setPendingKey(null)
-                        setIsOpen(false)
+                        onOpenChange(false)
                       }}
                     >
                       {t('gitFlow.version.confirmSwitch')}

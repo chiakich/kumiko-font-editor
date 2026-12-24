@@ -23,6 +23,7 @@ import type {
   AlignTarget,
   NodePositionUpdate,
 } from '@/features/common/transform/utils/transformGeometry'
+import { Section } from '@/features/common/section/Section'
 import { getFontVerticalBox } from '@/lib/components/componentAssembly'
 import { useStore } from '@/store'
 
@@ -111,64 +112,65 @@ export function AlignControls({
   }
 
   return (
-    <Stack gap={2}>
-      <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
-        {t('editor.align')}
-      </Text>
-      <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap={2}>
-        {alignButtons.map(({ icon: Icon, label, target }) => (
-          <Tooltip key={target} content={t(label)}>
-            <IconButton
-              aria-label={t(label)}
-              size="sm"
-              variant="outline"
-              disabled={!canAlign(selection)}
-              onClick={() => onMove(alignBlocks(selection, target))}
-            >
-              <Icon width={16} height={16} />
-            </IconButton>
-          </Tooltip>
-        ))}
-      </Grid>
-      <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
-        {(['y', 'x'] as const).map((axis) => {
-          const { updates } = spacing[axis]
-          return (
-            <Tooltip key={axis} content={t('editor.spaceEvenlyHint')}>
-              <Button
+    <Section title={t('editor.align')}>
+      <Stack gap={2}>
+        <Grid templateColumns="repeat(6, minmax(0, 1fr))" gap={1}>
+          {alignButtons.map(({ icon: Icon, label, target }) => (
+            <Tooltip key={target} content={t(label)}>
+              <IconButton
+                aria-label={t(label)}
                 size="sm"
                 variant="outline"
-                px={2}
-                disabled={!updates}
-                onClick={() => onMove(updates ?? [])}
+                disabled={!canAlign(selection)}
+                onClick={() => onMove(alignBlocks(selection, target))}
               >
-                {t(
-                  axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX'
-                )}
-              </Button>
+                <Icon width={16} height={16} />
+              </IconButton>
             </Tooltip>
-          )
-        })}
-      </Grid>
-      <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
-        {(['x', 'y'] as const).map((axis) => (
-          <Button
-            key={axis}
-            size="sm"
-            variant="outline"
-            px={2}
-            disabled={!canCenter(selection)}
-            onClick={() => center(axis)}
-          >
-            {t(axis === 'x' ? 'editor.centerInWidth' : 'editor.centerInHeight')}
-          </Button>
-        ))}
-      </Grid>
-      {note ? (
-        <Text fontSize="xs" opacity={0.75}>
-          {t(note)}
-        </Text>
-      ) : null}
-    </Stack>
+          ))}
+        </Grid>
+        <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
+          {(['y', 'x'] as const).map((axis) => {
+            const { updates } = spacing[axis]
+            return (
+              <Tooltip key={axis} content={t('editor.spaceEvenlyHint')}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  px={2}
+                  disabled={!updates}
+                  onClick={() => onMove(updates ?? [])}
+                >
+                  {t(
+                    axis === 'y' ? 'editor.spaceEvenlyY' : 'editor.spaceEvenlyX'
+                  )}
+                </Button>
+              </Tooltip>
+            )
+          })}
+        </Grid>
+        <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
+          {(['x', 'y'] as const).map((axis) => (
+            <Button
+              key={axis}
+              size="sm"
+              variant="outline"
+              px={2}
+              disabled={!canCenter(selection)}
+              onClick={() => center(axis)}
+            >
+              {t(
+                axis === 'x' ? 'editor.centerInWidth' : 'editor.centerInHeight'
+              )}
+            </Button>
+          ))}
+        </Grid>
+        {note ? (
+          <Text fontSize="xs" opacity={0.75}>
+            {t(note)}
+          </Text>
+        ) : null}
+      </Stack>
+    </Section>
   )
 }

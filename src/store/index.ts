@@ -46,6 +46,7 @@ export type {
   SelectedNodeRef,
   SelectedSegmentState,
   ViewportState,
+  EditorPage,
   WorkspaceView,
 } from '@/store/types'
 
@@ -122,7 +123,7 @@ const initialState = {
   showDoneComments: false,
   commentName: loadCommentName(),
   workspaceView: 'overview' as const,
-  editorRightPanelTabRequest: null,
+  editorPageRequest: null,
   featureWorkspaceRequest: null,
   featureWorkspaceSnapshot: null,
   overviewGroupBy: 'script' as const,

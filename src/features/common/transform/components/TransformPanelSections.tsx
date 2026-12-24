@@ -37,7 +37,7 @@ export function OriginPicker({
 
   return (
     <Box minW="72px">
-      <Text fontSize="xs" color="mutedForeground" mb={1} fontFamily="mono">
+      <Text fontSize="xs" color="mutedForeground" mb={1}>
         {t('editor.origin')}
       </Text>
       <Grid templateColumns="repeat(3, 18px)" gap="3px">
@@ -56,9 +56,12 @@ export function OriginPicker({
         ).map(([x, y]) => {
           const isActive = origin.x === x && origin.y === y
           return (
-            <Tooltip key={`${x}-${y}`} content={`${x} ${y}`}>
+            <Tooltip key={`${x}-${y}`} content={t(`editor.origins.${x}-${y}`)}>
               <Button
-                aria-label={`${x} ${y} origin`}
+                aria-label={t('editor.originAt', {
+                  place: t(`editor.origins.${x}-${y}`),
+                })}
+                aria-pressed={isActive}
                 size="xs"
                 minW="18px"
                 h="18px"
@@ -87,7 +90,7 @@ export function MirrorControls({ isDisabled, onMirror }: MirrorControlsProps) {
 
   return (
     <Stack gap={2}>
-      <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
+      <Text fontSize="xs" color="mutedForeground">
         {t('editor.mirror')}
       </Text>
       <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
@@ -98,7 +101,8 @@ export function MirrorControls({ isDisabled, onMirror }: MirrorControlsProps) {
             disabled={isDisabled}
             onClick={() => onMirror('x')}
           >
-            <Flip width={16} height={16} transform="rotate(-90)" />X
+            <Flip width={16} height={16} transform="rotate(-90)" />
+            {t('editor.mirrorX')}
           </Button>
         </Tooltip>
         <Tooltip content={t('editor.mirrorVertically')}>
@@ -108,7 +112,8 @@ export function MirrorControls({ isDisabled, onMirror }: MirrorControlsProps) {
             disabled={isDisabled}
             onClick={() => onMirror('y')}
           >
-            <Flip width={16} height={16} />Y
+            <Flip width={16} height={16} />
+            {t('editor.mirrorY')}
           </Button>
         </Tooltip>
       </Grid>
@@ -145,7 +150,7 @@ export function OffsetControls({
       headerRight={
         <Tooltip content={t('editor.cleanupOverlapsHint')}>
           <HStack gap={1}>
-            <Text fontSize="10px" color="mutedForeground" fontFamily="mono">
+            <Text fontSize="10px" color="mutedForeground">
               {t('editor.cleanupOverlaps')}
             </Text>
             <Switch

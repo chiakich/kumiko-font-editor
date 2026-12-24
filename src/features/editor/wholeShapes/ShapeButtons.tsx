@@ -1,21 +1,33 @@
+import { Text } from '@chakra-ui/react'
+import { Copy, Trash } from 'iconoir-react'
+import type { ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
 import { BarButton } from '@/features/editor/canvas/workspace/components/BarButton'
 import { duplicateSelection } from '@/features/editor/wholeShapes/shapeCommands'
+import { useStore } from '@/store'
 import { takeTouched } from '@/features/editor/wholeShapes/touchedMarquee'
 
 function ShapeButton({
+  icon: Icon,
   label,
   hint,
   onClick,
 }: {
+  icon?: ComponentType<{ width: number; height: number }>
   label: string
   hint: string
   onClick: () => void
 }) {
   return (
-    <BarButton title={hint} onClick={onClick}>
-      {label}
+    <BarButton title={hint} aria-label={label} onClick={onClick}>
+      {Icon ? <Icon width={16} height={16} aria-hidden="true" /> : null}
+      <Text
+        as="span"
+        display={{ base: Icon ? 'none' : 'inline', xl: 'inline' }}
+      >
+        {label}
+      </Text>
     </BarButton>
   )
 }
@@ -24,6 +36,7 @@ export function DuplicateButton({ glyph }: { glyph: GlyphData }) {
   const { t } = useTranslation()
   return (
     <ShapeButton
+      icon={Copy}
       label={t('editor.shapes.duplicate')}
       hint={t('editor.shapes.duplicateHint')}
       onClick={() => duplicateSelection(glyph.id)}
@@ -38,6 +51,21 @@ export function TakeTouchedButton() {
       label={t('editor.shapes.takeTouched')}
       hint={t('editor.shapes.takeTouchedHint')}
       onClick={takeTouched}
+    />
+  )
+}
+
+export function DeleteButton({ glyph }: { glyph: GlyphData }) {
+  const { t } = useTranslation()
+  return (
+    <ShapeButton
+      icon={Trash}
+      label={t('editor.shapes.delete')}
+      hint={t('editor.shapes.deleteHint')}
+      onClick={() => {
+        const state = useStore.getState()
+        state.deleteSelectedNodesKeepingShape(glyph.id, state.selectedNodeIds)
+      }}
     />
   )
 }

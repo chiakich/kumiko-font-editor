@@ -1,6 +1,10 @@
 import { Button, Flex, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
+import {
+  ABOVE_TOOLBAR,
+  TOOLBAR_CENTER,
+} from '@/features/editor/windows/freeArea'
 import { keepNoteAbove } from '@/features/editor/masters/noteOffset'
 import { openInColumn } from '@/features/editor/vertical/writingDirection'
 import { WritingDirectionSwitch } from '@/features/editor/vertical/WritingDirectionSwitch'
@@ -48,8 +52,8 @@ export function ColumnStrip({
       className="dark"
       colorPalette="gray"
       position="absolute"
-      left="50%"
-      bottom="74px"
+      left={TOOLBAR_CENTER}
+      bottom={ABOVE_TOOLBAR}
       transform="translateX(-50%)"
       w="max-content"
       maxW="calc(100% - 8px)"
@@ -60,7 +64,7 @@ export function ColumnStrip({
       rowGap={1}
       px={2}
       py={1}
-      borderRadius="sm"
+      borderRadius="lg"
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"

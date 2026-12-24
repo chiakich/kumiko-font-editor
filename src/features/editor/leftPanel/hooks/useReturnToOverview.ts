@@ -1,8 +1,19 @@
 import { useCallback } from 'react'
 import { flushSync } from 'react-dom'
-import { getEditorGlyphHeroSourceRect } from '@/features/common/viewTransition/overviewReturnHeroGeometry'
 import { startOverviewReturnHeroOverlay } from '@/features/common/viewTransition/overviewReturnHeroOverlayStore'
+import { getFreeBox } from '@/features/editor/windows/freeArea'
 import { useStore } from '@/store'
+
+const getSourceRect = () => {
+  const { top, left, width, height } = getFreeBox()
+  const size = Math.min(width, height)
+  return {
+    height: size,
+    width: size,
+    x: left + (width - size) / 2,
+    y: top + (height - size) / 2,
+  }
+}
 
 export function useReturnToOverview() {
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
@@ -11,7 +22,7 @@ export function useReturnToOverview() {
   return useCallback(() => {
     const transitionGlyphId = selectedGlyphId
     const hasStartViewTransition = 'startViewTransition' in document
-    const sourceRect = getEditorGlyphHeroSourceRect()
+    const sourceRect = getSourceRect()
 
     const armReturnOverlay = () => {
       if (!transitionGlyphId) {

@@ -201,7 +201,7 @@ decode`）——`toPostScriptFontName` 在匯出層消毒（`fontBinaryFormat.ts
 5. **Behaviors panel 整合**——**已完成（2026-08，缺口清償輪）**。互相跳轉:
    Behaviors / Kerning 面板各有「在特性工作區開啟」（走 store 的
    `featureWorkspaceRequest` 一次性深連結），kern 工作檯的「在編輯器中調整」
-   反向開啟字對並自動切到 Kerning tab（`editorRightPanelTabRequest`）。
+   反向開啟字對並自動打開字距（`editorPageRequest`）。
 
 ### 缺口清償輪（2026-08 下旬，「把缺口一個個補齊」）
 

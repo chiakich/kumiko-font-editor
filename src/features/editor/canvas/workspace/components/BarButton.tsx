@@ -7,8 +7,10 @@ export function BarButton(props: ButtonProps) {
   return (
     <Button
       size="xs"
-      h={7}
+      h={{ base: 11, lg: 7 }}
+      minW={{ base: 11, lg: 0 }}
       px={2}
+      gap={1}
       variant="outline"
       bg="whiteAlpha.200"
       color={LABEL}

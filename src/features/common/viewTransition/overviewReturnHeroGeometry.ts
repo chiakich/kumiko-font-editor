@@ -21,33 +21,6 @@ export function normalizeOverviewReturnHeroRect(
   }
 }
 
-export function getEditorGlyphHeroSourceRect(): OverviewReturnHeroRect {
-  const canvas = document.querySelector<HTMLCanvasElement>(
-    '[data-editor-canvas="true"]'
-  )
-  const bounds =
-    canvas?.parentElement?.getBoundingClientRect() ??
-    canvas?.getBoundingClientRect()
-
-  if (!bounds) {
-    const size = Math.min(window.innerWidth, window.innerHeight) * 0.74
-    return {
-      height: size,
-      width: size,
-      x: (window.innerWidth - size) / 2,
-      y: (window.innerHeight - size) / 2,
-    }
-  }
-
-  const size = Math.max(112, Math.min(bounds.width, bounds.height) * 0.82)
-  return {
-    height: size,
-    width: size,
-    x: bounds.left + (bounds.width - size) / 2,
-    y: bounds.top + (bounds.height - size) / 2,
-  }
-}
-
 export function getOverviewReturnHeroFallbackTargetRect(): OverviewReturnHeroRect {
   const size = Math.min(
     112,

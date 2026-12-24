@@ -42,7 +42,7 @@ import {
   compareWith,
   useCompareStore,
 } from '@/features/editor/compare/compareStore'
-import { LeftPanelContent } from '@/features/editor/leftPanel/components/LeftPanelContent'
+import { PartsContent } from '@/features/editor/leftPanel/components/PartsContent'
 import type { CanvasController } from '@/sceneView/CanvasController'
 import { visualizationLayerDefinitions } from '@/sceneView/SceneView'
 import { VisualizationLayer } from '@/sceneView/SceneView'
@@ -145,7 +145,8 @@ it('changes the character by a click in the list, only while comparing', async (
   const user = userEvent.setup()
   const { glyphs } = useStore.getState().fontData!
   renderWithProviders(
-    <LeftPanelContent
+    <PartsContent
+      isShown
       glyphMap={glyphs}
       glyphs={Object.values(glyphs)}
       selectedGlyph={glyphs.A!}

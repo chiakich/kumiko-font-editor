@@ -94,7 +94,7 @@ export function CanvasResizeOptions({
       rowGap={1}
       px={children ? 2 : 3}
       py={children ? 1 : 2}
-      borderRadius="sm"
+      borderRadius="lg"
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="rgba(247, 235, 64, 0.58)"

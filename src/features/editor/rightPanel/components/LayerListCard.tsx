@@ -3,33 +3,25 @@ import {
   Box,
   Button,
   HStack,
-  Heading,
   IconButton,
   Input,
   Menu,
   Stack,
   Text,
-  useDisclosure,
   Portal,
 } from '@chakra-ui/react'
 import { Tooltip } from '@/components/ui/tooltip'
-import { Settings } from 'iconoir-react'
+import { Plus } from 'iconoir-react'
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Section } from '@/features/common/section/Section'
 import { EyeToggle } from '@/features/editor/rightPanel/components/LayerListCard/EyeToggle'
-import { TracingImageRow } from '@/features/editor/rightPanel/components/LayerListCard/TracingImageRow'
 import {
   LayerColorContextMenu,
   LayerColorDot,
 } from '@/features/editor/rightPanel/components/LayerListCard/LayerColorControls'
-import { ReferenceFontSettingsModal } from '@/features/editor/rightPanel/components/ReferenceFontSettingsModal'
 import { MastersAlikeSwitch } from '@/features/editor/masters/MastersAlikeSwitch'
 import type { GlyphLayerData } from '@/domain'
-import {
-  closeComparison,
-  isComparedBehind,
-  useCompareStore,
-} from '@/features/editor/compare/compareStore'
 import { useStore } from '@/store'
 
 interface LayerListCardProps {
@@ -45,9 +37,6 @@ interface LayerColorMenuState {
   y: number
 }
 
-// Glyphs-style layer list: the active master (the edit surface, bold) plus
-// backup layers (indented, with an actions menu), and a bottom non-editable
-// reference row. The visibility eye sits on the far left of every row.
 export function LayerListCard({
   glyphId,
   layers,
@@ -55,7 +44,6 @@ export function LayerListCard({
   onSelectLayer,
 }: LayerListCardProps) {
   const { t } = useTranslation()
-  const referenceFontSettings = useDisclosure()
   const [renamingLayerId, setRenamingLayerId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [layerColorMenu, setLayerColorMenu] =
@@ -79,15 +67,6 @@ export function LayerListCard({
   const toggleActiveLayerHidden = useStore(
     (state) => state.toggleActiveLayerHidden
   )
-  const referenceFontName = useStore((state) => state.referenceFontName)
-  const referenceFontVisible = useStore((state) => state.referenceFontVisible)
-  const setReferenceFontVisible = useStore(
-    (state) => state.setReferenceFontVisible
-  )
-  const isComparing = useCompareStore((state) =>
-    isComparedBehind(state, glyphId)
-  )
-  const isReferenceShown = referenceFontVisible && !isComparing
   const layerColorMenuLayer =
     layers.find((layer) => layer.id === layerColorMenu?.layerId) ?? null
   const submitRename = (layer: GlyphLayerData) => {
@@ -100,19 +79,21 @@ export function LayerListCard({
   }
 
   return (
-    <Box p={4} bg="card" borderRadius="sm">
-      <HStack justify="space-between" mb={3}>
-        <Heading size="sm" textTransform="uppercase" color="foreground">
-          {t('editor.layers')}
-        </Heading>
-        <Button
-          size="xs"
-          aria-label={t('editor.addBackupLayer')}
-          onClick={() => createBackupLayer(glyphId)}
-        >
-          +
-        </Button>
-      </HStack>
+    <Section
+      title={t('editor.layers')}
+      aside={
+        <Tooltip content={t('editor.addBackupLayer')}>
+          <IconButton
+            size="xs"
+            variant="outline"
+            aria-label={t('editor.addBackupLayer')}
+            onClick={() => createBackupLayer(glyphId)}
+          >
+            <Plus width={14} height={14} aria-hidden="true" />
+          </IconButton>
+        </Tooltip>
+      }
+    >
       <Stack gap={1}>
         {layers.map((layer) => {
           const isMaster = layer.type !== 'backup'
@@ -297,48 +278,8 @@ export function LayerListCard({
               </Button>
             </HStack>
           ))}
-
-        <HStack gap={2} px={2} py={1.5} borderRadius="sm">
-          <EyeToggle
-            visible={isReferenceShown}
-            isDisabled={!referenceFontName}
-            onToggle={() => {
-              if (isComparing) closeComparison()
-              setReferenceFontVisible(!isReferenceShown)
-            }}
-          />
-          <Text
-            fontSize="sm"
-            color="mutedForeground"
-            lineClamp={1}
-            flex="1"
-            minW={0}
-          >
-            {referenceFontName
-              ? `${t('editor.referenceFont')} · ${referenceFontName}`
-              : t('editor.referenceFont')}
-          </Text>
-          <Tooltip content={t('editor.referenceFontSettings')}>
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label={t('editor.referenceFontSettings')}
-              onClick={(event) => {
-                event.stopPropagation()
-                referenceFontSettings.onOpen()
-              }}
-            >
-              <Settings width={16} height={16} />
-            </IconButton>
-          </Tooltip>
-        </HStack>
-        <TracingImageRow />
       </Stack>
       <MastersAlikeSwitch layers={layers} />
-      <ReferenceFontSettingsModal
-        isOpen={referenceFontSettings.open}
-        onClose={referenceFontSettings.onClose}
-      />
       {layerColorMenu && layerColorMenuLayer ? (
         <LayerColorContextMenu
           layer={layerColorMenuLayer}
@@ -349,6 +290,6 @@ export function LayerListCard({
           }
         />
       ) : null}
-    </Box>
+    </Section>
   )
 }

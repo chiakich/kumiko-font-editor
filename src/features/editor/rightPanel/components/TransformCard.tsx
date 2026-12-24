@@ -1,18 +1,12 @@
-import {
-  Box,
-  Button,
-  Heading,
-  HStack,
-  Stack,
-  Text,
-  Separator,
-} from '@chakra-ui/react'
+import { Button, Stack, Text } from '@chakra-ui/react'
 import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Refresh } from 'iconoir-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
+import { Section } from '@/features/common/section/Section'
+import { FoldedRow } from '@/features/editor/windows/FoldedRow'
 import {
   ScaleActionGroup,
   SkewIcon,
@@ -28,7 +22,6 @@ import {
   useLockedPathIds,
 } from '@/features/editor/locks/contourLocks'
 import { AlignControls } from '@/features/editor/rightPanel/components/AlignControls'
-import { StrokeWeightSwitch } from '@/features/editor/resize/StrokeWeightSwitch'
 import { useSelectionResize } from '@/features/editor/resize/useSelectionResize'
 import { hasOffsetableContour } from '@/lib/outlineOffset'
 import {
@@ -57,6 +50,8 @@ interface TransformCardProps {
   selectedNodeIds: string[]
   onMoveSelection: (updates: NodePositionUpdate[]) => void
   onPathOperation: (operation: PathBooleanOperation, pathIds: string[]) => void
+  // Stands below the place and size.
+  children?: ReactNode
   onOutlineOffset: (
     distance: number,
     cleanup: boolean,
@@ -73,6 +68,7 @@ export function TransformCard({
   onMoveSelection,
   onPathOperation,
   onOutlineOffset,
+  children,
 }: TransformCardProps) {
   const { t } = useTranslation()
 
@@ -106,7 +102,7 @@ export function TransformCard({
       ),
     [glyph, lockedPathIds, selectedNodeIds]
   )
-  const { part, movingNodes, resizeSelection } = useSelectionResize(
+  const { movingNodes, resizeSelection } = useSelectionResize(
     glyph,
     selectedNodeIds,
     onMoveSelection
@@ -330,178 +326,181 @@ export function TransformCard({
   }
 
   const isDisabled = selectedNodes.length === 0
+  const selectedContourCount = new Set(
+    selectedNodes.map(({ pathId }) => pathId)
+  ).size
   const canApplyPathOps = selectedClosedPathIds.length >= 2
 
   return (
-    <Box p={4} bg="card" borderRadius="sm">
-      <HStack justify="space-between" align="start" mb={3}>
-        <Box>
-          <Heading size="sm" textTransform="uppercase" color="foreground">
-            {t('editor.transform')}
-          </Heading>
-          <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
-            {selectedNodes.length > 0
-              ? `${selectedNodes.length} nodes selected`
-              : 'No editable selection'}
-          </Text>
-        </Box>
-      </HStack>
-      <Stack gap={4}>
-        <TransformFrameControls
-          origin={origin}
-          isDisabled={isDisabled}
-          onOriginChange={setOrigin}
-          focusedField={focusedField}
-          draftValue={
-            draftValue ?? (focusedField ? boundsValues[focusedField] : '')
-          }
-          boundsValues={boundsValues}
-          onFocus={(field) => {
-            setFocusedField(field)
-            setDraftValue(null)
-          }}
-          onFieldChange={handleFieldChange}
-          onBlur={handleFieldBlur}
-          onStep={stepField}
-        />
-
-        <Separator borderColor="muted" />
-
-        <Stack gap={3}>
-          <StrokeWeightSwitch blocker={part.blocker} isDisabled={isDisabled} />
-          <ScaleActionGroup
-            scaleX={actionDrafts.scaleX}
-            scaleY={actionDrafts.scaleY}
-            isDisabled={isDisabled}
-            isScaleLocked={isScaleLocked}
-            onScaleXChange={(value) => {
-              setActionDraft('scaleX', value)
-              if (isScaleLocked) setActionDraft('scaleY', value)
-            }}
-            onScaleYChange={(value) => {
-              setActionDraft('scaleY', value)
-              if (isScaleLocked) setActionDraft('scaleX', value)
-            }}
-            onScaleXStep={(delta) => stepActionDraft('scaleX', delta)}
-            onScaleYStep={(delta) => stepActionDraft('scaleY', delta)}
-            onScaleXDown={() => applyScaleStep('x', -1)}
-            onScaleXUp={() => applyScaleStep('x', 1)}
-            onScaleYDown={() => applyScaleStep('y', -1)}
-            onScaleYUp={() => applyScaleStep('y', 1)}
-            onToggleLock={() => setIsScaleLocked((current) => !current)}
-          />
-          <TransformActionRow
-            label={t('editor.rotate')}
-            value={actionDrafts.rotate}
-            unit="deg"
-            isDisabled={isDisabled}
-            leftLabel="Rotate counterclockwise"
-            rightLabel="Rotate clockwise"
-            leftIcon={
-              <Refresh
-                width={16}
-                height={16}
-                style={{ transform: 'scaleX(-1)' }}
-              />
-            }
-            rightIcon={<Refresh width={16} height={16} />}
-            onChange={(value) => setActionDraft('rotate', value)}
-            onStep={(delta) => stepActionDraft('rotate', delta)}
-            onLeft={() => applyRotationStep(-1)}
-            onRight={() => applyRotationStep(1)}
-          />
-          <TransformActionRow
-            label={t('editor.skewX')}
-            value={actionDrafts.skewX}
-            unit="deg"
-            isDisabled={isDisabled}
-            leftLabel="Skew X negative"
-            rightLabel="Skew X positive"
-            leftIcon={<SkewIcon axis="x" direction={-1} />}
-            rightIcon={<SkewIcon axis="x" direction={1} />}
-            onChange={(value) => setActionDraft('skewX', value)}
-            onStep={(delta) => stepActionDraft('skewX', delta)}
-            onLeft={() => applySkewStep('x', -1)}
-            onRight={() => applySkewStep('x', 1)}
-          />
-          <TransformActionRow
-            label={t('editor.skewY')}
-            value={actionDrafts.skewY}
-            unit="deg"
-            isDisabled={isDisabled}
-            leftLabel="Skew Y negative"
-            rightLabel="Skew Y positive"
-            leftIcon={<SkewIcon axis="y" direction={1} />}
-            rightIcon={<SkewIcon axis="y" direction={-1} />}
-            onChange={(value) => setActionDraft('skewY', value)}
-            onStep={(delta) => stepActionDraft('skewY', delta)}
-            onLeft={() => applySkewStep('y', -1)}
-            onRight={() => applySkewStep('y', 1)}
-          />
-
-          <OffsetControls
-            value={offsetDraft}
-            cleanup={cleanupOverlaps}
-            isDisabled={!canOffset}
-            onChange={setOffsetDraft}
-            onStep={(delta) =>
-              setOffsetDraft((current) =>
-                String(parseTransformNumber(current || '0') + delta)
-              )
-            }
-            onThin={() => applyOffset(-1)}
-            onEmbolden={() => applyOffset(1)}
-            onCleanupToggle={() => setCleanupOverlaps((current) => !current)}
-          />
-
-          <Box>
-            <Text
-              fontSize="xs"
-              color="mutedForeground"
-              mb={1}
-              fontFamily="mono"
-            >
-              {t('editor.quick')}
+    <>
+      {isDisabled ? null : (
+        <Section
+          title={t('editor.frame')}
+          aside={
+            <Text fontSize="xs" color="mutedForeground">
+              {blockSelection.points.length > 0
+                ? t('editor.selectedPoints', { count: selectedNodes.length })
+                : t('editor.selectedContours', {
+                    count: selectedContourCount,
+                  })}
             </Text>
-            <Tooltip content={t('editor.rotate90Degrees')}>
-              <Button
-                aria-label={t('editor.rotate90Degrees')}
-                size="sm"
-                w="100%"
-                disabled={isDisabled}
-                onClick={() =>
-                  onMoveSelection(
-                    bounds
-                      ? buildRotatedUpdates(movingNodes, bounds, 90, origin)
-                      : []
-                  )
-                }
-              >
-                <Refresh width={16} height={16} />
-                {t('editor.rotateNinety')}
-              </Button>
-            </Tooltip>
-          </Box>
-        </Stack>
-
-        <Separator borderColor="muted" />
-
-        <MirrorControls isDisabled={isDisabled} onMirror={applyMirror} />
-
+          }
+        >
+          <TransformFrameControls
+            origin={origin}
+            isDisabled={isDisabled}
+            onOriginChange={setOrigin}
+            focusedField={focusedField}
+            draftValue={
+              draftValue ?? (focusedField ? boundsValues[focusedField] : '')
+            }
+            boundsValues={boundsValues}
+            onFocus={(field) => {
+              setFocusedField(field)
+              setDraftValue(null)
+            }}
+            onFieldChange={handleFieldChange}
+            onBlur={handleFieldBlur}
+            onStep={stepField}
+          />
+        </Section>
+      )}
+      {children}
+      {isDisabled ? null : (
         <AlignControls
           selection={blockSelection}
           advance={glyph ? activeLayer(glyph).metrics.width : 0}
           onMove={onMoveSelection}
         />
-
-        <Separator borderColor="muted" />
-
-        <PathOpsControls
-          canApply={canApplyPathOps}
-          selectedClosedPathIds={selectedClosedPathIds}
-          onPathOperation={applyPathOperation}
+      )}
+      <Section>
+        <OffsetControls
+          value={offsetDraft}
+          cleanup={cleanupOverlaps}
+          isDisabled={!canOffset}
+          onChange={setOffsetDraft}
+          onStep={(delta) =>
+            setOffsetDraft((current) =>
+              String(parseTransformNumber(current || '0') + delta)
+            )
+          }
+          onThin={() => applyOffset(-1)}
+          onEmbolden={() => applyOffset(1)}
+          onCleanupToggle={() => setCleanupOverlaps((current) => !current)}
         />
-      </Stack>
-    </Box>
+      </Section>
+      {isDisabled ? null : (
+        <>
+          <FoldedRow id="turn" label={t('editor.turn')}>
+            <Stack gap={3}>
+              <ScaleActionGroup
+                scaleX={actionDrafts.scaleX}
+                scaleY={actionDrafts.scaleY}
+                isDisabled={isDisabled}
+                isScaleLocked={isScaleLocked}
+                onScaleXChange={(value) => {
+                  setActionDraft('scaleX', value)
+                  if (isScaleLocked) setActionDraft('scaleY', value)
+                }}
+                onScaleYChange={(value) => {
+                  setActionDraft('scaleY', value)
+                  if (isScaleLocked) setActionDraft('scaleX', value)
+                }}
+                onScaleXStep={(delta) => stepActionDraft('scaleX', delta)}
+                onScaleYStep={(delta) => stepActionDraft('scaleY', delta)}
+                onScaleXDown={() => applyScaleStep('x', -1)}
+                onScaleXUp={() => applyScaleStep('x', 1)}
+                onScaleYDown={() => applyScaleStep('y', -1)}
+                onScaleYUp={() => applyScaleStep('y', 1)}
+                onToggleLock={() => setIsScaleLocked((current) => !current)}
+              />
+              <TransformActionRow
+                label={t('editor.rotate')}
+                value={actionDrafts.rotate}
+                unit="°"
+                isDisabled={isDisabled}
+                leftLabel={t('editor.rotateLeft')}
+                rightLabel={t('editor.rotateRight')}
+                leftIcon={
+                  <Refresh
+                    width={16}
+                    height={16}
+                    style={{ transform: 'scaleX(-1)' }}
+                  />
+                }
+                rightIcon={<Refresh width={16} height={16} />}
+                onChange={(value) => setActionDraft('rotate', value)}
+                onStep={(delta) => stepActionDraft('rotate', delta)}
+                onLeft={() => applyRotationStep(-1)}
+                onRight={() => applyRotationStep(1)}
+              />
+              <TransformActionRow
+                label={t('editor.skewX')}
+                value={actionDrafts.skewX}
+                unit="°"
+                isDisabled={isDisabled}
+                leftLabel={t('editor.skewXLeft')}
+                rightLabel={t('editor.skewXRight')}
+                leftIcon={<SkewIcon axis="x" direction={-1} />}
+                rightIcon={<SkewIcon axis="x" direction={1} />}
+                onChange={(value) => setActionDraft('skewX', value)}
+                onStep={(delta) => stepActionDraft('skewX', delta)}
+                onLeft={() => applySkewStep('x', -1)}
+                onRight={() => applySkewStep('x', 1)}
+              />
+              <TransformActionRow
+                label={t('editor.skewY')}
+                value={actionDrafts.skewY}
+                unit="°"
+                isDisabled={isDisabled}
+                leftLabel={t('editor.skewYDown')}
+                rightLabel={t('editor.skewYUp')}
+                leftIcon={<SkewIcon axis="y" direction={1} />}
+                rightIcon={<SkewIcon axis="y" direction={-1} />}
+                onChange={(value) => setActionDraft('skewY', value)}
+                onStep={(delta) => stepActionDraft('skewY', delta)}
+                onLeft={() => applySkewStep('y', -1)}
+                onRight={() => applySkewStep('y', 1)}
+              />
+              <Tooltip content={t('editor.rotate90Degrees')}>
+                <Button
+                  aria-label={t('editor.rotate90Degrees')}
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    onMoveSelection(
+                      bounds
+                        ? buildRotatedUpdates(movingNodes, bounds, 90, origin)
+                        : []
+                    )
+                  }
+                >
+                  <Refresh width={16} height={16} aria-hidden="true" />
+                  {t('editor.rotateNinety')}
+                </Button>
+              </Tooltip>
+              <MirrorControls isDisabled={isDisabled} onMirror={applyMirror} />
+            </Stack>
+          </FoldedRow>
+          <FoldedRow
+            id="combine"
+            label={t('editor.combine')}
+            state={{
+              text: canApplyPathOps
+                ? t('editor.selectedContours', {
+                    count: selectedClosedPathIds.length,
+                  })
+                : t('editor.combineNeedsTwo'),
+            }}
+          >
+            <PathOpsControls
+              canApply={canApplyPathOps}
+              selectedClosedPathIds={selectedClosedPathIds}
+              onPathOperation={applyPathOperation}
+            />
+          </FoldedRow>
+        </>
+      )}
+    </>
   )
 }

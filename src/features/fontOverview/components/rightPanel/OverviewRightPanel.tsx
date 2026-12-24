@@ -1,25 +1,13 @@
 import { Box, Stack, Text, useDisclosure } from '@chakra-ui/react'
-import { useState } from 'react'
 import { BatchTransformCard } from '@/features/fontOverview/components/rightPanel/BatchTransformCard'
 import { BatchRoundCornersCard } from '@/features/common/corners/BatchRoundCornersCard'
 import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
-import { ExportErrorModal } from '@/features/common/fontExport/ExportErrorModal'
-import { ExportFontModal } from '@/features/common/fontExport/ExportFontModal'
-import { useFontExport } from '@/features/common/fontExport/useFontExport'
-import { GitHubCommitModal } from '@/features/common/glyphInspector/components/GitHubCommitModal'
 import { GlyphSummaryCard } from '@/features/common/glyphInspector/components/GlyphSummaryCard'
 import { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
 import { SelectedGlyphsCard } from '@/features/fontOverview/components/rightPanel/SelectedGlyphsCard'
 import { useGlyphGeometryLoader } from '@/features/fontOverview/hooks/useGlyphGeometryLoader'
-import { saveFontSettings } from '@/features/common/projectControl/fontSettings/utils/saveFontSettings'
-import { FontSettingsModal } from '@/features/common/projectControl/FontSettingsModal'
-import { ProjectControlActions } from '@/features/common/projectControl/ProjectControlActions'
-import {
-  FontQualityCheckModal,
-  SelectedGlyphQualityCheckModal,
-} from '@/features/common/qualityCheck/QualityCheckModal'
-import type { QualityCheckMode } from '@/features/common/qualityCheck/types'
-import type { QualityScope } from '@/lib/qualityCheck/qualityLint'
+import { ProjectBar } from '@/features/common/projectControl/ProjectBar'
+import { SelectedGlyphQualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { useTranslation } from 'react-i18next'
 
 interface OverviewRightPanelProps {
@@ -37,23 +25,7 @@ export function OverviewRightPanel({
 
   const panel = useRightPanelModel()
   const loadGlyphGeometry = useGlyphGeometryLoader()
-  const exportModal = useDisclosure()
-  const fontSettingsModal = useDisclosure()
   const qualityCheckModal = useDisclosure()
-  const [qualityCheckMode, setQualityCheckMode] =
-    useState<QualityCheckMode>('font')
-  const [qualityCheckScope, setQualityCheckScope] =
-    useState<Exclude<QualityScope, 'selected'>>('font')
-  const fontExport = useFontExport({ isModalOpen: exportModal.open })
-
-  const openQualityCheck = (
-    mode: QualityCheckMode,
-    scope: Exclude<QualityScope, 'selected'> = 'font'
-  ) => {
-    setQualityCheckMode(mode)
-    setQualityCheckScope(scope)
-    qualityCheckModal.onOpen()
-  }
 
   const hasSelection = selectedGlyphIds.length > 0
   const hasMultiSelection = selectedGlyphIds.length >= 2
@@ -65,7 +37,7 @@ export function OverviewRightPanel({
   }
   const handleOpenSelectedQualityCheck = () => {
     if (hasSelection) {
-      openQualityCheck('selected')
+      qualityCheckModal.onOpen()
     }
   }
 
@@ -79,24 +51,7 @@ export function OverviewRightPanel({
       backgroundRepeat="repeat"
     >
       <Stack gap={4}>
-        <ProjectControlActions
-          hasGitHubSource={panel.hasGitHubSource}
-          gitStatus={{
-            pendingChangeCount: panel.gitHubCommitFlow.pendingChangeCount,
-            conflictCount: panel.gitHubCommitFlow.conflictCount,
-            hasSubmitError: panel.gitHubCommitFlow.hasSubmitError,
-            isSubmitting: panel.gitHubCommitFlow.isSubmitting,
-            isSignedIn: Boolean(panel.gitHubCommitFlow.modalProps.githubViewer),
-          }}
-          versionMenu={panel.gitHubCommitFlow.versionMenuProps}
-          isSavingToLocal={fontExport.isExporting}
-          onOpenExportModal={exportModal.onOpen}
-          onOpenFontSettingsModal={fontSettingsModal.onOpen}
-          onOpenGitHubModal={() =>
-            void panel.gitHubCommitFlow.openGitHubModal()
-          }
-          onOpenQualityCheckModal={() => openQualityCheck('font')}
-        />
+        <ProjectBar panel={panel} />
 
         {hasMultiSelection ? (
           <>
@@ -138,54 +93,13 @@ export function OverviewRightPanel({
           />
         )}
       </Stack>
-      <ExportFontModal
-        isOpen={exportModal.open}
-        canExport={fontExport.canExport}
-        isExporting={fontExport.isExporting}
-        loadingText={fontExport.loadingText}
-        openTypeWarnings={fontExport.openTypeExportWarnings}
-        glyphsWarnings={fontExport.glyphsExportWarnings}
-        exportInstances={fontExport.exportInstances}
-        canExportVariableFont={fontExport.canExportVariableFont}
-        sourceFormat={fontExport.sourceFormat}
-        onClose={exportModal.onClose}
-        onExport={(format, options) =>
-          void fontExport.exportFont(format, options)
-        }
-      />
-      <ExportErrorModal
-        report={fontExport.exportErrorReport}
-        onClose={fontExport.closeExportErrorReport}
-        onRetryWithoutFeatures={fontExport.retryExportWithoutFeatures}
-      />
-      {fontSettingsModal.open ? (
-        <FontSettingsModal
-          fontData={panel.fontData}
-          isOpen={fontSettingsModal.open}
-          projectTitle={panel.projectTitle}
-          onClose={fontSettingsModal.onClose}
-          onSave={saveFontSettings}
-        />
-      ) : null}
-      <GitHubCommitModal
-        {...panel.gitHubCommitFlow.modalProps}
-        qualitySummary={panel.commitQualityReport.summary}
-        onOpenQualityCheck={() => openQualityCheck('font', 'changed')}
-      />
-      {qualityCheckMode === 'selected' ? (
+      {qualityCheckModal.open ? (
         <SelectedGlyphQualityCheckModal
-          isOpen={qualityCheckModal.open}
+          isOpen
           onClose={qualityCheckModal.onClose}
           selectedGlyphIds={hasSelection ? selectedGlyphIds : undefined}
         />
-      ) : (
-        <FontQualityCheckModal
-          key={qualityCheckScope}
-          isOpen={qualityCheckModal.open}
-          onClose={qualityCheckModal.onClose}
-          initialScope={qualityCheckScope}
-        />
-      )}
+      ) : null}
     </Box>
   )
 }

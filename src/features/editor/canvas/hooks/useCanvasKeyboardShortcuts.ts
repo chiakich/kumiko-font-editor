@@ -31,12 +31,14 @@ interface UseCanvasKeyboardShortcutsOptions {
   onCloseMenu?: () => void
   onCopySelection: () => Promise<void>
   onCutSelection: () => Promise<void>
+  onFit?: () => void
   onLockKey?: (event: KeyboardEvent) => boolean
   onPasteSelection: (pasted: Promise<PastedContent | null>) => Promise<void>
   onRedo: () => void
   onSelectTool: (toolId: ToolId) => void
   onSwitchTool: (toolId: ToolId) => void
   onUndo: () => void
+  onZoom?: (direction: 1 | -1) => void
   selectedNodeIds: string[]
   setSelectedNodeIds: (ids: string[]) => void
   setSelectedSegment: (segment: null) => void
@@ -145,6 +147,9 @@ const NUDGES: Record<string, [dx: number, dy: number]> = {
   ArrowDown: [0, -1],
 }
 
+// The browser keeps the same keys with the command key.
+const ZOOMS: Record<string, 1 | -1> = { '+': 1, '=': 1, '-': -1, _: -1 }
+
 const nudgeGuideline = (glyphId: string, event: KeyboardEvent) => {
   const step = event.shiftKey ? 10 : 1
   const [dx, dy] = NUDGES[event.key]!
@@ -184,12 +189,14 @@ export function useCanvasKeyboardShortcuts({
   onCloseMenu,
   onCopySelection,
   onCutSelection,
+  onFit,
   onLockKey,
   onPasteSelection,
   onRedo,
   onSelectTool,
   onSwitchTool,
   onUndo,
+  onZoom,
   selectedNodeIds,
   setSelectedNodeIds,
   setSelectedSegment,
@@ -412,6 +419,15 @@ export function useCanvasKeyboardShortcuts({
       } else if (event.key === 'c' || event.key === 'C') {
         event.preventDefault()
         stepComparison(event.shiftKey ? -1 : 1)
+      } else if (activeToolId !== 'text' && event.key in ZOOMS) {
+        event.preventDefault()
+        onZoom?.(ZOOMS[event.key]!)
+      } else if (
+        activeToolId !== 'text' &&
+        (event.key === '0' || (event.shiftKey && event.code === 'Digit1'))
+      ) {
+        event.preventDefault()
+        onFit?.()
       } else if (selectedNodeIds.length > 0 && event.key in NUDGES) {
         event.preventDefault()
         event.stopPropagation()
@@ -476,12 +492,14 @@ export function useCanvasKeyboardShortcuts({
     onCloseMenu,
     onCopySelection,
     onCutSelection,
+    onFit,
     onLockKey,
     onPasteSelection,
     onRedo,
     onSelectTool,
     onSwitchTool,
     onUndo,
+    onZoom,
     selectedNodeIds,
     setSelectedNodeIds,
     setSelectedSegment,

@@ -29,9 +29,6 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
 }))
 
 import type { GlyphData, PathData } from '@/domain'
-import { CompareBar } from '@/features/editor/compare/CompareBar'
-import { CanvasTopBars, TOP_BARS_HEIGHT } from '@/features/editor/locks/LockBar'
-import { CompareButton } from '@/features/editor/compare/CompareButton'
 import {
   closeComparison,
   compareWith,
@@ -41,7 +38,7 @@ import {
   useCompareStore,
 } from '@/features/editor/compare/compareStore'
 import { useComparison } from '@/features/editor/compare/useComparison'
-import { LayerListCard } from '@/features/editor/rightPanel/components/LayerListCard'
+import { CompareDock } from '@/features/editor/windows/CompareDock'
 import type { SceneController } from '@/features/editor/tools'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import type { SceneModel } from '@/sceneView'
@@ -144,12 +141,7 @@ function Canvas() {
   const ref = useRef<SceneController | null>(controller)
   const id = useStore((state) => state.selectedGlyphId)
   const comparison = useComparison(id, ref)
-  return (
-    <>
-      <CompareButton />
-      <CompareBar editedGlyphId={id} comparison={comparison} />
-    </>
-  )
+  return <CompareDock editedGlyphId={id} comparison={comparison} />
 }
 const drawn = () =>
   sceneModel.comparedGlyph as unknown as
@@ -188,7 +180,7 @@ afterEach(() => {
 it('opens with the first offered character and steps over blank ones', async () => {
   const user = userEvent.setup()
   renderWithProviders(<Canvas />)
-  await user.click(screen.getByRole('button', { name: '疊字比對' }))
+  await user.click(screen.getByRole('button', { name: '疊字' }))
   expect(field()).toHaveValue('湘')
   expect(drawn()).toMatchObject({ x: 0, y: 0 })
 
@@ -199,7 +191,7 @@ it('opens with the first offered character and steps over blank ones', async () 
   act(() => stepComparison(-1))
   expect(shown()).toBe('汗')
 
-  await user.click(screen.getByRole('button', { name: '關閉疊字比對' }))
+  await user.click(screen.getByRole('button', { name: '疊字' }))
   expect(drawn()).toBeUndefined()
   // With and without, to see the difference.
   act(() => openComparison())
@@ -388,27 +380,19 @@ it('does not follow edits behind a character made of components', async () => {
   expect(drawn()).toBe(before)
 })
 
-it('shows one font at a time, and the eye of the other one changes over', async () => {
+it('shows one font at a time, and the switch of the other one changes over', async () => {
   const user = userEvent.setup()
   useStore.setState({ referenceFontName: 'Ref', referenceFontVisible: true })
-  renderWithProviders(
-    <>
-      <Canvas />
-      <LayerListCard
-        glyphId="湖"
-        layers={[]}
-        activeLayerId={null}
-        onSelectLayer={() => {}}
-      />
-    </>
-  )
-  const eye = () =>
-    screen.getByText(/參考字 · Ref/).parentElement!.querySelector('button')!
-  const shownEye = eye().innerHTML
+  renderWithProviders(<Canvas />)
+  const isShown = () =>
+    screen
+      .getByRole('button', { name: '參考字' })
+      .getAttribute('aria-pressed') === 'true'
+  expect(isShown()).toBe(true)
   act(() => compareWith('湘'))
-  expect(eye().innerHTML).not.toBe(shownEye)
-  await user.click(eye())
-  expect(eye().innerHTML).toBe(shownEye)
+  expect(isShown()).toBe(false)
+  await user.click(screen.getByRole('button', { name: '參考字' }))
+  expect(isShown()).toBe(true)
   expect(useCompareStore.getState().isOpen).toBe(false)
   expect(useStore.getState().referenceFontVisible).toBe(true)
 })
@@ -554,18 +538,4 @@ it('fills a mirrored component apart from what it overlaps', () => {
   renderWithProviders(<Canvas />)
   act(() => compareWith('汗'))
   expect(drawn()!.fills).toHaveLength(2)
-})
-
-it('knows how high the bars above it are', () => {
-  const height = vi
-    .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
-    .mockReturnValue(114)
-  renderWithProviders(
-    <div data-testid="canvas">
-      <CanvasTopBars>two rows</CanvasTopBars>
-    </div>
-  )
-  height.mockRestore()
-  const { style } = screen.getByTestId('canvas')
-  expect(style.getPropertyValue(TOP_BARS_HEIGHT)).toBe('114px')
 })

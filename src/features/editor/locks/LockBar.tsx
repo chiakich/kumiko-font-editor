@@ -10,38 +10,25 @@ import {
 } from '@/features/editor/locks/contourLocks'
 import { editOnlySelection } from '@/features/editor/locks/lockActions'
 
-// Read by the bars at the left, which are below these on a phone.
-export const TOP_BARS_HEIGHT = '--canvas-top-bars-height'
-
-const shareHeight = (bars: HTMLElement | null) => {
-  if (!bars) return
-  const { style } = bars.parentElement!
-  const share = () =>
-    style.setProperty(TOP_BARS_HEIGHT, `${bars.offsetHeight}px`)
-  share()
-  const observer = new ResizeObserver(share)
-  observer.observe(bars)
-  return () => {
-    observer.disconnect()
-    style.removeProperty(TOP_BARS_HEIGHT)
-  }
-}
-
 // At the top, as the box of a whole character reaches down to the toolbar.
 export function CanvasTopBars({ children }: { children: ReactNode }) {
   return (
     <Flex
-      ref={shareHeight}
       position="absolute"
       left="50%"
-      top={{ base: 14, md: 4 }}
+      top={{ base: '60px', lg: '76px', xl: '16px' }}
       transform="translateX(-50%)"
       direction="column"
       align="center"
       gap={1.5}
       w="max-content"
-      // Leaves room for the buttons at both sides.
-      maxW="calc(100% - 112px)"
+      // Leaves room for the bars and windows at both sides.
+      maxW={{
+        base: 'calc(100% - 16px)',
+        lg: 'calc(100% - 620px)',
+        xl: 'calc(100% - 660px)',
+      }}
+      zIndex={5}
       pointerEvents="none"
       css={{ '& > *': { pointerEvents: 'auto' } }}
     >
@@ -64,7 +51,7 @@ export function LockNotice({ glyph }: { glyph: GlyphData }) {
       pl={3}
       pr={1}
       py={1}
-      borderRadius="sm"
+      borderRadius="lg"
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
       borderColor="whiteAlpha.400"
@@ -92,6 +79,7 @@ export function EditOnlyButton({ glyph }: { glyph: GlyphData }) {
       title={t('editor.locks.editOnlyHint')}
       onClick={() => editOnlySelection(glyph.id)}
     >
+      <Lock width={14} height={14} aria-hidden="true" />
       {t('editor.locks.editOnly')}
     </BarButton>
   )

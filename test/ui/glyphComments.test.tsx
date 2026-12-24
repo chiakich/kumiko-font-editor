@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphComment } from '@/domain'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
-import { CommentsCard } from '@/features/editor/comments/CommentsCard'
+import { CommentsRow } from '@/features/editor/windows/CommentsRow'
+import { toggleRow } from '@/features/editor/windows/windowStore'
 import {
   cancelAdjusting,
   finishAdjusting,
@@ -118,10 +119,11 @@ const openFont = (comments?: GlyphComment[]) =>
 
 function Card() {
   const glyph = useStore((state) => state.fontData?.glyphs.A)
-  return glyph ? <CommentsCard glyph={glyph} /> : null
+  return glyph ? <CommentsRow glyph={glyph} /> : null
 }
 
 const show = async (comments?: GlyphComment[]) => {
+  toggleRow('comments', true)
   openFont(comments)
   act(() => store().setActiveMasterId('light'))
   // Nothing to load for it from the database.
@@ -197,7 +199,7 @@ const enter = (name: string, init = {}) =>
 
 it('adds a comment where the menu was opened, and undoes it in one step', async () => {
   await show()
-  expect(screen.queryByText('意見')).toBeNull()
+  expect(screen.getByText('沒有')).toBeInTheDocument()
   const { x } = store().viewport.pan
   expect(x).toBe(0)
   send('contextmenu', 120, 80)
@@ -331,7 +333,7 @@ it('ends the adjusting of a picture first, and goes back to the tool before it',
   const isAdjusting = () =>
     useTracingImageStore.getState().adjustedFrom !== null
   const record = { box: { x: 0, y: 0, width: 9, height: 9 } }
-  const add = () => screen.getByRole('button', { name: /加意見/ })
+  const add = () => screen.getByRole('button', { name: /^(取消)?加意見/ })
   const leave = [
     () => fireEvent.keyDown(document.body, { key: 'Escape' }),
     () => fireEvent.click(add()),
@@ -346,9 +348,9 @@ it('ends the adjusting of a picture first, and goes back to the tool before it',
     expect(isAdjusting()).toBe(true)
     fireEvent.click(add())
     expect(isAdjusting()).toBe(false)
-    expect(tool('Hand').getAttribute('aria-pressed')).toBe('true')
+    expect(tool('平移').getAttribute('aria-pressed')).toBe('true')
     end()
-    expect(tool('Pointer').getAttribute('aria-pressed')).toBe('true')
+    expect(tool('選取').getAttribute('aria-pressed')).toBe('true')
     act(() => store().openComment(null))
   }
   // The other way round.
@@ -357,7 +359,7 @@ it('ends the adjusting of a picture first, and goes back to the tool before it',
     act(startAdjusting)
     act(end)
     expect(screen.queryByText('點一下字上要說明的地方')).toBeNull()
-    expect(tool('Pointer').getAttribute('aria-pressed')).toBe('true')
+    expect(tool('選取').getAttribute('aria-pressed')).toBe('true')
   }
 })
 

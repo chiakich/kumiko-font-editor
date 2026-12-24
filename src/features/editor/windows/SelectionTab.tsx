@@ -1,0 +1,95 @@
+import { Text } from '@chakra-ui/react'
+import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { GlyphData } from '@/domain'
+import { RoundCornersCard } from '@/features/common/corners/RoundCornersCard'
+import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
+import type { useRightPanelModel } from '@/features/common/glyphInspector/hooks/useRightPanelModel'
+import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
+import { NodeSection } from '@/features/editor/rightPanel/components/NodeSection'
+import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
+import { isStrokeSelected } from '@/features/editor/strokes/selectedStrokes'
+import { FoldedRow } from '@/features/editor/windows/FoldedRow'
+import { SectionList } from '@/features/editor/windows/SectionList'
+import { keepExisting } from '@/lib/curves/editGlyphCurves'
+
+export function SelectionTab({
+  panel,
+  glyph,
+}: {
+  panel: ReturnType<typeof useRightPanelModel>
+  glyph: GlyphData
+}) {
+  const { t } = useTranslation()
+  const { activeLayer, selectedNodeIds, selectedSegment } = panel
+  const isReadOnly = panel.isInterpolatedPreview
+  const lockedPathIds = useLockedPathIds(glyph)
+  const curveSelection = useMemo(
+    () => ({
+      ...keepExisting(
+        { nodeIds: selectedNodeIds, segment: selectedSegment },
+        activeLayer?.paths ?? []
+      ),
+      lockedPathIds,
+    }),
+    [activeLayer, lockedPathIds, selectedNodeIds, selectedSegment]
+  )
+  const hasSelection = selectedNodeIds.length > 0 || selectedSegment !== null
+
+  return (
+    <SectionList>
+      {isReadOnly || !hasSelection ? (
+        <Text fontSize="xs" color="mutedForeground">
+          {t(
+            isReadOnly
+              ? 'editor.windows.isInterpolated'
+              : 'editor.windows.nothingSelected'
+          )}
+        </Text>
+      ) : null}
+      {lockedPathIds.size > 0 && !isReadOnly ? (
+        <Text fontSize="xs" color="mutedForeground">
+          {t('editor.locks.scopeNote', { count: lockedPathIds.size })}
+        </Text>
+      ) : null}
+      <TransformCard
+        glyph={glyph}
+        selectedNodeIds={selectedNodeIds}
+        onMoveSelection={panel.handleMoveSelection}
+        onPathOperation={panel.handlePathOperation}
+        onOutlineOffset={panel.handleOutlineOffset}
+      >
+        <NodeSection
+          nodeType={
+            selectedNodeIds.length === 1 ? panel.effectiveNodeType : undefined
+          }
+          isEndpointNode={panel.isEndpointNode}
+          isStroke={isStrokeSelected(glyph, selectedNodeIds)}
+          segmentType={
+            selectedSegment
+              ? selectedSegment.type === 'line'
+                ? 'line'
+                : 'curve'
+              : null
+          }
+          onConvertSegment={panel.handleConvertSelectedSegment}
+          onNodeTypeChange={panel.handleNodeTypeChange}
+        />
+      </TransformCard>
+      <FoldedRow id="corners" label={t('corners.title')}>
+        <RoundCornersCard
+          glyph={glyph}
+          selection={curveSelection}
+          isReadOnly={isReadOnly}
+        />
+      </FoldedRow>
+      <FoldedRow id="curves" label={t('curves.title')}>
+        <CurveToolsCard
+          glyphIds={[glyph.id]}
+          selection={curveSelection}
+          isReadOnly={isReadOnly}
+        />
+      </FoldedRow>
+    </SectionList>
+  )
+}

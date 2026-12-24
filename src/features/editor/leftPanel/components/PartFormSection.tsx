@@ -1,4 +1,13 @@
-import { Button, chakra, HStack, Spinner, Text, VStack } from '@chakra-ui/react'
+import {
+  Button,
+  chakra,
+  Grid,
+  HStack,
+  Spinner,
+  Text,
+  VStack,
+} from '@chakra-ui/react'
+import { Check } from 'iconoir-react'
 import { useMemo, useState } from 'react'
 import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
@@ -9,10 +18,12 @@ import {
   type PartBatchSource,
   type PartSource,
 } from '@/features/editor/leftPanel/hooks/usePartForms'
+import { useWindowStore } from '@/features/editor/windows/windowStore'
+import type { PartSlot } from '@/lib/components/radicalForms'
 import { buildPathSvg } from '@/lib/glyph/glyphPreviewData'
 import { useStore } from '@/store'
 
-const THUMBNAIL_SIZE = 48
+const NONE: readonly PartSlot[] = []
 
 function SourceThumbnail({
   kept,
@@ -22,14 +33,22 @@ function SourceThumbnail({
   source: PartSource
 }) {
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm ?? 1000)
-  const keptPath = useMemo(() => buildPathSvg({ paths: kept }), [kept])
-  const partPath = useMemo(() => buildPathSvg(source), [source])
+  // In an empty character the part looks the same from everywhere.
+  const isAlone = kept.length === 0
+  const keptPath = useMemo(
+    () => buildPathSvg({ paths: isAlone ? source.whole : kept }),
+    [isAlone, kept, source]
+  )
+  const partPath = useMemo(
+    () => buildPathSvg({ paths: isAlone ? source.cut : source.paths }),
+    [isAlone, source]
+  )
   const ascender = unitsPerEm * 0.9
   return (
     <chakra.svg
       viewBox={`0 0 ${unitsPerEm} ${unitsPerEm * 1.05}`}
-      width={`${THUMBNAIL_SIZE}px`}
-      height={`${THUMBNAIL_SIZE}px`}
+      width="100%"
+      height="auto"
       aria-hidden
     >
       <g transform={`matrix(1 0 0 -1 0 ${ascender})`} fill="currentColor">
@@ -43,17 +62,23 @@ function SourceThumbnail({
 interface PartFormSectionProps {
   component: string | null
   glyph: GlyphData
+  missing?: readonly PartSlot[]
+  // The part that comes after this one.
+  next?: string | null
 }
 
 export function PartFormSection({
   component,
   glyph: shownGlyph,
+  missing = NONE,
+  next = null,
 }: PartFormSectionProps) {
   const { t } = useTranslation()
+  const closesByItself = useWindowStore((state) => !state.parts.isByHand)
   // The panel may be an edit behind, which replacing a part would undo.
   const glyph =
     useStore((state) => state.fontData?.glyphs[shownGlyph.id]) ?? shownGlyph
-  const part = usePartForms(glyph, component)
+  const part = usePartForms(glyph, component, missing)
   const [batchSource, setBatchSource] = useState<PartBatchSource | null>(null)
   const glyphMap = useStore((state) => state.fontData?.glyphs)
 
@@ -72,7 +97,7 @@ export function PartFormSection({
     <VStack align="stretch" gap={2}>
       {part.forms.length > 1 || part.slots.length > 1 ? (
         <>
-          <Text fontSize="sm" color="mutedForeground" fontFamily="mono">
+          <Text fontSize="xs" color="mutedForeground">
             {t('editor.partForms')}
           </Text>
           {part.slots.length > 1 ? (
@@ -118,59 +143,87 @@ export function PartFormSection({
         </>
       ) : null}
 
-      <Text fontSize="sm" color="mutedForeground" fontFamily="mono">
-        {t('editor.partSources')}
-      </Text>
       {part.isSearching ? (
-        <Spinner size="sm" color="primary" />
+        <Spinner size="sm" color="primary" alignSelf="center" />
       ) : part.sources.length === 0 ? (
         <Text fontSize="xs" color="mutedForeground">
-          {t('editor.partSourcesEmpty')}
+          {part.isMissing
+            ? t('editor.parts.noSource', { part: part.form })
+            : t('editor.partSourcesEmpty')}
         </Text>
       ) : (
-        <HStack gap={1} flexWrap="wrap">
-          {part.sources.map((source) => {
-            const isSelected = source === part.selectedSource
-            const name = glyphMap?.[source.glyphId]?.name ?? source.glyphId
-            return (
-              <Button
-                key={source.glyphId}
-                variant="outline"
-                h="auto"
-                minW={0}
-                p={0.5}
-                borderColor={isSelected ? 'primary' : undefined}
-                aria-pressed={isSelected}
-                aria-label={name}
-                title={name}
-                onClick={() =>
-                  part.selectSource(isSelected ? null : source.glyphId)
-                }
-              >
-                <SourceThumbnail kept={part.kept} source={source} />
-              </Button>
-            )
-          })}
-        </HStack>
-      )}
-      {part.selectedSource ? (
-        <HStack gap={2}>
-          <Button size="xs" onClick={part.apply}>
+        <>
+          <Text fontSize="xs" color="mutedForeground">
+            {t('editor.parts.pickSource', { part: part.form })}
+          </Text>
+          <Grid
+            // One row on a phone, so that the button below stays in sight.
+            templateColumns={{ lg: 'repeat(4, minmax(0, 1fr))' }}
+            autoFlow={{ base: 'column', lg: 'row' }}
+            autoColumns={{ base: '72px', lg: 'auto' }}
+            overflowX={{ base: 'auto', lg: 'visible' }}
+            gap={1.5}
+            role="group"
+            aria-label={t('editor.partSources')}
+          >
+            {part.sources.map((source) => {
+              const isSelected = source === part.selectedSource
+              const name = glyphMap?.[source.glyphId]?.name ?? source.glyphId
+              return (
+                <Button
+                  key={source.glyphId}
+                  variant="outline"
+                  h="auto"
+                  minW={0}
+                  p={0.5}
+                  bg={isSelected ? 'primary' : 'muted'}
+                  color={isSelected ? 'primaryForeground' : 'foreground'}
+                  borderColor={isSelected ? 'foreground' : 'transparent'}
+                  aria-pressed={isSelected}
+                  aria-label={name}
+                  title={name}
+                  onClick={() =>
+                    part.selectSource(isSelected ? null : source.glyphId)
+                  }
+                >
+                  <SourceThumbnail kept={part.kept} source={source} />
+                </Button>
+              )
+            })}
+          </Grid>
+          <Button
+            size="md"
+            h={{ base: 11, lg: 9 }}
+            flexShrink={0}
+            bg="foreground"
+            color="background"
+            _hover={{ bg: 'foreground', color: 'background', opacity: 0.88 }}
+            _active={{ bg: 'foreground', color: 'background' }}
+            disabled={!part.selectedSource}
+            onClick={part.apply}
+          >
+            <Check width={16} height={16} aria-hidden="true" />
             {t(
               part.removed.length > 0
                 ? 'editor.partReplace'
                 : 'editor.partInsert'
             )}
           </Button>
-          <Text fontSize="xs" color="mutedForeground">
-            {t('editor.partPreviewHint')}
-          </Text>
-        </HStack>
-      ) : part.sources.length > 0 ? (
-        <Text fontSize="xs" color="mutedForeground">
-          {t('editor.partSourcesHint')}
-        </Text>
-      ) : null}
+          {part.selectedSource && part.removed.length > 0 ? (
+            <Text fontSize="xs" color="mutedForeground">
+              {t('editor.partPreviewHint')}
+            </Text>
+          ) : next ? (
+            <Text fontSize="xs" color="mutedForeground">
+              {t('editor.parts.thenNext', { part: next })}
+            </Text>
+          ) : closesByItself && missing.length > 0 ? (
+            <Text fontSize="xs" color="mutedForeground">
+              {t('editor.parts.thenDone')}
+            </Text>
+          ) : null}
+        </>
+      )}
       {part.batchSource ? (
         <Button
           size="xs"

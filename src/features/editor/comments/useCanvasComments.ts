@@ -15,6 +15,7 @@ import {
   type CanvasView,
   type Point,
 } from '@/features/editor/comments/commentPlaces'
+import { getInsets } from '@/features/editor/windows/freeArea'
 import type { SceneController } from '@/features/editor/tools'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore } from '@/store'
@@ -194,7 +195,11 @@ export const useCanvasComments = ({
     if (masterName !== null) {
       useStore.getState().setActiveMasterId(comment.masterId)
     }
-    const move = getMoveIntoView(toCanvasPoint(comment, view), canvasSize)
+    const move = getMoveIntoView(
+      toCanvasPoint(comment, view),
+      canvasSize,
+      getInsets(canvasSize)
+    )
     if (move.x !== 0 || move.y !== 0) {
       sceneControllerRef.current?.canvasController.panBy(move.x, move.y)
     }

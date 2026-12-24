@@ -12,7 +12,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toaster } from '@/components/ui/toaster'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
-import { TracingImageRow } from '@/features/editor/rightPanel/components/LayerListCard/TracingImageRow'
 import {
   openTracingGlyph,
   startAdjusting,
@@ -111,7 +110,6 @@ beforeEach(async () => {
   renderWithProviders(
     <>
       <CanvasWorkspace />
-      <TracingImageRow />
     </>
   )
   await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
@@ -186,7 +184,7 @@ it('picks from a sheet by a tap or by keys, and remembers it', async () => {
   expect(vi.mocked(writeInk).mock.calls[0][0].width).toBe(100)
 
   act(() => useStore.setState({ editorGlyphIds: ['B'] }))
-  await userEvent.click(await screen.findByLabelText('從同一張稿紙選字'))
+  await userEvent.click(await screen.findByRole('button', { name: '底稿' }))
   await waitFor(() => expect(frame()).toBe('M240 100h100v100h-100z'))
 })
 

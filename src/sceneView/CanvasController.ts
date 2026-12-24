@@ -10,6 +10,16 @@ export interface Point {
   y: number
 }
 
+// What lies over the canvas at its edges, in screen pixels.
+export interface Insets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 }
+
 export interface Rect {
   xMin: number
   yMin: number
@@ -128,18 +138,18 @@ export class CanvasController {
   }
 
   /**
-   * Fit a rectangle (in font coordinates) into the canvas viewport,
+   * Fit a rectangle (in font coordinates) into what the insets leave free,
    * centering it and choosing the largest zoom that shows the entire rect.
    */
-  fitRect(rect: Rect) {
+  fitRect(rect: Rect, insets: Insets = NO_INSETS) {
     const validated = validateRect(rect)
-    const zoom = this._computeFitZoom(validated)
+    const zoom = this._computeFitZoom(validated, insets)
     const center = rectCenter(validated)
     this._viewport = {
       zoom,
       pan: {
-        x: -center.x * zoom,
-        y: center.y * zoom,
+        x: (insets.left - insets.right) / 2 - center.x * zoom,
+        y: (insets.top - insets.bottom) / 2 + center.y * zoom,
       },
     }
     // Reset cached offsets so a subsequent setupSize() from the ResizeObserver
@@ -158,6 +168,21 @@ export class CanvasController {
   panBy(deltaX: number, deltaY: number) {
     this._viewport.pan.x += deltaX
     this._viewport.pan.y += deltaY
+    this.requestUpdate()
+    this._notifyViewportChange()
+  }
+
+  /** Zoom while a point of the canvas, in screen pixels, stays in place. */
+  zoomTo(zoom: number, { x, y }: Point) {
+    const next = clampZoom(zoom)
+    const factor = next / this._viewport.zoom
+    this._viewport = {
+      zoom: next,
+      pan: {
+        x: this._viewport.pan.x + (1 - factor) * (x - this._originX),
+        y: this._viewport.pan.y + (1 - factor) * (y - this._originY),
+      },
+    }
     this.requestUpdate()
     this._notifyViewportChange()
   }
@@ -419,10 +444,11 @@ export class CanvasController {
 
   // -- Internal helpers ----------------------------------------------------
 
-  private _computeFitZoom(viewBox: Rect): number {
+  private _computeFitZoom(viewBox: Rect, insets: Insets): number {
     const validated = validateRect(viewBox)
-    const width = this.canvasWidth
-    const height = this.canvasHeight
+    // A tiny window can be all covered.
+    const width = Math.max(80, this.canvasWidth - insets.left - insets.right)
+    const height = Math.max(80, this.canvasHeight - insets.top - insets.bottom)
 
     const magnificationX = Math.abs(width / (validated.xMax - validated.xMin))
     const magnificationY = Math.abs(height / (validated.yMax - validated.yMin))
