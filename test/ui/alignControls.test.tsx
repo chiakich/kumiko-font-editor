@@ -4,14 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
-import { activeLayer, type PathData } from '@/domain'
+import { activeLayer, type PathData, type PathNode } from '@/domain'
 import { AlignControls } from '@/features/editor/rightPanel/components/AlignControls'
-import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
+import {
+  alignBlocks,
+  readBlockSelection,
+} from '@/features/common/transform/utils/contourBlocks'
+import type { AlignTarget } from '@/features/common/transform/utils/transformGeometry'
 import i18n from '@/i18n'
 import { measureInk } from '@/lib/curves/inkBox'
 import { makePath, off, on, quad } from '@/lib/curves/testOutlines'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
-import { getStroke } from '@/lib/strokes/stroke'
+import { getArea, getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -23,6 +27,14 @@ const box = (
   const nodes = [on(x1, y1), on(x2, y1), on(x2, y2), on(x1, y2)]
   return makePath(isHole ? nodes.reverse() : nodes, true, id)
 }
+const TARGETS: AlignTarget[] = [
+  'left',
+  'centerX',
+  'right',
+  'top',
+  'middleY',
+  'bottom',
+]
 const keysOf = ({ id, nodes }: PathData) =>
   nodes.map((node) => `${id}:${node.id}`)
 const placesOf = ({ nodes }: PathData) => nodes.map(({ x, y }) => ({ x, y }))
@@ -215,6 +227,96 @@ describe('aligning', () => {
     expect(Math.abs(b!.x - measureInk([pathNow('stroke')]).xMax)).toBeLessThan(
       1
     )
+  })
+
+  const applied = (paths: PathData[], keys: string[], target: AlignTarget) => {
+    const places = new Map(
+      alignBlocks(readBlockSelection(paths, keys), target).map((update) => [
+        `${update.pathId}:${update.nodeId}`,
+        update.newPos,
+      ])
+    )
+    return paths.map((path) => ({
+      ...path,
+      nodes: path.nodes.map((node) => ({
+        ...node,
+        ...places.get(`${path.id}:${node.id}`),
+      })),
+    }))
+  }
+
+  it('changes nothing the second time where a curve ends between units', () => {
+    const curved = makePath(
+      [on(300, 0), off(501, 100), quad(300, 200)],
+      true,
+      'curved'
+    )
+    const paths = [curved, box('two', [50, 300, 400, 380])]
+    open(paths, paths.flatMap(keysOf))
+    useStore.temporal.getState().clear()
+    for (let time = 0; time < 5; time += 1) press('editor.alignRight')
+    expect(placesNow('curved')).toEqual(placesOf(curved))
+    expect(useStore.temporal.getState().pastStates).toHaveLength(0)
+  })
+
+  it('changes nothing the second time where centres are half units', () => {
+    const paths = [box('one', [0, 0, 101, 60]), box('two', [50, 200, 150, 260])]
+    open(paths, paths.flatMap(keysOf))
+    useStore.temporal.getState().clear()
+    press('editor.alignCenterX')
+    const places = [placesNow('one'), placesNow('two')]
+    press('editor.alignCenterX')
+    expect([placesNow('one'), placesNow('two')]).toEqual(places)
+    expect(useStore.temporal.getState().pastStates).toHaveLength(1)
+  })
+
+  // Or one could become the hole of another once they are aligned.
+  const runsOneWay = (nodes: PathNode[]) =>
+    makePath(getArea(nodes) < 0 ? nodes.reverse() : nodes)
+
+  it.each(TARGETS)('settles at once for any contours: %s', (target) => {
+    let seed = 7
+    const random = (size: number) => {
+      seed = (seed * 16807) % 2147483647
+      return seed % size
+    }
+    for (let run = 0; run < 150; run += 1) {
+      const isFine = run % 3 === 0
+      const place = () => random(900) + (isFine ? random(10) / 10 : 0)
+      const paths = Array.from({ length: 2 + random(4) }, () =>
+        runsOneWay([
+          on(place(), place()),
+          off(place(), place()),
+          quad(place(), place()),
+          off(place(), place()),
+          off(place(), place()),
+          quad(place(), place()),
+        ])
+      )
+      const keys = paths.flatMap(keysOf).slice(random(2) * 3)
+      const once = applied(paths, keys, target)
+      expect(applied(once, keys, target)).toEqual(once)
+    }
+  })
+
+  it('puts a contour with decimals on the line', () => {
+    const paths = [
+      box('one', [100, 0, 700, 60]),
+      box('two', [250.5, 200, 350.5, 260]),
+    ]
+    open(paths, paths.flatMap(keysOf))
+    press('editor.alignLeft')
+    expect(placesNow('two')).toEqual(placesOf(box('', [100, 200, 200, 260])))
+  })
+
+  it('levels a line of two points that is all there is', () => {
+    const line = makePath([on(100, 100), on(400, 130)], false, 'line')
+    open([line], keysOf(line))
+    press('editor.alignTop')
+    expect(placesNow('line')).toEqual([
+      { x: 100, y: 130 },
+      { x: 400, y: 130 },
+    ])
   })
 
   it('says why a single contour cannot be aligned', () => {

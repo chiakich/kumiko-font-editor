@@ -1,4 +1,4 @@
-import type { PathData } from '@/domain'
+import type { PathData, PathNode } from '@/domain'
 import type {
   AlignTarget,
   NodePositionUpdate,
@@ -62,21 +62,66 @@ export const readBlockSelection = (
   }
 }
 
-export const moveBlock = (
-  { paths }: ContourBlock,
-  shift: Partial<Record<Axis, number>>
+const shiftNode = <T extends SelectionNode | PathNode>(
+  node: T,
+  axis: Axis,
+  by: number
+): T => ({
+  ...node,
+  x: Math.round(axis === 'x' ? node.x + by : node.x),
+  y: Math.round(axis === 'y' ? node.y + by : node.y),
+})
+
+const shiftBlock = (
+  block: ContourBlock,
+  axis: Axis,
+  by: number
+): ContourBlock => {
+  if (by === 0) return block
+  const paths = block.paths.map((path) => ({
+    ...path,
+    nodes: path.nodes.map((node) => shiftNode(node, axis, by)),
+  }))
+  return { paths, box: measureInk(paths) }
+}
+
+const MAX_ROUNDS = 8
+
+// Nodes are kept in whole units and can end up beside the place that they were
+// meant for, so this repeats until another press would change nothing.
+const settle = (
+  selection: BlockSelection,
+  move: (selection: BlockSelection) => BlockSelection
 ): NodePositionUpdate[] => {
-  const x = Math.round(shift.x ?? 0)
-  const y = Math.round(shift.y ?? 0)
-  return x === 0 && y === 0
-    ? []
-    : paths.flatMap((path) =>
-        path.nodes.map((node) => ({
+  const listItems = ({ blocks, points }: BlockSelection) => [
+    ...blocks,
+    ...points,
+  ]
+  let moved = selection
+  for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    const before = listItems(moved)
+    moved = move(moved)
+    if (listItems(moved).every((item, index) => item === before[index])) break
+  }
+  return [
+    ...moved.points
+      .filter((point, index) => point !== selection.points[index])
+      .map(({ pathId, nodeId, x, y }) => ({
+        pathId,
+        nodeId,
+        newPos: { x, y },
+      })),
+    ...moved.blocks
+      .filter((block, index) => block !== selection.blocks[index])
+      .flatMap(({ paths }) => paths)
+      .flatMap((path) =>
+        path.nodes.map(({ id, x, y }) => ({
           pathId: path.id,
-          nodeId: node.id,
-          newPos: { x: node.x + x, y: node.y + y },
+          nodeId: id,
+          newPos: { x, y },
         }))
-      )
+      ),
+  ]
 }
 
 const measureSelection = ({ blocks, points }: BlockSelection) =>
@@ -98,29 +143,60 @@ const placeOf = (box: InkBox, target: AlignTarget): [Axis, number] =>
     bottom: ['y', box.yMin] as [Axis, number],
   })[target]
 
-export const canAlign = ({ blocks, points }: BlockSelection) =>
-  blocks.length + points.length > 1
+// A single line of two points can only be levelled.
+const loosenLine = (selection: BlockSelection): BlockSelection => {
+  const { blocks, points } = selection
+  const [path] = blocks[0]?.paths ?? []
+  return blocks.length === 1 &&
+    points.length === 0 &&
+    !path!.closed &&
+    path!.nodes.length === 2
+    ? {
+        blocks: [],
+        points: path!.nodes.map(({ id, x, y }) => ({
+          pathId: path!.id,
+          nodeId: id,
+          x,
+          y,
+        })),
+      }
+    : selection
+}
 
-export const alignBlocks = (
+export const canAlign = (selection: BlockSelection) => {
+  const { blocks, points } = loosenLine(selection)
+  return blocks.length + points.length > 1
+}
+
+const alignOnce = (
   selection: BlockSelection,
   target: AlignTarget
-): NodePositionUpdate[] => {
-  if (!canAlign(selection)) return []
+): BlockSelection => {
   const [axis, place] = placeOf(measureSelection(selection), target)
   const line = Math.round(place)
-  return [
-    ...selection.points
-      .filter((point) => point[axis] !== line)
-      .map(({ pathId, nodeId, x, y }) => ({
-        pathId,
-        nodeId,
-        newPos: { x, y, [axis]: line },
-      })),
-    ...selection.blocks.flatMap((block) =>
-      moveBlock(block, { [axis]: place - placeOf(block.box, target)[1] })
+  return {
+    points: selection.points.map((point) =>
+      point[axis] === line ? point : shiftNode(point, axis, line - point[axis])
     ),
-  ]
+    blocks: selection.blocks.map((block) => {
+      const own = placeOf(block.box, target)[1]
+      if (Math.abs(place - own) < 1) return block
+      const isInUnits = block.paths.every(({ nodes }) =>
+        nodes.every((node) => Number.isInteger(node[axis]))
+      )
+      return shiftBlock(
+        block,
+        axis,
+        isInUnits ? Math.round(place - own) : line - own
+      )
+    }),
+  }
 }
+
+export const alignBlocks = (selection: BlockSelection, target: AlignTarget) =>
+  canAlign(selection)
+    ? settle(loosenLine(selection), (moved) => alignOnce(moved, target))
+    : []
 
 export const canCenter = ({ blocks, points }: BlockSelection) =>
   blocks.length > 0 && points.length === 0
@@ -130,11 +206,15 @@ export const centerBlocks = (
   selection: BlockSelection,
   axis: Axis,
   middle: number
-): NodePositionUpdate[] => {
+) => {
   if (!canCenter(selection)) return []
   const target = axis === 'x' ? 'centerX' : 'middleY'
-  const [, place] = placeOf(measureSelection(selection), target)
-  return selection.blocks.flatMap((block) =>
-    moveBlock(block, { [axis]: middle - place })
-  )
+  return settle(selection, (moved) => {
+    const [, place] = placeOf(measureSelection(moved), target)
+    const by = Math.abs(middle - place) <= 0.5 ? 0 : Math.round(middle - place)
+    return {
+      points: moved.points,
+      blocks: moved.blocks.map((block) => shiftBlock(block, axis, by)),
+    }
+  })
 }

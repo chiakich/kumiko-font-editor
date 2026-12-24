@@ -115,7 +115,7 @@
     "alignTop": "Align top",
     "alignMiddleY": "Align vertical centers",
     "alignBottom": "Align bottom",
-    "alignNeedsMore": "Select two or more contours or points to align",
+    "alignNeedsMore": "Also select another stroke or point to align with",
     "centerInWidth": "Center in width",
     "centerInHeight": "Center in height",
     "centerNeedsWhole": "Select whole contours to center them in the body",

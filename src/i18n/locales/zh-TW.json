@@ -115,7 +115,7 @@
     "alignTop": "靠上對齊",
     "alignMiddleY": "上下置中對齊",
     "alignBottom": "靠下對齊",
-    "alignNeedsMore": "選兩個以上的輪廓或節點才能對齊",
+    "alignNeedsMore": "再選別的筆畫或節點，才能互相對齊",
     "centerInWidth": "字身左右置中",
     "centerInHeight": "字身上下置中",
     "centerNeedsWhole": "選取整個輪廓才能在字身置中",
