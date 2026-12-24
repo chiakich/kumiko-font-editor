@@ -62,7 +62,7 @@ function Step({
 
 const ALL_NODE_ID = 'all'
 
-// What the arrows go through. Only there while something is left to do.
+// What the arrows go through.
 function StepsMenu({
   todoCount,
   isCompact,
@@ -120,12 +120,18 @@ function StepsMenu({
                 {t('editor.steps.goThrough')}
               </Menu.ItemGroupLabel>
               {lists.map(({ value, label, count }) => (
-                <Menu.RadioItem key={value} value={value} minH={9}>
+                <Menu.RadioItem
+                  key={value}
+                  value={value}
+                  minH={isCompact ? 11 : 9}
+                >
                   <Menu.ItemIndicator />
                   <Text flex="1">{label}</Text>
                   {count === null ? null : (
                     <Text color="mutedForeground">
-                      {count.toLocaleString()}
+                      {count > 0
+                        ? count.toLocaleString()
+                        : t('editor.steps.allDone')}
                     </Text>
                   )}
                 </Menu.RadioItem>
@@ -139,12 +145,17 @@ function StepsMenu({
 }
 
 export function GlyphSteps({ isCompact = false }: { isCompact?: boolean }) {
+  const { t } = useTranslation()
   const glyphId = useEditedGlyphId()
   const name = useStore((state) =>
     nameOf(glyphId ? state.fontData?.glyphs[glyphId] : null)
   )
   const { previous, next } = useAdjacentGlyphs(glyphId)
   const todoCount = useTodoCount(glyphId)
+  const isTodo = useStore(
+    ({ overviewSectionId }) => overviewSectionId === TODO_NODE_ID
+  )
+  const isAllDone = todoCount === 0 && isTodo
   const title = (
     <Center
       as="span"
@@ -167,9 +178,14 @@ export function GlyphSteps({ isCompact = false }: { isCompact?: boolean }) {
   return (
     <HStack gap={0} minW={0}>
       <Step glyph={previous} direction="previous" isCompact={isCompact} />
-      {todoCount > 0 ? (
+      {todoCount !== null && (todoCount > 0 || isTodo) ? (
         <StepsMenu todoCount={todoCount} isCompact={isCompact}>
           {title}
+          {isAllDone ? (
+            <Text as="span" fontSize="xs" color="mutedForeground">
+              {t('editor.steps.allDone')}
+            </Text>
+          ) : null}
         </StepsMenu>
       ) : (
         title

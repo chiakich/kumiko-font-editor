@@ -94,9 +94,14 @@ export const useTodoCount = (glyphId: string | null) => {
   const hasTodoList = useStore((state) =>
     state.overviewCustomFilters.some(({ id }) => id === TODO_FILTER_ID)
   )
+  // Counted again only when this one is done, not on every edit.
+  const isLeft = useStore(({ fontData }) => {
+    const glyph = glyphId ? fontData?.glyphs[glyphId] : undefined
+    return glyph ? isTodo(unfinished)(glyph) : null
+  })
   return useMemo(
-    () => (hasTodoList && glyphId ? listTodo(unfinished).length : 0),
-    [glyphId, hasTodoList, unfinished]
+    () => (hasTodoList && isLeft !== null ? listTodo(unfinished).length : null),
+    [hasTodoList, isLeft, unfinished]
   )
 }
 

@@ -93,6 +93,17 @@ it('goes on to what is not finished, and comes back for the skipped', async () =
   expect(arrow(/^下一個字符/)).toBeDisabled()
 })
 
+it('says that all is done, and still leads to the other lists', async () => {
+  begin({})
+  open('渡')
+  draw('湘')
+  draw('渡')
+  expect(arrow(/^下一個字符/)).toBeDisabled()
+  await click(screen.getByRole('button', { name: /都完成了/ }))
+  await click(await screen.findByRole('menuitemradio', { name: /全部字符/ }))
+  expect(store().overviewSectionId).toBe('all')
+})
+
 it('finds the way to them from any other list', async () => {
   open('湯', 'all')
   await click(screen.getByRole('button', { name: /湯/, expanded: false }))
