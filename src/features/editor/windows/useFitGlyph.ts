@@ -5,6 +5,7 @@ import { getCellBox } from '@/features/editor/vertical/column'
 import { getFitInsets } from '@/features/editor/windows/freeArea'
 import { movesFreeArea } from '@/features/editor/windows/partsRules'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
+import { isWideWindow } from '@/features/editor/windows/windowSize'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { getPreviewFrame } from '@/lib/glyph/glyphPreviewData'
 import type { CanvasController, PositionedGlyph, Rect } from '@/sceneView'
@@ -105,7 +106,7 @@ export const useFitGlyph = ({
         const view = canvasControllerRef.current?.viewport
         const fitted = fittedView.current
         if (
-          movesFreeArea(before, parts) &&
+          movesFreeArea(before, parts, !isWideWindow()) &&
           view &&
           fitted &&
           isSameView(view, fitted)

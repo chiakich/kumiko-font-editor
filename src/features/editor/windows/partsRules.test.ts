@@ -116,4 +116,15 @@ describe('the window of the parts', () => {
     expect(movesFreeArea(missing, done)).toBe(false)
     expect(movesFreeArea(done, followParts(done, 'a', 'missing'))).toBe(false)
   })
+
+  it('moves it for a sheet with the last part too, but not by hand', () => {
+    const missing = follow([['a', 'missing']])
+    const done = followParts(missing, 'a', 'complete')
+    expect(movesFreeArea(missing, done, true)).toBe(true)
+    expect(movesFreeArea(done, followParts(done, 'a', 'missing'), true)).toBe(
+      true
+    )
+    expect(movesFreeArea(done, openParts(done), true)).toBe(false)
+    expect(movesFreeArea(missing, closeParts(missing), true)).toBe(false)
+  })
 })

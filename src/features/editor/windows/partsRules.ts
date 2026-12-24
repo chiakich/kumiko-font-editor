@@ -55,8 +55,16 @@ export const followParts = (
 }
 
 // By itself for a character that was just opened, not later or by hand.
-export const movesFreeArea = (before: PartsWindow, after: PartsWindow) => {
+export const movesFreeArea = (
+  before: PartsWindow,
+  after: PartsWindow,
+  // It covers half of the screen, so the last part gives much room back.
+  isSheet = false
+) => {
   if (before.isOpen === after.isOpen) return false
+  if (isSheet && (after.isDone || (before.isDone && !after.isByHand))) {
+    return true
+  }
   if (after.isOpen) return !after.isByHand && !before.isDone
   return (
     after.isSettled && (!before.isSettled || after.glyphId !== before.glyphId)
