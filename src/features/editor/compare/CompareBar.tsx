@@ -62,10 +62,11 @@ export function CompareBar({
       aria-label={t('editor.compare.title')}
       position="absolute"
       left={{ base: 2, md: 4 }}
-      top={{ base: '112px', md: '104px' }}
+      // Between the buttons on top and the em box, where little is drawn.
+      top={{ base: '112px', md: '54px' }}
       maxW="calc(100% - 16px)"
       px={2}
-      py={1}
+      py={0.5}
       borderRadius="sm"
       bg="rgba(8, 11, 13, 0.9)"
       border="1px solid"
@@ -79,15 +80,9 @@ export function CompareBar({
           flexShrink={0}
           bg="#2F9E4480"
           border="1px solid #51CF66"
+          title={t('editor.compare.title')}
           aria-hidden="true"
         />
-        <Text
-          fontSize="xs"
-          whiteSpace="nowrap"
-          display={{ base: 'none', md: 'block' }}
-        >
-          {t('editor.compare.title')}
-        </Text>
         <HStack gap={0}>
           <IconButton
             {...CONTROL}
@@ -152,7 +147,7 @@ export function CompareBar({
           <Xmark width={16} height={16} aria-hidden="true" />
         </IconButton>
       </Flex>
-      <Text fontSize="xs" role="status" maxW="280px">
+      <Text fontSize="xs" lineHeight={1.4} role="status" maxW="280px">
         {message}
       </Text>
     </Box>

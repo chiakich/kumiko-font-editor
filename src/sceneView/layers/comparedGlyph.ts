@@ -32,7 +32,9 @@ registerVisualizationLayerDefinition({
     if (!comparedGlyph) return
     strokeOutline(canvasController, comparedGlyph, parameters)
     canvasController.context.fillStyle = parameters.fillColor as string
-    canvasController.context.fill(comparedGlyph.fill)
+    for (const fill of comparedGlyph.fills) {
+      canvasController.context.fill(fill)
+    }
   },
 })
 

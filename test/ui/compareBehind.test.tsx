@@ -153,7 +153,7 @@ function Canvas() {
 const drawn = () =>
   sceneModel.comparedGlyph as unknown as
     | {
-        fill: { d: string }
+        fills: { d: string }[]
         outline: { d: string }
         x: number
         y: number
@@ -321,11 +321,11 @@ it('draws the master shown, also between masters, never a backup', () => {
   renderWithProviders(<Canvas />)
   act(() => compareWith('湘'))
   act(() => useStore.getState().setEditLocation({ Weight: 0 }))
-  expect(drawn()!.fill.d).toMatch(/^M\s?10[ ,]/)
+  expect(drawn()!.fills[0]!.d).toMatch(/^M\s?10[ ,]/)
   act(() => useStore.getState().setEditLocation({ Weight: 100 }))
-  expect(drawn()!.fill.d).toMatch(/^M\s?50[ ,]/)
+  expect(drawn()!.fills[0]!.d).toMatch(/^M\s?50[ ,]/)
   act(() => useStore.getState().setEditLocation({ Weight: 50 }))
-  expect(drawn()!.fill.d).toMatch(/^M\s?30[ ,]/)
+  expect(drawn()!.fills[0]!.d).toMatch(/^M\s?30[ ,]/)
 })
 
 it('draws components and leaves open contours unfilled', () => {
@@ -350,8 +350,8 @@ it('draws components and leaves open contours unfilled', () => {
   ])
   renderWithProviders(<Canvas />)
   act(() => compareWith('汗'))
-  expect(drawn()!.fill.d).toMatch(/^M\s?50[ ,]/)
-  expect(drawn()!.fill.d).not.toContain('500')
+  expect(drawn()!.fills[0]!.d).toMatch(/^M\s?50[ ,]/)
+  expect(drawn()!.fills[0]!.d).not.toContain('500')
   expect(drawn()!.outline.d).toContain('500')
 })
 
@@ -423,4 +423,106 @@ it('loads the outlines of a character that is not in memory', async () => {
   expect(loadProjectGlyphGeometryClosure).toHaveBeenCalledTimes(1)
   expect(useStore.temporal.getState().pastStates).toHaveLength(0)
   act(() => closeComparison())
+})
+
+it('keeps a character that was typed, also when it is not offered', () => {
+  offer(['湘'])
+  renderWithProviders(<Canvas />)
+  act(() => compareWith('汗'))
+  act(() => closeComparison())
+  act(() => openComparison())
+  expect(shown()).toBe('汗')
+  act(() => closeComparison())
+  act(() => edit('汗'))
+  act(() => offer(['湘'], '汗'))
+  act(() => openComparison())
+  expect(shown()).toBe('湘')
+})
+
+it('does not move when its outlines were dropped and come back', async () => {
+  renderWithProviders(<Canvas />)
+  act(() => compareWith('湘'))
+  fireEvent.click(await screen.findByRole('button', { name: '對齊部件「氵」' }))
+  expect(drawn()).toMatchObject({ x: -20 })
+  const full = useStore.getState().fontData!.glyphs['湘']!
+  const setGlyph = (item: GlyphData) =>
+    useStore.setState(({ fontData }) => ({
+      fontData: {
+        ...fontData!,
+        glyphs: { ...fontData!.glyphs, [item.id]: item },
+      },
+    }))
+  act(() =>
+    setGlyph({ ...full, layers: undefined, hasDrawableContent: true } as never)
+  )
+  expect(drawn()).toBeUndefined()
+  act(() =>
+    useStore.getState().updateNodePositions(
+      '湖',
+      useStore
+        .getState()
+        .fontData!.glyphs['湖']!.layers!.m!.paths[0]!.nodes.map((node) => ({
+          pathId: '55,-30',
+          nodeId: node.id,
+          newPos: { x: node.x + 10, y: node.y },
+        }))
+    )
+  )
+  act(() => setGlyph(full))
+  expect(drawn()).toMatchObject({ x: -20, y: 0 })
+})
+
+it('ends when the character is deleted', () => {
+  renderWithProviders(<Canvas />)
+  act(() => compareWith('湘'))
+  act(() => useStore.getState().deleteGlyphs(['湘']))
+  expect(drawn()).toBeUndefined()
+  expect(useCompareStore.getState()).toMatchObject({
+    isOpen: false,
+    glyphId: null,
+  })
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('finds a character by any of its code points, whatever form is typed', () => {
+  load([
+    glyph('湖', [layer('m', own(55))]),
+    glyph('二', [layer('m', own(75))], { unicodes: ['4E8C', '2F06'] }),
+    glyph('é', [layer('m', own(65))]),
+  ])
+  renderWithProviders(<Canvas />)
+  act(() => compareWith('é'))
+  fireEvent.change(field(), { target: { value: '\u2F06' } })
+  expect(shown()).toBe('二')
+  fireEvent.change(field(), { target: { value: 'e\u0301' } })
+  expect(shown()).toBe('é')
+  fireEvent.change(field(), { target: { value: '二\u{E0100}' } })
+  expect(shown()).toBe('二')
+  fireEvent.change(field(), { target: { value: '國\uFE00' } })
+  expect(screen.getByRole('status')).toHaveTextContent('字型裡沒有「國」')
+})
+
+it('fills a mirrored component apart from what it overlaps', () => {
+  load([
+    glyph('湖', [layer('m', own(55))]),
+    glyph('汗', [
+      layer('m', [rect(0, 0, 200, 100)], {
+        componentRefs: [
+          {
+            id: 'c',
+            glyphId: 'a',
+            x: 150,
+            y: 0,
+            scaleX: -1,
+            scaleY: 1,
+            rotation: 0,
+          },
+        ],
+      }),
+    ]),
+    glyph('a', [layer('m', [rect(10, 0, 100, 100)])]),
+  ])
+  renderWithProviders(<Canvas />)
+  act(() => compareWith('汗'))
+  expect(drawn()!.fills).toHaveLength(2)
 })

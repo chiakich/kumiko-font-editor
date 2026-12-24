@@ -59,11 +59,21 @@ export const canStep = (
   offered?.glyphId === editedGlyphId &&
   Boolean(offered?.glyphIds.some((id) => id !== glyphId))
 
+const getEditedId = () => {
+  const { editorGlyphIds, editorActiveGlyphIndex, selectedGlyphId } =
+    useStore.getState()
+  return editorGlyphIds[editorActiveGlyphIndex] ?? selectedGlyphId
+}
+
+const canCompare = (glyphId: string | null) =>
+  glyphId !== null &&
+  glyphId !== getEditedId() &&
+  Boolean(useStore.getState().fontData?.glyphs[glyphId])
+
 const listOffered = () => {
   const { offered } = getState()
-  const { fontData, editorGlyphIds, editorActiveGlyphIndex, selectedGlyphId } =
-    useStore.getState()
-  const editedId = editorGlyphIds[editorActiveGlyphIndex] ?? selectedGlyphId
+  const { fontData } = useStore.getState()
+  const editedId = getEditedId()
   return offered && offered.glyphId === editedId
     ? offered.glyphIds.filter((id) => {
         const glyph = fontData?.glyphs[id]
@@ -83,8 +93,10 @@ export const openComparison = () => {
   const { glyphId, offered } = getState()
   const ids = listOffered()
   const id =
-    [glyphId, offered?.previewId].find((last) => last && ids.includes(last)) ??
-    ids[0] ??
+    // It may have been typed, and not be offered.
+    (canCompare(glyphId) && glyphId) ||
+    ids.find((offeredId) => offeredId === offered?.previewId) ||
+    ids[0] ||
     null
   setState({
     projectId: useStore.getState().projectId,
@@ -94,6 +106,8 @@ export const openComparison = () => {
 }
 
 export const closeComparison = () => setState({ isOpen: false })
+
+export const leaveDeleted = () => setState({ isOpen: false, glyphId: null })
 
 export const stepComparison = (step: 1 | -1) => {
   const { isOpen, glyphId } = getState()

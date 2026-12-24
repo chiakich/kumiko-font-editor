@@ -115,3 +115,78 @@ it('gives up when the strokes are joined or missing', () => {
   expect(alignSharedPart(draw(rect(55, -60, 885, 800)), whole, part)).toBeNull()
   expect(alignSharedPart(draw(), whole, part)).toBeNull()
 })
+
+it('does not claim a part that caught a piece of its neighbour', () => {
+  const part = find('湖', '湘')!
+  // As many outlines, but the last one is joined with the neighbour.
+  const joined = [
+    rect(55, 540, 255, 574),
+    rect(55, 250, 255, 284),
+    rect(55, -30, 400, 4),
+  ]
+  expect(
+    alignSharedPart(
+      draw(...joined, rect(420, -60, 885, 800)),
+      draw(...water(75), rect(310, -50, 880, 800)),
+      part
+    )
+  ).toBeNull()
+})
+
+it('leaves out one stroke that was taken along', () => {
+  const part = find('湖', '湘')!
+  // A dot of the neighbour, close enough to count as a drop of the water.
+  const dot = rect(275, 400, 320, 460)
+  expect(
+    alignSharedPart(
+      draw(...water(55), dot, rect(340, -60, 885, 800)),
+      draw(...water(75), rect(310, -50, 880, 800)),
+      part
+    )
+  ).toEqual({ x: -20, y: 0 })
+})
+
+it('needs a closer fit where it leaves a stroke out', () => {
+  const part = find('湖', '湘')!
+  const [top, middle] = water(55)
+  expect(
+    alignSharedPart(
+      draw(
+        top!,
+        middle!,
+        rect(90, 60, 290, 94),
+        rect(275, 400, 320, 460),
+        rect(340, -60, 885, 800)
+      ),
+      draw(...water(75), rect(310, -50, 880, 800)),
+      part
+    )
+  ).toBeNull()
+})
+
+it('tells curves by where they run, not by their handles', () => {
+  const round = (x: number): PathData => ({
+    id: `round${x}`,
+    closed: true,
+    nodes: [
+      [x, 0],
+      [x + 200, 0],
+      [x + 200, 700],
+      [x, 700],
+    ].map(([left, y], index) => ({
+      id: `${x},${index}`,
+      x: left!,
+      y: y!,
+      kind: 'offcurve' as const,
+      segmentType: 'quadratic' as const,
+    })),
+  })
+  const part = { character: '月', own: null, other: null }
+  expect(alignSharedPart(draw(round(100)), draw(round(140)), part)).toEqual({
+    x: -40,
+    y: 0,
+  })
+  expect(
+    alignSharedPart(draw(round(100)), draw(rect(140, 0, 340, 700)), part)
+  ).toBeNull()
+})

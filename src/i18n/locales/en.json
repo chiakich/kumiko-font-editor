@@ -230,10 +230,10 @@
       "alignPartHint": "Move the character behind so that both “{{part}}” lie on each other. Press again after moving the part.",
       "close": "Stop comparing",
       "missing": "“{{character}}” is not in the font",
-      "same": "This is the character being edited. Pick another one to compare.",
+      "same": "This is the character being edited",
       "empty": "This character is not drawn yet",
-      "unclearPart": "Cannot tell where “{{part}}” is drawn, so the whole characters are aligned.",
-      "noPart": "No shared part was found, so the whole characters are aligned."
+      "unclearPart": "“{{part}}” not clear, aligned as a whole",
+      "noPart": "No shared part, aligned as a whole"
     },
     "tracingImage": "Drawing to trace",
     "tracingVisible": "Show the drawing to trace",

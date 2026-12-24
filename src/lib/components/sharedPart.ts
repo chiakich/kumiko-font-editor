@@ -9,15 +9,20 @@ import {
   findReplaceablePart,
   type PartFrame,
 } from '@/lib/components/partReplacement'
+import { flattenContour } from '@/lib/qualityCheck/polygonGeometry'
 import { findPartSlots, type PartSlot } from '@/lib/components/radicalForms'
 import {
   buildDeepPlacements,
   type GlyphwikiPartPlacement,
 } from '@/lib/glyph/glyphwikiComposition'
 
-// Share of the em that two cuts of one part may differ by when the numbers of
-// outlines do, as strokes may be drawn apart or joined.
-const MAX_SIZE_DIFFERENCE = 0.12
+// Of the part. More means that a stroke of a neighbour was taken along, that
+// one is missing, or that the part is drawn in another way.
+const MAX_DIFFERENCE = 0.15
+const MAX_DIFFERENCE_WITHOUT_ONE = 0.06
+const OUTLINE_POINTS = 32
+const MIN_ASPECT = 0.4
+const MIN_SHARED_OUTLINES = 2
 
 // Null when the character is the part itself.
 type PartPlace = PartSlot | null
@@ -81,12 +86,125 @@ const listCuts = ({ paths, frame }: Drawing, place: PartPlace) =>
         findReplaceablePart(paths, place, frame),
       ]
     : [paths]
-  ).flatMap((part) =>
-    part?.length ? [{ count: part.length, bounds: measurePiece(part) }] : []
+  ).flatMap((part) => (part?.length ? [readCut(part)] : []))
+
+interface Point {
+  x: number
+  y: number
+}
+
+const walkEvenly = (corners: Point[], count: number): Point[] => {
+  const points: Point[] = []
+  const lengths = corners.map((corner, index) => {
+    const next = corners[(index + 1) % corners.length]!
+    return Math.hypot(next.x - corner.x, next.y - corner.y)
+  })
+  const step = lengths.reduce((sum, length) => sum + length, 0) / count
+  let ahead = 0
+  corners.forEach((corner, index) => {
+    const next = corners[(index + 1) % corners.length]!
+    const length = lengths[index]!
+    for (; ahead < length && points.length < count; ahead += step) {
+      const share = ahead / length
+      points.push({
+        x: corner.x + (next.x - corner.x) * share,
+        y: corner.y + (next.y - corner.y) * share,
+      })
+    }
+    ahead -= length
+  })
+  return points
+}
+
+// Outlines as shares of the part, which may be wider in one character.
+const readCut = (paths: PathData[]) => {
+  const bounds = measurePiece(paths)
+  const width = Math.max(1, bounds.xMax - bounds.xMin)
+  const height = Math.max(1, bounds.yMax - bounds.yMin)
+  // The thickness of 一 is no height to measure by.
+  const size = Math.max(width, height) * MIN_ASPECT
+  return {
+    paths,
+    bounds,
+    outlines: paths.map((path) =>
+      walkEvenly(flattenContour(path.nodes), OUTLINE_POINTS).map(
+        ({ x, y }) => ({
+          x: (x - bounds.xMin - width / 2) / Math.max(width, size),
+          y: (y - bounds.yMin - height / 2) / Math.max(height, size),
+        })
+      )
+    ),
+  }
+}
+
+const farthestFrom = (points: Point[], others: Point[]) =>
+  Math.max(
+    ...points.map((point) =>
+      Math.min(
+        ...others.map(({ x, y }) => Math.hypot(point.x - x, point.y - y))
+      )
+    )
   )
 
-const lengthOf = (rect: Rect, axis: 'x' | 'y') =>
-  axis === 'x' ? rect.xMax - rect.xMin : rect.yMax - rect.yMin
+type Cut = ReturnType<typeof readCut>
+
+// The largest distance between outlines that stand for each other.
+const compareCuts = (left: Cut, right: Cut) => {
+  if (left.outlines.length !== right.outlines.length) return Infinity
+  const pairs = left.outlines
+    .flatMap((points, from) =>
+      right.outlines.map((others, to) => ({
+        from,
+        to,
+        distance: Math.max(
+          farthestFrom(points, others),
+          farthestFrom(others, points)
+        ),
+      }))
+    )
+    .sort((a, b) => a.distance - b.distance)
+  const matched = { from: new Set<number>(), to: new Set<number>() }
+  let largest = 0
+  for (const { from, to, distance } of pairs) {
+    if (matched.from.has(from) || matched.to.has(to)) continue
+    matched.from.add(from)
+    matched.to.add(to)
+    largest = distance
+  }
+  return largest
+}
+
+interface Pair {
+  to: Cut
+  from: Cut
+  maxDifference: number
+}
+
+const listPairs = (to: Cut, from: Cut): Pair[] => {
+  const surplus = to.paths.length - from.paths.length
+  if (
+    Math.abs(surplus) !== 1 ||
+    Math.min(to.paths.length, from.paths.length) < MIN_SHARED_OUTLINES
+  ) {
+    return [{ to, from, maxDifference: MAX_DIFFERENCE }]
+  }
+  // The one too many may be of a neighbour. Which one is a guess, so the others
+  // have to fit better.
+  const { paths } = surplus > 0 ? to : from
+  return paths.map((left) => {
+    const rest = readCut(paths.filter((path) => path !== left))
+    return {
+      to: surplus > 0 ? rest : to,
+      from: surplus > 0 ? from : rest,
+      maxDifference: MAX_DIFFERENCE_WITHOUT_ONE,
+    }
+  })
+}
+
+const centerOf = ({ xMin, xMax, yMin, yMax }: Rect) => ({
+  x: (xMin + xMax) / 2,
+  y: (yMin + yMax) / 2,
+})
 
 // How far the other drawing moves. Null when either part cannot be told apart.
 export const alignSharedPart = (
@@ -94,33 +212,15 @@ export const alignSharedPart = (
   other: Drawing,
   part: SharedPart
 ) => {
-  const { top, bottom } = own.frame.verticalBox
-  const pairs = listCuts(own, part.own).flatMap((to) =>
-    listCuts(other, part.other).map((from) => ({
-      to: to.bounds,
-      from: from.bounds,
-      hasSameCount: to.count === from.count,
-      difference: Math.max(
-        ...(['x', 'y'] as const).map((axis) =>
-          Math.abs(lengthOf(to.bounds, axis) - lengthOf(from.bounds, axis))
-        )
-      ),
-    }))
-  )
-  const [best] = pairs
-    .filter(
-      ({ hasSameCount, difference }) =>
-        hasSameCount || difference <= MAX_SIZE_DIFFERENCE * (top - bottom)
+  const [best] = listCuts(own, part.own)
+    .flatMap((to) =>
+      listCuts(other, part.other).flatMap((from) => listPairs(to, from))
     )
+    .map((pair) => ({ ...pair, difference: compareCuts(pair.to, pair.from) }))
+    .filter(({ difference, maxDifference }) => difference <= maxDifference)
     .sort((left, right) => left.difference - right.difference)
-  return best
-    ? {
-        x: Math.round(
-          (best.to.xMin + best.to.xMax - best.from.xMin - best.from.xMax) / 2
-        ),
-        y: Math.round(
-          (best.to.yMin + best.to.yMax - best.from.yMin - best.from.yMax) / 2
-        ),
-      }
-    : null
+  if (!best) return null
+  const to = centerOf(best.to.bounds)
+  const from = centerOf(best.from.bounds)
+  return { x: Math.round(to.x - from.x), y: Math.round(to.y - from.y) }
 }

@@ -6,12 +6,27 @@ import { getCharacterFont } from '@/design/typography'
 import { isComposing } from '@/features/editor/comments/isComposing'
 import { compareWith } from '@/features/editor/compare/compareStore'
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
+import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
+import { unicodeHexToCharacter } from '@/lib/project/unicode'
 import { useStore } from '@/store'
 
-const findGlyph = (character: string) =>
-  Object.values(useStore.getState().fontData?.glyphs ?? {}).find(
-    (glyph) => getGlyphCharacter(glyph) === character
+const findGlyph = (character: string) => {
+  const glyphs = Object.values(useStore.getState().fontData?.glyphs ?? {})
+  return (
+    glyphs.find((glyph) => getGlyphCharacter(glyph) === character) ??
+    glyphs.find((glyph) =>
+      getGlyphUnicodes(glyph).some(
+        (hex) => unicodeHexToCharacter(hex) === character
+      )
+    )
   )
+}
+
+// Without what only chooses a form, and with accents that belong to a letter.
+const lastCharacterOf = (value: string) => {
+  const text = value.trim().replace(/\p{Variation_Selector}/gu, '')
+  return Array.from(/\p{M}$/u.test(text) ? text.normalize('NFC') : text).at(-1)
+}
 
 export function CharacterField({
   glyph,
@@ -33,7 +48,7 @@ export function CharacterField({
   }
 
   const pick = (value: string) => {
-    const character = Array.from(value.trim()).at(-1)
+    const character = lastCharacterOf(value)
     const found = character ? findGlyph(character) : undefined
     if (found) {
       clearDraft()

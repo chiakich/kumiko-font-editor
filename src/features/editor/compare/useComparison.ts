@@ -5,6 +5,7 @@ import type { GlyphData, PathData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
   isComparedBehind,
+  leaveDeleted,
   leaveOtherProject,
   useCompareStore,
 } from '@/features/editor/compare/compareStore'
@@ -98,6 +99,15 @@ export const useComparison = (
   const projectId = useStore((state) => state.projectId)
   useEffect(() => leaveOtherProject(projectId), [projectId])
 
+  const keptId = useCompareStore((state) => state.glyphId)
+  const isDeleted = useStore(
+    ({ fontData }) =>
+      keptId !== null && fontData !== null && !fontData.glyphs[keptId]
+  )
+  useEffect(() => {
+    if (isDeleted) leaveDeleted()
+  }, [isDeleted])
+
   const isShown = useCompareStore((state) =>
     isComparedBehind(state, editedGlyphId)
   )
@@ -158,49 +168,69 @@ export const useComparison = (
     [character, component, editedCharacter, partData]
   )
 
-  // Measured once: following each edit would hide what the edit changed.
-  const shift = useMemo(() => {
+  // Measured once: following each edit would hide what the edit changed. Nor
+  // again when the outlines come back, which may have been dropped meanwhile.
+  const measureKey =
+    align === 'part' && part
+      ? JSON.stringify([
+          editedGlyphId,
+          glyphId,
+          part,
+          alignCount,
+          editLocation,
+          activeMasterId,
+          selectedLayerId,
+        ])
+      : null
+  const [measured, setMeasured] = useState<{
+    key: string
+    shift: { x: number; y: number } | null
+  } | null>(null)
+  if (
+    measureKey &&
+    measured?.key !== measureKey &&
+    part &&
+    outline &&
+    isEditedLoaded
+  ) {
     const { fontData } = useStore.getState()
     const edited = fontData?.glyphs[editedGlyphId ?? '']
-    if (align === 'whole' || !part || !outline || !edited || !isEditedLoaded) {
-      return null
-    }
-    const own = readEditedOutline(fontData!, edited, {
-      editLocation,
-      activeMasterId,
-      selectedLayerId,
+    const own =
+      edited &&
+      readEditedOutline(fontData!, edited, {
+        editLocation,
+        activeMasterId,
+        selectedLayerId,
+      })
+    setMeasured({
+      key: measureKey,
+      shift: own
+        ? alignSharedPart(
+            { paths: own.paths, frame: frameOf(fontData!, own.advance) },
+            {
+              paths: outline.paths,
+              frame: frameOf(fontData!, outline.advance),
+            },
+            part
+          )
+        : null,
     })
-    return own
-      ? alignSharedPart(
-          { paths: own.paths, frame: frameOf(fontData!, own.advance) },
-          { paths: outline.paths, frame: frameOf(fontData!, outline.advance) },
-          part
-        )
-      : null
-    // alignCount asks to measure again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    activeMasterId,
-    align,
-    alignCount,
-    editLocation,
-    editedGlyphId,
-    isEditedLoaded,
-    outline,
-    part,
-    selectedLayerId,
-  ])
+  }
+  const shift =
+    measureKey && measured?.key === measureKey ? measured.shift : null
 
-  const paths = outline?.paths
   const shapes = useMemo(
     () =>
-      paths?.length
+      outline?.paths.length
         ? {
-            fill: toPath2D(paths.filter(({ closed }) => closed)),
-            outline: toPath2D(paths),
+            fills: outline.shapes
+              .map((paths) => paths.filter(({ closed }) => closed))
+              .filter((paths) => paths.length > 0)
+              .map(toPath2D),
+            outline: toPath2D(outline.paths),
           }
         : null,
-    [paths]
+    [outline]
   )
   const x = shift?.x ?? 0
   const y = shift?.y ?? 0

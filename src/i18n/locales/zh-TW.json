@@ -230,10 +230,10 @@
       "alignPartHint": "把後面的字移到兩個「{{part}}」重疊的地方。改過位置之後，再按一次重新對齊。",
       "close": "關閉疊字比對",
       "missing": "字型裡沒有「{{character}}」",
-      "same": "正在編輯的就是這個字，換一個字才能比對。",
+      "same": "正在編輯的就是這個字",
       "empty": "這個字還沒有畫",
-      "unclearPart": "分不出「{{part}}」畫在哪裡，先對齊整個字。",
-      "noPart": "找不到相同的部件，先對齊整個字。"
+      "unclearPart": "分不出「{{part}}」，先對齊整個字",
+      "noPart": "找不到相同的部件，先對齊整個字"
     },
     "tracingImage": "描圖底稿",
     "tracingVisible": "顯示描圖底稿",

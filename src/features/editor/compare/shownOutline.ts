@@ -42,14 +42,16 @@ const masterLayerOf = (
   )
 }
 
-const flatten = (
+// Each component by itself, as one that is mirrored and one that is not cut
+// holes into each other when they are filled together.
+const listShapes = (
   font: ShownFont,
   layer: GlyphLayerData,
   place: ShownPlace,
   visited: string[]
-): PathData[] => [
-  ...layer.paths,
-  ...layer.componentRefs.flatMap((ref) => {
+): PathData[][] => [
+  layer.paths,
+  ...layer.componentRefs.map((ref) => {
     const glyph = font.glyphs[ref.glyphId]
     if (
       !glyph ||
@@ -62,17 +64,29 @@ const flatten = (
     const inner = masterLayerOf(font, glyph, place)
     const { a, b, c, d, e, f } = getComponentMatrix(ref)
     return inner
-      ? flatten(font, inner, place, [...visited, glyph.id]).map((path) => ({
-          ...path,
-          nodes: path.nodes.map((node) => ({
-            ...node,
-            x: a * node.x + c * node.y + e,
-            y: b * node.x + d * node.y + f,
-          })),
-        }))
+      ? listShapes(font, inner, place, [...visited, glyph.id])
+          .flat()
+          .map((path) => ({
+            ...path,
+            nodes: path.nodes.map((node) => ({
+              ...node,
+              x: a * node.x + c * node.y + e,
+              y: b * node.x + d * node.y + f,
+            })),
+          }))
       : []
   }),
 ]
+
+const readLayer = (
+  font: ShownFont,
+  glyph: GlyphData,
+  layer: GlyphLayerData,
+  place: ShownPlace
+) => {
+  const shapes = listShapes(font, layer, place, [glyph.id])
+  return { shapes, paths: shapes.flat(), advance: layer.metrics.width }
+}
 
 export const readComparedOutline = (
   font: ShownFont,
@@ -82,12 +96,7 @@ export const readComparedOutline = (
   const layer = isGlyphGeometryLoaded(glyph)
     ? masterLayerOf(font, glyph, place)
     : null
-  return layer
-    ? {
-        paths: flatten(font, layer, place, [glyph.id]),
-        advance: layer.metrics.width,
-      }
-    : null
+  return layer ? readLayer(font, glyph, layer, place) : null
 }
 
 export const readEditedOutline = (
@@ -106,12 +115,7 @@ export const readEditedOutline = (
     place.selectedLayerId,
     findSourceIdAtLocation(font, place.editLocation, place.activeMasterId)
   )
-  return layer
-    ? {
-        paths: flatten(font, layer, place, [glyph.id]),
-        advance: layer.metrics.width,
-      }
-    : null
+  return layer ? readLayer(font, glyph, layer, place) : null
 }
 
 // The glyph, and all that its components draw.
