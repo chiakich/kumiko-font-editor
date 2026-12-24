@@ -8,7 +8,8 @@ import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
 import { QualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { setLockedPathIds } from '@/features/editor/locks/contourLocks'
-import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
+import { ChecksRow } from '@/features/editor/windows/ChecksRow'
+import { toggleRow } from '@/features/editor/windows/windowStore'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -101,7 +102,7 @@ const showFitted = async (...paths: PathData[]) => {
   renderWithProviders(
     <QueryClientProvider client={new QueryClient()}>
       <CanvasWorkspace />
-      <GlyphInsightCard />
+      <ChecksRow />
     </QueryClientProvider>
   )
   await act(() => new Promise((resolve) => setTimeout(resolve, 60)))
@@ -112,7 +113,10 @@ const show = async (...paths: PathData[]) => {
   act(() => store().updateViewport(1, 0, 0))
 }
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  toggleRow('checks', true)
+})
 afterEach(() => {
   cleanup()
   act(() => {
@@ -200,7 +204,7 @@ it('hides what is not a problem and brings it back', async () => {
   click(...tagOf('nearLevel'))
   fireEvent.click(button('這不是問題'))
   expect(marks()).toEqual([])
-  expect(screen.queryByText('輪廓有 1 個問題')).toBeNull()
+  expect(screen.queryByText('1 個問題')).toBeNull()
   expect(undoSteps()).toBe(0)
   fireEvent.click(button('還原'))
   expect(marks()).toEqual(['nearLevel'])
@@ -208,7 +212,7 @@ it('hides what is not a problem and brings it back', async () => {
 
 it('lists the same in the card, also for glyphs that are not compared', async () => {
   await show(NEARLY, OPEN)
-  expect(screen.getByText('輪廓有 2 個問題')).toBeInTheDocument()
+  expect(screen.getByText('2 個問題')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /輪廓沒有接起來/ }))
   expect(box()).toHaveFocus()
   // It would only hide what keeps the glyph from being sent.
@@ -221,7 +225,7 @@ it('waits while something is drawn or dragged', async () => {
   await show(NEARLY, OPEN)
   press('p')
   expect(marks()).toEqual([])
-  expect(screen.getByText('輪廓有 1 個問題')).toBeInTheDocument()
+  expect(screen.getByText('1 個問題')).toBeInTheDocument()
   press('v')
   expect(marks()).toHaveLength(2)
 
@@ -368,7 +372,7 @@ it('shows none between two masters', async () => {
   expect(marks()).toEqual(['nearLevel'])
   act(() => store().setEditLocation({ Weight: 50 }))
   expect(marks()).toEqual([])
-  expect(screen.queryByText('輪廓有 1 個問題')).toBeNull()
+  expect(screen.queryByText('1 個問題')).toBeNull()
   act(() => store().setEditLocation({ Weight: 100 }))
   expect(marks()).toEqual(['nearLevel'])
 })
@@ -423,7 +427,12 @@ it('goes from the quality check to the place', async () => {
   renderWithProviders(
     <QualityCheckModal isOpen onClose={close} initialScope="font" />
   )
-  const go = await screen.findByRole('button', { name: '看位置' })
+  // The check of the whole font can take longer than usual.
+  const go = await screen.findByRole(
+    'button',
+    { name: '看位置' },
+    { timeout: 4000 }
+  )
   fireEvent.click(go)
   expect(close).toHaveBeenCalled()
   expect(

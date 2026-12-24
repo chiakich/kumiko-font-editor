@@ -1,40 +1,23 @@
-import {
-  Badge,
-  Box,
-  Button,
-  HStack,
-  Heading,
-  Spinner,
-  Stack,
-  Text,
-} from '@chakra-ui/react'
-import { Switch } from '@/components/ui/switch'
-import { useMemo, useState } from 'react'
+import { Box, Button, HStack, Spinner, Stack, Text } from '@chakra-ui/react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  buildRadarAdvice,
-  type RadarAdvice,
-} from '@/lib/qualityCheck/radarAdvice'
-import {
-  RADAR_RELIABLE_SAMPLES,
-  RADAR_SUSPECT_SCORE,
-} from '@/lib/qualityCheck/qualityRadar'
-import { withoutDismissed } from '@/lib/qualityCheck/qualityDismissals'
+import { Switch } from '@/components/ui/switch'
+import { FaultHabitNotes } from '@/features/common/qualityCheck/components/FaultHabitNotes'
 import {
   dismissEvaluation,
   restoreDismissed,
-  useQualityDismissals,
 } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
-import { FaultHabitNotes } from '@/features/common/qualityCheck/components/FaultHabitNotes'
-import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
+import { Section } from '@/features/common/section/Section'
+import { useInsightSummary } from '@/features/editor/insight/useInsightSummary'
 import { OutlineMarkList } from '@/features/editor/outlineMarks/OutlineMarkList'
-import { useOutlineFaults } from '@/features/editor/outlineMarks/useShownFaults'
 import { isFaultDismissal } from '@/lib/qualityCheck/glyphFaults'
-import { useStore } from '@/store'
+import { RADAR_RELIABLE_SAMPLES } from '@/lib/qualityCheck/qualityRadar'
+import type { RadarAdvice } from '@/lib/qualityCheck/radarAdvice'
 
 const MAX_VISIBLE_ADVICES = 4
 
 function AdviceRow({ advice }: { advice: RadarAdvice }) {
+  const { t } = useTranslation()
   return (
     <Box>
       <HStack gap={2} align="flex-start">
@@ -54,7 +37,7 @@ function AdviceRow({ advice }: { advice: RadarAdvice }) {
           </Text>
           {advice.action ? (
             <Text fontSize="xs" color="mutedForeground">
-              建議：{advice.action}
+              {t('editor.insight.action', { action: advice.action })}
             </Text>
           ) : null}
         </Stack>
@@ -65,65 +48,39 @@ function AdviceRow({ advice }: { advice: RadarAdvice }) {
 
 export function GlyphInsightCard() {
   const { t } = useTranslation()
-  const insight = useGlyphInsight()
-  const glyphId = useStore((state) => state.selectedGlyphId)
   const {
-    shown: faults,
-    habits,
-    isCounting,
-    markedKinds,
-  } = useOutlineFaults(glyphId)
+    insight,
+    glyphId,
+    outline: { shown: faults, habits, isCounting, markedKinds },
+    dismissals,
+    dismissed,
+    evaluation,
+    advices,
+    isSuspect,
+  } = useInsightSummary()
   const hasNotes = isCounting || habits.length > 0
-
-  const dismissals = useQualityDismissals()
-  const dismissed = insight.evaluation
-    ? dismissals[insight.evaluation.glyphId]
-    : undefined
   const waved = dismissals[insight.evaluation?.glyphId ?? glyphId ?? '']
   const hasOnlyFaultsWaved =
     waved !== undefined && Object.keys(waved).every(isFaultDismissal)
-  const evaluation = useMemo(
-    () => insight.evaluation && withoutDismissed(insight.evaluation, dismissed),
-    [dismissed, insight.evaluation]
-  )
-  const advices = useMemo(
-    () => evaluation?.reasons.map(buildRadarAdvice) ?? [],
-    [evaluation]
-  )
-  // Same cut as the suspect list, so the card and the modal agree.
-  const isSuspect = (evaluation?.score ?? 0) >= RADAR_SUSPECT_SCORE
 
   const [openedGlyphId, setOpenedGlyphId] = useState<string | null>(null)
   const isOpen = isSuspect || openedGlyphId === evaluation?.glyphId
 
-  if (insight.status === 'idle' && faults.length === 0 && !waved && !hasNotes) {
-    return null
-  }
-
   return (
-    <Box
-      p={4}
-      bg="card"
-      borderRadius="sm"
+    <Section
+      title={t('editor.insight.title')}
       tabIndex={-1}
       outline="none"
       data-quality-card
     >
-      <HStack justify="space-between" mb={3}>
-        <Heading size="sm" textTransform="uppercase" color="foreground">
-          品質提示
-        </Heading>
-        {faults.length > 0 ? (
-          <Badge colorPalette="red">
-            {t('editor.outlineMarks.count', { count: faults.length })}
-          </Badge>
-        ) : hasNotes && !isSuspect ? null : insight.status === 'ready' &&
-          evaluation ? (
-          <Badge colorPalette={isSuspect ? 'orange' : 'green'}>
-            {isSuspect ? `${advices.length} 項建議` : '良好'}
-          </Badge>
-        ) : null}
-      </HStack>
+      {insight.status === 'idle' &&
+      faults.length === 0 &&
+      !waved &&
+      !hasNotes ? (
+        <Text fontSize="xs" color="mutedForeground">
+          {t('editor.insight.nothingFound')}
+        </Text>
+      ) : null}
       {glyphId && faults.length > 0 ? (
         <Box mb={insight.status === 'idle' ? 0 : 3}>
           <OutlineMarkList glyphId={glyphId} faults={faults} />
@@ -142,29 +99,29 @@ export function GlyphInsightCard() {
         <HStack gap={2}>
           <Spinner size="xs" />
           <Text fontSize="xs" color="mutedForeground">
-            正在背景分析字體統計基準…
+            {t('editor.insight.analyzing')}
           </Text>
         </HStack>
       ) : insight.status === 'insufficient' ? (
         <Text fontSize="xs" color="mutedForeground">
-          漢字樣本不足（需 20 個以上），尚無法跟群體比較。
+          {t('editor.insight.tooFew')}
         </Text>
       ) : (
         <Stack gap={3}>
           {!evaluation ? (
             <Text fontSize="xs" color="mutedForeground">
-              部件字形天生偏向一側，不跟完整的字比較。
+              {t('editor.insight.isPart')}
             </Text>
           ) : advices.length === 0 ? (
             dismissed && !hasOnlyFaultsWaved ? null : (
               <Text fontSize="xs" color="mutedForeground">
-                這個字的邊界、比例、墨量與重心都落在這套字的常見範圍內。
+                {t('editor.insight.usual')}
               </Text>
             )
           ) : !isOpen ? (
             <HStack justify="space-between">
               <Text fontSize="xs" color="mutedForeground">
-                整體在這套字的常見範圍內。
+                {t('editor.insight.mostlyUsual')}
               </Text>
               <Button
                 size="xs"
@@ -172,14 +129,14 @@ export function GlyphInsightCard() {
                 flexShrink={0}
                 onClick={() => setOpenedGlyphId(evaluation.glyphId)}
               >
-                看 {advices.length} 項輕微差異
+                {t('editor.insight.showMinor', { count: advices.length })}
               </Button>
             </HStack>
           ) : (
             <Stack gap={2.5}>
               {isSuspect ? null : (
                 <Text fontSize="xs" color="mutedForeground">
-                  整體在常見範圍內，以下是輕微差異，可以不處理。
+                  {t('editor.insight.minorNote')}
                 </Text>
               )}
               {advices.slice(0, MAX_VISIBLE_ADVICES).map((advice) => (
@@ -192,7 +149,9 @@ export function GlyphInsightCard() {
               ))}
               {advices.length > MAX_VISIBLE_ADVICES ? (
                 <Text fontSize="xs" color="mutedForeground">
-                  其餘 {advices.length - MAX_VISIBLE_ADVICES} 項已省略。
+                  {t('editor.insight.more', {
+                    count: advices.length - MAX_VISIBLE_ADVICES,
+                  })}
                 </Text>
               ) : null}
               <Button
@@ -201,22 +160,22 @@ export function GlyphInsightCard() {
                 alignSelf="flex-start"
                 onClick={() => dismissEvaluation(evaluation)}
               >
-                這不是問題
+                {t('editor.insight.dismiss')}
               </Button>
             </Stack>
           )}
           {evaluation && insight.sampleCount < RADAR_RELIABLE_SAMPLES ? (
             <Text fontSize="xs" color="mutedForeground">
-              目前只有 {insight.sampleCount}{' '}
-              個漢字可比較，部分項目還量不準，沒有提示不代表沒有問題。
+              {t('editor.insight.fewSamples', { count: insight.sampleCount })}
             </Text>
           ) : null}
           <HStack justify="space-between">
             <Text fontSize="xs" fontWeight="700">
-              在畫布顯示分布帶
+              {t('editor.insight.showBands')}
             </Text>
             <Switch
               size="sm"
+              aria-label={t('editor.insight.showBands')}
               checked={insight.showBands}
               onCheckedChange={(details) =>
                 insight.setShowBands(details.checked)
@@ -230,7 +189,7 @@ export function GlyphInsightCard() {
           <Text fontSize="xs" color="mutedForeground">
             {hasOnlyFaultsWaved
               ? t('editor.outlineMarks.dismissed')
-              : '已把部分差異標記為不是問題，偏得更多時才會再提示。'}
+              : t('editor.insight.dismissedSome')}
           </Text>
           <Button
             size="xs"
@@ -240,10 +199,10 @@ export function GlyphInsightCard() {
               restoreDismissed([insight.evaluation?.glyphId ?? glyphId ?? ''])
             }
           >
-            還原
+            {t('editor.insight.restore')}
           </Button>
         </HStack>
       ) : null}
-    </Box>
+    </Section>
   )
 }

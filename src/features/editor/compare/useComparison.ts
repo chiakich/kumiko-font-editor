@@ -244,11 +244,12 @@ export const useComparison = (
     controller.canvasController.requestUpdate()
   }, [sceneControllerRef, shapes, x, y])
 
-  return {
-    isShown,
-    part: part?.character ?? null,
-    isAligned: shift !== null,
-    isReady: partData !== null && outline !== null,
-    isEmpty: outline !== null && outline.paths.length === 0,
-  }
+  const shared = part?.character ?? null
+  const isAligned = shift !== null
+  const isReady = partData !== null && outline !== null
+  const isEmpty = outline !== null && outline.paths.length === 0
+  return useMemo(
+    () => ({ isShown, part: shared, isAligned, isReady, isEmpty }),
+    [isAligned, isEmpty, isReady, isShown, shared]
+  )
 }

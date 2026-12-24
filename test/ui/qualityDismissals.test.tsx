@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
@@ -14,7 +14,8 @@ import {
   GlyphInsightContext,
   idleGlyphInsight,
 } from '@/features/editor/insight/glyphInsight'
-import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
+import { ChecksRow } from '@/features/editor/windows/ChecksRow'
+import { toggleRow } from '@/features/editor/windows/windowStore'
 import {
   loadKumikoUiValue,
   saveKumikoUiValue,
@@ -92,9 +93,11 @@ const renderCard = (score = 25) =>
         evaluation: { ...evaluation(reason('ink:toFace', -5)), score },
       }}
     >
-      <GlyphInsightCard />
+      <ChecksRow />
     </GlyphInsightContext.Provider>
   )
+
+beforeEach(() => toggleRow('checks', true))
 
 it('remembers a dismissal for the project and can take it back', async () => {
   const user = userEvent.setup()
@@ -105,7 +108,7 @@ it('remembers a dismissal for the project and can take it back', async () => {
   expect(screen.getByText('1 項建議')).toBeInTheDocument()
   await waitFor(async () => {
     await user.click(screen.getByRole('button', { name: '這不是問題' }))
-    expect(screen.getByText('良好')).toBeInTheDocument()
+    expect(screen.getByText('沒有問題')).toBeInTheDocument()
   })
   await waitFor(async () =>
     expect(await stored('p1')).toEqual({ one: { 'ink:toFace': -5 } })
@@ -115,7 +118,7 @@ it('remembers a dismissal for the project and can take it back', async () => {
   expect(await screen.findByText('1 項建議')).toBeInTheDocument()
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   act(() => useStore.setState({ projectId: 'p1' }))
-  expect(await screen.findByText('良好')).toBeInTheDocument()
+  expect(await screen.findByText('沒有問題')).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: '還原' }))
   expect(screen.getByText('1 項建議')).toBeInTheDocument()
@@ -154,7 +157,7 @@ it('restores hints of one kind and keeps those of the other', async () => {
   })
   act(() => useStore.setState({ projectId: 'p5' }))
   renderCard()
-  expect(await screen.findByText('良好')).toBeInTheDocument()
+  expect(await screen.findByText('沒有問題')).toBeInTheDocument()
   expect(
     listDismissedGlyphIds({ one: both, two: { 'outline:a': 1 } }, 'comparison')
   ).toEqual(['one'])
@@ -170,7 +173,7 @@ it('restores hints of one kind and keeps those of the other', async () => {
 it('shows small differences of a good glyph only when asked', async () => {
   const user = userEvent.setup()
   renderCard(0.4)
-  expect(screen.getByText('良好')).toBeInTheDocument()
+  expect(screen.getByText('沒有問題')).toBeInTheDocument()
   expect(screen.queryByText(/^目前 /)).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: '看 1 項輕微差異' }))
   expect(screen.getByText(/^目前 /)).toBeInTheDocument()

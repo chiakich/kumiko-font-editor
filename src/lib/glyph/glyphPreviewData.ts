@@ -32,6 +32,7 @@ const PREVIEW_PADDING_X = 80
 const PREVIEW_ASCENDER = 900
 const PREVIEW_DESCENDER = -220
 const PREVIEW_FLIP_BASELINE = 800
+const PREVIEW_HEADROOM = 100
 
 const pathSvgCache = new WeakMap<GlyphLayerData['paths'], string>()
 
@@ -128,7 +129,7 @@ export const buildGlyphPreviewData = (
   const paddingX = PREVIEW_PADDING_X * scale
   const ascender = PREVIEW_ASCENDER * scale
   const descender = PREVIEW_DESCENDER * scale
-  const headroom = 100 * scale
+  const headroom = PREVIEW_HEADROOM * scale
 
   const layer = getGlyphLayer(glyph, layerId)
   const cacheKey = `${unitsPerEm}:${layerId ?? getActiveLayerId(glyph)}`
@@ -170,6 +171,21 @@ export const buildGlyphPreviewData = (
     glyphMapCache.set(glyph, nextGlyphCache)
   }
   return preview
+}
+
+// The part of the em box a preview shows, in font coordinates.
+export const getPreviewFrame = (
+  advanceWidth: number,
+  unitsPerEm: number = PREVIEW_UNITS_PER_EM
+) => {
+  const scale = (unitsPerEm || PREVIEW_UNITS_PER_EM) / PREVIEW_UNITS_PER_EM
+  const width = Math.max(advanceWidth, 240 * scale)
+  return {
+    xMin: -PREVIEW_PADDING_X * scale,
+    xMax: width + PREVIEW_PADDING_X * scale,
+    yMin: (PREVIEW_FLIP_BASELINE - PREVIEW_ASCENDER - PREVIEW_HEADROOM) * scale,
+    yMax: (PREVIEW_FLIP_BASELINE - PREVIEW_DESCENDER) * scale,
+  }
 }
 
 /**

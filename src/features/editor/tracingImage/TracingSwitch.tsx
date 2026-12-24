@@ -2,18 +2,18 @@ import {
   Box,
   Button,
   HStack,
-  IconButton,
   Popover,
   Portal,
   Slider,
   Stack,
   Text,
 } from '@chakra-ui/react'
-import { MediaImagePlus, Settings } from 'iconoir-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Tooltip } from '@/components/ui/tooltip'
-import { EyeToggle } from '@/features/editor/rightPanel/components/LayerListCard/EyeToggle'
+import {
+  DockSettingsButton,
+  DockSwitch,
+} from '@/features/editor/windows/DockSwitch'
 import {
   pickTracingImage,
   removeTracingImage,
@@ -23,7 +23,7 @@ import {
   useTracingImageStore,
 } from '@/features/editor/tracingImage/tracingImageStore'
 
-export function TracingImageRow() {
+export function TracingSwitch() {
   const { t } = useTranslation()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isOpen, setIsOpen] = useState(false)
@@ -40,22 +40,15 @@ export function TracingImageRow() {
   const addLabel = t(hasSheet ? 'editor.tracingFromSheet' : 'editor.tracingAdd')
 
   return (
-    <HStack gap={2} px={2} py={1.5} borderRadius="sm">
-      <EyeToggle
-        visible={hasImage && isVisible}
-        isDisabled={!hasImage}
-        label={t('editor.tracingVisible')}
-        onToggle={() => setTracingVisible(!isVisible)}
+    <>
+      <DockSwitch
+        label={t('editor.dock.tracing')}
+        hint={hasImage ? t('editor.tracingVisible') : addLabel}
+        isOn={hasImage && isVisible}
+        onClick={() =>
+          hasImage ? setTracingVisible(!isVisible) : choosePicture()
+        }
       />
-      <Text
-        fontSize="sm"
-        color="mutedForeground"
-        lineClamp={1}
-        flex="1"
-        minW={0}
-      >
-        {t('editor.tracingImage')}
-      </Text>
       <input
         ref={fileInputRef}
         type="file"
@@ -71,18 +64,11 @@ export function TracingImageRow() {
       {hasImage ? (
         <Popover.Root
           open={isOpen}
-          positioning={{ placement: 'bottom-end' }}
+          positioning={{ placement: 'top' }}
           onOpenChange={(details) => setIsOpen(details.open)}
         >
           <Popover.Trigger asChild>
-            <IconButton
-              size="xs"
-              variant="ghost"
-              aria-label={t('editor.tracingSettings')}
-              title={t('editor.tracingSettings')}
-            >
-              <Settings width={16} height={16} />
-            </IconButton>
+            <DockSettingsButton label={t('editor.tracingSettings')} />
           </Popover.Trigger>
           <Portal>
             <Popover.Positioner>
@@ -94,11 +80,7 @@ export function TracingImageRow() {
                         <Text fontSize="sm" fontWeight="700">
                           {t('editor.tracingOpacity')}
                         </Text>
-                        <Text
-                          fontFamily="mono"
-                          fontSize="xs"
-                          color="mutedForeground"
-                        >
+                        <Text fontSize="xs" color="mutedForeground">
                           {percent}%
                         </Text>
                       </HStack>
@@ -160,18 +142,7 @@ export function TracingImageRow() {
             </Popover.Positioner>
           </Portal>
         </Popover.Root>
-      ) : (
-        <Tooltip content={addLabel}>
-          <IconButton
-            size="xs"
-            variant="ghost"
-            aria-label={addLabel}
-            onClick={choosePicture}
-          >
-            <MediaImagePlus width={16} height={16} />
-          </IconButton>
-        </Tooltip>
-      )}
-    </HStack>
+      ) : null}
+    </>
   )
 }

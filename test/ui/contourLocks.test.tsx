@@ -10,6 +10,7 @@ import {
   unlockAll,
 } from '@/features/editor/locks/contourLocks'
 import { Toaster } from '@/components/ui/toaster'
+import { toggleRow } from '@/features/editor/windows/windowStore'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -198,6 +199,7 @@ it('has the locks in the menu of the canvas', () => {
 })
 
 it('emboldens only what is not locked, and nothing when all is', () => {
+  toggleRow('offset', true)
   const embolden = vi.fn()
   renderWithProviders(
     <TransformCard
@@ -241,6 +243,7 @@ it('refuses to combine a shape that has a locked outline', async () => {
     ])
   })
   const combine = vi.fn()
+  toggleRow('combine', true)
   const Card = () => (
     <TransformCard
       glyph={useStore((state) => state.fontData!.glyphs.A!)}
@@ -256,11 +259,11 @@ it('refuses to combine a shape that has a locked outline', async () => {
       <Toaster />
     </>
   )
-  click('Union')
+  click('合併')
   expect(combine).not.toHaveBeenCalled()
   expect(await screen.findByText(/同一個形狀/)).toBeInTheDocument()
   act(() => unlockAll('A'))
-  click('Union')
+  click('合併')
   expect(combine).toHaveBeenCalledWith('union', ['right', 'hole'])
 })
 

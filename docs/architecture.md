@@ -68,13 +68,14 @@ under `src/features/editor/tools/`.
 ### Frontend `src/`
 
 - `src/features/home/`: home screen, project import entry points, recent project list, and local UFO / GitHub import flows.
-- `src/features/editor/`: overall editor layout composition and feature entry points, such as the three-column editor layout.
+- `src/features/editor/`: overall editor layout composition and feature entry points. The canvas fills the window and the panels float over it.
 - `src/features/editor/canvas/`: main glyph editing canvas, canvas lifecycle, tool shortcuts, clipboard, and text input integration.
-- `src/features/editor/leftPanel/`: glyph / component search, preview, and editor-line insertion UI for the left editor panel.
+- `src/features/editor/windows/`: the floating windows and bars around the canvas, and the sheets that replace them on a phone. `partsRules.ts` decides when the parts window opens by itself, `freeArea.ts` what the windows leave free for the character. Opening a window never moves the canvas.
+- `src/features/editor/leftPanel/`: component search, preview, and insertion UI in the parts window.
 - `src/features/editor/tools/`: editor interaction tools such as pointer, pen, brush, hand, text, and scene controller tools.
-- `src/features/editor/comments/`: review comments on a glyph: pins and their box over the canvas, and the list in the right panel. How they are stored and merged is in `src/lib/glyph/glyphComments.ts` and `glyphCommentMerge.ts`.
+- `src/features/editor/comments/`: review comments on a glyph: pins and their box over the canvas, and the list in the glyph tab. How they are stored and merged is in `src/lib/glyph/glyphComments.ts` and `glyphCommentMerge.ts`.
 - `src/features/editor/strokes/`: drawing and changing strokes by their centre line. The geometry is in `src/lib/strokes/`.
-- `src/features/editor/proof/`: the glyph being drawn shown in text, at the bottom of the left panel.
+- `src/features/editor/proof/`: the glyph being drawn shown in text, above the comparison switches.
 - `src/features/fontOverview/`: full font overview, grouping, search, new glyph creation, and overview grid.
 - `src/features/featureWorkspace/`: the OpenType feature workspace screen (feature index, rule detail, glyph classes, kern pairs).
 - `src/features/common/`: feature-level UI and hooks shared across major features. A module belongs here only when two or more screens use it.

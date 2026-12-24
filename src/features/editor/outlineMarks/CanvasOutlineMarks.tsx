@@ -5,6 +5,7 @@ import {
 } from '@/features/editor/comments/commentPlaces'
 import { TAG_SIZE } from '@/features/editor/outlineMarks/markPlaces'
 import { OutlineMarkBox } from '@/features/editor/outlineMarks/OutlineMarkBox'
+import { useInsets } from '@/features/editor/windows/freeArea'
 import type { useCanvasOutlineMarks } from '@/features/editor/outlineMarks/useCanvasOutlineMarks'
 
 const COLOR = '#d92d20'
@@ -17,6 +18,7 @@ export function CanvasOutlineMarks({
   isFromList,
   view,
 }: ReturnType<typeof useCanvasOutlineMarks>) {
+  const insets = useInsets(view.size)
   if (marks.length === 0) return null
   const trace = openedMark?.fault.trace ?? []
 
@@ -86,7 +88,7 @@ export function CanvasOutlineMarks({
           glyphId={glyphId}
           fault={openedMark.fault}
           isFromList={isFromList}
-          place={placeCommentBox(openedMark.tag, view.size)}
+          place={placeCommentBox(openedMark.tag, view.size, insets)}
         />
       ) : null}
     </>

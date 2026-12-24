@@ -69,15 +69,13 @@ export function CharacterField({
     <Input
       ref={inputRef}
       size="xs"
-      h={8}
+      h={{ base: 11, lg: 8 }}
       w={isName ? 20 : 11}
       px={1}
       textAlign="center"
       // Smaller text makes iOS zoom in.
       fontSize="16px"
       fontFamily={getCharacterFont(label, 'glyph')}
-      color="white"
-      bg="whiteAlpha.200"
       aria-label={t('editor.compare.character')}
       title={t('editor.compare.characterHint')}
       placeholder={t('editor.compare.placeholder')}

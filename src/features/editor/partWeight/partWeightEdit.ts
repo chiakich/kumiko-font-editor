@@ -90,8 +90,37 @@ export const listPart = ({ contours, strokes }: PartSource) => [
   ...strokes,
 ]
 
+// Relative to its first point, as a part weighs the same wherever it is.
+const keyOfShape = (paths: PathData[]) => {
+  const { x: left = 0, y: low = 0 } = paths[0]?.nodes[0] ?? {}
+  return JSON.stringify(
+    paths.map(({ closed, nodes }) => [
+      closed,
+      nodes.map((node) => [
+        node.kind === 'oncurve' ? node.segmentType : node.kind,
+        node.x - left,
+        node.y - low,
+      ]),
+    ])
+  )
+}
+
+const MOST_KEPT = 4
+const kept = new Map<string, PartWeight | null>()
+
+// Takes long for many nodes, and is asked for with every step of an arrow key.
+export const measureWeight = (paths: PathData[]): PartWeight | null => {
+  const key = keyOfShape(paths)
+  const known = kept.get(key)
+  if (known !== undefined) return known
+  const weight = measurePartWeight(paths)
+  kept.set(key, weight)
+  if (kept.size > MOST_KEPT) kept.delete(kept.keys().next().value!)
+  return weight
+}
+
 export const measurePart = (source: PartSource): PartWeight | null =>
-  measurePartWeight(listPart(source))
+  measureWeight(listPart(source))
 
 const changeBy = (
   { paths, contours, strokes }: PartSource,

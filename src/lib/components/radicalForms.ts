@@ -95,3 +95,19 @@ export const findPartSlots = (
   walk(character, (box) => box, [], 1)
   return slots
 }
+
+// The parts of the part in a slot, at the same places as above.
+export const findInnerSlots = (
+  compositionMap: ReadonlyMap<string, GlyphwikiPartPlacement[]>,
+  { form, box, siblings }: PartSlot
+): PartSlot[] => {
+  const parts = compositionMap.get(form) ?? []
+  if (parts.length < 2) return []
+  const union = unionBoxes(parts.map((part) => part.box))
+  const boxes = parts.map((part) => composeNestedPartBox(box, union, part.box))
+  return parts.map((part, index) => ({
+    form: part.char,
+    box: boxes[index]!,
+    siblings: [...siblings, ...boxes.filter((_, other) => other !== index)],
+  }))
+}

@@ -1,6 +1,7 @@
-import { Box, Button, HStack, Heading, Stack, Text } from '@chakra-ui/react'
+import { Box, Button, Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
+import { Section } from '@/features/common/section/Section'
 import { formatCommentTime } from '@/features/editor/comments/commentTime'
 import {
   clipText,
@@ -21,7 +22,6 @@ export function CommentsCard({ glyph }: { glyph: GlyphData }) {
   const openComment = useStore((state) => state.openComment)
 
   const all = listNumberedComments(glyph, sources, masterId)
-  if (all.length === 0) return null
   const open = all.filter(({ comment }) => !comment.done)
   const done = all.filter(({ comment }) => comment.done)
   const shown = [...open, ...(showDone ? done : [])].slice(
@@ -30,12 +30,11 @@ export function CommentsCard({ glyph }: { glyph: GlyphData }) {
   )
 
   return (
-    <Box p={4} bg="card" borderRadius="sm" data-comments-card>
-      <HStack justify="space-between" mb={2} minH={6}>
-        <Heading size="sm" textTransform="uppercase" color="foreground">
-          {t('editor.comments.title')}
-        </Heading>
-        {done.length > 0 ? (
+    <Section
+      data-comments-card
+      title={t('editor.comments.title')}
+      aside={
+        done.length > 0 ? (
           <Button
             size="xs"
             variant="ghost"
@@ -46,9 +45,14 @@ export function CommentsCard({ glyph }: { glyph: GlyphData }) {
               ? t('editor.comments.hideDone')
               : t('editor.comments.showDone', { count: done.length })}
           </Button>
-        ) : null}
-      </HStack>
-      {open.length === 0 ? (
+        ) : null
+      }
+    >
+      {all.length === 0 ? (
+        <Text fontSize="xs" color="mutedForeground">
+          {t('editor.comments.none')}
+        </Text>
+      ) : open.length === 0 ? (
         <Text fontSize="sm" color="mutedForeground">
           {t('editor.comments.allDone')}
         </Text>
@@ -110,6 +114,6 @@ export function CommentsCard({ glyph }: { glyph: GlyphData }) {
           </Box>
         ))}
       </Stack>
-    </Box>
+    </Section>
   )
 }

@@ -67,13 +67,34 @@ const overlaps = (a: Box, b: Box) =>
   a.y < b.y + b.height &&
   b.y < a.y + a.height
 
-// Beside the place that is measured, where it covers no number of the line.
+const PROBE_STEP = 24
+
+// Windows and bars lie over the canvas.
+const isCoveredOn = (canvas: HTMLCanvasElement) => {
+  const { left, top } = canvas.getBoundingClientRect()
+  return ({ x, y, width, height }: Box) => {
+    const count = Math.ceil(width / PROBE_STEP)
+    return Array.from({ length: count + 1 }, (_, index) =>
+      [y, y + height].some((edge) => {
+        const found = canvas.ownerDocument.elementFromPoint(
+          left + x + (width * index) / count,
+          top + edge
+        )
+        return found !== null && found !== canvas
+      })
+    ).includes(true)
+  }
+}
+
+// Beside the place that is measured, where it covers no number of the line and
+// nothing covers it.
 export const placeNote = (
   place: { x: number; y: number },
   width: number,
   isAbove: boolean,
   canvas: { width: number; height: number },
-  taken: Box[]
+  taken: Box[],
+  isCovered: (box: Box) => boolean = () => false
 ): Box | null => {
   const isShown =
     place.x >= 0 &&
@@ -88,8 +109,15 @@ export const placeNote = (
   const below = place.y + NOTE_GAP
   const middle = place.x - width / 2
   const overHand = place.y - NOTE_HEIGHT - TOUCH_GAP
+  const besideHand = place.y - NOTE_HEIGHT / 2
   const corners = isAbove
-    ? [middle, right, left].map((x) => [x, overHand] as const)
+    ? ([
+        [middle, overHand],
+        [right, overHand],
+        [left, overHand],
+        [place.x + TOUCH_GAP, besideHand],
+        [place.x - TOUCH_GAP - width, besideHand],
+      ] as const)
     : ([
         [right, above],
         [left, above],
@@ -105,8 +133,10 @@ export const placeNote = (
   const isUnderPointer = (box: Box) =>
     !isAbove && overlaps(box, { ...place, width: 0, height: 0 })
   const free = boxes.filter((box) => !isUnderPointer(box))
+  const seen = free.filter((box) => !isCovered(box))
   return (
-    free.find((box) => !taken.some((other) => overlaps(other, box))) ??
+    seen.find((box) => !taken.some((other) => overlaps(other, box))) ??
+    seen[0] ??
     free[0] ??
     boxes[0]!
   )
@@ -189,13 +219,14 @@ registerVisualizationLayerDefinition({
     const noteFont = `600 13px ${FONT}`
     const width = measureText(context, note.text, noteFont) + 16
     const place = placeOf(note)
-    const { canvasWidth, canvasHeight } = canvasController
+    const { canvas, canvasWidth, canvasHeight } = canvasController
     const box = placeNote(
       place,
       width,
       note.isAbove,
       { width: canvasWidth, height: canvasHeight },
-      taken
+      taken,
+      isCoveredOn(canvas)
     )
     if (!box) return
     drawPill(

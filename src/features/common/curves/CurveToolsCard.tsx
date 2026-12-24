@@ -1,4 +1,5 @@
-import { Box, Button, Heading, HStack, Stack, Text } from '@chakra-ui/react'
+import { Button, Stack, Text } from '@chakra-ui/react'
+import { Section } from '@/features/common/section/Section'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getGlyphLayer } from '@/domain'
@@ -80,11 +81,9 @@ export function CurveToolsCard({
   }
 
   return (
-    <Box p={4} bg="card" borderRadius="sm">
-      <HStack justify="space-between" mb={3}>
-        <Heading size="sm" color="foreground">
-          {t('curves.title')}
-        </Heading>
+    <Section
+      title={t('curves.title')}
+      aside={
         <Text fontSize="xs" color="mutedForeground">
           {selection
             ? t(
@@ -98,7 +97,8 @@ export function CurveToolsCard({
                 count: glyphIds.length,
               })}
         </Text>
-      </HStack>
+      }
+    >
       <Stack gap={2}>
         {commands.map((command) => (
           <Tooltip
@@ -124,6 +124,6 @@ export function CurveToolsCard({
           </Tooltip>
         ))}
       </Stack>
-    </Box>
+    </Section>
   )
 }

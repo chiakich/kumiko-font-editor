@@ -17,34 +17,40 @@ import {
   type PartDonor,
 } from '@/lib/components/partReplacement'
 import {
+  findInnerSlots,
   findPartSlots,
   getRadicalForms,
   type PartSlot,
 } from '@/lib/components/radicalForms'
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
+import { isSameBox, keyOfBox } from '@/lib/components/missingParts'
+import { canonicalizeComponent } from '@/lib/glyph/glyphwikiVariants'
 import {
-  getGlyphwikiCompositionMap,
-  type GlyphwikiPartPlacement,
-} from '@/lib/glyph/glyphwikiComposition'
-import {
-  canonicalizeComponent,
-  getGlyphwikiVariantMap,
-} from '@/lib/glyph/glyphwikiVariants'
+  usePartDatasets,
+  type PartDatasets,
+} from '@/features/editor/leftPanel/hooks/usePartDatasets'
 import {
   donorLayerOf,
   frameOf,
   loadGlyphs,
   selectPaths,
 } from '@/features/editor/leftPanel/utils/partGlyphs'
+import {
+  getPlacedParts,
+  rememberPlacedPart,
+} from '@/features/editor/leftPanel/utils/placedParts'
 import { useStore } from '@/store'
 
-const MAX_SOURCES = 6
+const MAX_SOURCES = 8
 const MAX_TRIED_SOURCES = 24
 
 const EMPTY_PATHS: PathData[] = []
+const NONE: string[] = []
 
-// A swapped-in form may not fill the slot, so its outlines are remembered.
-const swappedParts = new Map<string, { form: string; pathIds: string[] }>()
+interface PartMatcher {
+  forms: string[]
+  toForm: (value: string) => string | null
+}
 
 export interface PartBatchSource {
   character: string
@@ -55,35 +61,12 @@ export interface PartBatchSource {
   targets: PartDonor[]
 }
 
-interface PartDatasets {
-  compositionMap: Map<string, GlyphwikiPartPlacement[]>
-  variantMap: Map<string, string>
-}
-
 export interface PartSource {
   glyphId: string
   paths: PathData[]
-}
-
-const usePartDatasets = () => {
-  const [datasets, setDatasets] = useState<PartDatasets | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    void Promise.all([
-      getGlyphwikiCompositionMap(),
-      getGlyphwikiVariantMap().catch(() => new Map<string, string>()),
-    ])
-      .then(([compositionMap, variantMap]) => {
-        if (!cancelled) {
-          setDatasets({ compositionMap, variantMap })
-        }
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [])
-  return datasets
+  // As it stands in the character that it comes from.
+  cut: PathData[]
+  whole: PathData[]
 }
 
 const findSources = async (input: {
@@ -115,6 +98,8 @@ const findSources = async (input: {
       ? [
           {
             glyphId: donor.glyphId,
+            cut: part,
+            whole: layer.paths,
             paths: placePart(
               part,
               { slot: donor.slot, frame },
@@ -130,9 +115,65 @@ const findSources = async (input: {
   ).slice(0, MAX_SOURCES)
 }
 
+const makeMatcher = (
+  { variantMap }: PartDatasets,
+  component: string
+): PartMatcher => {
+  const canon = (value: string) => canonicalizeComponent(variantMap, value)
+  const forms = getRadicalForms(canon(component))
+  return {
+    forms,
+    toForm: (value) => {
+      const form = canon(value)
+      return forms.includes(form) ? form : null
+    },
+  }
+}
+
+const listDonors = (
+  { compositionMap }: PartDatasets,
+  { toForm }: PartMatcher,
+  glyphId: string | null,
+  slot: PartSlot
+) =>
+  rankPartDonors(
+    // Read once per search: outlines change on every edit, characters do not.
+    Object.values(useStore.getState().fontData?.glyphs ?? {}).flatMap(
+      (glyph) => {
+        const donor = glyph.id === glyphId ? null : getGlyphCharacter(glyph)
+        const slots = donor ? findPartSlots(compositionMap, donor, toForm) : []
+        return slots.length > 0 ? [{ glyphId: glyph.id, slots }] : []
+      }
+    ),
+    slot
+  )
+
+// The parts of a part that can be taken where the whole one cannot.
+const findSmaller = async (
+  datasets: PartDatasets,
+  glyphId: string | null,
+  input: Omit<Parameters<typeof findSources>[0], 'form' | 'donors'>
+) => {
+  const smaller: string[] = []
+  for (const target of findInnerSlots(datasets.compositionMap, input.target)) {
+    const matcher = makeMatcher(datasets, target.form)
+    const form = matcher.toForm(target.form)
+    const donors =
+      form && listDonors(datasets, matcher, glyphId, target).get(form)
+    if (
+      donors &&
+      (await findSources({ ...input, form, donors, target })).length > 0
+    ) {
+      smaller.push(target.form)
+    }
+  }
+  return smaller
+}
+
 export function usePartForms(
   selectedGlyph: GlyphData | null,
-  component: string | null
+  component: string | null,
+  missing: readonly PartSlot[] = []
 ) {
   const datasets = usePartDatasets()
   const projectId = useStore((state) => state.projectId)
@@ -157,10 +198,12 @@ export function usePartForms(
   const replacePaths = useStore((state) => state.replacePaths)
   const setPreview = useStore((state) => state.setPartReplacementPreview)
   const [choice, setChoice] = useState<{
-    slotIndex: number
+    // Null for the first one that is not drawn.
+    slotIndex: number | null
     form: string | null
+    // Null for the best one where nothing is drawn yet, and empty for none.
     sourceId: string | null
-  }>({ slotIndex: 0, form: null, sourceId: null })
+  }>({ slotIndex: null, form: null, sourceId: null })
 
   const glyphId = selectedGlyph?.id ?? null
   const character = getGlyphCharacter(selectedGlyph)
@@ -172,21 +215,10 @@ export function usePartForms(
   const advanceWidth = layer?.metrics.width ?? 0
   const layerPaths = layer?.paths ?? EMPTY_PATHS
 
-  const matcher = useMemo(() => {
-    if (!datasets || !component) {
-      return null
-    }
-    const canon = (value: string) =>
-      canonicalizeComponent(datasets.variantMap, value)
-    const forms = getRadicalForms(canon(component))
-    return {
-      forms,
-      toForm: (value: string) => {
-        const form = canon(value)
-        return forms.includes(form) ? form : null
-      },
-    }
-  }, [component, datasets])
+  const matcher = useMemo(
+    () => (datasets && component ? makeMatcher(datasets, component) : null),
+    [component, datasets]
+  )
 
   const slots = useMemo(
     () =>
@@ -195,32 +227,28 @@ export function usePartForms(
         : [],
     [character, datasets, matcher]
   )
-  const slot = slots[choice.slotIndex] ?? null
+  const slotIndex =
+    choice.slotIndex ??
+    Math.max(
+      0,
+      slots.findIndex(({ box }) =>
+        missing.some((other) => isSameBox(other.box, box))
+      )
+    )
+  const slot = slots[slotIndex] ?? null
 
   const donorsByForm = useMemo(() => {
     if (!datasets || !matcher || !slot || glyphCount === 0) {
       return new Map<string, PartDonor[]>()
     }
-    // Read once per search: outlines change on every edit, characters do not.
-    const glyphs = Object.values(useStore.getState().fontData?.glyphs ?? {})
-    return rankPartDonors(
-      glyphs.flatMap((glyph) => {
-        const donor = glyph.id === glyphId ? null : getGlyphCharacter(glyph)
-        const donorSlots = donor
-          ? findPartSlots(datasets.compositionMap, donor, matcher.toForm)
-          : []
-        return donorSlots.length > 0
-          ? [{ glyphId: glyph.id, slots: donorSlots }]
-          : []
-      }),
-      slot
-    )
+    return listDonors(datasets, matcher, glyphId, slot)
   }, [datasets, glyphCount, glyphId, matcher, slot])
 
   const form = choice.form ?? slot?.form ?? null
   const search = useMemo(() => {
-    const donors = form ? donorsByForm.get(form) : undefined
-    return form && donors && slot && layerId
+    // Without any donor there can still be some for its smaller parts.
+    const donors = (form && donorsByForm.get(form)) || []
+    return form && slot && layerId
       ? { form, donors, target: slot, layerId, advanceWidth }
       : null
   }, [advanceWidth, donorsByForm, form, layerId, slot])
@@ -228,56 +256,67 @@ export function usePartForms(
   const [found, setFound] = useState<{
     search: typeof search
     sources: PartSource[]
+    smaller: string[]
   } | null>(null)
   useEffect(() => {
     const fontData = useStore.getState().fontData
-    if (!projectId || !fontData || !search) {
+    if (!projectId || !fontData || !search || !datasets) {
       return
     }
     let cancelled = false
-    void findSources({ projectId, fontData, ...search })
-      .catch(() => [])
-      .then((sources) => {
+    const input = { projectId, fontData, ...search }
+    void findSources(input)
+      .then(async (sources) => ({
+        sources,
+        smaller:
+          sources.length === 0
+            ? await findSmaller(datasets, glyphId, input)
+            : NONE,
+      }))
+      .catch(() => ({ sources: [], smaller: NONE }))
+      .then((result) => {
         if (!cancelled) {
-          setFound({ search, sources })
+          setFound({ search, ...result })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [projectId, search])
+  }, [datasets, glyphId, projectId, search])
 
-  const swapKey = [
-    projectId,
-    glyphId,
-    layerId,
-    matcher?.forms.join(''),
-    choice.slotIndex,
-  ].join('/')
   const hasComponentRefs = Boolean(layer?.componentRefs.length)
   const swapped = useMemo(() => {
-    const part = swappedParts.get(swapKey)
+    const part =
+      slot &&
+      getPlacedParts(projectId, glyphId, layerId).get(keyOfBox(slot.box))
     const paths = layerPaths.filter((path) => part?.pathIds.includes(path.id))
     return part && paths.length === part.pathIds.length
       ? { form: part.form, paths }
       : null
-  }, [layerPaths, swapKey])
+  }, [glyphId, layerId, layerPaths, projectId, slot])
   const replaceable = useMemo(() => {
     if (!slot || hasComponentRefs) {
       return null
     }
-    return swapped
-      ? swapped.paths
-      : findReplaceablePart(
-          layerPaths,
-          slot,
-          frameOf({ unitsPerEm, lineMetricsHorizontalLayout }, advanceWidth)
-        )
+    if (swapped) return swapped.paths
+    // What was put in beside it may reach into this place.
+    const placed = getPlacedParts(projectId, glyphId, layerId)
+    const beside = new Set(
+      slot.siblings.flatMap((box) => placed.get(keyOfBox(box))?.pathIds ?? [])
+    )
+    return findReplaceablePart(
+      layerPaths.filter(({ id }) => !beside.has(id)),
+      slot,
+      frameOf({ unitsPerEm, lineMetricsHorizontalLayout }, advanceWidth)
+    )
   }, [
     advanceWidth,
+    glyphId,
     hasComponentRefs,
+    layerId,
     layerPaths,
     lineMetricsHorizontalLayout,
+    projectId,
     slot,
     swapped,
     unitsPerEm,
@@ -297,7 +336,9 @@ export function usePartForms(
     [found, isEditable, kept, replaceable, search]
   )
   const selectedSource =
-    sources.find((source) => source.glyphId === choice.sourceId) ?? null
+    choice.sourceId === null && replaceable?.length === 0
+      ? (sources[0] ?? null)
+      : (sources.find(({ glyphId }) => glyphId === choice.sourceId) ?? null)
 
   useEffect(() => {
     if (!selectedSource) {
@@ -329,6 +370,8 @@ export function usePartForms(
   return {
     batchSource,
     isEditable,
+    isMissing:
+      slot !== null && missing.some(({ box }) => isSameBox(box, slot.box)),
     isSeparable: replaceable !== null,
     forms: (matcher?.forms ?? []).map((value) => ({
       form: value,
@@ -337,9 +380,10 @@ export function usePartForms(
     })),
     form,
     slots,
-    slotIndex: choice.slotIndex,
+    slotIndex,
     isSearching,
     sources,
+    smaller: found && found.search === search ? found.smaller : NONE,
     selectedSource,
     kept,
     removed,
@@ -348,17 +392,30 @@ export function usePartForms(
     selectSlot: (slotIndex: number) =>
       setChoice({ ...choice, slotIndex, form: null, sourceId: null }),
     selectSource: (sourceId: string | null) =>
-      setChoice({ ...choice, sourceId }),
+      setChoice({ ...choice, sourceId: sourceId ?? '' }),
     apply: () => {
-      if (glyphId && form && selectedSource) {
+      if (glyphId && form && slot && selectedSource) {
         const pathIds = replacePaths(
           glyphId,
           removed.map((path) => path.id),
           selectedSource.paths
         )
-        swappedParts.set(swapKey, { form, pathIds })
+        rememberPlacedPart([projectId, glyphId, layerId], slot.box, {
+          form,
+          pathIds,
+        })
         selectPaths(glyphId, pathIds)
-        setChoice({ ...choice, sourceId: null })
+        // The same part can be missing in a second place.
+        const isLast = missing.every(
+          ({ box }) =>
+            isSameBox(box, slot.box) ||
+            !slots.some((other) => isSameBox(other.box, box))
+        )
+        setChoice({
+          slotIndex: isLast ? slotIndex : null,
+          form: isLast ? choice.form : null,
+          sourceId: null,
+        })
       }
     },
   }

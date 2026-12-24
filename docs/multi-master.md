@@ -121,7 +121,7 @@ overview 與 editor 共用同一個 master 切換器元件，差別只在擺放�
 擺放位置：
 
 - **Overview**：放在字符總覽標題列右邊（`OverviewContent.tsx` 的 title + Add Glyph `HStack` 內，title 右側）。
-- **Editor**：浮動於 canvas 上方（既有 `CanvasWorkspaceOverlay` 工具列在底部置中；master 切換器置於頂部，與工具列分離）。
+- **Editor**：浮動於 canvas 上方（既有 `CanvasToolbar` 工具列在底部置中；master 切換器置於頂部，與工具列分離）。
 
 ### Master 名稱是自訂的
 

@@ -35,10 +35,9 @@ export function ToolButton({
     >
       <Button
         size="xs"
-        minW={8}
-        h={8}
+        minW={{ base: 11, lg: 8 }}
+        h={{ base: 11, lg: 8 }}
         px={0}
-        borderRadius="sm"
         variant={isActive ? 'solid' : 'ghost'}
         bg={
           isActive

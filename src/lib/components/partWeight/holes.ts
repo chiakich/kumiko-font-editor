@@ -12,13 +12,20 @@ interface Contour {
   area: number
 }
 
+// Paths are never changed in place, and most stay as they are.
+const contoursRead = new WeakMap<PathData, Contour>()
+
 const readContour = (path: PathData): Contour => {
+  const known = contoursRead.get(path)
+  if (known) return known
   const { edges } = readOutline([path])
   const doubleArea = edges.reduce(
     (sum, { from, to }) => sum + from.x * to.y - to.x * from.y,
     0
   )
-  return { id: path.id, edges, area: doubleArea / 2 }
+  const contour = { id: path.id, edges, area: doubleArea / 2 }
+  contoursRead.set(path, contour)
+  return contour
 }
 
 const isInside = (inner: Contour, outer: Contour) =>

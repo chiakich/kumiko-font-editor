@@ -20,7 +20,7 @@
 
 平移與框選本身不慢，那約 300ms 是進入編輯器後品質分析剛好在這時把整套字型複製給 worker。原因與約定：
 
-- **載入輪廓不重算清單。** 總覽、畫布與左欄補載入幾何時傳 `geometryOnly`，`hydrateGlyphGeometry` 就不重建 `filteredGlyphList`。例外是使用者的篩選條件會讀輪廓（如路徑數）時。外部變更（其他分頁、同步）不可傳。
+- **載入輪廓不重算清單。** 總覽、畫布與「放部件」視窗補載入幾何時傳 `geometryOnly`，`hydrateGlyphGeometry` 就不重建 `filteredGlyphList`。例外是使用者的篩選條件會讀輪廓（如路徑數）時。外部變更（其他分頁、同步）不可傳。
 - **回到總覽時重建清單。** 編輯器裡的編輯與復原不會更新清單，所以 `setWorkspaceView('overview')` 補做一次；上表多出的時間就是這個。
 - **補載入幾何時，記憶體裡的欄位優先。** 資料庫裡的字可能比未存檔的修改舊（例如剛換的顏色）。
 - **`filteredGlyphList` 裡的字可能沒有最新輪廓。** 需要輪廓時要用 id 查 `fontData.glyphs`。

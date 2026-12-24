@@ -2,12 +2,11 @@ import { packPaths } from '@/font/packPaths'
 import { useEffect, useMemo, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getUnitsPerEm } from '@/features/editor/vertical/cell'
-import { getCellBox, getColumnCursorY } from '@/features/editor/vertical/column'
+import { getColumnCursorY } from '@/features/editor/vertical/column'
 import type { CanvasController, PositionedGlyph } from '@/sceneView'
 import { SceneController } from '@/features/editor/tools'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 import { buildStructureGuideModel } from '@/features/editor/insight/structureGuideModel'
-import { consumePendingEditorViewportRect } from '@/features/common/viewTransition/pendingEditorViewport'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { buildReferenceCharPath } from '@/lib/referenceFont/referenceFontStore'
@@ -30,33 +29,10 @@ const hexColorToRgba = (hexColor: string, opacity: number) => {
 const buildPath2DFromPaths = (paths: PathData[]) =>
   new Path2D(packPaths(paths).toSVGPath())
 
-// The opened glyph as large as a line shows it, or as the overview left it.
-const getColumnStart = (glyph: PositionedGlyph) => {
-  const pending = consumePendingEditorViewportRect()
-  if (pending) {
-    return {
-      xMin: pending.xMin + glyph.x,
-      xMax: pending.xMax + glyph.x,
-      yMin: pending.yMin + glyph.y,
-      yMax: pending.yMax + glyph.y,
-    }
-  }
-  const box = getCellBox(glyph)
-  const paddingX = Math.max(80, (box.xMax - box.xMin) * 0.18)
-  const paddingY = Math.max(120, (box.yMax - box.yMin) * 0.12)
-  return {
-    xMin: box.xMin - paddingX,
-    xMax: box.xMax + paddingX,
-    yMin: box.yMin - paddingY,
-    yMax: box.yMax + paddingY,
-  }
-}
-
 interface CanvasSceneModelSyncOptions {
   activeEditorGlyphId: string | null
   activeToolId: ToolId
   canvasControllerRef: RefObject<CanvasController | null>
-  canvasSize: { width: number; height: number }
   canEdit: boolean
   componentGhostPaths: PathData[] | null
   partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
@@ -66,7 +42,6 @@ interface CanvasSceneModelSyncOptions {
     xMax: number
     yMax: number
   } | null
-  didCenterInitialGlyphRef: RefObject<boolean>
   editorTextCursorIndex: number
   fontData: FontData | null
   getCursorX: (cursorIndex: number) => number
@@ -87,12 +62,10 @@ export function useCanvasSceneModelSync({
   activeEditorGlyphId,
   activeToolId,
   canvasControllerRef,
-  canvasSize,
   canEdit,
   componentGhostPaths,
   partReplacementPreview,
   componentTargetRect,
-  didCenterInitialGlyphRef,
   editorTextCursorIndex,
   fontData,
   getCursorX,
@@ -308,57 +281,5 @@ export function useCanvasSceneModelSync({
     positionedGlyphs,
     sceneControllerRef,
     selectedNodeIds,
-  ])
-
-  useEffect(() => {
-    const controller = canvasControllerRef.current
-    if (
-      didCenterInitialGlyphRef.current ||
-      !controller ||
-      !positionedGlyph ||
-      canvasSize.width === 0 ||
-      canvasSize.height === 0
-    ) {
-      return
-    }
-
-    const metrics = fontData?.lineMetricsHorizontalLayout
-    const fallbackYMin = metrics?.descender?.value ?? -220
-    const fallbackYMax = metrics?.ascender?.value ?? 900
-    const bounds = positionedGlyph.glyph.path.getControlBounds()
-    const xMin = positionedGlyph.x + Math.min(bounds?.xMin ?? 0, 0)
-    const xMax =
-      positionedGlyph.x +
-      Math.max(
-        bounds?.xMax ?? positionedGlyph.glyph.xAdvance,
-        positionedGlyph.glyph.xAdvance
-      )
-    const yMin = Math.min(bounds?.yMin ?? fallbackYMin, fallbackYMin)
-    const yMax = Math.max(bounds?.yMax ?? fallbackYMax, fallbackYMax)
-    if (positionedGlyph.vertical) {
-      didCenterInitialGlyphRef.current = true
-      controller.fitRect(getColumnStart(positionedGlyph))
-      return
-    }
-    const paddingX = Math.max(80, (xMax - xMin) * 0.18)
-    const paddingY = Math.max(120, (yMax - yMin) * 0.12)
-
-    didCenterInitialGlyphRef.current = true
-    const pendingRect = consumePendingEditorViewportRect()
-    controller.fitRect(
-      pendingRect ?? {
-        xMin: xMin - paddingX,
-        yMin: yMin - paddingY,
-        xMax: xMax + paddingX,
-        yMax: yMax + paddingY,
-      }
-    )
-  }, [
-    canvasControllerRef,
-    canvasSize.height,
-    canvasSize.width,
-    didCenterInitialGlyphRef,
-    fontData,
-    positionedGlyph,
   ])
 }

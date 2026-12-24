@@ -1,13 +1,13 @@
 import {
   Box,
   Button,
-  Heading,
   HStack,
   Input,
   Slider,
   Stack,
   Text,
 } from '@chakra-ui/react'
+import { Section } from '@/features/common/section/Section'
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
@@ -79,15 +79,14 @@ export function CornerControls({
   }
 
   return (
-    <Box p={4} bg="card" borderRadius="sm">
-      <HStack justify="space-between" mb={3}>
-        <Heading size="sm" color="foreground">
-          {t('corners.title')}
-        </Heading>
+    <Section
+      title={t('corners.title')}
+      aside={
         <Text fontSize="xs" color="mutedForeground">
           {scope}
         </Text>
-      </HStack>
+      }
+    >
       <Stack gap={3}>
         <Box>
           <HStack gap={3}>
@@ -296,6 +295,6 @@ export function CornerControls({
           {status}
         </Text>
       </Stack>
-    </Box>
+    </Section>
   )
 }

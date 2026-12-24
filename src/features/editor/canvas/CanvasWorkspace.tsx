@@ -15,7 +15,7 @@ import { useStore, useTemporalStore } from '@/store'
 import { stepHistory } from '@/features/common/stepHistory'
 import { CanvasContextMenu } from '@/features/editor/canvas/workspace/components/CanvasContextMenu'
 import { BrushOptions } from '@/features/editor/canvas/workspace/components/BrushOptions'
-import { CanvasWorkspaceOverlay } from '@/features/editor/canvas/workspace/components/CanvasWorkspaceOverlay'
+import { CanvasToolbar } from '@/features/editor/canvas/workspace/components/CanvasToolbar'
 import { CanvasResizeOptions } from '@/features/editor/resize/StrokeWeightSwitch'
 import { findLockedContour } from '@/features/editor/locks/findLockedContour'
 import {
@@ -29,6 +29,7 @@ import { useLockMenu } from '@/features/editor/locks/useLockMenu'
 import { useMeasuring } from '@/features/editor/measure/useMeasuring'
 import { findContourAt } from '@/features/editor/wholeShapes/findContourAt'
 import {
+  DeleteButton,
   DuplicateButton,
   TakeTouchedButton,
 } from '@/features/editor/wholeShapes/ShapeButtons'
@@ -62,13 +63,10 @@ import {
   moveTracingImage,
 } from '@/features/editor/tracingImage/tracingImageStore'
 import { useCanvasTracingImage } from '@/features/editor/tracingImage/useCanvasTracingImage'
-import { CompareBar } from '@/features/editor/compare/CompareBar'
 import { useComparison } from '@/features/editor/compare/useComparison'
 import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
-import { useOverviewSections } from '@/features/common/overviewSections/useOverviewSections'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
-import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphOverview'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { ColumnStrip } from '@/features/editor/vertical/ColumnStrip'
 import {
@@ -77,6 +75,12 @@ import {
 } from '@/features/editor/vertical/useColumn'
 import { openInColumn } from '@/features/editor/vertical/writingDirection'
 import { useIsSetInColumns } from '@/lib/preferences/writingDirection'
+import { useCanvasCommands } from '@/features/editor/windows/canvasCommands'
+import { CompareDock } from '@/features/editor/windows/CompareDock'
+import { useEditedGlyphId } from '@/features/editor/windows/useAdjacentGlyphs'
+import { useFitGlyph } from '@/features/editor/windows/useFitGlyph'
+import { useZoom } from '@/features/editor/windows/useZoom'
+import { ZoomBar } from '@/features/editor/windows/ZoomBar'
 import type { GlyphData } from '@/domain'
 
 export function CanvasWorkspace() {
@@ -92,7 +96,6 @@ export function CanvasWorkspace() {
     slop: number
   } | null>(null)
   const hiddenTextInputRef = useRef<HTMLTextAreaElement | null>(null)
-  const didCenterInitialGlyphRef = useRef(false)
   const editorGeometryLoadRef = useRef(new Map<string, Promise<GlyphData[]>>())
   const layerGeometryCache = useMemo(
     () => new Map<string, LayerGeometryCacheEntry>(),
@@ -115,10 +118,6 @@ export function CanvasWorkspace() {
   const outlinePreview = useStore((state) => state.outlinePreview)
   const componentTargetRect = useStore((state) => state.componentTargetRect)
   const selectedGlyphId = useStore((state) => state.selectedGlyphId)
-  const filteredGlyphList = useStore((state) => state.filteredGlyphList)
-  const glyphEditTimes = useStore((state) => state.glyphEditTimes)
-  const overviewCustomFilters = useStore((state) => state.overviewCustomFilters)
-  const overviewSectionId = useStore((state) => state.overviewSectionId)
   const editorGlyphIds = useStore((state) => state.editorGlyphIds)
   const editorText = useStore((state) => state.editorText)
   const editorTextCursorIndex = useStore((state) => state.editorTextCursorIndex)
@@ -146,7 +145,6 @@ export function CanvasWorkspace() {
     (state) => state.setEditorActiveGlyphIndex
   )
   const setEditorTextState = useStore((state) => state.setEditorTextState)
-  const setOverviewSectionId = useStore((state) => state.setOverviewSectionId)
   const updateViewport = useStore((state) => state.updateViewport)
   const deleteSelectedNodes = useStore((state) => state.deleteSelectedNodes)
   const deleteSelectedNodesKeepingShape = useStore(
@@ -184,18 +182,10 @@ export function CanvasWorkspace() {
   const hideActiveLayer = useStore((state) => state.hideActiveLayer)
   const showGuidelines = useStore((state) => state.showGuidelines)
   const updateNodePositions = useStore((state) => state.updateNodePositions)
-  const activeEditorGlyphId =
-    editorGlyphIds[editorActiveGlyphIndex] ?? selectedGlyphId ?? null
+  const activeEditorGlyphId = useEditedGlyphId()
   const activeEditorGlyph = activeEditorGlyphId
     ? (fontData?.glyphs[activeEditorGlyphId] ?? null)
     : null
-  const { activeSection: activeOverviewSection } = useOverviewSections({
-    filteredGlyphList,
-    glyphEditTimes,
-    overviewCustomFilters,
-    selectedSectionId: overviewSectionId,
-    onSelectedSectionChange: setOverviewSectionId,
-  })
   const isInterpolatedPreview = useMemo(
     () =>
       isInterpolatedGlyphLocation(fontData, activeEditorGlyph, editLocation),
@@ -203,10 +193,8 @@ export function CanvasWorkspace() {
   )
   const isReadOnlyPreview = isDesignspaceScrubbing || isInterpolatedPreview
 
-  const pastStatesLength = useTemporalStore((state) => state.pastStates.length)
-  const futureStatesLength = useTemporalStore(
-    (state) => state.futureStates.length
-  )
+  const canUndo = useTemporalStore((state) => state.pastStates.length > 0)
+  const canRedo = useTemporalStore((state) => state.futureStates.length > 0)
 
   // Previous and next glyph read the overview list, so it must not keep a glyph
   // that undo removed.
@@ -257,42 +245,6 @@ export function CanvasWorkspace() {
       setSelectedSegment(null)
     },
     [setSelectedNodeIds, setSelectedSegment, switchTool]
-  )
-
-  const adjacentOverviewGlyphs = useMemo(() => {
-    const activeIndex = activeOverviewSection.glyphs.findIndex(
-      (glyph) => glyph.id === activeEditorGlyphId
-    )
-    if (activeIndex < 0) {
-      return { next: null, previous: null }
-    }
-
-    return {
-      previous: activeOverviewSection.glyphs[activeIndex - 1] ?? null,
-      next: activeOverviewSection.glyphs[activeIndex + 1] ?? null,
-    }
-  }, [activeEditorGlyphId, activeOverviewSection.glyphs])
-
-  const selectAdjacentGlyph = useCallback(
-    (glyphId: string | null) => {
-      if (!glyphId) {
-        return
-      }
-      const glyph = fontData?.glyphs[glyphId]
-      setEditorTextState(
-        glyph ? (getGlyphDisplayCharacter(glyph) ?? '') : '',
-        [glyphId],
-        1,
-        0
-      )
-    },
-    [fontData, setEditorTextState]
-  )
-  const selectNextGlyph = useStableCallback(() =>
-    selectAdjacentGlyph(adjacentOverviewGlyphs.next?.id ?? null)
-  )
-  const selectPreviousGlyph = useStableCallback(() =>
-    selectAdjacentGlyph(adjacentOverviewGlyphs.previous?.id ?? null)
   )
 
   const positionedGlyphs = useMemo(
@@ -606,6 +558,15 @@ export function CanvasWorkspace() {
     positionedGlyph,
     positionedGlyphs,
   })
+  const fitGlyph = useFitGlyph({
+    canvasControllerRef,
+    canvasSize,
+    fontData,
+    glyphId: activeEditorGlyphId,
+    positionedGlyph,
+  })
+  const fitByHand = useStableCallback(() => fitGlyph())
+  const zoom = useZoom(canvasControllerRef)
   const { settleTool } = useCanvasTracingImage({
     projectId,
     glyphId: activeEditorGlyphId,
@@ -627,6 +588,28 @@ export function CanvasWorkspace() {
     settleTool,
   })
   const { handlePress: pressComment, handleClick: clickComment } = comments
+  const toggleCommentPlacing = useStableCallback(comments.togglePlacing)
+  useEffect(() => {
+    useCanvasCommands.setState({
+      undo: handleUndo,
+      redo: handleRedo,
+      canStepHistory: activeToolId !== 'tracing',
+      toggleCommentPlacing: comments.canAdd ? toggleCommentPlacing : null,
+      isPlacingComment: comments.isPlacing,
+    })
+  }, [
+    activeToolId,
+    comments.canAdd,
+    comments.isPlacing,
+    handleRedo,
+    handleUndo,
+    toggleCommentPlacing,
+  ])
+  useEffect(
+    () => () =>
+      useCanvasCommands.setState(useCanvasCommands.getInitialState(), true),
+    []
+  )
   const outlineMarks = useCanvasOutlineMarks({
     glyphId: activeEditorGlyphId,
     activeToolId,
@@ -677,11 +660,9 @@ export function CanvasWorkspace() {
     activeEditorGlyphId,
     activeToolId,
     canvasControllerRef,
-    canvasSize,
     componentGhostPaths,
     partReplacementPreview,
     componentTargetRect,
-    didCenterInitialGlyphRef,
     editorTextCursorIndex,
     fontData,
     getCursorX,
@@ -865,12 +846,14 @@ export function CanvasWorkspace() {
     onCloseMenu: contextMenu ? () => setContextMenu(null) : undefined,
     onCopySelection: copySelection,
     onCutSelection: cutSelection,
+    onFit: fitGlyph,
     onLockKey: handleLockKey,
     onPasteSelection: pasteSelection,
     onRedo: handleRedo,
     onSelectTool: handleToolSelect,
     onSwitchTool: switchTool,
     onUndo: handleUndo,
+    onZoom: zoom,
     selectedNodeIds,
     setSelectedNodeIds,
     setSelectedSegment,
@@ -937,14 +920,21 @@ export function CanvasWorkspace() {
         <CanvasTopBars>
           <LockNotice glyph={activeEditorGlyph} />
           {activeToolId === 'pointer' ? (
-            <CanvasResizeOptions glyph={activeEditorGlyph}>
-              {canIsolate || canDuplicate || canTakeTouched ? (
+            <CanvasResizeOptions
+              glyph={activeEditorGlyph}
+              end={
+                selectedNodeIds.length > 0 ? (
+                  <DeleteButton glyphId={activeEditorGlyph.id} />
+                ) : null
+              }
+            >
+              {selectedNodeIds.length > 0 ? (
                 <>
                   {canIsolate ? (
-                    <EditOnlyButton glyph={activeEditorGlyph} />
+                    <EditOnlyButton glyphId={activeEditorGlyph.id} />
                   ) : null}
                   {canDuplicate ? (
-                    <DuplicateButton glyph={activeEditorGlyph} />
+                    <DuplicateButton glyphId={activeEditorGlyph.id} />
                   ) : null}
                   {canTakeTouched ? <TakeTouchedButton /> : null}
                 </>
@@ -971,30 +961,16 @@ export function CanvasWorkspace() {
         />
       ) : null}
 
-      <CanvasWorkspaceOverlay
+      <CanvasToolbar
         activeToolId={activeToolId}
-        canRedo={futureStatesLength > 0 && activeToolId !== 'tracing'}
-        canUndo={pastStatesLength > 0 && activeToolId !== 'tracing'}
-        hasNextGlyph={Boolean(adjacentOverviewGlyphs.next)}
-        hasPreviousGlyph={Boolean(adjacentOverviewGlyphs.previous)}
-        nextGlyphLabel={
-          adjacentOverviewGlyphs.next
-            ? getGlyphDisplayCharacter(adjacentOverviewGlyphs.next) ||
-              adjacentOverviewGlyphs.next.id
-            : null
-        }
-        onNextGlyph={selectNextGlyph}
-        onPreviousGlyph={selectPreviousGlyph}
-        previousGlyphLabel={
-          adjacentOverviewGlyphs.previous
-            ? getGlyphDisplayCharacter(adjacentOverviewGlyphs.previous) ||
-              adjacentOverviewGlyphs.previous.id
-            : null
-        }
+        canRedo={canRedo && activeToolId !== 'tracing'}
+        canUndo={canUndo && activeToolId !== 'tracing'}
         onRedo={handleRedo}
         onSelectTool={handleToolSelect}
         onUndo={handleUndo}
+        onFit={fitGlyph}
       />
+      <ZoomBar onZoom={zoom} onFit={fitByHand} />
       <ColumnStrip
         toolId={activeToolId}
         glyphId={activeEditorGlyphId}
@@ -1002,7 +978,10 @@ export function CanvasWorkspace() {
         isInColumn={isInColumn}
         hasSelection={selectedNodeIds.length > 0}
       />
-      <CompareBar editedGlyphId={activeEditorGlyphId} comparison={comparison} />
+      <CompareDock
+        editedGlyphId={activeEditorGlyphId}
+        comparison={comparison}
+      />
       <CanvasTracingImage glyphId={activeEditorGlyphId} />
       <CanvasOutlineMarks {...outlineMarks} />
       <CanvasComments {...comments} />

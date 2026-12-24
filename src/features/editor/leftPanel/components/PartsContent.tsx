@@ -1,10 +1,10 @@
-import { HStack, Stack, Text, VStack, Separator } from '@chakra-ui/react'
-import { memo, useCallback, useEffect, useRef } from 'react'
+import { Stack, Text } from '@chakra-ui/react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ListRange } from 'react-virtuoso'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import type { GlyphData } from '@/domain'
-import { CompareButton } from '@/features/editor/compare/CompareButton'
 import {
   compareWith,
   forgetCompared,
@@ -16,21 +16,29 @@ import { ComponentSearchSection } from '@/features/editor/leftPanel/components/C
 import { GlyphPreviewCard } from '@/features/editor/leftPanel/components/GlyphPreviewCard'
 import { GlyphPreviewStrip } from '@/features/editor/leftPanel/components/GlyphPreviewStrip'
 import { getPreviewGlyphMap } from '@/features/editor/leftPanel/utils/previewGlyphMap'
-import { LeftPanelHeader } from '@/features/editor/leftPanel/components/LeftPanelHeader'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
 import { useGlyphReferenceSearch } from '@/features/editor/leftPanel/hooks/useGlyphReferenceSearch'
+import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
+import { RowButton } from '@/features/editor/windows/FoldedRow'
+import { useWindowStore } from '@/features/editor/windows/windowStore'
+import { useStableCallback } from '@/hooks/useStableCallback'
+import { canonicalizeComponent } from '@/lib/glyph/glyphwikiVariants'
 
-interface LeftPanelContentProps {
+interface PartsContentProps {
   glyphMap: Record<string, GlyphData>
   glyphs: GlyphData[]
   selectedGlyph: GlyphData | null
+  // The search goes on while it is not, for the character to compare with.
+  isShown: boolean
 }
 
-export const LeftPanelContent = memo(function LeftPanelContent({
+export const PartsContent = memo(function PartsContent({
   glyphMap,
   glyphs,
   selectedGlyph,
-}: LeftPanelContentProps) {
+  isShown,
+}: PartsContentProps) {
+  const { t } = useTranslation()
   const projectId = useStore((state) => state.projectId)
   const hydrateGlyphGeometry = useStore((state) => state.hydrateGlyphGeometry)
   const setEditorReferenceGlyphIds = useStore(
@@ -138,59 +146,110 @@ export const LeftPanelContent = memo(function LeftPanelContent({
     [setEditorReferenceGlyphIds]
   )
 
-  return (
-    <>
-      <VStack align="stretch" gap={3} mb={4} flexShrink={0}>
-        <LeftPanelHeader
-          hasSelectedGlyph={Boolean(selectedGlyph)}
-          isCjkGlyph={isCjkGlyph}
-        />
+  const missing = useWindowStore((state) => state.missing)
+  const variantMap = usePartDatasets()?.variantMap
+  const canon = (value: string) =>
+    variantMap ? canonicalizeComponent(variantMap, value) : value
+  const isMissing = (value: string | null) =>
+    value !== null && missing.some(({ form }) => canon(form) === canon(value))
+  // One of the names of a part stands for all, such as 月 for ⺼ and ⺝.
+  const missingComponents = searchState.components.filter((value, _, all) => {
+    const names = all.filter((other) => canon(other) === canon(value))
+    const name =
+      names.find((other) => other === component) ??
+      names.find((other) => missing.some(({ form }) => form === other)) ??
+      names[0]
+    return value === name && isMissing(value)
+  })
+  // A part of a missing one may leave the rest of that to be put in.
+  const next = isMissing(component)
+    ? (missingComponents.find((value) => value !== component) ?? null)
+    : null
 
-        {isCjkGlyph && selectedGlyph ? (
+  // What is still to be put in comes before what is there.
+  const goToMissing = useStableCallback(() => {
+    if (missingComponents[0] && !isMissing(component)) {
+      setSelectedComponent(missingComponents[0])
+    }
+  })
+  const missingKey = missingComponents.join('')
+  useEffect(goToMissing, [goToMissing, missing, missingKey])
+
+  const [picked, setPicked] = useState<string | null>(null)
+  const goToSmaller = useStableCallback((forms: string[]) => {
+    if (component === picked) return
+    const smaller = forms
+      .map((form) =>
+        searchState.components.find((value) => canon(value) === canon(form))
+      )
+      .find((value) => value !== undefined)
+    if (smaller) setSelectedComponent(smaller)
+  })
+
+  const [isListOpen, setIsListOpen] = useState(false)
+  if (!isShown) return null
+  const isListShown = isListOpen || !isCjkGlyph
+
+  return (
+    <Stack gap={3}>
+      {!selectedGlyph ? (
+        <Text fontSize="xs" color="mutedForeground">
+          {t('editor.selectGlyphFirst')}
+        </Text>
+      ) : null}
+      {isCjkGlyph && selectedGlyph ? (
+        <>
           <ComponentSearchSection
             components={searchState.components}
             loading={loading}
-            selectedComponent={selectedComponent ?? searchState.activeComponent}
+            selectedComponent={component}
             partBoxesByComponent={partBoxesByComponent ?? undefined}
-            onSelectComponent={setSelectedComponent}
+            isMissing={(value) => missingComponents.includes(value)}
+            onSelectComponent={(value) => {
+              setPicked(value)
+              setSelectedComponent(value)
+            }}
           />
-        ) : null}
-        {isCjkGlyph && selectedGlyph ? (
           <PartFormSection
-            key={selectedComponent ?? searchState.activeComponent}
-            component={selectedComponent ?? searchState.activeComponent}
+            key={component}
+            component={component}
             glyph={selectedGlyph}
+            missing={missing}
+            next={next}
+            onSmaller={goToSmaller}
           />
-        ) : null}
-
-        <HStack justify="space-between" align="center">
-          <Text fontSize="sm" color="mutedForeground" fontFamily="mono">
-            {isCjkGlyph ? '含此部件的字符' : '相關字符'}{' '}
-            {resultGlyphs.length.toLocaleString()}
-          </Text>
-          {selectedGlyph ? <CompareButton /> : null}
-        </HStack>
-      </VStack>
-      <Separator mb={4} flexShrink={0} borderColor="haze" opacity={0.55} />
-      <Stack flex="1 0 auto" gap={3}>
-        <GlyphPreviewStrip
-          glyphMap={glyphMap}
-          previewGlyphId={previewGlyph?.id ?? null}
-          resultGlyphs={resultGlyphs}
-          onPreviewGlyphChange={handlePreviewChange}
-          onRangeChange={handleStripRangeChange}
-        />
-
-        <GlyphPreviewCard
-          glyph={previewGlyph}
-          glyphMap={getPreviewGlyphMap(previewGlyph, glyphMap)}
-        />
-      </Stack>
+          <RowButton
+            label={
+              component
+                ? t('editor.parts.withPart', { part: component })
+                : t('editor.parts.related')
+            }
+            state={{ text: resultGlyphs.length.toLocaleString() }}
+            isOpen={isListOpen}
+            onClick={() => setIsListOpen(!isListOpen)}
+          />
+        </>
+      ) : null}
+      {isListShown ? (
+        <>
+          <GlyphPreviewStrip
+            glyphMap={glyphMap}
+            previewGlyphId={previewGlyph?.id ?? null}
+            resultGlyphs={resultGlyphs}
+            onPreviewGlyphChange={handlePreviewChange}
+            onRangeChange={handleStripRangeChange}
+          />
+          <GlyphPreviewCard
+            glyph={previewGlyph}
+            glyphMap={getPreviewGlyphMap(previewGlyph, glyphMap)}
+          />
+        </>
+      ) : null}
       {searchState.error ? (
-        <Text mt={3} fontSize="sm" color="destructive">
+        <Text fontSize="xs" color="dangerText">
           {searchState.error}
         </Text>
       ) : null}
-    </>
+    </Stack>
   )
 })

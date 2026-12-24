@@ -7,6 +7,7 @@ import {
 } from '@/features/common/transform/utils/contourBlocks'
 import { useLockedPathIds } from '@/features/editor/locks/contourLocks'
 import type { LockMenuItem } from '@/features/editor/locks/useLockMenu'
+import { findSelectedLine } from '@/lib/curves/selectedLine'
 import { useStore, type SelectedSegmentState } from '@/store'
 import { useTranslation } from 'react-i18next'
 
@@ -131,31 +132,24 @@ export function CanvasContextMenu({
     selectedNodeIds,
   ])
 
-  const handleConvertSelectedSegment = useCallback(() => {
-    if (
-      !activeEditorGlyphId ||
-      !selectedSegment ||
-      selectedSegment.type !== 'line'
-    ) {
-      onClose()
-      return
-    }
-
-    convertLineSegmentToCurve(
-      activeEditorGlyphId,
-      selectedSegment.pathId,
-      selectedSegment.startNodeId,
-      selectedSegment.endNodeId
+  const selectedLine =
+    selectedSegment ??
+    findSelectedLine(
+      (glyph && getGlyphLayer(glyph, null)?.paths) ?? [],
+      selectedNodeIds
     )
+  const handleConvertSelectedSegment = () => {
+    if (activeEditorGlyphId && selectedLine?.type === 'line') {
+      convertLineSegmentToCurve(
+        activeEditorGlyphId,
+        selectedLine.pathId,
+        selectedLine.startNodeId,
+        selectedLine.endNodeId
+      )
+      onRequestCanvasUpdate()
+    }
     onClose()
-    onRequestCanvasUpdate()
-  }, [
-    activeEditorGlyphId,
-    convertLineSegmentToCurve,
-    onClose,
-    onRequestCanvasUpdate,
-    selectedSegment,
-  ])
+  }
 
   const handleReverseSelectedPaths = useCallback(() => {
     if (!activeEditorGlyphId || selectedReversiblePathIds.length === 0) {
@@ -251,7 +245,7 @@ export function CanvasContextMenu({
           {showItems(shapeItems)}
           <Box h="1px" my="4px" bg="muted" />
           <ContextMenuButton
-            isDisabled={selectedSegment?.type !== 'line'}
+            isDisabled={selectedLine?.type !== 'line'}
             onClick={handleConvertSelectedSegment}
           >
             {t('editor.convertToCubicCurve')}

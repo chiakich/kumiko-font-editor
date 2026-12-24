@@ -34,6 +34,19 @@ it('keeps the note on the canvas, but not without its place', () => {
   }
 })
 
+it('puts the note where no window or bar covers it', () => {
+  const covers = (left: number, bottom: number) => (box: typeof place) =>
+    box.x > left || box.y < bottom
+  const note = (isAbove: boolean, isCovered: ReturnType<typeof covers>) =>
+    placeNote(place, 100, isAbove, canvas, [], isCovered)
+  expect(note(false, covers(210, 0))).toMatchObject({ x: 84, y: 358 })
+  expect(note(false, covers(210, 380))).toMatchObject({ x: 84, y: 416 })
+  // Beside the hand when a bar is above it.
+  expect(note(true, covers(300, 340))).toMatchObject({ x: 256, y: 387 })
+  // Better behind something than nowhere.
+  expect(note(false, () => true)).toMatchObject({ x: 216, y: 358 })
+})
+
 it('leaves out a number that would cover another one', () => {
   const written: string[] = []
   const nothing = () => undefined

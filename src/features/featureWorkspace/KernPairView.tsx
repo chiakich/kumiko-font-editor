@@ -33,7 +33,6 @@ import {
   WorkspaceSidePanel,
 } from '@/features/featureWorkspace/WorkspaceFrame'
 import { useOpenSpacingPairInEditor } from '@/features/common/navigation/useOpenInEditor'
-import { EDITOR_RIGHT_PANEL_KERNING_TAB } from '@/features/common/navigation/editorRightPanelTabs'
 import { getShapingPreviewFontBuffer } from '@/features/common/openTypeFeatures/utils/shapingPreviewFont'
 import { PREVIEW_GLYPH_PLACEHOLDER } from '@/features/common/openTypeFeatures/utils/shapingPreviewTokens'
 import type { ShapingPreviewRun } from '@/features/common/openTypeFeatures/hooks/useShapingPreview'
@@ -292,9 +291,7 @@ export function KernPairView({
   const { t } = useTranslation()
   const upsertKerningPair = useStore((store) => store.upsertKerningPair)
   const deleteKerningPair = useStore((store) => store.deleteKerningPair)
-  const requestEditorRightPanelTab = useStore(
-    (store) => store.requestEditorRightPanelTab
-  )
+  const requestEditorPage = useStore((store) => store.requestEditorPage)
   const openSpacingPairInEditor = useOpenSpacingPairInEditor()
   const activeMasterId = useStore((store) => store.activeMasterId)
   // Non-default masters carry their own pair sets; edits below go through the
@@ -552,7 +549,7 @@ export function KernPairView({
                     size="2xs"
                     variant="outline"
                     onClick={() => {
-                      requestEditorRightPanelTab(EDITOR_RIGHT_PANEL_KERNING_TAB)
+                      requestEditorPage('kerning')
                       setSetInColumns(
                         useStore.getState().projectId,
                         orientation === 'vertical'
