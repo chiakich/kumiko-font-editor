@@ -17,7 +17,7 @@ const CONTROL = {
   size: 'xs',
   h: { base: 11, lg: 8 },
   minW: { base: 11, lg: 8 },
-  px: 1.5,
+  px: 2,
 } as const
 
 export function CompareOptions({
@@ -87,10 +87,10 @@ export function CompareOptions({
           </IconButton>
         </HStack>
         {isShown ? (
-          <HStack gap={0.5} role="group" aria-label={t('editor.compare.align')}>
+          <HStack gap={1} role="group" aria-label={t('editor.compare.align')}>
             <Button
               {...CONTROL}
-              variant={isAligned ? 'ghost' : 'solid'}
+              variant={isAligned ? 'outline' : 'solid'}
               aria-pressed={!isAligned}
               title={t('editor.compare.alignWholeHint')}
               onClick={() => alignComparison('whole')}
@@ -100,14 +100,21 @@ export function CompareOptions({
             {part ? (
               <Button
                 {...CONTROL}
-                variant={isAligned ? 'solid' : 'ghost'}
-                fontFamily={getCharacterFont(part, 'glyph')}
+                variant={isAligned ? 'solid' : 'outline'}
+                gap={1}
                 aria-label={t('editor.compare.alignPart', { part })}
                 aria-pressed={isAligned}
                 title={t('editor.compare.alignPartHint', { part })}
                 onClick={() => alignComparison('part')}
               >
-                {part}
+                {t('editor.compare.alignShort')}
+                <Box
+                  as="span"
+                  fontSize="sm"
+                  fontFamily={getCharacterFont(part, 'glyph')}
+                >
+                  {part}
+                </Box>
               </Button>
             ) : null}
           </HStack>

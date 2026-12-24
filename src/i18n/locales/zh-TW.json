@@ -278,7 +278,8 @@
       "same": "正在編輯的就是這個字",
       "empty": "這個字還沒有畫",
       "unclearPart": "分不出「{{part}}」，先對齊整個字",
-      "noPart": "找不到相同的部件，先對齊整個字"
+      "noPart": "找不到相同的部件，先對齊整個字",
+      "alignShort": "對齊"
     },
     "tracingImage": "描圖底稿",
     "tracingVisible": "顯示描圖底稿",

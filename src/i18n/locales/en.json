@@ -278,7 +278,8 @@
       "same": "This is the character being edited",
       "empty": "This character is not drawn yet",
       "unclearPart": "“{{part}}” not clear, aligned as a whole",
-      "noPart": "No shared part, aligned as a whole"
+      "noPart": "No shared part, aligned as a whole",
+      "alignShort": "Align"
     },
     "tracingImage": "Drawing to trace",
     "tracingVisible": "Show the drawing to trace",
