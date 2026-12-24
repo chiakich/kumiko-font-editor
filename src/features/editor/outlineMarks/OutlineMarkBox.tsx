@@ -1,10 +1,12 @@
 import { Box, Button, CloseButton, HStack, Stack, Text } from '@chakra-ui/react'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { dismissFault } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
 import type { placeCommentBox } from '@/features/editor/comments/commentPlaces'
 import { describeFault } from '@/features/editor/outlineMarks/faultMessages'
+import { useKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
+import { planGlyphFix } from '@/lib/qualityCheck/glyphFaults'
 import type { OutlineFault } from '@/lib/qualityCheck/outlineFaults'
 import { useStore } from '@/store'
 
@@ -25,19 +27,39 @@ export function OutlineMarkBox({
 }: OutlineMarkBoxProps) {
   const { t } = useTranslation()
   const boxRef = useRef<HTMLDivElement>(null)
-  const { title, text, hint } = describeFault(t, fault)
+  const isOnlyHere = !useKeepsMastersAlike()
+  const fontData = useStore((state) => state.fontData)
+  const canFix = useMemo(
+    () =>
+      planGlyphFix(fontData, fontData?.glyphs[glyphId], fault, {
+        isOnlyHere,
+      }) !== null,
+    [fault, fontData, glyphId, isOnlyHere]
+  )
+  const { title, text, hint } = describeFault(t, fault, canFix)
 
   useLayoutEffect(() => {
     const box = boxRef.current
     const opener = document.activeElement
     if (isFromList) box?.focus()
     return () => {
-      if (
-        opener instanceof HTMLElement &&
-        box?.contains(document.activeElement)
-      ) {
-        opener.focus()
-      }
+      const focused = document.activeElement
+      if (!focused || !box?.contains(focused)) return
+      // Nothing had it before a mark was pressed.
+      if (opener === document.body && !focused.matches(':focus-visible')) return
+      // The row that opened it is gone too once the problem is.
+      queueMicrotask(() => {
+        const places = [
+          opener,
+          ...document.querySelectorAll('[data-outline-mark-row]'),
+          document.querySelector('[data-quality-card]'),
+          document.querySelector('[role="tab"][aria-selected="true"]'),
+        ]
+        for (const place of places) {
+          if (place instanceof HTMLElement && place.isConnected) place.focus()
+          if (document.activeElement !== document.body) return
+        }
+      })
     }
   }, [isFromList])
 
@@ -91,7 +113,7 @@ export function OutlineMarkBox({
         <Text color="mutedForeground">{hint}</Text>
       </Stack>
       <HStack gap={2} mt={3} _empty={{ display: 'none' }}>
-        {fault.canFix ? (
+        {canFix ? (
           <Button
             size="xs"
             onClick={() => {

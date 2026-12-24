@@ -21,8 +21,14 @@ import {
   SlidingTabsRoot,
 } from '@/features/common/SlidingTabList'
 import { getGlyphLayer } from '@/domain/glyphLayer'
-import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
-import { useQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import {
+  openMark,
+  useFaultHabits,
+} from '@/features/common/qualityCheck/outlineMarksStore'
+import {
+  listDismissedGlyphIds,
+  useQualityDismissals,
+} from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { useStore } from '@/store'
 import { masterIdOf } from '@/store/shownLayer'
 import { LintPanel } from '@/features/common/qualityCheck/components/LintPanel'
@@ -164,6 +170,7 @@ function QualityCheckDialog({
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
   const setActiveMasterId = useStore((state) => state.setActiveMasterId)
   const dismissals = useQualityDismissals()
+  const faultHabits = useFaultHabits()
   const isWholeFontScope = scope === 'font'
   const scopeLabel = t(scopeLabelKeys[scope])
   const qualityTabLabels = [
@@ -220,6 +227,7 @@ function QualityCheckDialog({
             dirtyGlyphIds: localDirtyGlyphIds,
             deletedGlyphIds: localDeletedGlyphIds,
             dismissals,
+            faultHabits,
           })
         )
         setIsReportPending(false)
@@ -234,6 +242,7 @@ function QualityCheckDialog({
     }
   }, [
     dismissals,
+    faultHabits,
     fontData,
     isOpen,
     localDeletedGlyphIds,
@@ -244,6 +253,10 @@ function QualityCheckDialog({
   ])
 
   const { glyphs, issues, summary } = qualityReport
+  const outlineDismissedIds = listDismissedGlyphIds(
+    dismissals,
+    'outline'
+  ).filter((glyphId) => glyphs.some(({ id }) => id === glyphId))
   const displayValue = (value: number | string) =>
     isReportPending ? '...' : value
   const displayGlyphCount = isReportPending
@@ -371,6 +384,7 @@ function QualityCheckDialog({
                       ) : (
                         <LintPanel
                           issues={issues}
+                          dismissedGlyphIds={outlineDismissedIds}
                           glyphCount={glyphs.length}
                           onLocateIssue={handleLocateIssue}
                         />

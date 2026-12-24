@@ -4,7 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PathData } from '@/domain'
-import { openMark } from '@/features/common/qualityCheck/outlineMarksStore'
+import {
+  openMark,
+  rememberFaultHabits,
+} from '@/features/common/qualityCheck/outlineMarksStore'
 import { QualityCheckModal } from '@/features/common/qualityCheck/QualityCheckModal'
 import { CanvasWorkspace } from '@/features/editor/canvas/CanvasWorkspace'
 import { GlyphInsightCard } from '@/features/editor/rightPanel/components/GlyphInsightCard'
@@ -70,7 +73,7 @@ const OPEN = path(
 )
 
 let projects = 0
-const show = async (...paths: PathData[]) => {
+const showFitted = async (...paths: PathData[]) => {
   projects += 1
   const id = `marks-${projects}`
   store().loadProjectState(id, 'P', {
@@ -104,8 +107,11 @@ const show = async (...paths: PathData[]) => {
     </QueryClientProvider>
   )
   await act(() => new Promise((resolve) => setTimeout(resolve, 60)))
-  act(() => store().updateViewport(1, 0, 0))
   useStore.temporal.getState().clear()
+}
+const show = async (...paths: PathData[]) => {
+  await showFitted(...paths)
+  act(() => store().updateViewport(1, 0, 0))
 }
 
 beforeEach(() => localStorage.clear())
@@ -246,6 +252,171 @@ it('gives way to a comment and to its box', async () => {
   click(461, 289)
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(box()).toHaveAccessibleName('意見 1')
+})
+
+it('leaves the arrow keys alone while a box is in front', async () => {
+  await show(NEARLY)
+  act(() => store().setSelectedNodeIds(['nearly:n2']))
+  click(...tagOf('nearLevel'))
+  press('ArrowUp')
+  expect(paths()[0]!.nodes[2]!.y).toBe(60)
+  press('Escape')
+  press('ArrowUp')
+  expect(paths()[0]!.nodes[2]!.y).toBe(61)
+})
+
+it('keeps the focus near the list after a fix by keyboard', async () => {
+  const copy = { ...NEARLY, id: 'copy' }
+  await show(
+    path('good', [
+      [-100, 300],
+      [200, 300],
+      [200, 360],
+      [-100, 360],
+    ]),
+    path('double', [
+      [-100, 300],
+      [200, 300],
+      [200, 360],
+      [-100, 360],
+    ]),
+    copy
+  )
+  const rows = () =>
+    [...document.querySelectorAll('[data-outline-mark-row]')] as HTMLElement[]
+  expect(rows()).toHaveLength(2)
+  act(() => rows()[0]!.focus())
+  fireEvent.click(rows()[0]!)
+  act(() => button('修正').focus())
+  await act(async () => fireEvent.click(button('修正')))
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0]).toHaveFocus()
+})
+
+it('lets a point be picked that lies under a mark', async () => {
+  await showFitted(NEARLY)
+  const reach = 22 / store().viewport.zoom
+  // All the places round the mark at 50, 0 where its tag could go.
+  const ring = Array.from({ length: 8 }, (_, step): [number, number] => {
+    const angle = (step * Math.PI) / 4
+    return [50 + Math.cos(angle) * reach, Math.sin(angle) * reach]
+  })
+  act(() => {
+    const { fontData } = store()
+    const glyph = fontData!.glyphs.A!
+    const layer = glyph.layers!.m!
+    useStore.setState({
+      fontData: {
+        ...fontData!,
+        glyphs: {
+          A: {
+            ...glyph,
+            layers: {
+              m: { ...layer, paths: [NEARLY, path('ring', ring)] },
+            },
+          },
+        },
+      },
+    })
+  })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+  const [x, y] = tagOf('nearLevel')
+  click(x, y)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+  expect(box()).toBeNull()
+  expect(store().selectedNodeIds).toHaveLength(1)
+  expect(store().selectedNodeIds[0]).toMatch(/^ring:/)
+})
+
+it('shows none between two masters', async () => {
+  await show(NEARLY)
+  act(() => {
+    const { fontData } = store()
+    const glyph = fontData!.glyphs.A!
+    const light = glyph.layers!.m!
+    useStore.setState({
+      fontData: {
+        ...fontData!,
+        glyphs: {
+          A: {
+            ...glyph,
+            layers: {
+              m: light,
+              b: { ...light, id: 'b', name: 'b', associatedMasterId: 'b' },
+            },
+          },
+        },
+        axes: {
+          axes: [
+            {
+              name: 'Weight',
+              tag: 'wght',
+              label: 'Weight',
+              minValue: 0,
+              defaultValue: 0,
+              maxValue: 100,
+            },
+          ],
+          mappings: [],
+        },
+        sources: {
+          m: { id: 'm', name: 'Light', location: { Weight: 0 } },
+          b: { id: 'b', name: 'Bold', location: { Weight: 100 } },
+        },
+      },
+    })
+    store().setActiveMasterId('m')
+  })
+  expect(marks()).toEqual(['nearLevel'])
+  act(() => store().setEditLocation({ Weight: 50 }))
+  expect(marks()).toEqual([])
+  expect(screen.queryByText('輪廓有 1 個問題')).toBeNull()
+  act(() => store().setEditLocation({ Weight: 100 }))
+  expect(marks()).toEqual(['nearLevel'])
+})
+
+it('offers no fix that is not safe', async () => {
+  const square = (id: string, x0: number, y0: number, x1: number, y1: number) =>
+    path(id, [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ])
+  // Two strokes cover it, so turning it would not cut it out.
+  await showFitted(
+    square('one', -200, -100, 200, 200),
+    square('two', -190, -90, 210, 210),
+    square('in', -50, 0, 60, 60)
+  )
+  expect(marks()).toEqual(['covered'])
+  click(...tagOf('covered'))
+  expect(screen.queryByRole('button', { name: '修正' })).toBeNull()
+  expect(button('這不是問題')).toBeInTheDocument()
+})
+
+it('keeps quiet about what the whole font has', async () => {
+  await show(NEARLY)
+  act(() => rememberFaultHabits(store().projectId, ['nearLevel']))
+  expect(marks()).toEqual([])
+  act(() => rememberFaultHabits(store().projectId, []))
+  expect(marks()).toEqual(['nearLevel'])
+})
+
+it('restores outline hints from the quality check, all at once', async () => {
+  await show(NEARLY)
+  click(...tagOf('nearLevel'))
+  fireEvent.click(button('這不是問題'))
+  renderWithProviders(
+    <QualityCheckModal isOpen onClose={() => {}} initialScope="font" />
+  )
+  const restore = await screen.findByRole('button', { name: '全部還原' })
+  expect(
+    screen.getByText('1 個字有輪廓提示標記過「不是問題」。')
+  ).toBeInTheDocument()
+  expect(screen.queryByText(/偏得更多時才會再列出/)).toBeNull()
+  fireEvent.click(restore)
+  expect(marks()).toEqual(['nearLevel'])
 })
 
 it('shows none where the outline cannot be changed', async () => {

@@ -14,6 +14,7 @@ import {
   type AnalysisPart,
 } from '@/lib/qualityCheck/analysisTransfer'
 import type { PopulationAnalysis } from '@/lib/qualityCheck/populationAnalysis'
+import { rememberFaultHabits } from '@/features/common/qualityCheck/outlineMarksStore'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 
@@ -272,6 +273,11 @@ export const requestQualityAnalysis = (
   }
   const promise = resolveFontGlyphsComplete(fontData).then((resolvedFont) =>
     enqueueAnalysis(resolvedFont, referenceData)
+  )
+  const { projectId } = useStore.getState()
+  promise.then(
+    ({ faultHabits }) => rememberFaultHabits(projectId, faultHabits),
+    () => undefined
   )
   promise.catch(() => {
     cacheByReferenceData.delete(referenceData)

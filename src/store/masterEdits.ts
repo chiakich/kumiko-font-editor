@@ -110,7 +110,6 @@ export const editPaths = (
       theirs &&
       haveCompatiblePaths({ ...layer, paths: own }, { ...other, paths: theirs })
     const paths = wereAlike && follow(other, pairs!)
-    if (paths && isSameList(other.paths, paths)) continue
     if (paths) {
       followed.push({ id: other.id, before: other.paths, after: paths })
       recomputeGlyphSidebearings(writePaths(state, glyphId, other.id, paths))
@@ -122,6 +121,26 @@ export const editPaths = (
   rememberMasterEdit(state, glyphId, others, followed, missedIds)
   markGlyphDirty(state, glyphId)
   return writePaths(state, glyphId, layer.id, after)
+}
+
+// For edits that were worked out for all masters at once, the open one first.
+export const writeMasters = (
+  state: GlobalState,
+  glyphId: string,
+  plans: Array<{ layer: GlyphLayerData; paths: PathData[] }>
+) => {
+  const changed = plans.filter(
+    ({ layer, paths }) => !isSameList(layer.paths, paths)
+  )
+  for (const { layer, paths } of changed) {
+    recomputeGlyphSidebearings(writePaths(state, glyphId, layer.id, paths))
+  }
+  const [open, ...others] = plans.map(({ layer }) => layer)
+  const followed = changed.flatMap(({ layer, paths }) =>
+    layer === open ? [] : { id: layer.id, before: layer.paths, after: paths }
+  )
+  rememberMasterEdit(state, glyphId, others, followed)
+  markGlyphDirty(state, glyphId)
 }
 
 // For what is said about it, and to take it back.

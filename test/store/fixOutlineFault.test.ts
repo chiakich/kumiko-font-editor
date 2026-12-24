@@ -1,8 +1,11 @@
-import { beforeEach, expect, it } from 'vitest'
-import type { FontData, GlyphLayerData, PathNode } from '@/domain'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { FontData, GlyphLayerData, PathData, PathNode } from '@/domain'
+import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { listPoints, on } from '@/lib/curves/testOutlines'
 import { setKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { listGlyphFaults } from '@/lib/qualityCheck/glyphFaults'
+import { getStroke, withStroke, type Stroke } from '@/lib/strokes/stroke'
+import { outlineStroke } from '@/lib/strokes/strokeOutline'
 import { useStore } from '@/store'
 
 const box = (x0: number, y0: number, x1: number, y1: number) => [
@@ -70,6 +73,10 @@ const glyph = () => store().fontData!.glyphs.A!
 const pathsOf = (id: string) => glyph().layers![id]!.paths
 const faults = () => listGlyphFaults(store().fontData, glyph())
 const fixFirst = () => store().fixOutlineFault('A', faults()[0]!.id)
+const expectAlike = () =>
+  expect(
+    haveCompatiblePaths(glyph().layers!.light!, glyph().layers!.bold!)
+  ).toBe(true)
 const undoSteps = () => useStore.temporal.getState().pastStates.length
 
 const NEARLY = [on(100, 0), on(700, 1), on(700, 60), on(100, 60)]
@@ -123,6 +130,104 @@ it('makes an edge level where it is off and leaves exact masters alone', () => {
   fixFirst()
   expect(pathsOf('bold')[0]!.nodes[1]).toMatchObject({ y: 0 })
   expect(store().masterEdit?.layers).toHaveLength(1)
+})
+
+it('cuts a spike alike where its sides meet exactly in one master only', () => {
+  const light = [
+    on(0, 0),
+    on(200, 0),
+    on(200, 80),
+    on(200, 300),
+    on(200, 80),
+    on(0, 80),
+  ]
+  const bold = [
+    on(0, 0),
+    on(220, 0),
+    on(220, 90),
+    on(220, 300),
+    on(219.5, 90),
+    on(0, 90),
+  ]
+  load(makeLayer('light', [light]), makeLayer('bold', [bold]))
+  expect(faults()).toHaveLength(1)
+  expect(fixFirst()).toBe(true)
+  expectAlike()
+})
+
+describe('with live strokes', () => {
+  const strokePath = (id: string, weight: number): PathData => {
+    const stroke: Stroke = {
+      line: [
+        { kind: 'oncurve', x: 0, y: 400 },
+        { kind: 'oncurve', x: 900, y: 400 },
+      ],
+      weight: { x: weight, y: weight },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+    }
+    const nodes = outlineStroke(stroke, { kind: 'cubic' })!.map(
+      (node, index) => ({ ...node, id: `s${index}` })
+    )
+    return withStroke({ id, closed: true, nodes: [] }, nodes, stroke)
+  }
+  const withPaths = (id: string, paths: PathData[]) => ({
+    ...makeLayer(id, []),
+    paths,
+  })
+  const areaOf = (nodes: PathNode[]) =>
+    nodes.reduce((sum, node, index) => {
+      const next = nodes[(index + 1) % nodes.length]!
+      return sum + node.x * next.y - next.x * node.y
+    }, 0)
+
+  it('turns a contour that one covers in every master', () => {
+    const master = (id: string, weight: number) => {
+      const stroke = strokePath(`${id}s`, weight)
+      const nodes = box(300, 380, 500, 420).map((node, index) => ({
+        ...node,
+        id: `i${index}`,
+      }))
+      return withPaths(id, [
+        stroke,
+        {
+          id: `${id}i`,
+          closed: true,
+          nodes:
+            areaOf(stroke.nodes) * areaOf(nodes) > 0
+              ? nodes
+              : nodes.toReversed(),
+        },
+      ])
+    }
+    load(master('light', 100), master('bold', 160))
+    const before = listPoints(pathsOf('light')[1]!)
+    expect(fixFirst()).toBe(true)
+    expect(listPoints(pathsOf('light')[1]!)).not.toEqual(before)
+    expect(listPoints(pathsOf('bold')[1]!)).toEqual(
+      listPoints(pathsOf('light')[1]!)
+    )
+    expect(store().masterEdit?.layers).toHaveLength(1)
+  })
+
+  it.each([true, false])('removes a copy in every master', (isLive) => {
+    const copyOf = ({ stroke, ...rest }: PathData, id: string): PathData => ({
+      ...rest,
+      ...(isLive && { stroke }),
+      id,
+    })
+    const master = (id: string, weight: number) => {
+      const stroke = strokePath(`${id}1`, weight)
+      return withPaths(id, [copyOf(stroke, `${id}2`), stroke])
+    }
+    load(master('light', 100), master('bold', 160))
+    expect(fixFirst()).toBe(true)
+    for (const id of ['light', 'bold']) {
+      expect(pathsOf(id)).toHaveLength(1)
+      expect(getStroke(pathsOf(id)[0]!)).not.toBeNull()
+    }
+  })
 })
 
 it('leaves a master with other contours as it is', () => {

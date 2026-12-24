@@ -438,7 +438,7 @@
         "title": "This contour is not cut out",
         "text": "It lies within the black of the glyph and runs the same way as the outer contour, so it cannot be seen.",
         "fix": "Fix reverses it, which cuts it out. If it is not needed, delete it instead.",
-        "byHand": "Reverse its direction to cut it out."
+        "byHand": "If it should be a hole, reverse its direction. If it is left over, delete it."
       },
       "doubledContour": {
         "title": "The same contour twice",
@@ -448,7 +448,7 @@
       },
       "cancelledContour": {
         "title": "Two equal contours cancel out",
-        "text": "Two copies lie in the same place and run opposite ways, so this part looks empty.",
+        "text": "Two copies lie in the same place and change each other, so this part is empty where it should be filled, or filled where it should be empty.",
         "fix": "Fix removes the extra copy.",
         "byHand": "Delete one of the copies."
       }
@@ -511,7 +511,10 @@
       "blockingToastDescription": "Open quality check and fix blocking lint issues before committing."
     },
     "showPlace": "Show place",
-    "openGlyph": "Open glyph"
+    "openGlyph": "Open glyph",
+    "habit": "Many glyphs of this font have “{{name}}”. That seems to be how it is made, so it is not marked.",
+    "outlineDismissed": "{{count}} glyphs have outline hints marked as not a problem.",
+    "restoreAll": "Restore all"
   },
   "fontOverview": {
     "add": "Add",

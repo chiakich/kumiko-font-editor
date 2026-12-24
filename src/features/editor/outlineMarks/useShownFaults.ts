@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
 import { getGlyphLayer } from '@/domain/glyphLayer'
-import { useOutlineMarksStore } from '@/features/common/qualityCheck/outlineMarksStore'
+import {
+  useFaultHabits,
+  useOutlineMarksStore,
+} from '@/features/common/qualityCheck/outlineMarksStore'
 import { useQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import {
   findSourceIdAtLocation,
@@ -10,6 +13,7 @@ import {
 import {
   listGlyphFaults,
   withoutDismissedFaults,
+  withoutHabits,
 } from '@/lib/qualityCheck/glyphFaults'
 import type { OutlineFault } from '@/lib/qualityCheck/outlineFaults'
 import { useStore, type GlobalState } from '@/store'
@@ -41,11 +45,15 @@ const findFaults = (state: GlobalState, glyphId: string | null) => {
 export const useShownFaults = (glyphId: string | null): OutlineFault[] => {
   const faults = useStore((state) => findFaults(state, glyphId))
   const dismissed = useQualityDismissals()[glyphId ?? '']
+  const habits = useFaultHabits()
   const isDrawing = useOutlineMarksStore((state) => state.isDrawing)
   return useMemo(() => {
-    const kept = withoutDismissedFaults(faults, dismissed)
+    const kept = withoutHabits(
+      withoutDismissedFaults(faults, dismissed),
+      habits
+    )
     return isDrawing
       ? kept.filter(({ kind }) => kind !== 'open' && kind !== 'scrap')
       : kept
-  }, [dismissed, faults, isDrawing])
+  }, [dismissed, faults, habits, isDrawing])
 }

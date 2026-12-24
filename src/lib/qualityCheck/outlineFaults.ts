@@ -1,21 +1,17 @@
 import type { PathData, PathNode } from '@/domain'
 import { isOnCurveNode } from '@/domain/glyphGeometry'
+import { cross, distance, dot, subtract, type Point } from '@/lib/curves/bezier'
+import { nextKnot } from '@/lib/curves/contour'
 import {
-  cross,
-  distance,
-  dot,
-  mix,
-  subtract,
-  tracePoints,
-  type Point,
-} from '@/lib/curves/bezier'
-import {
-  listCurves,
-  nextKnot,
-  readContour,
-  type Contour,
-} from '@/lib/curves/contour'
-import { getStroke } from '@/lib/strokes/stroke'
+  SAME_PLACE,
+  getBox,
+  holdsBox,
+  isWithoutLength,
+  readShape,
+  walkAlong,
+  windingAt,
+  type Shape,
+} from '@/lib/qualityCheck/outlineShapes'
 
 export type OutlineFaultKind =
   | 'open'
@@ -36,10 +32,12 @@ export interface OutlineFault {
   keptPathId: string | null
   // The same in every master, unlike the ids.
   spot: string
+  // The point before it in the same place, with which it is one problem.
+  followsSpot: string | null
   place: Point
   // What is wrong, drawn once it is picked.
   trace: Point[]
-  // What it looks like wherever it is, to know it again later.
+  // What it looks like and where in the glyph, to know it again later.
   shape: string
   canFix: boolean
   isBlocking: boolean
@@ -48,12 +46,11 @@ export interface OutlineFault {
   // For a line that is not quite level or upright.
   isUpright: boolean
   offBy: number
-  // The two copies run against each other, so neither is visible.
+  // The two copies together show something else than one of them would.
   isCancelled: boolean
 }
 
 // Thresholds are measured on fonts, see docs/quality-check-architecture.md.
-const SAME_PLACE = 0.01
 const SCRAP_SIZE = 4
 const COPY_SLACK = 1
 const SPIKE_WIDTH = 1
@@ -63,26 +60,9 @@ const LEVEL_REACH = 150
 const LEVEL_OVERLAP = 0.8
 const LEAST_OFF = 0.5
 const CLOSABLE_GAP = 50
-const CURVE_STEPS = 8
-const COVER_STRIDE = 10
-
-interface Box {
-  xMin: number
-  xMax: number
-  yMin: number
-  yMax: number
-}
-
-interface Shape {
-  path: PathData
-  pathIndex: number
-  contour: Contour
-  // Made from a centre line, so its points are not drawn by hand.
-  isStroke: boolean
-  polygon: Point[]
-  box: Box
-  area: number
-}
+export const COVER_STRIDE = 10
+// Points across a contour that tell what is filled in it.
+const INK_STEPS = 16
 
 interface Line {
   start: PathNode
@@ -91,95 +71,6 @@ interface Line {
   level: number
   from: number
   to: number
-}
-
-const isSamePlace = (one: Point, other: Point) =>
-  distance(one, other) <= SAME_PLACE
-
-const getBox = (points: Point[]): Box => {
-  const box = {
-    xMin: Infinity,
-    xMax: -Infinity,
-    yMin: Infinity,
-    yMax: -Infinity,
-  }
-  for (const { x, y } of points) {
-    box.xMin = Math.min(box.xMin, x)
-    box.xMax = Math.max(box.xMax, x)
-    box.yMin = Math.min(box.yMin, y)
-    box.yMax = Math.max(box.yMax, y)
-  }
-  return box
-}
-
-const holdsBox = (outer: Box, inner: Box) =>
-  outer.xMin <= inner.xMin &&
-  outer.xMax >= inner.xMax &&
-  outer.yMin <= inner.yMin &&
-  outer.yMax >= inner.yMax
-
-const getPolygonArea = (points: Point[]) =>
-  points.reduce(
-    (sum, point, index) =>
-      sum + cross(point, points[(index + 1) % points.length]!),
-    0
-  ) / 2
-
-const windingAt = (point: Point, { polygon, box }: Shape) => {
-  if (
-    point.x < box.xMin ||
-    point.x > box.xMax ||
-    point.y < box.yMin ||
-    point.y > box.yMax
-  ) {
-    return 0
-  }
-  let winding = 0
-  polygon.forEach((from, index) => {
-    const to = polygon[(index + 1) % polygon.length]!
-    if (from.y <= point.y === to.y <= point.y) return
-    const side = cross(subtract(to, from), subtract(point, from))
-    if (to.y > from.y && side > 0) winding += 1
-    if (to.y < from.y && side < 0) winding -= 1
-  })
-  return winding
-}
-
-// Files from OpenType fonts say the first point again where a contour ends.
-export const withoutRepeatedStart = (path: PathData): PathData => {
-  const { nodes, closed } = path
-  const [first] = nodes
-  const last = nodes.at(-1)
-  if (
-    !closed ||
-    nodes.length < 3 ||
-    !isOnCurveNode(first) ||
-    !isOnCurveNode(last) ||
-    !isSamePlace(first, last)
-  ) {
-    return path
-  }
-  const start: PathNode = { ...first, segmentType: last.segmentType }
-  return { ...path, nodes: [start, ...nodes.slice(1, -1)] }
-}
-
-const readShape = (path: PathData, pathIndex: number): Shape | null => {
-  const contour = path.closed ? readContour(withoutRepeatedStart(path)) : null
-  if (!contour) return null
-  const polygon = contour.segments.flatMap((_, index) =>
-    listCurves(contour, index).flatMap((curve) =>
-      tracePoints(curve, CURVE_STEPS).slice(0, -1)
-    )
-  )
-  return {
-    path,
-    pathIndex,
-    contour,
-    isStroke: getStroke(path) !== null,
-    polygon,
-    box: getBox(polygon),
-    area: getPolygonArea(polygon),
-  }
 }
 
 const describe = (...points: Point[]) =>
@@ -204,6 +95,7 @@ const makeFault = (
   spot: [details.kind, pathIndex, node ? path.nodes.indexOf(node) : ''].join(
     '/'
   ),
+  followsSpot: null,
   trace: [],
   canFix: true,
   isBlocking: false,
@@ -226,7 +118,8 @@ const findUnfinished = (
   if (!first || !last) return null
   const box = getBox(nodes)
   const isTiny =
-    box.xMax - box.xMin <= SCRAP_SIZE && box.yMax - box.yMin <= SCRAP_SIZE
+    box.xMax - box.xMin <= SCRAP_SIZE * unit &&
+    box.yMax - box.yMin <= SCRAP_SIZE * unit
   if (isTiny || (closed && nodes.length < 3)) {
     return makeFault(path, pathIndex, null, {
       kind: 'scrap',
@@ -276,12 +169,9 @@ const findDoubledPoints = (shape: Shape) => {
   const { contour, path, pathIndex } = shape
   const { knots, segments } = contour
   if (segments.length < 3) return []
-  return segments.flatMap(({ handles }, index) => {
+  const faults: OutlineFault[] = segments.flatMap((_, index) => {
     const knot = knots[index]!
-    const next = nextKnot(contour, index)
-    if (![...handles, next].every((point) => isSamePlace(knot, point))) {
-      return []
-    }
+    if (!isWithoutLength(contour, index)) return []
     const before = knots.at(index - 1)!
     const after = nextKnot(contour, (index + 1) % knots.length)
     return makeFault(path, pathIndex, nodeOf(shape, knot), {
@@ -289,6 +179,14 @@ const findDoubledPoints = (shape: Shape) => {
       place: knot,
       shape: describe(subtract(knot, before), subtract(after, knot)),
     })
+  })
+  const spotOf = new Map(faults.map(({ nodeId, spot }) => [nodeId, spot]))
+  return faults.map((fault) => {
+    const index = knots.findIndex(({ id }) => id === fault.nodeId)
+    return {
+      ...fault,
+      followsSpot: spotOf.get(knots.at(index - 1)!.id) ?? null,
+    }
   })
 }
 
@@ -442,19 +340,34 @@ const listCopies = (shapes: Shape[]) =>
     return twin ? [{ twin, copy }] : []
   })
 
+const listPointsWithin = (shape: Shape) => {
+  const { xMin, xMax, yMin, yMax } = shape.box
+  const steps = Array.from(
+    { length: INK_STEPS },
+    (_, step) => (step + 0.5) / INK_STEPS
+  )
+  return steps
+    .flatMap((x) =>
+      steps.map((y) => ({
+        x: xMin + (xMax - xMin) * x,
+        y: yMin + (yMax - yMin) * y,
+      }))
+    )
+    .filter((point) => windingAt(point, shape) !== 0)
+}
+
+const sumWindings = (point: Point, shapes: Shape[]) =>
+  shapes.reduce((sum, shape) => sum + windingAt(point, shape), 0)
+
 const makeCopyFault = (
   { twin, copy }: { twin: Shape; copy: Shape },
   shapes: Shape[]
 ) => {
-  const isCancelled = Math.sign(twin.area) !== Math.sign(copy.area)
+  const isAgainst = Math.sign(twin.area) !== Math.sign(copy.area)
+  const others = shapes.filter((shape) => shape !== twin && shape !== copy)
   let [gone, kept] =
     twin.isStroke || !copy.isStroke ? [copy, twin] : [twin, copy]
-  if (isCancelled) {
-    const others = shapes.filter((shape) => shape !== twin && shape !== copy)
-    const around = others.reduce(
-      (sum, shape) => sum + windingAt(copy.polygon[0]!, shape),
-      0
-    )
+  if (isAgainst) {
     const largest = others.reduce<Shape | null>(
       (best, shape) =>
         Math.abs(shape.area) > Math.abs(best?.area ?? 0) ? shape : best,
@@ -465,29 +378,29 @@ const makeCopyFault = (
     const rest =
       largest &&
       (holdsBox(copy.box, largest.box) ? -largest.area : largest.area)
-    const wanted = -around || rest || twin.area
+    const wanted = -sumWindings(copy.polygon[0]!, others) || rest || twin.area
     if (Math.sign(gone.area) === Math.sign(wanted)) {
       ;[gone, kept] = [kept, gone]
     }
   }
+  const isCancelled =
+    isAgainst ||
+    // Two holes in one place are filled again.
+    listPointsWithin(copy).some((point) => {
+      const withOne = sumWindings(point, others) + windingAt(point, copy)
+      return (withOne === 0) !== (withOne + windingAt(point, twin) === 0)
+    })
   return makeFault(gone.path, gone.pathIndex, null, {
     kind: 'doubledContour',
     keptPathId: kept.path.id,
+    // Which of the two has to go can differ between masters.
+    spot: ['doubledContour', twin.pathIndex, copy.pathIndex].join('/'),
     place: pickPlace(copy.contour.knots),
     trace: traceShape(copy),
-    shape: describeSize(copy),
+    shape: `${describeSize(copy)}${isCancelled ? ' cancelled' : ''}`,
     isCancelled,
   })
 }
-
-const walkAlong = ({ polygon }: Shape, stride: number) =>
-  polygon.flatMap((from, index) => {
-    const to = polygon[(index + 1) % polygon.length]!
-    const steps = Math.max(1, Math.ceil(distance(from, to) / stride))
-    return Array.from({ length: steps }, (_, step) =>
-      mix(from, to, step / steps)
-    )
-  })
 
 // Ink inside of ink that runs the same way: a hole that is not cut out.
 const isCovered = (inner: Shape, shapes: Shape[], unit: number) => {
@@ -501,10 +414,7 @@ const isCovered = (inner: Shape, shapes: Shape[], unit: number) => {
         holdsBox(outer.box, inner.box)
     ) &&
     walkAlong(inner, COVER_STRIDE * unit).every(
-      (point) =>
-        others.reduce((sum, shape) => sum + windingAt(point, shape), 0) *
-          direction >
-        0
+      (point) => sumWindings(point, others) * direction > 0
     ) &&
     // It could fill a part of what another contour leaves open.
     !others.some(({ polygon }) =>
@@ -526,7 +436,7 @@ const findInPaths = (paths: PathData[], unitsPerEm: number): OutlineFault[] => {
   const copies = listCopies(shapes)
   const copied = new Set(copies.flatMap(({ twin, copy }) => [twin, copy]))
   const drawn = shapes.filter(({ isStroke }) => !isStroke)
-  return [
+  const faults = [
     ...unfinished.flatMap((fault) => fault ?? []),
     ...copies.map((pair) => makeCopyFault(pair, shapes)),
     ...drawn
@@ -543,6 +453,24 @@ const findInPaths = (paths: PathData[], unitsPerEm: number): OutlineFault[] => {
     ...drawn.flatMap((shape) => findSpikes(shape, unit)),
     ...findNearlyLevel(shapes, unit),
   ]
+  if (faults.length === 0) return faults
+  const corner = getBox(paths.filter(isUsable).flatMap(({ nodes }) => nodes))
+  return faults.map((fault) => ({
+    ...fault,
+    shape: `${fault.shape} @${describe(
+      subtract(fault.place, { x: corner.xMin, y: corner.yMin })
+    )}`,
+  }))
+}
+
+// Whether a contour runs against the largest one, as a hole does.
+const runsAgainst = (paths: PathData[], index: number) => {
+  const areas = paths.map((path, at) => readShape(path, at)?.area ?? 0)
+  const largest = areas.reduce(
+    (best, area) => (Math.abs(area) > Math.abs(best) ? area : best),
+    0
+  )
+  return areas[index]! * largest < 0
 }
 
 const known = new WeakMap<
@@ -558,6 +486,20 @@ const findOnce = (paths: PathData[], unitsPerEm: number) => {
   return faults
 }
 
+const withoutFollowers = (faults: OutlineFault[]) => {
+  const spots = new Set(faults.map(({ spot }) => spot))
+  return faults.filter(
+    ({ followsSpot }) => followsSpot === null || !spots.has(followsSpot)
+  )
+}
+
+// What this master has at a place, whatever the others have there.
+export const findFaultAt = (
+  paths: PathData[],
+  spot: string,
+  unitsPerEm: number
+) => findOnce(paths, unitsPerEm).find((fault) => fault.spot === spot) ?? null
+
 // For paths out of the store, which never change. The other masters must have
 // the same points: what only one of them has can be meant to vanish there.
 export const listOutlineFaults = (
@@ -566,14 +508,23 @@ export const listOutlineFaults = (
   unitsPerEm: number
 ): OutlineFault[] => {
   const faults = findOnce(paths, unitsPerEm)
-  if (faults.length === 0 || otherMasters.length === 0) return faults
+  if (faults.length === 0) return faults
+  if (otherMasters.length === 0) return withoutFollowers(faults)
   const others = otherMasters.map(
     (other) =>
       new Map(findOnce(other, unitsPerEm).map((fault) => [fault.spot, fault]))
   )
-  return faults.flatMap((fault) => {
+  const shared = faults.flatMap((fault) => {
     if (fault.kind === 'nearLevel') return fault
     const twins = others.map((other) => other.get(fault.spot))
+    if (fault.kind === 'covered') {
+      // One contour cannot be ink in one master and a hole in another.
+      const index = paths.findIndex(({ id }) => id === fault.pathId)
+      const isWrong = twins.every(
+        (twin, at) => twin || runsAgainst(otherMasters[at]!, index)
+      )
+      return isWrong ? fault : []
+    }
     if (fault.kind !== 'open') return twins.every(Boolean) ? fault : []
     return {
       ...fault,
@@ -581,4 +532,5 @@ export const listOutlineFaults = (
         fault.isTouching && twins.every((twin) => twin?.isTouching ?? false),
     }
   })
+  return withoutFollowers(shared)
 }

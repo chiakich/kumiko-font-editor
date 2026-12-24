@@ -39,6 +39,7 @@ export function OutlineMarkList({
         >
           <button
             type="button"
+            data-outline-mark-row
             onClick={() =>
               openMark({ glyphId, faultId: fault.id, from: 'list' })
             }

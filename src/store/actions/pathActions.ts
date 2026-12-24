@@ -17,8 +17,7 @@ import {
   lineToCurve,
   type CurvePlace,
 } from '@/lib/curves/insertPoint'
-import { fixOutlineFault } from '@/lib/qualityCheck/fixOutline'
-import { listGlyphFaults } from '@/lib/qualityCheck/glyphFaults'
+import { listGlyphFaults, planGlyphFix } from '@/lib/qualityCheck/glyphFaults'
 import type { MasterRepair } from '@/lib/masters/repairMasters'
 import {
   editGlyphCurves,
@@ -55,6 +54,7 @@ import {
   editPaths,
   repairMasters,
   revertOtherMasters,
+  writeMasters,
 } from '@/store/masterEdits'
 
 type ImmerSet = Parameters<
@@ -612,13 +612,14 @@ export const buildPathActions = (set: ImmerSet) => ({
       const fault = listGlyphFaults(fontData, glyph).find(
         ({ id }) => id === faultId
       )
-      if (!fontData || !fault?.canFix) return
-      const layer = editPaths(state, glyphId, (paths) =>
-        fixOutlineFault(paths, fault, fontData.unitsPerEm ?? 1000)
-      )
-      if (!layer) return
+      const plan =
+        fault &&
+        planGlyphFix(fontData, glyph, fault, {
+          isOnlyHere: !getKeepsMastersAlike(),
+        })
+      if (!plan) return
       isFixed = true
-      recomputeGlyphSidebearings(layer)
+      writeMasters(state, glyphId, plan)
       state.selectedNodeIds = []
       state.selectedSegment = null
     })

@@ -4,6 +4,7 @@ import { getGlyphLayer } from '@/domain/glyphLayer'
 import {
   listGlyphFaults,
   withoutDismissedFaults,
+  withoutHabits,
 } from '@/lib/qualityCheck/glyphFaults'
 import { isHanGlyph } from '@/lib/qualityCheck/hanClassification'
 import type {
@@ -53,6 +54,7 @@ export interface BuildQualityReportInput {
   dirtyGlyphIds: string[]
   deletedGlyphIds: string[]
   dismissals?: QualityDismissals
+  faultHabits?: OutlineFaultKind[]
 }
 
 const DEFAULT_UNITS_PER_EM = 1000
@@ -236,7 +238,8 @@ const buildGlyphIssues = (
   glyph: GlyphData,
   fontData: FontData,
   unitsPerEm: number,
-  dismissed: GlyphDismissals | undefined
+  dismissed: GlyphDismissals | undefined,
+  faultHabits: OutlineFaultKind[]
 ) => {
   const issues: QualityIssue[] = []
   const activeLayer = getActiveLayer(glyph)
@@ -256,9 +259,9 @@ const buildGlyphIssues = (
     )
   }
 
-  const faults = withoutDismissedFaults(
-    listGlyphFaults(fontData, glyph),
-    dismissed
+  const faults = withoutHabits(
+    withoutDismissedFaults(listGlyphFaults(fontData, glyph), dismissed),
+    faultHabits
   )
   const openPathIds = new Set(
     activeLayer.paths.flatMap(({ id, closed }) => (closed ? [] : [id]))
@@ -426,6 +429,7 @@ export const buildQualityReport = ({
   dirtyGlyphIds,
   deletedGlyphIds,
   dismissals = {},
+  faultHabits = [],
 }: BuildQualityReportInput): QualityReport => {
   const glyphs = getQualityScopeGlyphs({
     fontData,
@@ -437,7 +441,13 @@ export const buildQualityReport = ({
   const unitsPerEm = fontData?.unitsPerEm ?? DEFAULT_UNITS_PER_EM
   const issues = fontData
     ? glyphs.flatMap((glyph) =>
-        buildGlyphIssues(glyph, fontData, unitsPerEm, dismissals[glyph.id])
+        buildGlyphIssues(
+          glyph,
+          fontData,
+          unitsPerEm,
+          dismissals[glyph.id],
+          faultHabits
+        )
       )
     : []
 

@@ -21,19 +21,23 @@ export const pairContours = (
   ]
 }
 
+export const areLayersAlike = (own: GlyphLayerData, other: GlyphLayerData) => {
+  const pairs = pairContours(own.paths, other.paths)
+  return (
+    pairs !== null &&
+    haveCompatiblePaths(
+      { ...own, paths: pairs[0] },
+      { ...other, paths: pairs[1] }
+    )
+  )
+}
+
 // The other masters that an edit of this one is made in as well.
 export const listAlikeMasters = (
   font: Pick<FontData, 'axes' | 'sources'>,
   glyph: GlyphData,
   layer: GlyphLayerData
 ) =>
-  listOtherMasters(font, glyph, layer).filter((other) => {
-    const pairs = pairContours(layer.paths, other.paths)
-    return (
-      pairs &&
-      haveCompatiblePaths(
-        { ...layer, paths: pairs[0] },
-        { ...other, paths: pairs[1] }
-      )
-    )
-  })
+  listOtherMasters(font, glyph, layer).filter((other) =>
+    areLayersAlike(layer, other)
+  )

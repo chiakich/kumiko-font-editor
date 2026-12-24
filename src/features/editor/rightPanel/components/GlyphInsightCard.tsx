@@ -94,7 +94,14 @@ export function GlyphInsightCard() {
   }
 
   return (
-    <Box p={4} bg="card" borderRadius="sm">
+    <Box
+      p={4}
+      bg="card"
+      borderRadius="sm"
+      tabIndex={-1}
+      outline="none"
+      data-quality-card
+    >
       <HStack justify="space-between" mb={3}>
         <Heading size="sm" textTransform="uppercase" color="foreground">
           品質提示

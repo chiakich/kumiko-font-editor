@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { PathData, PathNode } from '@/domain'
-import { curve, listPoints, off, on, quad } from '@/lib/curves/testOutlines'
-import { fixOutlineFault } from '@/lib/qualityCheck/fixOutline'
+import type { GlyphLayerData, PathData, PathNode } from '@/domain'
+import {
+  curve,
+  listPoints,
+  measureChange,
+  off,
+  on,
+  quad,
+} from '@/lib/curves/testOutlines'
+import { planOutlineFix } from '@/lib/qualityCheck/fixOutline'
 import {
   listOutlineFaults,
   type OutlineFault,
@@ -23,10 +30,23 @@ const find = (paths: PathData[], ...others: PathData[][]) =>
   listOutlineFaults(paths, others, 1000)
 const kindsOf = (paths: PathData[], ...others: PathData[][]) =>
   find(paths, ...others).map(({ kind }) => kind)
+const asLayer = (paths: PathData[], id = 'm'): GlyphLayerData => ({
+  id,
+  name: id,
+  paths,
+  componentRefs: [],
+  anchors: [],
+  guidelines: [],
+  metrics: { width: 1000, lsb: 0, rsb: 0 },
+})
+const fix = (paths: PathData[], fault: OutlineFault) =>
+  planOutlineFix([asLayer(paths)], fault, 1000)?.[0] ?? null
 const fixOnly = (paths: PathData[]) => {
   const faults = find(paths)
   expect(faults).toHaveLength(1)
-  return fixOutlineFault(paths, faults[0]!, 1000)
+  const fixed = fix(paths, faults[0]!)
+  expect(fixed).not.toBeNull()
+  return fixed!
 }
 
 describe('outlines that are as they should be', () => {
@@ -127,7 +147,7 @@ describe('open contours', () => {
         isBlocking: true,
       })
     }
-    expect(fixOutlineFault([wide], find([wide])[0]!, 1000)[0]).toBe(wide)
+    expect(fix([wide], find([wide])[0]!)).toBeNull()
   })
 })
 
@@ -200,7 +220,119 @@ describe('scraps, doubles and spikes', () => {
   })
 })
 
+describe('the shape after a fix', () => {
+  // Points as [x, y, kind], with the doubled point or spike among curves.
+  const quadratic = [
+    quad(0, 0),
+    off(150, -80),
+    quad(300, 0),
+    on(300, 300),
+    on(0, 300),
+    on(0, 0),
+    off(0, 0),
+  ]
+  const cubic = [
+    curve(0, 0),
+    off(100, -80),
+    off(200, -80),
+    curve(300, 0),
+    on(300, 300),
+    on(0, 300),
+    on(0, 0),
+    off(0, 0),
+    off(0, 0),
+  ]
+  const spiked = [
+    on(200, 300),
+    on(200, 80),
+    off(150, 130),
+    off(50, 130),
+    curve(0, 80),
+    on(0, 0),
+    on(200, 0),
+    on(200, 80),
+  ]
+  const turnedAll = (nodes: PathNode[]) =>
+    nodes.map((_, start) => [...nodes.slice(start), ...nodes.slice(0, start)])
+
+  it.each([
+    ['quadratic', quadratic],
+    ['cubic', cubic],
+  ])('stays for a doubled %s point at any start', (_, nodes) => {
+    for (const turned of turnedAll(nodes)) {
+      const before = path('a', turned)
+      expect(kindsOf([before])).toEqual(['doubledPoint'])
+      const [fixed] = fixOnly([before])
+      expect(measureChange(before, fixed!)).toBeLessThan(0.01)
+      expect(find([fixed!])).toEqual([])
+    }
+  })
+
+  it('loses only the spike at any start', () => {
+    const wanted = path('w', spiked.slice(1, -1))
+    for (const turned of turnedAll(spiked)) {
+      const [fixed] = fixOnly([path('a', turned)])
+      expect(measureChange(wanted, fixed!)).toBeLessThan(0.01)
+      expect(fixed!.nodes).toHaveLength(6)
+    }
+  })
+
+  it('takes any number of points in one place for one problem', () => {
+    const nodes = [
+      on(0, 0),
+      off(100, -50),
+      quad(300, 0),
+      off(300, 0),
+      quad(300, 0),
+      on(300, 0),
+      on(300, 0),
+      on(300, 300),
+    ]
+    for (const turned of turnedAll(nodes)) {
+      const before = path('a', turned)
+      expect(kindsOf([before])).toEqual(['doubledPoint'])
+      const [fixed] = fixOnly([before])
+      expect(measureChange(before, fixed!)).toBeLessThan(0.01)
+      expect(fixed!.nodes).toHaveLength(4)
+    }
+  })
+
+  it('has every point that has a name', () => {
+    const named = (nodes: PathNode[], at: number[]) =>
+      nodes.map((node, index) =>
+        at.includes(index) ? { ...node, name: `p${index}` } : node
+      )
+    const both = [path('a', named(quadratic, [0, 5]))]
+    expect(fix(both, find(both)[0]!)).toBeNull()
+    const tip = [path('a', named(spiked, [0]))]
+    expect(fix(tip, find(tip)[0]!)).toBeNull()
+  })
+})
+
 describe('edges that are 1 unit off', () => {
+  it('are left alone where a side beside them is slanted or round', () => {
+    const slanted = [on(0, 0), on(600, 1), on(603, 60), on(0, 60)]
+    const round = [
+      on(0, 0),
+      on(600, 1),
+      off(620, 20),
+      off(620, 40),
+      curve(600, 60),
+      on(0, 60),
+    ]
+    for (const nodes of [slanted, round]) {
+      expect(kindsOf([path('one', nodes)])).toEqual([])
+    }
+  })
+
+  it('are left alone with no exact edge beside them', () => {
+    const both = [on(0, 0), on(600, 1), on(600, 61), on(0, 60)]
+    const far = [on(0, 0), on(600, 1), on(600, 400), on(0, 400)]
+    for (const nodes of [both, far]) {
+      expect(kindsOf([path('one', nodes)])).toEqual([])
+    }
+  })
+
   it.each([
     [on(100, 0), on(700, 1), on(700, 60), on(100, 60), 'y', 'nearLevel'],
     [on(100, 0), on(160, 0), on(160, 600), on(101, 600), 'x', 'nearLevel'],
@@ -260,15 +392,81 @@ describe('contours in the place of others', () => {
       kind: 'doubledContour',
       isCancelled: true,
     })
-    expect(
-      fixOutlineFault(inkGone, cancelled!, 1000).map(({ id }) => id)
-    ).toEqual(['outer', 'hole'])
+    expect(fix(inkGone, cancelled!)!.map(({ id }) => id)).toEqual([
+      'outer',
+      'hole',
+    ])
     const holeGone = [...ring, path('wrong', box(100, 100, 800, 800))]
     expect(fixOnly(holeGone).map(({ id }) => id)).toEqual(['outer', 'hole'])
   })
 })
 
+describe('holes and copies', () => {
+  const outer = path('outer', box(0, 0, 900, 900))
+  const hole = (id: string) => path(id, reversed(box(200, 200, 600, 600)))
+
+  it('takes two holes in one place for the ink they make', () => {
+    const paths = [outer, hole('one'), hole('two')]
+    expect(find(paths)).toMatchObject([
+      { kind: 'doubledContour', isCancelled: true },
+    ])
+    expect(fixOnly(paths).map(({ id }) => id)).toEqual(['outer', 'one'])
+  })
+
+  it('offers no fix where the hole would still be covered', () => {
+    const paths = [
+      outer,
+      path('second', box(-50, -50, 800, 800)),
+      path('inner', box(200, 200, 600, 600)),
+    ]
+    const inner = find(paths).find(({ pathId }) => pathId === 'inner')
+    expect(inner?.kind).toBe('covered')
+    expect(fix(paths, inner!)).toBeNull()
+  })
+})
+
+it('measures scraps by the size of the em', () => {
+  const small = path('small', [on(0, 0), on(3, 0), on(3, 3)])
+  const kinds = (unitsPerEm: number) =>
+    listOutlineFaults([small], [], unitsPerEm).map(({ kind }) => kind)
+  expect(kinds(1000)).toEqual(['scrap'])
+  expect(kinds(256)).toEqual([])
+})
+
 describe('with other masters', () => {
+  it('reports a hole that is turned in this master only', () => {
+    const master = (id: string, isTurned: boolean) => [
+      path(`${id}o`, box(0, 0, 900, 900)),
+      path(
+        `${id}h`,
+        isTurned
+          ? box(100, 100, 800, 800)
+          : [on(100, 100), on(100, 800), on(800, 800), on(800, 100)]
+      ),
+    ]
+    const [wrong, right] = [master('a', true), master('b', false)]
+    const faults = find(wrong, right)
+    expect(faults.map(({ kind }) => kind)).toEqual(['covered'])
+    expect(find(right, wrong)).toEqual([])
+    const plan = planOutlineFix(
+      [asLayer(wrong, 'a'), asLayer(right, 'b')],
+      faults[0]!,
+      1000
+    )!
+    expect(plan[1]).toEqual(right)
+    // It starts at the same corner, so nothing twists in between.
+    expect(listPoints(plan[0]![1]!)).toEqual(listPoints(right[1]!))
+  })
+
+  it('says nothing of an overlap that ends in another master', () => {
+    const master = (x: number) => [
+      path('stem', box(0, 0, 100, 900)),
+      path('bar', box(x, 400, x + 60, 460)),
+    ]
+    expect(kindsOf(master(20))).toEqual(['covered'])
+    expect(kindsOf(master(20), master(80))).toEqual([])
+  })
+
   const doubled = (height: number) => [
     path('one', [on(0, 0), on(300, 0), on(300, 0), on(300, height)]),
   ]
@@ -278,6 +476,13 @@ describe('with other masters', () => {
     expect(kindsOf(doubled(90), doubled(120))).toEqual(['doubledPoint'])
     expect(kindsOf(doubled(90), doubled(120), serif)).toEqual([])
   })
+})
+
+it('tells one place in the glyph from another', () => {
+  const outer = path('outer', box(0, 0, 900, 900))
+  const at = (x: number) =>
+    find([outer, path('in', box(x, x, x + 100, x + 100))])[0]!.shape
+  expect(at(100)).not.toBe(at(600))
 })
 
 it('knows the same fault again after the glyph moved', () => {

@@ -7,12 +7,16 @@ const keyOf = ({ kind, isUpright, isCancelled }: OutlineFault) => {
   return kind
 }
 
-export const describeFault = (t: TFunction, fault: OutlineFault) => {
+export const describeFault = (
+  t: TFunction,
+  fault: OutlineFault,
+  canFix = fault.canFix
+) => {
   const key = `editor.outlineMarks.${keyOf(fault)}`
   return {
     title: t(`${key}.title`),
     text: t(`${key}.text`, { offBy: fault.offBy }),
     // How to go on, by the button or by hand.
-    hint: t(`${key}.${fault.canFix ? 'fix' : 'byHand'}`),
+    hint: t(`${key}.${canFix ? 'fix' : 'byHand'}`),
   }
 }

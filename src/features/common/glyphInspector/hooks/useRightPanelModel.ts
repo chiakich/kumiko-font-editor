@@ -21,6 +21,7 @@ import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
 import type { GlyphCompatibilityIssue } from '@/font/glyphCompatibility'
+import { useFaultHabits } from '@/features/common/qualityCheck/outlineMarksStore'
 import { useQualityDismissals } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
 import { buildQualityReport } from '@/lib/qualityCheck/qualityLint'
 import {
@@ -101,6 +102,7 @@ export function useRightPanelModel() {
     (hasRuntimeGitHubChanges || hasPersistedGitHubChanges)
   )
   const dismissals = useQualityDismissals()
+  const faultHabits = useFaultHabits()
   const commitQualityReport = useMemo(
     () =>
       buildQualityReport({
@@ -110,9 +112,11 @@ export function useRightPanelModel() {
         dirtyGlyphIds: localDirtyGlyphIds,
         deletedGlyphIds: localDeletedGlyphIds,
         dismissals,
+        faultHabits,
       }),
     [
       dismissals,
+      faultHabits,
       fontData,
       localDeletedGlyphIds,
       localDirtyGlyphIds,
