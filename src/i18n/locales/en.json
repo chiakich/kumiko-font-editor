@@ -663,7 +663,9 @@
       "pickSource": "Take {{part}} from which character? Click to see it on the canvas first.",
       "thenNext": "Then comes {{part}}.",
       "thenDone": "This closes by itself when the part is in.",
-      "noSource": "No other character has a complete “{{part}}” as a part to take. Put in the smaller parts above instead, or draw it."
+      "noSource": "No other character has a complete “{{part}}” as a part to take, so it has to be drawn.",
+      "noWholeSource": "No other character has a complete “{{part}}” as a part to take. Put in {{smaller}} instead, or draw it.",
+      "quoted": "“{{part}}”"
     },
     "windows": {
       "close": "Close {{window}}",

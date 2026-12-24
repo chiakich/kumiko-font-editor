@@ -17,6 +17,7 @@ import {
   type PartDonor,
 } from '@/lib/components/partReplacement'
 import {
+  findInnerSlots,
   findPartSlots,
   getRadicalForms,
   type PartSlot,
@@ -24,7 +25,10 @@ import {
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
 import { isSameBox, keyOfBox } from '@/lib/components/missingParts'
 import { canonicalizeComponent } from '@/lib/glyph/glyphwikiVariants'
-import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
+import {
+  usePartDatasets,
+  type PartDatasets,
+} from '@/features/editor/leftPanel/hooks/usePartDatasets'
 import {
   donorLayerOf,
   frameOf,
@@ -41,6 +45,12 @@ const MAX_SOURCES = 8
 const MAX_TRIED_SOURCES = 24
 
 const EMPTY_PATHS: PathData[] = []
+const NONE: string[] = []
+
+interface PartMatcher {
+  forms: string[]
+  toForm: (value: string) => string | null
+}
 
 export interface PartBatchSource {
   character: string
@@ -105,6 +115,61 @@ const findSources = async (input: {
   ).slice(0, MAX_SOURCES)
 }
 
+const makeMatcher = (
+  { variantMap }: PartDatasets,
+  component: string
+): PartMatcher => {
+  const canon = (value: string) => canonicalizeComponent(variantMap, value)
+  const forms = getRadicalForms(canon(component))
+  return {
+    forms,
+    toForm: (value) => {
+      const form = canon(value)
+      return forms.includes(form) ? form : null
+    },
+  }
+}
+
+const listDonors = (
+  { compositionMap }: PartDatasets,
+  { toForm }: PartMatcher,
+  glyphId: string | null,
+  slot: PartSlot
+) =>
+  rankPartDonors(
+    // Read once per search: outlines change on every edit, characters do not.
+    Object.values(useStore.getState().fontData?.glyphs ?? {}).flatMap(
+      (glyph) => {
+        const donor = glyph.id === glyphId ? null : getGlyphCharacter(glyph)
+        const slots = donor ? findPartSlots(compositionMap, donor, toForm) : []
+        return slots.length > 0 ? [{ glyphId: glyph.id, slots }] : []
+      }
+    ),
+    slot
+  )
+
+// The parts of a part that can be taken where the whole one cannot.
+const findSmaller = async (
+  datasets: PartDatasets,
+  glyphId: string | null,
+  input: Omit<Parameters<typeof findSources>[0], 'form' | 'donors'>
+) => {
+  const smaller: string[] = []
+  for (const target of findInnerSlots(datasets.compositionMap, input.target)) {
+    const matcher = makeMatcher(datasets, target.form)
+    const form = matcher.toForm(target.form)
+    const donors =
+      form && listDonors(datasets, matcher, glyphId, target).get(form)
+    if (
+      donors &&
+      (await findSources({ ...input, form, donors, target })).length > 0
+    ) {
+      smaller.push(target.form)
+    }
+  }
+  return smaller
+}
+
 export function usePartForms(
   selectedGlyph: GlyphData | null,
   component: string | null,
@@ -150,21 +215,10 @@ export function usePartForms(
   const advanceWidth = layer?.metrics.width ?? 0
   const layerPaths = layer?.paths ?? EMPTY_PATHS
 
-  const matcher = useMemo(() => {
-    if (!datasets || !component) {
-      return null
-    }
-    const canon = (value: string) =>
-      canonicalizeComponent(datasets.variantMap, value)
-    const forms = getRadicalForms(canon(component))
-    return {
-      forms,
-      toForm: (value: string) => {
-        const form = canon(value)
-        return forms.includes(form) ? form : null
-      },
-    }
-  }, [component, datasets])
+  const matcher = useMemo(
+    () => (datasets && component ? makeMatcher(datasets, component) : null),
+    [component, datasets]
+  )
 
   const slots = useMemo(
     () =>
@@ -187,26 +241,14 @@ export function usePartForms(
     if (!datasets || !matcher || !slot || glyphCount === 0) {
       return new Map<string, PartDonor[]>()
     }
-    // Read once per search: outlines change on every edit, characters do not.
-    const glyphs = Object.values(useStore.getState().fontData?.glyphs ?? {})
-    return rankPartDonors(
-      glyphs.flatMap((glyph) => {
-        const donor = glyph.id === glyphId ? null : getGlyphCharacter(glyph)
-        const donorSlots = donor
-          ? findPartSlots(datasets.compositionMap, donor, matcher.toForm)
-          : []
-        return donorSlots.length > 0
-          ? [{ glyphId: glyph.id, slots: donorSlots }]
-          : []
-      }),
-      slot
-    )
+    return listDonors(datasets, matcher, glyphId, slot)
   }, [datasets, glyphCount, glyphId, matcher, slot])
 
   const form = choice.form ?? slot?.form ?? null
   const search = useMemo(() => {
-    const donors = form ? donorsByForm.get(form) : undefined
-    return form && donors && slot && layerId
+    // Without any donor there can still be some for its smaller parts.
+    const donors = (form && donorsByForm.get(form)) || []
+    return form && slot && layerId
       ? { form, donors, target: slot, layerId, advanceWidth }
       : null
   }, [advanceWidth, donorsByForm, form, layerId, slot])
@@ -214,24 +256,33 @@ export function usePartForms(
   const [found, setFound] = useState<{
     search: typeof search
     sources: PartSource[]
+    smaller: string[]
   } | null>(null)
   useEffect(() => {
     const fontData = useStore.getState().fontData
-    if (!projectId || !fontData || !search) {
+    if (!projectId || !fontData || !search || !datasets) {
       return
     }
     let cancelled = false
-    void findSources({ projectId, fontData, ...search })
-      .catch(() => [])
-      .then((sources) => {
+    const input = { projectId, fontData, ...search }
+    void findSources(input)
+      .then(async (sources) => ({
+        sources,
+        smaller:
+          sources.length === 0
+            ? await findSmaller(datasets, glyphId, input)
+            : NONE,
+      }))
+      .catch(() => ({ sources: [], smaller: NONE }))
+      .then((result) => {
         if (!cancelled) {
-          setFound({ search, sources })
+          setFound({ search, ...result })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [projectId, search])
+  }, [datasets, glyphId, projectId, search])
 
   const hasComponentRefs = Boolean(layer?.componentRefs.length)
   const swapped = useMemo(() => {
@@ -332,6 +383,7 @@ export function usePartForms(
     slotIndex,
     isSearching,
     sources,
+    smaller: found && found.search === search ? found.smaller : NONE,
     selectedSource,
     kept,
     removed,

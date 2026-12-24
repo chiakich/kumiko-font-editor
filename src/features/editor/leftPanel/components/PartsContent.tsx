@@ -152,8 +152,19 @@ export const PartsContent = memo(function PartsContent({
     variantMap ? canonicalizeComponent(variantMap, value) : value
   const isMissing = (value: string | null) =>
     value !== null && missing.some(({ form }) => canon(form) === canon(value))
-  const missingComponents = searchState.components.filter(isMissing)
-  const next = missingComponents.find((value) => value !== component) ?? null
+  // One of the names of a part stands for all, such as 月 for ⺼ and ⺝.
+  const missingComponents = searchState.components.filter((value, _, all) => {
+    const names = all.filter((other) => canon(other) === canon(value))
+    const name =
+      names.find((other) => other === component) ??
+      names.find((other) => missing.some(({ form }) => form === other)) ??
+      names[0]
+    return value === name && isMissing(value)
+  })
+  // A part of a missing one may leave the rest of that to be put in.
+  const next = isMissing(component)
+    ? (missingComponents.find((value) => value !== component) ?? null)
+    : null
 
   // What is still to be put in comes before what is there.
   const goToMissing = useStableCallback(() => {
@@ -163,6 +174,17 @@ export const PartsContent = memo(function PartsContent({
   })
   const missingKey = missingComponents.join('')
   useEffect(goToMissing, [goToMissing, missing, missingKey])
+
+  const [picked, setPicked] = useState<string | null>(null)
+  const goToSmaller = useStableCallback((forms: string[]) => {
+    if (component === picked) return
+    const smaller = forms
+      .map((form) =>
+        searchState.components.find((value) => canon(value) === canon(form))
+      )
+      .find((value) => value !== undefined)
+    if (smaller) setSelectedComponent(smaller)
+  })
 
   const [isListOpen, setIsListOpen] = useState(false)
   if (!isShown) return null
@@ -182,8 +204,11 @@ export const PartsContent = memo(function PartsContent({
             loading={loading}
             selectedComponent={component}
             partBoxesByComponent={partBoxesByComponent ?? undefined}
-            isMissing={isMissing}
-            onSelectComponent={setSelectedComponent}
+            isMissing={(value) => missingComponents.includes(value)}
+            onSelectComponent={(value) => {
+              setPicked(value)
+              setSelectedComponent(value)
+            }}
           />
           <PartFormSection
             key={component}
@@ -191,6 +216,7 @@ export const PartsContent = memo(function PartsContent({
             glyph={selectedGlyph}
             missing={missing}
             next={next}
+            onSmaller={goToSmaller}
           />
           <RowButton
             label={

@@ -5,7 +5,7 @@ import {
 } from '@/lib/glyph/glyphwikiComposition'
 import { getGlyphwikiVariantMap } from '@/lib/glyph/glyphwikiVariants'
 
-interface PartDatasets {
+export interface PartDatasets {
   compositionMap: Map<string, GlyphwikiPartPlacement[]>
   variantMap: Map<string, string>
 }

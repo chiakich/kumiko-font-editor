@@ -8,7 +8,7 @@ import {
   VStack,
 } from '@chakra-ui/react'
 import { Check } from 'iconoir-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, PathData } from '@/domain'
@@ -65,6 +65,8 @@ interface PartFormSectionProps {
   missing?: readonly PartSlot[]
   // The part that comes after this one.
   next?: string | null
+  // Told what else there is when nothing has the whole part.
+  onSmaller?: (forms: string[]) => void
 }
 
 export function PartFormSection({
@@ -72,6 +74,7 @@ export function PartFormSection({
   glyph: shownGlyph,
   missing = NONE,
   next = null,
+  onSmaller,
 }: PartFormSectionProps) {
   const { t } = useTranslation()
   const closesByItself = useWindowStore((state) => !state.parts.isByHand)
@@ -79,6 +82,10 @@ export function PartFormSection({
   const glyph =
     useStore((state) => state.fontData?.glyphs[shownGlyph.id]) ?? shownGlyph
   const part = usePartForms(glyph, component, missing)
+  const { isMissing, smaller } = part
+  useEffect(() => {
+    if (isMissing && smaller.length > 0) onSmaller?.(smaller)
+  }, [isMissing, onSmaller, smaller])
   const [batchSource, setBatchSource] = useState<PartBatchSource | null>(null)
   const glyphMap = useStore((state) => state.fontData?.glyphs)
 
@@ -100,61 +107,35 @@ export function PartFormSection({
 
   return (
     <VStack align="stretch" gap={2}>
-      {part.forms.length > 1 || part.slots.length > 1 ? (
-        <>
-          <Text fontSize="xs" color="mutedForeground">
-            {t('editor.partForms')}
-          </Text>
-          {part.slots.length > 1 ? (
-            <HStack gap={1} flexWrap="wrap">
-              {part.slots.map((_, index) => (
-                <Button
-                  key={index}
-                  size="xs"
-                  variant={index === part.slotIndex ? 'solid' : 'outline'}
-                  aria-pressed={index === part.slotIndex}
-                  onClick={() => part.selectSlot(index)}
-                >
-                  {t('editor.partOccurrence', { index: index + 1 })}
-                </Button>
-              ))}
-            </HStack>
-          ) : null}
-          {part.forms.length > 1 ? (
-            <HStack gap={2} flexWrap="wrap">
-              {part.forms.map(({ form, isAvailable, isSuggested }) => (
-                <Button
-                  key={form}
-                  size="sm"
-                  fontFamily={getCharacterFont(form, 'glyph')}
-                  variant={form === part.form ? 'solid' : 'outline'}
-                  aria-pressed={form === part.form}
-                  disabled={!isAvailable}
-                  title={
-                    isAvailable ? undefined : t('editor.partFormUnavailable')
-                  }
-                  onClick={() => part.selectForm(form)}
-                >
-                  {form}
-                  {isSuggested ? (
-                    <Text as="span" fontSize="2xs">
-                      {t('editor.partFormSuggested')}
-                    </Text>
-                  ) : null}
-                </Button>
-              ))}
-            </HStack>
-          ) : null}
-        </>
+      {part.slots.length > 1 ? (
+        <HStack gap={1} flexWrap="wrap">
+          {part.slots.map((_, index) => (
+            <Button
+              key={index}
+              size="xs"
+              variant={index === part.slotIndex ? 'solid' : 'outline'}
+              aria-pressed={index === part.slotIndex}
+              onClick={() => part.selectSlot(index)}
+            >
+              {t('editor.partOccurrence', { index: index + 1 })}
+            </Button>
+          ))}
+        </HStack>
       ) : null}
-
       {part.isSearching ? (
         <Spinner size="sm" color="primary" alignSelf="center" />
       ) : part.sources.length === 0 ? (
         <Text fontSize="xs" color="mutedForeground">
-          {part.isMissing
-            ? t('editor.parts.noSource', { part: part.form })
-            : t('editor.partSourcesEmpty')}
+          {!part.isMissing
+            ? t('editor.partSourcesEmpty')
+            : part.smaller.length === 0
+              ? t('editor.parts.noSource', { part: part.form })
+              : t('editor.parts.noWholeSource', {
+                  part: part.form,
+                  smaller: part.smaller
+                    .map((form) => t('editor.parts.quoted', { part: form }))
+                    .join(''),
+                })}
         </Text>
       ) : (
         <>
@@ -226,13 +207,43 @@ export function PartFormSection({
             <Text fontSize="xs" color="mutedForeground">
               {t('editor.parts.thenNext', { part: next })}
             </Text>
-          ) : closesByItself && missing.length > 0 ? (
+          ) : closesByItself && part.isMissing ? (
             <Text fontSize="xs" color="mutedForeground">
               {t('editor.parts.thenDone')}
             </Text>
           ) : null}
         </>
       )}
+      {part.forms.length > 1 ? (
+        <>
+          <Text fontSize="xs" color="mutedForeground">
+            {t('editor.partForms')}
+          </Text>
+          <HStack gap={2} flexWrap="wrap">
+            {part.forms.map(({ form, isAvailable, isSuggested }) => (
+              <Button
+                key={form}
+                size="sm"
+                fontFamily={getCharacterFont(form, 'glyph')}
+                variant={form === part.form ? 'solid' : 'outline'}
+                aria-pressed={form === part.form}
+                disabled={!isAvailable}
+                title={
+                  isAvailable ? undefined : t('editor.partFormUnavailable')
+                }
+                onClick={() => part.selectForm(form)}
+              >
+                {form}
+                {isSuggested ? (
+                  <Text as="span" fontSize="2xs">
+                    {t('editor.partFormSuggested')}
+                  </Text>
+                ) : null}
+              </Button>
+            ))}
+          </HStack>
+        </>
+      ) : null}
       {part.batchSource ? (
         <Button
           size="xs"
