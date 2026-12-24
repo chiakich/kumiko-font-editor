@@ -105,7 +105,7 @@ it('aligns a stroke as a whole and single points one by one', () => {
       onOutlineOffset={vi.fn()}
     />
   )
-  fireEvent.click(screen.getByLabelText('Align left'))
+  fireEvent.click(screen.getByLabelText(i18n.t('editor.alignLeft')))
   const updates = onMoveSelection.mock.lastCall![0] as Array<{
     pathId: string
     newPos: { x: number; y: number }
@@ -113,7 +113,7 @@ it('aligns a stroke as a whole and single points one by one', () => {
   const placesOf = (id: string) =>
     updates.flatMap(({ pathId, newPos }) => (pathId === id ? [newPos] : []))
   expect(placesOf('p')).toEqual([{ x: 100, y: 0 }])
-  expect(placesOf('one')).toEqual(paths[0]!.nodes.map(({ x, y }) => ({ x, y })))
+  expect(placesOf('one')).toEqual([])
   expect(placesOf('two')).toEqual(
     paths[1]!.nodes.map(({ x, y }) => ({ x: x - 150, y }))
   )

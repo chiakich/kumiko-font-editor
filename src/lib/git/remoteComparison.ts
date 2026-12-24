@@ -131,26 +131,33 @@ export const isGoneHere = (
   entry.localOid === null &&
   entry.remoteOid !== null
 
-// Glyphs that were deleted here, of which some file is taken from the remote.
+// The glyph that is back once this file is taken from the remote.
+export const nameGoneHere = (entry: EntitySyncEntry) =>
+  entry.renamedFrom ?? (isGoneHere(entry) ? entry.entity.name : undefined)
+
+// Glyphs that were deleted or renamed here, of which some file is taken from
+// the remote.
 export const listGlyphsTakenBack = (
   entries: readonly EntitySyncEntry[],
   resolutions: Record<string, SyncConflictResolution>
 ) => {
   const liveNames = new Set(
-    entries.flatMap(({ entity, localOid }) =>
-      entity.kind === 'glyph' && localOid !== null ? [entity.name] : []
+    entries.flatMap(({ entity, localOid, substitute }) =>
+      entity.kind === 'glyph' && localOid !== null && !substitute
+        ? [entity.name]
+        : []
     )
   )
   return new Set(
-    entries
-      .filter(isGoneHere)
-      .filter(
-        ({ status, path, entity }) =>
-          status === 'conflict' &&
-          resolutions[path] === 'takeRemote' &&
-          !liveNames.has(entity.name)
-      )
-      .map(({ entity }) => entity.name)
+    entries.flatMap((entry) => {
+      const name = nameGoneHere(entry)
+      return name !== undefined &&
+        entry.status === 'conflict' &&
+        resolutions[entry.path] === 'takeRemote' &&
+        !liveNames.has(name)
+        ? [name]
+        : []
+    })
   )
 }
 
@@ -258,6 +265,8 @@ export const compareWithRemote = async (input: {
   project = await loadKumikoProjectRecord(projectId)
   const baseTree =
     mergeBaseSha === head.sha ? headTree : await readTree(mergeBaseSha)
+  // Names what both sides started from, as far as that is known.
+  const formerTree = mergeBaseSha === null ? headTree : baseTree
   const remoteTree =
     remoteHeadSha === head.sha ? headTree : await readTree(remoteHeadSha)
   const headOids = headTree.oids
@@ -381,6 +390,14 @@ export const compareWithRemote = async (input: {
     ) {
       status = 'conflict'
     }
+    const remoteName = remoteTree.nameByPath.get(path)
+    const isRenamedHere =
+      entity.kind === 'glyph' &&
+      !substitute &&
+      localOid !== null &&
+      remoteName !== undefined &&
+      remoteName !== entity.name &&
+      remoteName === formerTree.nameByPath.get(path)
     entries.push({
       entity,
       path,
@@ -390,6 +407,7 @@ export const compareWithRemote = async (input: {
       remoteOid,
       ...(substitute ? { substitute } : {}),
       ...(keptDrawing ? { keptDrawing } : {}),
+      ...(isRenamedHere ? { renamedFrom: remoteName } : {}),
     })
   }
 
