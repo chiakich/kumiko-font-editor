@@ -26,6 +26,8 @@ export interface EntitySyncEntry {
   keptDrawing?: 'ours' | 'theirs'
   // Set where the file holds a substitute of the glyph, not the glyph itself.
   substitute?: string
+  // The name upstream still has for a glyph that was renamed here.
+  renamedFrom?: string
 }
 
 export interface EntitySyncInput {

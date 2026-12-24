@@ -31,6 +31,8 @@ export interface GlyphSyncEntry {
   keptDrawing?: 'ours' | 'theirs'
   // See EntitySyncEntry.substitute.
   substitute?: string
+  // See EntitySyncEntry.renamedFrom.
+  renamedFrom?: string
 }
 
 export interface ProjectSyncReport {
