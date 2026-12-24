@@ -1,7 +1,13 @@
 import type { PathData } from '@/domain'
 import { packPaths } from '@/font/packPaths'
 import { pointAt, type Point } from '@/lib/curves/bezier'
-import { readInk, type Ink, type Shape } from '@/lib/measure/ink'
+import {
+  readContour,
+  readInk,
+  type Ink,
+  type InkContour,
+  type Shape,
+} from '@/lib/measure/ink'
 import { measureFromSide } from '@/lib/measure/measureInk'
 import type { PositionedGlyph } from '@/sceneView'
 
@@ -25,21 +31,34 @@ const hasChanged = (now: Point[], before: Point[]) =>
     ({ x, y }, index) => x !== before[index]!.x || y !== before[index]!.y
   )
 
-// Moved as a whole, over other strokes perhaps, it is as thick as before.
-const isOnlyMoved = (
-  now: Array<{ points: Point[] }>,
-  before: Array<{ points: Point[] }>
+// Runs in every frame of a drag, so it only compares numbers. A contour moved as
+// a whole, over other strokes perhaps, is as thick as before.
+const compareContours = (
+  { coordinates, contourInfo }: PositionedGlyph['glyph']['path'],
+  original: PathData[]
 ) => {
-  const shifts = now.flatMap(({ points }, segment) =>
-    points.map(({ x, y }, index) => {
-      const old = before[segment]!.points[index]
-      return old ? { x: x - old.x, y: y - old.y } : { x: NaN, y: NaN }
-    })
-  )
-  return shifts.every(
-    ({ x, y }) =>
-      Math.abs(x - shifts[0]!.x) < CHANGE && Math.abs(y - shifts[0]!.y) < CHANGE
-  )
+  if (!coordinates || !contourInfo) return null
+  const moved: number[] = []
+  const reshaped: number[] = []
+  let at = 0
+  for (const [contour, { nodes }] of original.entries()) {
+    if (contourInfo[contour]?.endPoint !== at + nodes.length - 1) return null
+    let isMoved = false
+    let isReshaped = false
+    let first: Point | null = null
+    for (const node of nodes) {
+      const x = coordinates[at * 2]! - node.x
+      const y = coordinates[at * 2 + 1]! - node.y
+      first ??= { x, y }
+      isMoved ||= x !== 0 || y !== 0
+      isReshaped ||=
+        Math.abs(x - first.x) >= CHANGE || Math.abs(y - first.y) >= CHANGE
+      at += 1
+    }
+    if (isMoved) moved.push(contour)
+    if (isReshaped) reshaped.push(contour)
+  }
+  return contourInfo.length === original.length ? { moved, reshaped } : null
 }
 
 const measureSegment = (ink: Ink, points: Point[]) => {
@@ -49,68 +68,106 @@ const measureSegment = (ink: Ink, points: Point[]) => {
   return measureFromSide(ink, near, far)
 }
 
+// What stays the same while a drag goes on.
+const readStart = (paths: PathData[], components: Shape[]) => {
+  const shape = packPaths(paths)
+  const contours = paths.map((_, index) => readContour(shape, index, 0))
+  const others = readInk(components, 1)
+  const inkWith = (own: Array<InkContour | null>): Ink => [
+    ...own.filter((contour) => contour !== null),
+    ...others,
+  ]
+  const ink = inkWith(contours)
+  const segments = new Map<number, Array<{ points: Point[] }>>()
+  const sizes = new Map<Point[], number | undefined>()
+  return {
+    paths,
+    components,
+    contours,
+    inkWith,
+    segmentsOf: (contour: number) => {
+      const known = segments.get(contour) ?? listSegments(shape, contour)
+      segments.set(contour, known)
+      return known
+    },
+    sizeOf: (points: Point[]) => {
+      if (!sizes.has(points)) {
+        sizes.set(points, measureSegment(ink, points)?.size)
+      }
+      return sizes.get(points)
+    },
+  }
+}
+
+type Start = ReturnType<typeof readStart>
+
+const findChangedSide = (
+  path: Shape,
+  start: Start,
+  contours: number[],
+  ink: Ink
+): Side | null => {
+  const moved = contours.flatMap((contour) => {
+    const before = start.segmentsOf(contour)
+    const now = listSegments(path, contour)
+    if (before.length !== now.length) return []
+    return now.flatMap(({ points }, segment) => {
+      const old = before[segment]!.points
+      const [from, to] = [points[0]!, points.at(-1)!]
+      const length = Math.hypot(to.x - from.x, to.y - from.y)
+      return length > 0 && hasChanged(points, old)
+        ? { contour, segment, now: points, old, length }
+        : []
+    })
+  })
+  return (
+    moved
+      .sort((a, b) => b.length - a.length)
+      .slice(0, MAX_SIDES)
+      .find(({ now, old }) => {
+        const size = measureSegment(ink, now)?.size
+        const oldSize = size && start.sizeOf(old)
+        return size && oldSize && Math.abs(size - oldSize) >= CHANGE
+      }) ?? null
+  )
+}
+
 // The stroke whose thickness a drag changes, and the same one until it ends.
 export const createDragReader = () => {
-  let paths: PathData[] | null = null
-  let start: { shape: Shape; ink: Ink } | null = null
+  let start: Start | null = null
   let side: Side | null = null
-
-  const findChangedSide = (
-    { glyph, strokes }: PositionedGlyph,
-    ink: Ink
-  ): Side | null => {
-    const written = new Set(strokes?.map(({ contourIndex }) => contourIndex))
-    const moved: Array<Side & { now: Point[]; old: Point[]; length: number }> =
-      []
-    for (let contour = 0; contour < glyph.path.numContours; contour += 1) {
-      const before = listSegments(start!.shape, contour)
-      const now = listSegments(glyph.path, contour)
-      // A written stroke keeps its weight.
-      if (written.has(contour) || before.length !== now.length) continue
-      if (isOnlyMoved(now, before)) continue
-      now.forEach(({ points }, segment) => {
-        const old = before[segment]!.points
-        const [from, to] = [points[0]!, points.at(-1)!]
-        const length = Math.hypot(to.x - from.x, to.y - from.y)
-        if (length > 0 && hasChanged(points, old)) {
-          moved.push({ contour, segment, now: points, old, length })
-        }
-      })
-    }
-    return (
-      moved
-        .sort((a, b) => b.length - a.length)
-        .slice(0, MAX_SIDES)
-        .find(({ now, old }) => {
-          const size = measureSegment(ink, now)?.size
-          const oldSize = measureSegment(start!.ink, old)?.size
-          return size && oldSize && Math.abs(size - oldSize) >= CHANGE
-        }) ?? null
-    )
-  }
 
   return {
     end: () => {
-      paths = null
       side = null
     },
+    // Null while no stroke gets thicker or thinner, as in most drags.
     read: (
-      shown: PositionedGlyph,
+      { glyph: { path }, strokes }: PositionedGlyph,
       original: PathData[],
-      components: Shape[],
-      ink: Ink
+      readComponents: () => Shape[]
     ) => {
-      if (paths !== original) {
-        paths = original
-        const shape = packPaths(original)
-        start = { shape, ink: readInk([shape, ...components]) }
-        side = null
+      const changes = compareContours(path, original)
+      if (!changes) return null
+      if (start?.paths !== original) side = null
+      // A written stroke keeps its weight.
+      const written = new Set(strokes?.map(({ contourIndex }) => contourIndex))
+      const reshaped = changes.reshaped.filter((index) => !written.has(index))
+      if (!side && reshaped.length === 0) return null
+
+      const components = readComponents()
+      if (start?.paths !== original || start.components !== components) {
+        start = readStart(original, components)
       }
-      if (start!.shape.numContours !== shown.glyph.path.numContours) return null
-      side ??= findChangedSide(shown, ink)
-      const points =
-        side && listSegments(shown.glyph.path, side.contour)[side.segment]
-      return points ? measureSegment(ink, points.points) : null
+      const contours = [...start.contours]
+      for (const contour of changes.moved) {
+        contours[contour] = readContour(path, contour, 0)
+      }
+      const ink = start.inkWith(contours)
+      side ??= findChangedSide(path, start, reshaped, ink)
+      const points = side && listSegments(path, side.contour)[side.segment]
+      const stroke = points && measureSegment(ink, points.points)
+      return stroke ? { ink, stroke } : null
     },
   }
 }

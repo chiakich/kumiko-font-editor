@@ -47,6 +47,12 @@ it('puts the note where no window or bar covers it', () => {
   expect(note(false, () => true)).toMatchObject({ x: 216, y: 358 })
 })
 
+it('asks what covers a place only until one is free', () => {
+  const isCovered = vi.fn(() => false)
+  placeNote(place, 100, false, canvas, [], isCovered)
+  expect(isCovered).toHaveBeenCalledTimes(1)
+})
+
 it('leaves out a number that would cover another one', () => {
   const written: string[] = []
   const nothing = () => undefined

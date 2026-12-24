@@ -16,7 +16,7 @@ import {
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 
-const GLYPHS_PER_STEP = 4
+const STEP_MS = 8
 
 interface Measured {
   glyphs: FontData['glyphs']
@@ -30,18 +30,24 @@ let measured = new Map<string, Measured>()
 const measureMaster = async (
   project: string,
   fontData: FontData,
-  masterId: string | null
+  masterId: string | null,
+  isBusy: () => boolean
 ) => {
   const { axes, glyphs: known, sources, unitsPerEm = 1000 } = fontData
   const ids = listSample(fontData)
+  while (isBusy()) await yieldToPage()
   const glyphs = await loadShownGlyphs(project, known, ids)
   const place = {
     editLocation: sources?.[masterId ?? '']?.location ?? {},
     activeMasterId: masterId,
   }
   const sample: Side[][] = []
-  for (const [index, id] of ids.entries()) {
-    if (index % GLYPHS_PER_STEP === 0) await yieldToPage()
+  let stepEnd = 0
+  for (const id of ids) {
+    while (isBusy() || performance.now() >= stepEnd) {
+      await yieldToPage()
+      stepEnd = performance.now() + STEP_MS
+    }
     const outline =
       glyphs[id] &&
       readComparedOutline({ glyphs, axes, sources }, glyphs[id], place)
@@ -58,8 +64,11 @@ export const readFontThickness = (masterId: string | null) =>
     : null
 
 // Measures the characters of a master, again only when some have changed. True
-// when there are new numbers.
-export const updateFontThickness = async (masterId: string | null) => {
+// when there are new numbers. Waits while the page is busy.
+export const updateFontThickness = async (
+  masterId: string | null,
+  isBusy = () => false
+) => {
   const { fontData, projectId: project } = useStore.getState()
   if (!project || !fontData) return false
   if (project !== projectId) {
@@ -74,6 +83,6 @@ export const updateFontThickness = async (masterId: string | null) => {
     usual: before?.usual ?? null,
   }
   measured.set(key, entry)
-  entry.usual = await measureMaster(project, fontData, masterId)
+  entry.usual = await measureMaster(project, fontData, masterId, isBusy)
   return true
 }
