@@ -37,6 +37,8 @@ export interface PointerDragState {
   linkedHandle?: LinkedHandleDrag
   // The nodes beside a handle that is dragged alone.
   handleNodeIndices?: number[]
+  // The press was in the ink of selected contours.
+  isInside?: boolean
   didMove: boolean
   altKey: boolean
   transformHandle?: TransformHandleId

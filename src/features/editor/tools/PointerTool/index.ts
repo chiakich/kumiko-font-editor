@@ -70,6 +70,12 @@ import {
   selectWholeStrokes,
 } from '@/lib/strokes/shownStrokes'
 import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
+import {
+  isGrabbingInside,
+  withWholeShapes,
+} from '@/features/editor/wholeShapes/wholeSelection'
+
+const INSIDE_DRAG_PIXELS = 4
 
 export class PointerTool extends BaseTool {
   identifier = 'pointer-tool'
@@ -145,8 +151,22 @@ export class PointerTool extends BaseTool {
       this.sceneController.setHoverPathHit(undefined)
       this.setCursor(guide ? getGuideCursor(guide) : undefined)
     }
+    if (!guide && this.isInsideSelection(this.localPoint(event), hit)) {
+      this.setCursor('move')
+    }
 
     this.canvasController.requestUpdate()
+  }
+
+  private isInsideSelection(point: Point, hit: HitTestResult) {
+    return isGrabbingInside(
+      this.sceneModel,
+      this.sceneController.selection,
+      this.canvasController,
+      point,
+      hit,
+      this.sceneController.mouseClickMargin
+    )
   }
 
   private findGuide(point: Point, hit: HitTestResult) {
@@ -286,6 +306,10 @@ export class PointerTool extends BaseTool {
       activePointIndices: [],
       pathSnapshot: new Map(),
       snappedDelta: { x: 0, y: 0, guides: [] },
+      isInside:
+        !transformHandle &&
+        selectionMode !== 'toggle' &&
+        this.isInsideSelection(point, hit),
       didMove: false,
       altKey: initialEvent.altKey,
       transformHandle,
@@ -300,7 +324,11 @@ export class PointerTool extends BaseTool {
       pointToggleOnClick: undefined,
     }
 
-    if (!transformHandle && (hit.type === 'point' || hit.type === 'handle')) {
+    if (
+      !transformHandle &&
+      !this.dragState.isInside &&
+      (hit.type === 'point' || hit.type === 'handle')
+    ) {
       this.preparePointInteraction(hit)
     }
 
@@ -342,7 +370,16 @@ export class PointerTool extends BaseTool {
 
     if (
       this.dragState.mode === 'pending' &&
-      BaseTool.shouldInitiateDrag(this.dragState.anchorPoint, currentPoint)
+      BaseTool.shouldInitiateDrag(
+        this.dragState.anchorPoint,
+        currentPoint,
+        this.dragState.isInside
+          ? Math.max(
+              3,
+              INSIDE_DRAG_PIXELS / this.canvasController.magnification
+            )
+          : undefined
+      )
     ) {
       this.dragState.mode = this.resolveDragMode(this.dragState.pendingHit)
       this.dragState.didMove = true
@@ -675,6 +712,10 @@ export class PointerTool extends BaseTool {
       return 'transform-scale'
     }
 
+    if (this.dragState.isInside) {
+      return 'point-drag'
+    }
+
     if (hit.type === 'point' || hit.type === 'handle') {
       return 'point-drag'
     }
@@ -702,7 +743,9 @@ export class PointerTool extends BaseTool {
 
   private beginResolvedMode(event: ToolEvent) {
     void event
-    const hit = this.dragState.pendingHit
+    const hit: HitTestResult = this.dragState.isInside
+      ? { type: 'empty', selection: new Set() }
+      : this.dragState.pendingHit
     const path = this.sceneModel.glyph?.glyph.path
 
     if (this.dragState.mode === 'rect-select') {
@@ -746,9 +789,13 @@ export class PointerTool extends BaseTool {
         !this.dragState.initialSelection.has(pointSelectionKey(hit.pointIndex))
       const activePointIndices = isNewHandle
         ? [hit.pointIndex]
-        : expandPointIndicesForMove(
-            path,
-            buildPointSelectionFromSelection(baseSelection)
+        : withWholeShapes(
+            expandPointIndicesForMove(
+              path,
+              buildPointSelectionFromSelection(baseSelection)
+            ),
+            this.sceneModel,
+            this.sceneController.selection
           )
       this.dragState.activePointIndices = activePointIndices
       const linkedHandle = getLinkedHandleDrag(path, hit)

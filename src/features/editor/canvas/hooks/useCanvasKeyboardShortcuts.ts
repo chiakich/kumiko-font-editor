@@ -5,6 +5,8 @@ import {
   shouldIgnoreGlobalShortcut,
 } from '@/features/common/keyboardShortcutTargets'
 import { getNextPenTool } from '@/features/editor/strokes/penMode'
+import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
+import { getLockedPathIds } from '@/features/editor/locks/contourLocks'
 import { handleStrokeKey } from '@/features/editor/strokes/strokeKeys'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
@@ -50,9 +52,20 @@ interface UseCanvasKeyboardShortcutsOptions {
 
 const getSelectedNodeMoveKeys = (
   activeLayer: GlyphLayerData,
-  selectedNodeIds: string[]
+  selectedNodeIds: string[],
+  lockedPathIds: ReadonlySet<string>
 ) => {
-  const moveKeys = new Set(selectedNodeIds)
+  const { blocks } = readBlockSelection(
+    activeLayer.paths,
+    selectedNodeIds,
+    lockedPathIds
+  )
+  const moveKeys = new Set([
+    ...selectedNodeIds,
+    ...blocks.flatMap(({ paths }) =>
+      paths.flatMap(({ id, nodes }) => nodes.map((node) => `${id}:${node.id}`))
+    ),
+  ])
 
   for (const selectedNodeId of selectedNodeIds) {
     const [pathId, nodeId] = selectedNodeId.split(':')
@@ -233,7 +246,8 @@ export function useCanvasKeyboardShortcuts({
 
       const nodeIdsToMove = getSelectedNodeMoveKeys(
         activeLayer,
-        selectedNodeIds
+        selectedNodeIds,
+        getLockedPathIds(activeGlyph)
       )
       const updates = nodeIdsToMove.flatMap((selectedNodeId) => {
         const [pathId, nodeId] = selectedNodeId.split(':')
