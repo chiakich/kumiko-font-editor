@@ -67,6 +67,51 @@ const overlaps = (a: Box, b: Box) =>
   a.y < b.y + b.height &&
   b.y < a.y + a.height
 
+// Beside the place that is measured, where it covers no number of the line.
+export const placeNote = (
+  place: { x: number; y: number },
+  width: number,
+  isAbove: boolean,
+  canvas: { width: number; height: number },
+  taken: Box[]
+): Box | null => {
+  const isShown =
+    place.x >= 0 &&
+    place.x <= canvas.width &&
+    place.y >= 0 &&
+    place.y <= canvas.height
+  if (!isShown) return null
+
+  const right = place.x + NOTE_GAP
+  const left = place.x - NOTE_GAP - width
+  const above = place.y - NOTE_HEIGHT - NOTE_GAP
+  const below = place.y + NOTE_GAP
+  const middle = place.x - width / 2
+  const overHand = place.y - NOTE_HEIGHT - TOUCH_GAP
+  const corners = isAbove
+    ? [middle, right, left].map((x) => [x, overHand] as const)
+    : ([
+        [right, above],
+        [left, above],
+        [right, below],
+        [left, below],
+      ] as const)
+  const boxes = corners.map(([x, y]) => ({
+    x: clamp(x, MARGIN, canvas.width - width - MARGIN),
+    y: clamp(y, MARGIN, canvas.height - NOTE_HEIGHT - MARGIN),
+    width,
+    height: NOTE_HEIGHT,
+  }))
+  const isUnderPointer = (box: Box) =>
+    !isAbove && overlaps(box, { ...place, width: 0, height: 0 })
+  const free = boxes.filter((box) => !isUnderPointer(box))
+  return (
+    free.find((box) => !taken.some((other) => overlaps(other, box))) ??
+    free[0] ??
+    boxes[0]!
+  )
+}
+
 registerVisualizationLayerDefinition({
   identifier: 'main.measurement',
   name: 'Measurement',
@@ -144,22 +189,19 @@ registerVisualizationLayerDefinition({
     const noteFont = `600 13px ${FONT}`
     const width = measureText(context, note.text, noteFont) + 16
     const place = placeOf(note)
-    const x = note.isAbove ? place.x - width / 2 : place.x + NOTE_GAP
-    const y = place.y - NOTE_HEIGHT - (note.isAbove ? TOUCH_GAP : NOTE_GAP)
-    const isTooWide =
-      !note.isAbove && x + width > canvasController.canvasWidth - MARGIN
-    const left = isTooWide ? place.x - NOTE_GAP - width : x
+    const { canvasWidth, canvasHeight } = canvasController
+    const box = placeNote(
+      place,
+      width,
+      note.isAbove,
+      { width: canvasWidth, height: canvasHeight },
+      taken
+    )
+    if (!box) return
     drawPill(
       canvasController,
       note,
-      {
-        x:
-          clamp(left, MARGIN, canvasController.canvasWidth - width - MARGIN) -
-          place.x,
-        y: Math.max(y, MARGIN) - place.y,
-        width,
-        height: NOTE_HEIGHT,
-      },
+      { ...box, x: box.x - place.x, y: box.y - place.y },
       note.text,
       noteFont,
       note.isOff ? { ...colors, fill: color('offColor') } : colors

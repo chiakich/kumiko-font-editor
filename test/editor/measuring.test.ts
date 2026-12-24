@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { loadGlyphs } = vi.hoisted(() => ({ loadGlyphs: vi.fn() }))
@@ -8,9 +9,12 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
 }))
 
 import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
+import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { buildPositionedGlyphs } from '@/features/editor/canvas/workspace/layout/positionedGlyphs'
 import { updateFontThickness } from '@/features/editor/measure/fontThickness'
 import { createMeasurementReader } from '@/features/editor/measure/readMeasurement'
+import { useStrokeState } from '@/features/editor/strokes/strokeState'
+import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
 import { SceneController } from '@/features/editor/tools/SceneController'
 import i18n from '@/i18n'
 import type { CanvasController } from '@/sceneView/CanvasController'
@@ -245,9 +249,37 @@ describe('pointing with the ruler', () => {
     await pointAt(300, 310)
     await updateFontThickness('Bold')
     await vi.waitFor(() => expect(read()?.note?.text).toBe('橫 120 · 常見 120'))
+    await updateFontThickness(null)
     useStore.setState({ activeMasterId: null, editLocation: { weight: 50 } })
     show()
     expect(await pointAt(300, 310)).toBe('橫 90')
+  })
+
+  it('says nothing of a layer that is only at one place of an axis', async () => {
+    const between = {
+      ...layer('Light', strokes(64, 80)),
+      braceLocation: { weight: 50 },
+    }
+    await open([between])
+    await updateFontThickness(null)
+    expect(await pointAt(300, 310)).toBe('橫 64')
+  })
+
+  it('measures again what was changed but not saved yet', async () => {
+    await open([layer('Light', strokes(64, 80))])
+    await updateFontThickness(null)
+    expect(await pointAt(300, 310)).toBe('橫 64 · 常見 60')
+    for (const char of OTHERS) {
+      const { paths } = store().fontData!.glyphs[char]!.layers!.Light!
+      const updates = paths[0]!.nodes.slice(2).map(({ id, x }) => ({
+        pathId: 'level',
+        nodeId: id,
+        newPos: { x, y: 370 },
+      }))
+      store().updateNodePositions(char, updates)
+    }
+    await updateFontThickness(null)
+    expect(await pointAt(300, 310)).toBe('橫 64 · 常見 70')
   })
 
   it('changes neither the font nor what can be undone', async () => {
@@ -277,6 +309,22 @@ describe('the line that is drawn', () => {
     await send('pointerup', 300, 330)
     await send('pointerleave', 300, 330)
     expect(read()).toBeNull()
+  })
+})
+
+describe('a pen', () => {
+  it('draws the line, and a tap tells what is under it', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    await send('pointerdown', 50, 330, 'pen')
+    await send('pointermove', 300, 330, 'pen')
+    await send('pointerup', 300, 330, 'pen')
+    await send('pointerleave', 300, 330, 'pen')
+    expect(labels()).toEqual(['100', '600', '100', '80', '120'])
+    // Without having hovered there.
+    await send('pointerdown', 300, 330, 'pen')
+    await send('pointerup', 300, 330, 'pen')
+    expect(read()?.note?.text).toMatch(/^橫 60/)
+    expect(labels()).toEqual([undefined])
   })
 })
 
@@ -333,8 +381,33 @@ describe('dragging with the pointer', () => {
     expect(read()).toBeNull()
   })
 
+  it('leaves a written stroke alone, which shows its own weight', async () => {
+    await open([layer('Light', strokes(60, 80))])
+    model.glyph!.strokes = [
+      { contourIndex: 0 },
+    ] as unknown as typeof model.glyph.strokes
+    expect(await drag([2, 3], [700, 360], [700, 372])).toBeUndefined()
+  })
+
   it('stays quiet when a stroke is only moved', async () => {
     await open([layer('Light', strokes(60, 80))])
     expect(await drag([0, 1, 2, 3], [700, 360], [720, 372])).toBeUndefined()
+  })
+})
+
+describe('drawing with the stroke tool', () => {
+  it('goes on after the ruler, but not after another tool', () => {
+    const drawing = { glyphId: '林', layerId: 'Light', pathId: null }
+    useStrokeState.setState({ drawing: { ...drawing, start: { x: 0, y: 0 } } })
+    const ref = { current: null }
+    const { rerender, unmount } = renderHook(
+      ({ toolId }: { toolId: ToolId }) => useStrokeWorkspace('林', toolId, ref),
+      { initialProps: { toolId: 'stroke' } }
+    )
+    for (const toolId of ['ruler', 'stroke'] as const) rerender({ toolId })
+    expect(useStrokeState.getState().drawing).not.toBeNull()
+    rerender({ toolId: 'pen' })
+    expect(useStrokeState.getState().drawing).toBeNull()
+    unmount()
   })
 })

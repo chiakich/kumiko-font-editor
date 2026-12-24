@@ -34,7 +34,7 @@ export class MeasureTool extends BaseTool {
     initialEvent: ToolEvent
   ): Promise<void> {
     initialEvent.preventDefault()
-    if (initialEvent.pointerType !== 'mouse') {
+    if (initialEvent.pointerType === 'touch') {
       this.touch(initialEvent)
       for await (const event of asyncEventIterator(eventStream)) {
         this.touch(event)
@@ -43,6 +43,8 @@ export class MeasureTool extends BaseTool {
     }
 
     this.set({ line: null })
+    // Not every pen is noticed before it touches the screen.
+    if (initialEvent.pointerType === 'pen') this.touch(initialEvent)
     const start = this.localPoint(initialEvent)
     for await (const event of asyncEventIterator(eventStream)) {
       const moved = Math.hypot(
@@ -57,6 +59,7 @@ export class MeasureTool extends BaseTool {
       const length = Math.hypot(end.x - start.x, end.y - start.y)
       if (length === 0) continue
       this.set({
+        touched: null,
         line: {
           ...start,
           way: {

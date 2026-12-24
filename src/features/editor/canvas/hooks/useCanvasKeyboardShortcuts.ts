@@ -186,7 +186,11 @@ export function useCanvasKeyboardShortcuts({
   temporaryToolRef,
   updateNodePositions,
 }: UseCanvasKeyboardShortcutsOptions) {
-  const heldKeyRef = useRef<{ key: string; time: number } | null>(null)
+  const heldKeyRef = useRef<{
+    key: string
+    code: string
+    time: number
+  } | null>(null)
 
   useEffect(() => {
     // A press on the canvas does not move the focus by itself.
@@ -278,6 +282,7 @@ export function useCanvasKeyboardShortcuts({
       temporaryToolRef.current = activeToolId
       heldKeyRef.current = {
         key: event.key.toLowerCase(),
+        code: event.code,
         time: event.timeStamp,
       }
       onSwitchTool(toolId)
@@ -447,15 +452,17 @@ export function useCanvasKeyboardShortcuts({
 
     const handleKeyUp = (event: KeyboardEvent) => {
       const held = heldKeyRef.current
-      const key = event.key.toLowerCase()
+      if (!held || !temporaryToolRef.current) return
+      // With Alt or another input method the same key gives another character.
+      const isKey = held.code
+        ? event.code === held.code
+        : event.key.toLowerCase() === held.key
       // On a Mac no other key gets its key up while Cmd is down.
-      const isReleased =
-        key === held?.key || (key === 'meta' && held?.key === 'm')
-      if (!held || !isReleased || !temporaryToolRef.current) return
+      if (!isKey && !(event.key === 'Meta' && held.key === 'm')) return
 
       event.preventDefault()
       event.stopPropagation()
-      if (key === 'm' && event.timeStamp - held.time < HOLD_MS) {
+      if (isKey && held.key === 'm' && event.timeStamp - held.time < HOLD_MS) {
         onSelectTool('ruler')
       } else {
         leaveTemporaryTool()
