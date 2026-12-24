@@ -58,6 +58,8 @@ export function WindowFrame({
       hidden={!isShown}
       display={isShown ? 'flex' : 'none'}
       direction="column"
+      // What scrolls or sticks inside would cover the round corners.
+      overflow="hidden"
       position="absolute"
       zIndex={10}
       {...(isWide
