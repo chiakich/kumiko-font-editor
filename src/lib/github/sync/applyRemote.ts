@@ -71,6 +71,7 @@ import {
   type PulledFile,
 } from '@/lib/github/sync/pulledMasters'
 import { changeDraftsForProject, sameGitTarget } from '@/lib/git/collaboration'
+import { settleResolutions } from '@/lib/git/conflictGroups'
 import type { GlyphLayerData, KerningPair } from '@/domain'
 import {
   glyphDataToKumikoGlyphRecord,
@@ -342,7 +343,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   // Runs once everything has parsed, right before canonical records change.
   beforeWrite?: () => Promise<unknown>
 }): Promise<ApplyRemoteResult> => {
-  const resolutions = input.resolutions ?? {}
+  const resolutions = settleResolutions(input.report.entries, input.resolutions)
   const storedProject = await loadKumikoProjectRecord(input.projectId)
   if (!storedProject) {
     throw new Error('找不到專案資料，無法套用遠端更新')
@@ -600,7 +601,12 @@ export const applyKumikoRemoteSnapshot = async (input: {
 
   const takeRemoteEntry = async (
     source: KumikoProjectUfoSource,
-    { fileName, glyphName, renamedFrom }: ProjectSyncReport['entries'][number]
+    {
+      fileName,
+      glyphName,
+      renamedFrom,
+      status,
+    }: ProjectSyncReport['entries'][number]
   ) => {
     const { defaultLayer } = getUfoSource(project, source.ufoId, source)
     const remoteUfo =
@@ -612,14 +618,24 @@ export const applyKumikoRemoteSnapshot = async (input: {
     }
     const parsedGlyph = parseGlifText(text, fileName)
     // The file now holds another glyph, so the one it held lost it.
-    for (const name of namesByUfoId.get(source.ufoId)?.get(fileName) ?? []) {
-      const contents = nextContentsByUfoId.get(source.ufoId)
-      if (name === parsedGlyph.glyphName || contents?.[name] !== fileName) {
+    const contents = nextContentsByUfoId.get(source.ufoId)
+    const formerNames = new Set(
+      namesByUfoId.get(source.ufoId)?.get(fileName) ?? []
+    )
+    // The listing does not know a name given here since the last send.
+    if (status === 'conflict' && glyphName && !contents?.[glyphName]) {
+      formerNames.add(glyphName)
+    }
+    for (const name of formerNames) {
+      if (
+        name === parsedGlyph.glyphName ||
+        (contents?.[name] ?? fileName) !== fileName
+      ) {
         continue
       }
       // Upstream never had a glyph that got its name here, so it only moves.
       if (renamedFrom && name === glyphName) {
-        delete contents[name]
+        delete contents?.[name]
       } else if (countRemoteDeleted(name, source)) {
         deletedIds.add(name)
       }
@@ -691,7 +707,6 @@ export const applyKumikoRemoteSnapshot = async (input: {
       },
     })
     arrivedIds.add(parsedGlyph.glyphName)
-    const contents = nextContentsByUfoId.get(source.ufoId)
     if (contents) {
       contents[parsedGlyph.glyphName] = fileName
     }
@@ -1078,6 +1093,18 @@ export const applyKumikoRemoteSnapshot = async (input: {
   ]) {
     for (const glyphId of deletedIds) {
       delete contents[glyphId]
+    }
+  }
+  // HEAD still has these then, and only the listing tells that they are gone.
+  if (remainingConflicts > 0 && deletedIds.size > 0) {
+    for (const { ufoId, contents: former } of ufoSources) {
+      const contents = nextContentsByUfoId.get(ufoId)
+      if (!contents) continue
+      const usedFiles = new Set(Object.values(contents))
+      for (const glyphId of deletedIds) {
+        const fileName = former[glyphId]
+        if (fileName && !usedFiles.has(fileName)) contents[glyphId] = fileName
+      }
     }
   }
   nextGlyphOrder = nextGlyphOrder.filter((glyphId) => !deletedIds.has(glyphId))

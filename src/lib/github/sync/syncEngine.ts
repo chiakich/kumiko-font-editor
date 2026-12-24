@@ -55,6 +55,7 @@ const asProjectSyncReport = (
     ),
     isUpToDate: report.isUpToDate,
     unsentGlyphIds: report.unsentGlyphIds,
+    conflictGroups: report.conflictGroups,
   }
 }
 

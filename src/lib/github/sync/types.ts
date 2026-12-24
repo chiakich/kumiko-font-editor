@@ -33,6 +33,31 @@ export interface GlyphSyncEntry {
   substitute?: string
   // See EntitySyncEntry.renamedFrom.
   renamedFrom?: string
+  // See EntitySyncEntry.upstreamName.
+  upstreamName?: string
+  formerName?: string
+}
+
+export type SyncConflictSide = 'changed' | 'renamed' | 'deleted'
+
+export interface SyncConflict {
+  key: string
+  // Everything the one choice applies to.
+  paths: string[]
+  // Glyphs that swapped files are decided together. Empty for a font file.
+  glyphNames: string[]
+  here: SyncConflictSide
+  upstream: SyncConflictSide
+  formerName?: string
+  upstreamName?: string
+  // Left empty where there is one master, or no telling who changed what.
+  masters: {
+    name: string
+    isChangedHere: boolean
+    isChangedUpstream: boolean
+  }[]
+  // Some files of the glyph changed on one side only, and are kept either way.
+  isPartial: boolean
 }
 
 export interface ProjectSyncReport {
@@ -41,6 +66,8 @@ export interface ProjectSyncReport {
   remoteTreeTruncated: boolean
   entries: GlyphSyncEntry[]
   conflicts: GlyphSyncEntry[]
+  // The same conflicts, one per decision of the user.
+  conflictGroups?: SyncConflict[]
   remoteChanges: GlyphSyncEntry[]
   localChanges: GlyphSyncEntry[]
   isUpToDate: boolean

@@ -1,5 +1,6 @@
 import type { ProjectSyncReport } from '@/lib/github/sync'
 import type { FontData, GlyphData } from '@/domain'
+import { unicodeHexToCharacter } from '@/lib/project/unicode'
 
 export type ChangeReceiptStatus = 'modified' | 'added' | 'deleted' | 'conflict'
 
@@ -71,6 +72,19 @@ export interface ChangeReceipt {
 const charForGlyph = (glyph: GlyphData | undefined) => {
   const codePoint = Number.parseInt(glyph?.unicodes?.[0] ?? '', 16)
   return Number.isFinite(codePoint) ? String.fromCodePoint(codePoint) : null
+}
+
+// Upstream glyphs and deleted ones are not in the font, but CJK names say which
+// character they are.
+export const glyphCharacter = (
+  glyphName: string,
+  glyphs: FontData['glyphs'] | undefined
+) => {
+  const match = /^(?:uni([0-9a-f]{4})|u([0-9a-f]{5,6}))$/i.exec(glyphName)
+  return (
+    charForGlyph(glyphs?.[glyphName]) ??
+    unicodeHexToCharacter(match?.[1] ?? match?.[2])
+  )
 }
 
 type ReportEntry = ProjectSyncReport['entries'][number]

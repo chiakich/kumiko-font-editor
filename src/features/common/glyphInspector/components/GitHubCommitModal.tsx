@@ -353,13 +353,16 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
 
             <Dialog.Body
               display="flex"
+              flexDirection={{ base: 'column', md: 'row' }}
+              overflowY={{ base: 'auto', md: 'visible' }}
               gap={0}
               p={0}
               flexGrow={1}
               minHeight={0}
             >
               <Stack
-                width="372px"
+                order={{ base: 1, md: 0 }}
+                width={{ base: 'full', md: '372px' }}
                 flexShrink={0}
                 gap={2.5}
                 px={3.5}
@@ -395,7 +398,14 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
                 />
               </Stack>
 
-              <Box flexGrow={1} minHeight={0} overflowY="auto" px={4.5} py={4}>
+              <Box
+                flexGrow={{ base: 0, md: 1 }}
+                flexShrink={{ base: 0, md: 1 }}
+                minHeight={0}
+                overflowY={{ base: 'visible', md: 'auto' }}
+                px={4.5}
+                py={4}
+              >
                 {isLoadingGitHubForkStatus && !githubForkStatus ? (
                   <HStack gap={2} color="mutedForeground">
                     <Spinner size="xs" />
@@ -545,12 +555,17 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
               display="flex"
               alignItems="center"
               justifyContent="space-between"
+              flexWrap={{ base: 'wrap', md: 'nowrap' }}
               gap={3}
             >
               <Text fontFamily="mono" fontSize="11px" color="mutedForeground">
                 {firstRunStage ? '' : footerMeta}
               </Text>
-              <HStack gap={2}>
+              <HStack
+                gap={2}
+                wrap={{ base: 'wrap', md: 'nowrap' }}
+                justify="flex-end"
+              >
                 <Button
                   variant="ghost"
                   onClick={onClose}

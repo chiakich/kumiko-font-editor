@@ -35,6 +35,7 @@ import {
   completeFromHead,
   readText,
 } from '@/lib/git/localChanges'
+import { describeConflicts, settleResolutions } from '@/lib/git/conflictGroups'
 import { isSameGlyphFile, pickDrawing } from '@/lib/git/glyphFileMerge'
 import {
   commentDirsOf,
@@ -73,6 +74,7 @@ import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
 import type { ParsedUfoFolder } from '@/lib/fontFormats/ufoFormat'
 import type {
   ProjectSyncReport,
+  SyncConflict,
   SyncConflictResolution,
 } from '@/lib/github/sync/types'
 import {
@@ -108,6 +110,7 @@ export interface GitSyncReport extends EntitySyncReport {
   localHeadSha: string | null
   comparedWith: { repo: string; branch: string }
   unsentGlyphIds: string[]
+  conflictGroups: SyncConflict[]
 }
 
 const DEFAULT_COMMIT_AUTHOR: GitCommitAuthor = {
@@ -147,6 +150,11 @@ export const buildGitSyncReport = async (input: {
     localHeadSha: comparison.head.sha,
     comparedWith,
     unsentGlyphIds: [...comparison.local.glyphRevisions.keys()],
+    conflictGroups: describeConflicts({
+      project: comparison.project,
+      entries: comparison.entries,
+      hasCommonBase: comparison.mergeBaseSha !== null,
+    }),
   }
 }
 
@@ -540,13 +548,16 @@ export const applyGitRemoteChanges = async (input: {
   store?: FileStore
 }) => {
   const { projectId, remoteHeadSha } = input
-  const resolutions = { ...input.resolutions }
   const worktree = await openGitWorktree({ projectId, store: input.store })
   const comparison = await compareWithRemote({
     worktree,
     projectId,
     remoteHeadSha,
   })
+  const resolutions = settleResolutions(
+    toSyncReportEntries(comparison),
+    input.resolutions
+  )
   // With all its files, not only those that upstream changed.
   const glyphsBack = listGlyphsTakenBack(comparison.entries, resolutions)
   const displacedNames = new Set<string>()
@@ -733,12 +744,13 @@ export const applyGitRemoteChanges = async (input: {
   // Kept in place while upstream moved another glyph there, so once HEAD is the
   // remote commit this glyph differs from it without having been edited.
   if (comparison.mergeBaseSha === comparison.head.sha) {
-    const keptNames = entries.flatMap((entry) =>
-      entry.followsPath &&
-      entry.glyphName &&
-      resolutions[entry.followsPath] === 'keepLocal'
-        ? [entry.glyphName]
-        : []
+    const keptNames = entries.flatMap(
+      ({ glyphName, path, followsPath, upstreamName }) =>
+        glyphName &&
+        (followsPath || upstreamName) &&
+        resolutions[followsPath ?? path] === 'keepLocal'
+          ? [glyphName]
+          : []
     )
     await updateKumikoGlyphSyncDirtyState(
       [...new Set(keptNames)].map((glyphId) =>
@@ -780,6 +792,8 @@ export const applyGitRemoteChanges = async (input: {
         ),
       ])
     ).catch(() => undefined)
+  } else {
+    await flagTakenConflicts(projectId, entries, resolutions)
   }
   return result
 }
@@ -906,6 +920,36 @@ const flagLocalDifferences = async (
   }
 }
 
+// HEAD stays behind while a conflict is open. Unflagged, what was taken would
+// count as what HEAD has, and be asked about again.
+const flagTakenConflicts = async (
+  projectId: string,
+  entries: ProjectSyncReport['entries'],
+  resolutions: Record<string, SyncConflictResolution>
+) => {
+  const taken = entries.filter(
+    ({ path, status }) =>
+      status === 'conflict' && resolutions[path] === 'takeRemote'
+  )
+  const glyphIds = new Set(
+    taken.flatMap(({ glyphName, renamedFrom, upstreamName }) =>
+      [glyphName, renamedFrom, upstreamName].filter((name) => !!name)
+    )
+  )
+  await updateKumikoGlyphSyncDirtyState(
+    [...glyphIds].map((glyphId) => makeKumikoGlyphKey(projectId, glyphId!)),
+    1
+  )
+  const isProjectChanged = taken.some(
+    ({ glyphName, remoteSha, renamedFrom, upstreamName }) =>
+      !glyphName || remoteSha === null || renamedFrom || upstreamName
+  )
+  const project = isProjectChanged && (await loadKumikoProjectRecord(projectId))
+  if (project) {
+    await saveKumikoProjectRecord({ ...project, syncDirty: 1 })
+  }
+}
+
 const isPulledStatus = (
   status: ProjectSyncReport['entries'][number]['status']
 ) =>
@@ -928,6 +972,8 @@ const toSyncReportEntries = (
     ...(entry.keptDrawing ? { keptDrawing: entry.keptDrawing } : {}),
     ...(entry.substitute ? { substitute: entry.substitute } : {}),
     ...(entry.renamedFrom ? { renamedFrom: entry.renamedFrom } : {}),
+    ...(entry.upstreamName ? { upstreamName: entry.upstreamName } : {}),
+    ...(entry.formerName ? { formerName: entry.formerName } : {}),
   }))
 
 // Brings an already submitted draft up to date with its merge target. GitHub's

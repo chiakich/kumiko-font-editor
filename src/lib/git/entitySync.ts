@@ -28,6 +28,10 @@ export interface EntitySyncEntry {
   substitute?: string
   // The name upstream still has for a glyph that was renamed here.
   renamedFrom?: string
+  // The glyph upstream has in this file by now, if that is another one.
+  upstreamName?: string
+  // The name it had before both sides renamed it.
+  formerName?: string
 }
 
 export interface EntitySyncInput {

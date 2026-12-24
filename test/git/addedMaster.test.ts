@@ -298,6 +298,7 @@ it.each([true, false])(
       {
         'Light.ufo/glyphs/C.glif': 'takeRemote',
         'Bold.ufo/glyphs/C.glif': 'takeRemote',
+        'Black.ufo/glyphs/C.glif': 'takeRemote',
       }
     )
     expect((await project.glyphs()).has('C')).toBe(false)

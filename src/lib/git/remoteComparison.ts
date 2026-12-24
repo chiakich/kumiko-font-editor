@@ -15,7 +15,11 @@ import {
 } from '@/lib/git/derivedPlistMerge'
 import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
-import { mergeGlyphFiles, pickDrawing } from '@/lib/git/glyphFileMerge'
+import {
+  isSameGlyphFile,
+  mergeGlyphFiles,
+  pickDrawing,
+} from '@/lib/git/glyphFileMerge'
 import {
   collectLocalChanges,
   readPlistDict,
@@ -381,6 +385,23 @@ export const compareWithRemote = async (input: {
     ) {
       status = 'unchanged'
     }
+    // Editing one master writes the others anew, which is no change of ours.
+    if (
+      status === 'conflict' &&
+      path.endsWith('.glif') &&
+      baseOid &&
+      localOid &&
+      remoteOid
+    ) {
+      const [base, ours, theirs] = await Promise.all(
+        [baseOid, localOid, remoteOid].map((oid) =>
+          readText(worktree, oid, blobCache)
+        )
+      )
+      if (isSameGlyphFile(ours!, base!) || isSameGlyphFile(ours!, theirs!)) {
+        status = 'remoteModified'
+      }
+    }
     // Without a common commit a deletion cannot be dated, so it is asked about.
     if (
       status === 'remoteAdded' &&
@@ -424,25 +445,6 @@ export const compareWithRemote = async (input: {
       )
       .map((entry) => (entry.entity.kind === 'glyph' ? entry.entity.name : ''))
   )
-  for (const entry of entries) {
-    const remoteName = remoteTree.nameByPath.get(entry.path)
-    const isLost =
-      entry.status === 'remoteDeleted' ||
-      (entry.status === 'remoteModified' &&
-        remoteName !== undefined &&
-        !entry.substitute &&
-        entry.entity.kind === 'glyph' &&
-        remoteName !== entry.entity.name)
-    if (
-      isLost &&
-      entry.entity.kind === 'glyph' &&
-      editedGlyphs.has(entry.entity.name)
-    ) {
-      entry.status = 'conflict'
-      delete entry.keptDrawing
-    }
-  }
-
   // Where each glyph was before upstream moved it to the path in question.
   const entryByPath = new Map(entries.map((entry) => [entry.path, entry]))
   const formerPathByGlyph = new Map<string, string>()
@@ -455,6 +457,88 @@ export const compareWithRemote = async (input: {
       formerPathByGlyph.set(`${dirOf(path)}${entity.name}`, path)
     }
   }
+  // The same new glyph from both sides, in files that are named differently.
+  let formerGlyphs: Set<string> | undefined
+  for (const { entity, path, status, remoteOid } of entries) {
+    const name = remoteTree.nameByPath.get(path)
+    if (
+      mergeBaseSha === null ||
+      name === undefined ||
+      entity.kind !== 'glyph' ||
+      (status !== 'conflict' && !status.startsWith('remote'))
+    ) {
+      continue
+    }
+    const key = `${dirOf(path)}${name}`
+    const own = entryByPath.get(formerPathByGlyph.get(key) ?? path)
+    if (
+      !own ||
+      own.path === path ||
+      own.localOid === null ||
+      own.localOid === remoteOid
+    ) {
+      continue
+    }
+    formerGlyphs ??= new Set(
+      [...baseTree.nameByPath].map(([item, glyph]) => `${dirOf(item)}${glyph}`)
+    )
+    if (formerGlyphs.has(key)) {
+      continue
+    }
+    own.status = 'conflict'
+    delete own.keptDrawing
+    if (entity.name !== name) {
+      editedGlyphs.add(entity.name)
+    }
+  }
+  const droppedNames = new Set<string>()
+  for (const entry of entries) {
+    if (entry.entity.kind !== 'glyph') {
+      continue
+    }
+    const { name } = entry.entity
+    const remoteName = remoteTree.nameByPath.get(entry.path)
+    const isOtherGlyph =
+      remoteName !== undefined && !entry.substitute && remoteName !== name
+    const isLost =
+      entry.status === 'remoteDeleted' ||
+      (entry.status === 'remoteModified' && isOtherGlyph)
+    if (isLost && editedGlyphs.has(name)) {
+      entry.status = 'conflict'
+      delete entry.keptDrawing
+    }
+    if (entry.status !== 'conflict') {
+      continue
+    }
+    if (isOtherGlyph && remoteName !== entry.renamedFrom) {
+      entry.upstreamName = remoteName
+      const formerName = baseTree.nameByPath.get(entry.path)
+      if (entry.localOid !== null && formerName && formerName !== name) {
+        entry.formerName = formerName
+      }
+    }
+    if (entry.upstreamName || entry.remoteOid === null) {
+      droppedNames.add(name)
+    }
+  }
+  // Upstream dropped the glyph, so what only we have of it goes or stays with
+  // the rest.
+  if (droppedNames.size > 0) {
+    for (const name of remoteTree.nameByPath.values()) {
+      droppedNames.delete(name)
+    }
+    for (const entry of entries) {
+      if (
+        entry.entity.kind === 'glyph' &&
+        droppedNames.has(entry.entity.name) &&
+        entry.localOid !== null &&
+        entry.remoteOid === null
+      ) {
+        entry.status = 'conflict'
+      }
+    }
+  }
+
   const contestedSourceOf = (path: string) => {
     const seen = new Set<string>()
     for (let current = path; !seen.has(current); ) {
@@ -537,8 +621,9 @@ export const createIncorporatedCommit = async (input: {
   const keptWithConflict = new Set(
     comparison.entries
       .filter(
-        ({ followsPath }) =>
-          followsPath && resolutions[followsPath] === 'keepLocal'
+        ({ path, followsPath, upstreamName }) =>
+          (followsPath && resolutions[followsPath] === 'keepLocal') ||
+          (upstreamName && resolutions[path] === 'keepLocal')
       )
       .map((entry) => entry.path)
   )
