@@ -41,8 +41,8 @@ import {
   compareWithRemote,
   createIncorporatedCommit,
   holdsComments,
-  isGoneHere,
   listGlyphsTakenBack,
+  nameGoneHere,
   mergeGlyphBlobs,
   findMergeBaseSha,
   mergeLibBlobs,
@@ -549,9 +549,11 @@ export const applyGitRemoteChanges = async (input: {
   })
   // With all its files, not only those that upstream changed.
   const glyphsBack = listGlyphsTakenBack(comparison.entries, resolutions)
+  const displacedNames = new Set<string>()
   for (const entry of comparison.entries) {
-    if (isGoneHere(entry) && glyphsBack.has(entry.entity.name)) {
+    if (glyphsBack.has(nameGoneHere(entry) ?? '')) {
       entry.status = 'conflict'
+      delete entry.keptDrawing
       resolutions[entry.path] = 'takeRemote'
     } else if (
       glyphsBack.size > 0 &&
@@ -562,6 +564,14 @@ export const applyGitRemoteChanges = async (input: {
     ) {
       // It is read merged below, and only a pulled one gives their places.
       entry.status = 'remoteModified'
+    }
+    if (
+      entry.renamedFrom &&
+      entry.entity.kind === 'glyph' &&
+      entry.status === 'conflict' &&
+      resolutions[entry.path] === 'takeRemote'
+    ) {
+      displacedNames.add(entry.entity.name)
     }
   }
   const entries = toSyncReportEntries(comparison)
@@ -713,6 +723,12 @@ export const applyGitRemoteChanges = async (input: {
   if (!comparison.head.isTrusted) {
     await flagLocalDifferences(projectId, entries, resolutions)
   }
+
+  // Other files hold these from now on, which HEAD does not have yet.
+  await updateKumikoGlyphSyncDirtyState(
+    [...displacedNames].map((name) => makeKumikoGlyphKey(projectId, name)),
+    1
+  )
 
   // Kept in place while upstream moved another glyph there, so once HEAD is the
   // remote commit this glyph differs from it without having been edited.
@@ -911,6 +927,7 @@ const toSyncReportEntries = (
     ...(entry.followsPath ? { followsPath: entry.followsPath } : {}),
     ...(entry.keptDrawing ? { keptDrawing: entry.keptDrawing } : {}),
     ...(entry.substitute ? { substitute: entry.substitute } : {}),
+    ...(entry.renamedFrom ? { renamedFrom: entry.renamedFrom } : {}),
   }))
 
 // Brings an already submitted draft up to date with its merge target. GitHub's

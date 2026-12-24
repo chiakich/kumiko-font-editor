@@ -209,49 +209,6 @@ export const buildSkewedUpdates = (
   })
 }
 
-const getAlignPlace = (
-  { xMin, yMin, xMax, yMax, width, height }: SelectionBounds,
-  target: AlignTarget
-): { x?: number; y?: number } =>
-  ({
-    left: { x: xMin },
-    centerX: { x: xMin + width / 2 },
-    right: { x: xMax },
-    top: { y: yMax },
-    middleY: { y: yMin + height / 2 },
-    bottom: { y: yMin },
-  })[target]
-
-// Moves each point to the edge or the middle. Paths of `wholePathIds` keep
-// their shape, and their box goes there.
-export const buildAlignUpdates = (
-  nodes: SelectionNode[],
-  bounds: SelectionBounds,
-  target: AlignTarget,
-  wholePathIds: ReadonlySet<string> = new Set()
-): NodePositionUpdate[] => {
-  const place = getAlignPlace(bounds, target)
-  const points = nodes.filter(({ pathId }) => !wholePathIds.has(pathId))
-  return [
-    ...points.map(({ pathId, nodeId, x, y }) => ({
-      pathId,
-      nodeId,
-      newPos: { x, y, ...place },
-    })),
-    ...[...wholePathIds].flatMap((id) => {
-      const own = nodes.filter(({ pathId }) => pathId === id)
-      const box = getSelectionBounds(own)
-      if (!box) return []
-      const from = getAlignPlace(box, target)
-      return buildTranslatedUpdates(
-        own,
-        (place.x ?? 0) - (from.x ?? 0),
-        (place.y ?? 0) - (from.y ?? 0)
-      )
-    }),
-  ]
-}
-
 export const buildFieldCommitUpdates = (
   field: TransformField,
   value: string,
