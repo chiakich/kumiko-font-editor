@@ -8,6 +8,7 @@ vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 import { ChangeReceipt } from '@/features/common/glyphInspector/components/ChangeReceipt'
 import { buildChangeReceipt } from '@/features/common/glyphInspector/utils/changeReceipt'
+import { listDrawnCharacters } from '@/features/common/drawnCharacters'
 import { UnfinishedNotice } from '@/features/common/unfinished/UnfinishedNotice'
 import { useUnfinishedStore } from '@/features/common/unfinished/unfinishedStore'
 import { GlyphSteps } from '@/features/editor/windows/GlyphSteps'
@@ -163,4 +164,8 @@ it('names it in the list of what is sent, and holds nothing back', async () => {
   renderWithProviders(show())
   expect(screen.getAllByText('湖').length).toBeGreaterThan(0)
   expect(screen.queryByText('湯')).toBeNull()
+})
+
+it('takes no parts from an unfinished character', () => {
+  expect(listDrawnCharacters(store().fontData!)).toEqual(['湯'])
 })

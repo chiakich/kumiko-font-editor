@@ -26,6 +26,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 
 - **Coverage lists**: see which characters of a set, such as JF7000, are missing and how many are still empty, and add the missing ones in one step.
 - **Unfinished characters**: empty and half-drawn characters are kept in one list that names the missing parts. The arrows in the editor go through it and come back to the ones you skipped.
+- **Put in the whole character**: open an empty character and Kumiko shows it built from parts of the same font, one click away, in every master. When it is not sure, it leaves you to put in the parts one by one.
 - **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
 - **Compare with another character**: show one from the same font behind your drawing, aligned as a whole or by the part they share, and step to the next with one key.
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.

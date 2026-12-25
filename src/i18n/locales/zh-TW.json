@@ -706,6 +706,7 @@
       "isMissing": "還缺",
       "withPart": "含「{{part}}」的字",
       "pickSource": "從哪個字拿「{{part}}」？點一下先在畫布上看。",
+      "pickFarSource": "字體裡的「{{part}}」都和這裡需要的大小不同。放進來後，拖曳外框調整大小。",
       "thenNext": "放好後換「{{part}}」。",
       "thenDone": "放好這個，這一欄會自己收起來。",
       "noSource": "沒有別的字把完整的「{{part}}」當部件，所以沒得拿，要自己畫。",
@@ -717,6 +718,14 @@
       "allDone": "都完成了",
       "goThrough": "箭頭依序走過",
       "sameList": "目前的清單"
+    },
+    "whole": {
+      "title": "改成放整個字",
+      "ready": "用「{{sources}}」裡的部件拼成了整個字，畫布上是放進來的樣子。",
+      "putIn": "放進整個字",
+      "otherMasters": "{{names}} 也會用同樣的部件拼好。",
+      "thenDone": "放好後，這一欄會自己收起來。",
+      "byParts": "改成一個一個放部件"
     },
     "windows": {
       "close": "收起{{window}}",
