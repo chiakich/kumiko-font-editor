@@ -14,6 +14,12 @@ import {
 import { findSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { readProjectDesignspace } from '@/lib/fontFormats/designspaceAxisNames'
 import { buildUfoLibFromFontData } from '@/lib/fontFormats/fontInfoSettings'
+import {
+  filterSkipped,
+  findSkippedGlyphs,
+  putSkippedGlyphs,
+  type SkippedGlyphs,
+} from '@/lib/fontFormats/skippedGlyphs'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
 import { userNameToFileName } from '@/lib/fontFormats/ufoFileNames'
 import {
@@ -114,6 +120,7 @@ export interface KumikoUfoExportManifest {
     text: string
   } | null
   substitutes: KumikoUfoExportSubstitutes
+  skipped: SkippedGlyphs
 }
 
 export interface KumikoUfoExportSubstitutes {
@@ -646,6 +653,15 @@ export const buildKumikoUfoExportManifest = async (
     })),
     ...braceUfoSourceEntries,
   ]
+  const skipped = findSkippedGlyphs({
+    ufo: project.sourceData?.ufo,
+    glyphs,
+    ownerByName: new Map(
+      [...brackets.substitutes.ownerByName].filter(([name]) =>
+        brackets.substitutes.usedNames.has(name)
+      )
+    ),
+  })
   const ufos = ufoSourceEntries.map((entry) => {
     const { source, designspaceSource, layerIds } = entry
     const { defaultLayer, canonicalLayerId } = getUfoSource(
@@ -688,6 +704,8 @@ export const buildKumikoUfoExportManifest = async (
       entryGlyphs,
       source
     )
+    metadata.lib =
+      putSkippedGlyphs(metadata.lib, skipped, !source.libExtra) ?? null
     const backgroundGlyphIds = new Set(
       entryGlyphIds.filter((glyphId) => {
         const presence = glyphScan.presence.get(glyphId)
@@ -755,7 +773,19 @@ export const buildKumikoUfoExportManifest = async (
             project.axes,
             designspaceSources,
             brackets.rules,
-            project.exportInstances ?? []
+            project.exportInstances ?? [],
+            undefined,
+            putSkippedGlyphs(
+              project.sourceData?.ufo?.designspace?.lib,
+              filterSkipped(
+                skipped,
+                (name) =>
+                  !scope?.heldBackGlyphIds.has(
+                    brackets.substitutes.ownerByName.get(name) ?? name
+                  )
+              ),
+              !project.sourceData?.ufo?.designspace
+            )
           ),
         }
       : null
@@ -769,6 +799,7 @@ export const buildKumikoUfoExportManifest = async (
     ),
     designspace,
     substitutes: brackets.substitutes,
+    skipped,
   }
 }
 
