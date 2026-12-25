@@ -742,6 +742,8 @@
       "featuresPage": "Features",
       "kerningPage": "Kerning",
       "isInterpolated": "This is an interpolated view and cannot be edited. Move the axis to a master to edit.",
+      "noLayerHere": "“{{master}}” does not have this character yet, so it cannot be edited here.",
+      "isAlternateLayer": "This is an alternate layer and cannot be edited here.",
       "nothingSelected": "Select a contour or points on the canvas to adjust them here."
     },
     "dock": {
@@ -1921,6 +1923,10 @@
     "lacks": "Still needs {{parts}}",
     "lacksInMaster": "“{{master}}” still needs {{parts}}",
     "blankMaster": "“{{master}}” is not drawn yet",
+    "copiedMaster": "“{{master}}” is still an unchanged copy of “{{source}}”",
+    "copyMaster": "Copy and adjust",
+    "copyMasterHint": "Puts the outlines of “{{source}}” into “{{master}}” to be adjusted. Interpolation needs the same points in both.",
+    "drawHere": "Draw it here",
     "separator": "; ",
     "count": "Not finished: {{count}}",
     "settle": "Finished as it is",

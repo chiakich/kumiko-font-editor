@@ -11,6 +11,7 @@ import { createInkTest, type InkHabits } from '@/lib/components/partInk'
 import type { PartFrame } from '@/lib/components/partReplacement'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { isMasterLayer } from '@/lib/glyph/masterLayers'
+import { hashString } from '@/lib/hash'
 
 // A master of a character that is not finished, and why.
 export interface Lack {
@@ -18,7 +19,13 @@ export interface Lack {
   masterId: string | null
   // None when nothing at all is drawn in this master.
   parts: string[]
+  // Drawn, but only as a copy of this other master.
+  copyOf?: string
 }
+
+// How a layer was when it was copied from another master, to tell whether
+// anything was drawn since.
+export type Copies = Record<string, { of: string; shape: string }>
 
 // `glyph`: it was empty here, or something was taken out of it.
 // `layer`: only this master was empty, which can be on purpose.
@@ -52,6 +59,7 @@ interface Input {
   // Null while nothing is known about the font.
   habits: FontHabits | null
   begun?: Beginnings
+  copies?: Copies
   placed?: PlacedPaths
 }
 
@@ -161,12 +169,41 @@ const findBeginning = (
     : undefined
 }
 
+const shapeOf = ({ paths, componentRefs }: GlyphLayerData) =>
+  hashString(
+    JSON.stringify([
+      paths.map(({ closed, nodes }) => [
+        closed,
+        ...nodes.map(({ kind, x, y }) => [kind, x, y]),
+      ]),
+      componentRefs.map((ref) => ({ ...ref, id: null })),
+    ])
+  )
+
+// Interpolation needs the same points in each master, so copying is how a
+// master is begun.
+const findCopy = (
+  layer: GlyphLayerData,
+  earlier: GlyphLayerData[],
+  { begun, copies }: Input
+): Copies[string] | undefined => {
+  // Other glyphs that it is made of have masters of their own.
+  if (layer.paths.length === 0) return undefined
+  const known = copies?.[layer.id]
+  if (!known && begun?.[layer.id] !== 'glyph') return undefined
+  const shape = shapeOf(layer)
+  const original = earlier.find((other) => shapeOf(other) === shape)
+  if (original) return { of: masterIdOf(original), shape }
+  return known?.shape === shape ? known : undefined
+}
+
 export const judgeGlyph = (
   input: Input
 ): {
   // Of the masters that are not known to be complete.
   begun: Beginnings
   lacks: Lack[]
+  copies: Copies
   completeLayerIds: string[]
 } => {
   const { glyph, font, habits } = input
@@ -178,9 +215,24 @@ export const judgeGlyph = (
   const hasMasters = Object.keys(font.sources ?? {}).length > 1
   const begun: Beginnings = {}
   const lacks: Lack[] = []
+  const copies: Copies = {}
   const completeLayerIds: string[] = []
-  for (const layer of layers) {
+  for (const [index, layer] of layers.entries()) {
     const isBlank = isBlankLayer(layer)
+    const masterId = masterIdOf(layer)
+    const isUsual = habits?.usualMasters.has(masterId)
+    const copy = findCopy(layer, layers.slice(0, index), input)
+    if (copy) {
+      begun[layer.id] = 'glyph'
+      copies[layer.id] = copy
+      if (isUsual) {
+        lacks.push({ layerId: layer.id, masterId, parts: [], copyOf: copy.of })
+      }
+      continue
+    }
+    // An undo can bring the copy back.
+    const copied = input.copies?.[layer.id]
+    if (copied && !isBlank) copies[layer.id] = copied
     const missing = isBlank ? null : listMissing(layer, input)
     if (missing?.length === 0) {
       completeLayerIds.push(layer.id)
@@ -191,17 +243,15 @@ export const judgeGlyph = (
     begun[layer.id] = beginning
     // A font can have a master for some of its characters only.
     const isLacking = isBlank
-      ? isDrawn &&
-        beginning === 'glyph' &&
-        habits?.usualMasters.has(masterIdOf(layer))
+      ? isDrawn && beginning === 'glyph' && isUsual
       : missing
     if (isLacking) {
       lacks.push({
         layerId: layer.id,
-        masterId: hasMasters ? masterIdOf(layer) : null,
+        masterId: hasMasters ? masterId : null,
         parts: [...new Set(missing?.map(({ form }) => form))],
       })
     }
   }
-  return { begun, lacks, completeLayerIds }
+  return { begun, lacks, copies, completeLayerIds }
 }

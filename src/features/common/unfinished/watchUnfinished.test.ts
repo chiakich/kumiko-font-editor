@@ -222,6 +222,38 @@ it('asks for the other master of a character that was added', async () => {
   draw(whole)
   await expectShown({ 湖: ['bold'] })
   store().createGlyphMasterLayer('湖', 'bold')
+  await vi.waitFor(() =>
+    expect(getUnfinished().get('湖')?.[0]).toMatchObject({ copyOf: 'light' })
+  )
+  draw([water, rect('hu', 340, 0, 930, 830)], 'bold')
+  await expectShown({})
+  useStore.temporal.getState().undo()
+  await expectShown({ 湖: ['bold'] })
+  useStore.temporal.getState().undo()
+  await vi.waitFor(() =>
+    expect(getUnfinished().get('湖')?.[0]?.copyOf).toBeUndefined()
+  )
+  await expectShown({ 湖: ['bold'] })
+})
+
+it('learns from what is called finished that a master is optional', async () => {
+  const finished = listFinished({ light: whole, bold: whole }).slice(0, 12)
+  const added = ['湖', ...finishedCharacters.slice(20, 23)]
+  await open(fontOf(finished, ['light', 'bold']))
+  store().addGlyphs(
+    added.map((id) => ({
+      id,
+      name: id,
+      unicode: id.codePointAt(0)!.toString(16).toUpperCase(),
+    }))
+  )
+  await pause()
+  for (const id of added.slice(1)) draw(whole, 'light', id)
+  await vi.waitFor(() => expect(getUnfinished().size).toBe(3))
+  setFinished(added.slice(1), true)
+  draw(whole)
+  await expectShown({ 湖: ['bold'] })
+  // The font is measured again when there is time for it.
   await expectShown({})
 })
 

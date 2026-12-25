@@ -23,6 +23,7 @@ import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { readRawFeatureVerbatimText } from '@/lib/openTypeFeatures/featureSourceSections'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
+import { findLayerToCopy } from '@/lib/glyph/glyphBlankness'
 import { copyVerticalMetrics } from '@/lib/fontFormats/verticalMetrics'
 import { copyTracingImage } from '@/lib/tracingImage/tracingImagePersistence'
 import {
@@ -58,11 +59,7 @@ import {
   showMaster,
 } from '@/store/shownLayer'
 import { syncFilteredGlyphList } from '@/store/glyphSearch'
-import {
-  activeLayer,
-  ensureLoadedActiveLayer,
-  getGlyphLayer,
-} from '@/domain/glyphLayer'
+import { ensureLoadedActiveLayer, getGlyphLayer } from '@/domain/glyphLayer'
 import {
   markGlyphAdded,
   markGlyphDeleted,
@@ -733,7 +730,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
     }),
 
   // Fill a sparse master: create the missing master layer for this glyph,
-  // seeded from its current active layer so it starts as an editable copy.
+  // seeded from a master that is drawn so it starts as an editable copy.
   createGlyphMasterLayer: (glyphId: string, masterId: string) =>
     set((state) => {
       const glyph = state.fontData?.glyphs[glyphId]
@@ -741,7 +738,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       if (!glyph?.layers || !source || glyph.layers[masterId]) {
         return
       }
-      const base = activeLayer(current(glyph))
+      const base = findLayerToCopy(current(glyph))
       glyph.layers = glyph.layers ?? {}
       glyph.layers[masterId] = {
         id: masterId,

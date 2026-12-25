@@ -11,6 +11,7 @@ import { TransformCard } from '@/features/editor/rightPanel/components/Transform
 import { isStrokeSelected } from '@/features/editor/strokes/selectedStrokes'
 import { useIsPointActive } from '@/features/editor/strokes/strokePoint'
 import { FoldedRow } from '@/features/editor/windows/FoldedRow'
+import { ReadOnlyNote } from '@/features/editor/windows/ReadOnlyNote'
 import { SectionList } from '@/features/editor/windows/SectionList'
 import { keepExisting } from '@/lib/curves/editGlyphCurves'
 
@@ -49,13 +50,11 @@ export const SelectionTab = memo(function SelectionTab({
 
   return (
     <SectionList>
-      {isReadOnly || !hasSelection ? (
+      {isReadOnly ? (
+        <ReadOnlyNote glyph={glyph} />
+      ) : !hasSelection ? (
         <Text fontSize="xs" color="mutedForeground">
-          {t(
-            isReadOnly
-              ? 'editor.windows.isInterpolated'
-              : 'editor.windows.nothingSelected'
-          )}
+          {t('editor.windows.nothingSelected')}
         </Text>
       ) : null}
       {lockedPathIds.size > 0 && !isReadOnly ? (

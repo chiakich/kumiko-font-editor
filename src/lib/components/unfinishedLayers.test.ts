@@ -150,6 +150,39 @@ it('knows a master that the character has no layer for', () => {
   expect(judge(glyph, moved, masters).lacks).toEqual([])
 })
 
+it('takes a copy of another master for not drawn until it is changed', () => {
+  const blank = glyphOf('湖', { light: [] })
+  const whole = [water, hu]
+  const judgeBold = (
+    layers: Record<string, PathData[]>,
+    known: Pick<ReturnType<typeof judge>, 'begun' | 'copies'>
+  ) => {
+    const glyph = glyphOf('湖', layers)
+    return judgeGlyph({
+      ...known,
+      before: blank,
+      glyph,
+      font: fontOf([glyph], ['light', 'bold']),
+      character: '湖',
+      slots: listDirectSlots(compositionMap, '湖'),
+      habits: habitsOf(['light', 'bold']),
+    })
+  }
+  const added = judgeBold({ light: whole }, { begun: {}, copies: {} })
+  const copied = judgeBold({ light: whole, bold: whole }, added)
+  const isCopy = [
+    { layerId: 'bold', masterId: 'bold', parts: [], copyOf: 'light' },
+  ]
+  expect(copied.lacks).toEqual(isCopy)
+  // Work on the original does not draw the copy.
+  const lighter = rect('hu', 340, 0, 900, 830)
+  const light = [water, lighter]
+  expect(judgeBold({ light, bold: whole }, copied).lacks).toEqual(isCopy)
+  const drawn = judgeBold({ light: whole, bold: light }, copied)
+  expect(drawn.lacks).toEqual([])
+  expect(judgeBold({ light: whole, bold: whole }, drawn).lacks).toEqual(isCopy)
+})
+
 it('takes a copy that arrives with outlines for no beginning', () => {
   const copy = glyphOf('湖', { light: [water], bold: [] })
   expect(judge(undefined, copy, ['light', 'bold'])).toMatchObject({

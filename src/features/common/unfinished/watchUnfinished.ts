@@ -57,7 +57,7 @@ const judge = async (
   known: BegunGlyph | undefined
 ): Promise<{ judged: BegunGlyph; completeLayerIds: string[] }> => {
   if (!isMeantToBeDrawn(glyph)) return { judged: {}, completeLayerIds: [] }
-  const { begun, lacks, completeLayerIds } = judgeGlyph({
+  const { begun, lacks, copies, completeLayerIds } = judgeGlyph({
     before,
     glyph,
     font,
@@ -65,6 +65,7 @@ const judge = async (
     slots: await listSlots(glyph),
     habits,
     begun: known?.begun,
+    copies: known?.copies,
     placed: (layerId) => {
       const parts = readPlacedParts(projectId, glyph.id, layerId)
       return (
@@ -75,10 +76,12 @@ const judge = async (
   const layerIds = Object.keys(begun)
   return {
     completeLayerIds,
-    judged:
-      layerIds.length > 0
+    judged: {
+      ...(layerIds.length > 0
         ? { begun, lacks, ...readPlaced(projectId, glyph.id, layerIds) }
-        : {},
+        : {}),
+      ...(Object.keys(copies).length > 0 ? { copies } : {}),
+    },
   }
 }
 
@@ -188,7 +191,7 @@ const judgeEdits = async (
       )
     )
     if (formerId !== id && knownGlyph?.isFinished) judged.isFinished = true
-    if (knownGlyph || judged.begun) changes[id] = judged
+    if (knownGlyph || judged.begun || judged.copies) changes[id] = judged
     await pace()
   }
   keepBegunGlyphs(projectId, changes)

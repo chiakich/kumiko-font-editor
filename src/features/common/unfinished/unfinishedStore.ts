@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import type { PlacedPart } from '@/features/common/unfinished/placedParts'
-import type { Beginnings, Lack } from '@/lib/components/unfinishedLayers'
+import type {
+  Beginnings,
+  Copies,
+  Lack,
+} from '@/lib/components/unfinishedLayers'
 import {
   loadKumikoUiValue,
   saveKumikoUiValue,
@@ -9,6 +13,7 @@ import {
 export interface BegunGlyph {
   begun?: Beginnings
   lacks?: Lack[]
+  copies?: Copies
   placed?: Record<string, Record<string, PlacedPart>>
   // Someone said that it is meant to be like this.
   isFinished?: true
@@ -33,7 +38,7 @@ export const loadBegunGlyphs = (projectId: string) =>
 const merge = (before: BegunGlyphs, changes: BegunGlyphs) =>
   Object.fromEntries(
     Object.entries({ ...before, ...changes }).filter(
-      ([, glyph]) => glyph.begun || glyph.isFinished
+      ([, glyph]) => glyph.begun || glyph.copies || glyph.isFinished
     )
   )
 
