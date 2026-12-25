@@ -8,6 +8,7 @@ import { stepComparison } from '@/features/editor/compare/compareStore'
 import { getNextPenTool } from '@/features/editor/strokes/penMode'
 import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
 import { getLockedPathIds } from '@/features/editor/locks/contourLocks'
+import { nudgeNodes } from '@/features/editor/shapeKeeping/nudgeNodes'
 import { handleStrokeKey } from '@/features/editor/strokes/strokeKeys'
 import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
@@ -261,31 +262,16 @@ export function useCanvasKeyboardShortcuts({
         return
       }
 
-      const nodeIdsToMove = getSelectedNodeMoveKeys(
-        activeLayer,
-        selectedNodeIds,
-        getLockedPathIds(activeGlyph)
-      )
-      const updates = nodeIdsToMove.flatMap((selectedNodeId) => {
-        const [pathId, nodeId] = selectedNodeId.split(':')
-        const path = activeLayer.paths.find(
-          (candidate) => candidate.id === pathId
-        )
-        const node = path?.nodes.find((candidate) => candidate.id === nodeId)
-        if (!path || !node) {
-          return []
-        }
-
-        return [
-          {
-            pathId,
-            nodeId,
-            newPos: {
-              x: node.x + dx,
-              y: node.y + dy,
-            },
-          },
-        ]
+      const updates = nudgeNodes({
+        layerKey: `${activeEditorGlyphId}/${activeLayer.id}`,
+        paths: activeLayer.paths,
+        movedKeys: getSelectedNodeMoveKeys(
+          activeLayer,
+          selectedNodeIds,
+          getLockedPathIds(activeGlyph)
+        ),
+        selectedKeys: selectedNodeIds,
+        by: { x: dx, y: dy },
       })
 
       if (updates.length > 0) {

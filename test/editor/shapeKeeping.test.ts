@@ -1,0 +1,303 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { PathData } from '@/domain'
+import { buildSelectionBox } from '@/features/editor/strokes/selectionBox'
+import { nudgeNodes } from '@/features/editor/shapeKeeping/nudgeNodes'
+import {
+  curve,
+  makePath,
+  off,
+  on,
+  quad,
+  measureChange,
+} from '@/lib/curves/testOutlines'
+import {
+  findPath,
+  loadGlyph,
+  makeBox,
+  makeMaster,
+  openCanvas,
+  pathsOf,
+  pointsOf,
+  selectPaths,
+  steps,
+  store,
+  undo,
+  WEIGHTS,
+} from './shapeCanvas'
+
+// Down to the left, with its end at 3 and 4.
+const makeStroke = (id = 'stroke') =>
+  makePath(
+    [
+      on(400, 800),
+      off(400, 550),
+      off(300, 300),
+      curve(100, 100),
+      on(130, 50),
+      off(360, 270),
+      off(470, 540),
+      curve(470, 800),
+    ],
+    true,
+    id
+  )
+const FAR = [1, 6]
+const END = [3, 4]
+
+let canvas: ReturnType<typeof openCanvas>
+const open = (paths: PathData[] = [makeStroke()]) => {
+  loadGlyph(
+    [
+      makeMaster('light', paths),
+      makeMaster(
+        'bold',
+        paths.map((path) => structuredClone(path))
+      ),
+    ],
+    WEIGHTS
+  )
+  canvas = openCanvas()
+}
+const select = (...indices: number[]) => {
+  const { id, nodes } = findPath('stroke')
+  store().setSelectedNodeIds(
+    indices.map((index) => `${id}:${nodes[index]!.id}`)
+  )
+}
+const pointAt = (index: number) => pointsOf(findPath('stroke'))[index]!
+const shownAt = (index: number) => {
+  const { x, y } = canvas.model.glyph!.glyph.path.getPoint!(index)
+  return [x, y]
+}
+const press = { ctrl: true }
+
+beforeEach(() => open())
+afterEach(() => canvas.close())
+
+it('keeps the curves when the end of a stroke is dragged, in one step', async () => {
+  select(...END)
+  await canvas.drag(
+    [
+      [100, 100],
+      [60, 40],
+      [70, 30],
+    ],
+    press
+  )
+  expect(pointAt(3)).toEqual([70, 30])
+  expect(pointAt(4)).toEqual([100, -20])
+  // Longer, in the direction they had.
+  expect(pointAt(1)).toEqual([400, expect.closeTo(525, -1)])
+  expect(pointAt(6)).toEqual([470, expect.closeTo(515, -1)])
+  expect([0, 7].map(pointAt)).toEqual([
+    [400, 800],
+    [470, 800],
+  ])
+  expect(pointsOf(pathsOf('bold')[0]!)).toEqual(pointsOf(makeStroke()))
+  expect(steps()).toBe(1)
+  undo()
+  expect(pointsOf(findPath('stroke'))).toEqual(pointsOf(makeStroke()))
+})
+
+it('does so when the line that ends the stroke is dragged', async () => {
+  await canvas.click(108, 87)
+  // Too far off for a double click.
+  await canvas.drag([
+    [122, 63],
+    [82, 13],
+  ])
+  expect(pointAt(3)[1]).toBeLessThan(60)
+  expect(pointAt(1)[0]).toBe(400)
+  expect(pointAt(1)[1]).toBeLessThan(540)
+})
+
+it('puts no box over an end that is to be dragged', () => {
+  const boxOf = (...indices: number[]) =>
+    buildSelectionBox(canvas.model, indices)
+  expect(boxOf(...END)).toBeUndefined()
+  expect(boxOf(0, 3)).toBeDefined()
+  expect(boxOf(0, 1, 2, 3, 4, 5, 6, 7)).toBeDefined()
+})
+
+it('moves nothing but the selection with Alt', async () => {
+  select(...END)
+  await canvas.drag(
+    [
+      [100, 100],
+      [60, 40],
+    ],
+    { ...press, alt: true }
+  )
+  expect(pointAt(3)).toEqual([60, 40])
+  expect(pointAt(2)).toEqual([260, 240])
+  expect(FAR.map(pointAt)).toEqual([
+    [400, 550],
+    [470, 540],
+  ])
+})
+
+it('leaves the far handle of other nodes alone, except with Alt', async () => {
+  select(3)
+  const path: Array<[number, number]> = [
+    [100, 100],
+    [60, 40],
+  ]
+  await canvas.drag(path, press)
+  expect(pointAt(1)).toEqual([400, 550])
+  undo()
+  select(3)
+  await canvas.drag(path, { ...press, alt: true })
+  expect(pointAt(3)).toEqual([60, 40])
+  expect(pointAt(1)[1]).toBeLessThan(540)
+  expect(pointAt(6)).toEqual([470, 540])
+})
+
+it('shows what the key held right now does', async () => {
+  select(...END)
+  await canvas.send('pointerdown', [100, 100], press)
+  await canvas.send('pointermove', [60, 40], press)
+  const kept = shownAt(1)
+  expect(kept[1]).toBeLessThan(540)
+  await canvas.key('keydown', { key: 'Alt', altKey: true, ctrlKey: true })
+  expect(shownAt(1)).toEqual([400, 550])
+  await canvas.key('keyup', { key: 'Alt', ctrlKey: true })
+  expect(shownAt(1)).toEqual(kept)
+  await canvas.send('pointerup', [60, 40], press)
+  expect(pointAt(1)).toEqual(kept)
+})
+
+it('ends where one drag ends after many, and back where it began', async () => {
+  const dragEnd = async (x: number, y: number) => {
+    const from = pointAt(3)
+    select(...END)
+    await canvas.drag([from, [from[0] + x, from[1] + y]], press)
+  }
+  await dragEnd(-77, -33)
+  const once = pointsOf(findPath('stroke'))
+  undo()
+  for (let count = 0; count < 11; count += 1) await dragEnd(-7, -3)
+  expect(pointsOf(findPath('stroke'))).toEqual(once)
+  await dragEnd(77, 33)
+  expect(pointsOf(findPath('stroke'))).toEqual(pointsOf(makeStroke()))
+})
+
+it('starts anew once the outline was changed in between', async () => {
+  select(...END)
+  await canvas.drag(
+    [
+      [100, 100],
+      [60, 40],
+    ],
+    press
+  )
+  const { id, nodes } = findPath('stroke')
+  store().updateNodePositions('A', [
+    { pathId: id, nodeId: nodes[1]!.id, newPos: { x: 400, y: 700 } },
+  ])
+  select(...END)
+  await canvas.drag(
+    [
+      [60, 40],
+      [57, 34],
+    ],
+    press
+  )
+  expect(pointAt(1)[1]).toBeGreaterThan(690)
+})
+
+it('keeps a selected far handle where it is put', async () => {
+  select(1, ...END)
+  await canvas.drag(
+    [
+      [100, 100],
+      [60, 40],
+    ],
+    press
+  )
+  expect(pointAt(1)).toEqual([360, 490])
+  expect(pointAt(6)).toEqual([470, 540])
+})
+
+it('bends no quadratic curve at the end that stays', async () => {
+  const stroke = makePath(
+    [
+      on(400, 800),
+      off(400, 620),
+      off(380, 400),
+      off(260, 220),
+      quad(100, 100),
+      on(130, 50),
+      off(320, 200),
+      off(440, 380),
+      off(470, 600),
+      quad(470, 800),
+    ],
+    true,
+    'stroke'
+  )
+  canvas.close()
+  open([stroke])
+  select(4, 5)
+  await canvas.drag(
+    [
+      [100, 100],
+      [150, 40],
+    ],
+    press
+  )
+  expect(pointAt(1)[0]).toBe(400)
+  expect(pointAt(8)[0]).toBe(470)
+  expect(pointAt(4)).toEqual([150, 40])
+})
+
+it('leaves whole contours and other contours as they are', async () => {
+  canvas.close()
+  open([makeStroke(), makeBox('box', [600, 100, 700, 200])])
+  selectPaths('stroke')
+  await canvas.drag(
+    [
+      [400, 800],
+      [420, 810],
+    ],
+    press
+  )
+  expect(pointsOf(findPath('stroke'))).toEqual(
+    pointsOf(makeStroke()).map(([x, y]) => [x + 20, y + 10])
+  )
+  expect(pointsOf(findPath('box'))).toEqual(
+    pointsOf(makeBox('box', [600, 100, 700, 200]))
+  )
+})
+
+it('moves an end with the arrow keys the same way', () => {
+  const stroke = makeStroke()
+  const keyOf = (index: number) => `stroke:${stroke.nodes[index]!.id}`
+  let paths = [stroke]
+  const nudge = (y: number) => {
+    const updates = nudgeNodes({
+      layerKey: 'A/keys',
+      paths,
+      movedKeys: [2, 3, 4, 5].map(keyOf),
+      selectedKeys: END.map(keyOf),
+      by: { x: 0, y },
+    })
+    const places = new Map(
+      updates.map(({ nodeId, newPos }) => [nodeId, newPos])
+    )
+    paths = [
+      {
+        ...stroke,
+        nodes: paths[0]!.nodes.map((node) => ({
+          ...node,
+          ...places.get(node.id),
+        })),
+      },
+    ]
+  }
+  for (let count = 0; count < 40; count += 1) nudge(-1)
+  expect(pointsOf(paths[0]!)[3]).toEqual([100, 60])
+  expect(pointsOf(paths[0]!)[1]).toEqual([400, expect.closeTo(535, -1)])
+  for (let count = 0; count < 4; count += 1) nudge(10)
+  expect(measureChange(stroke, paths[0]!)).toBe(0)
+})
