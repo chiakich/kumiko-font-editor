@@ -239,7 +239,12 @@ export function StructurePanel({
               bg="card"
               p={3}
             >
-              <Text fontSize="xs" fontWeight="900" mb={2}>
+              <Text
+                textTransform="capitalize"
+                fontSize="xs"
+                fontWeight="900"
+                mb={2}
+              >
                 {t(`radarAdvice.side.${side}`)}
               </Text>
               <Stack gap={1}>

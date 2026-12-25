@@ -20,7 +20,6 @@ import {
   type RadarReason,
 } from '@/lib/qualityCheck/qualityRadar'
 import {
-  strokeTypeLabels,
   type SideDistribution,
   type StructureBaseline,
   type StructureSide,
@@ -497,13 +496,18 @@ export function GlyphSideTable({ sample }: { sample: GlyphGeometrySample }) {
         return (
           <HStack key={side} justify="space-between" gap={3}>
             <HStack gap={2}>
-              <Text fontSize="xs" fontWeight="800" w="34px">
+              <Text
+                textTransform="capitalize"
+                fontSize="xs"
+                fontWeight="800"
+                w="34px"
+              >
                 {t(`radarAdvice.side.${side}`)}
               </Text>
               <Badge
                 colorPalette={sideSample.type === 'framing' ? 'pink' : 'blue'}
               >
-                {strokeTypeLabels[sideSample.type]}
+                {t(`qualityCheck.structure.${sideSample.type}`)}
               </Badge>
             </HStack>
             <Text fontFamily="mono" fontSize="xs">
