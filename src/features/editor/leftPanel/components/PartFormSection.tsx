@@ -12,12 +12,16 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, PathData } from '@/domain'
+import {
+  FitPartsNotes,
+  FitPartsSwitch,
+} from '@/features/editor/leftPanel/components/FitPartsSwitch'
 import { PartBatchDialog } from '@/features/editor/leftPanel/components/PartBatchDialog'
 import {
   usePartForms,
   type PartBatchSource,
-  type PartSource,
 } from '@/features/editor/leftPanel/hooks/usePartForms'
+import type { PartSource } from '@/features/editor/leftPanel/utils/partGlyphs'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
 import type { PartSlot } from '@/lib/components/radicalForms'
 import { buildPathSvg } from '@/lib/glyph/glyphPreviewData'
@@ -28,13 +32,16 @@ const NONE: readonly PartSlot[] = []
 function SourceThumbnail({
   kept,
   source,
+  isFitting,
 }: {
   kept: PathData[]
   source: PartSource
+  isFitting: boolean
 }) {
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm ?? 1000)
-  // In an empty character the part looks the same from everywhere.
-  const isAlone = kept.length === 0
+  // In an empty character the part looks the same from everywhere, and as good
+  // as the same when it is fitted.
+  const isAlone = isFitting || kept.length === 0
   const keptPath = useMemo(
     () => buildPathSvg({ paths: isAlone ? source.whole : kept }),
     [isAlone, kept, source]
@@ -147,7 +154,7 @@ export function PartFormSection({
         <>
           <Text fontSize="xs" color="mutedForeground">
             {t(
-              part.isFar
+              part.isFar && part.fitted?.isPlain !== false
                 ? 'editor.parts.pickFarSource'
                 : 'editor.parts.pickSource',
               { part: part.form }
@@ -183,33 +190,52 @@ export function PartFormSection({
                     part.selectSource(isSelected ? null : source.glyphId)
                   }
                 >
-                  <SourceThumbnail kept={part.kept} source={source} />
+                  <SourceThumbnail
+                    kept={part.kept}
+                    source={source}
+                    isFitting={part.fitted !== null}
+                  />
                 </Button>
               )
             })}
           </Grid>
-          <Button
-            size="md"
-            h={{ base: 11, lg: 9 }}
-            flexShrink={0}
+          {part.isPutIn ? (
+            <FitPartsNotes
+              isPlain={!part.isFar && Boolean(part.fitted?.isPlain)}
+              others={part.fitted?.others}
+            />
+          ) : null}
+          <VStack
+            align="stretch"
+            gap={2}
             // In sight below a list that is longer than the window.
             position="sticky"
-            bottom={2}
+            bottom={0}
             zIndex={1}
-            bg="foreground"
-            color="background"
-            _hover={{ bg: 'foreground', color: 'background', opacity: 0.88 }}
-            _active={{ bg: 'foreground', color: 'background' }}
-            disabled={!part.selectedSource}
-            onClick={part.apply}
+            bg="card"
+            pb={2}
+            mb={-2}
           >
-            <Check width={16} height={16} aria-hidden="true" />
-            {t(
-              part.removed.length > 0
-                ? 'editor.partReplace'
-                : 'editor.partInsert'
-            )}
-          </Button>
+            {part.isPutIn ? <FitPartsSwitch /> : null}
+            <Button
+              size="md"
+              h={{ base: 11, lg: 9 }}
+              flexShrink={0}
+              bg="foreground"
+              color="background"
+              _hover={{ bg: 'foreground', color: 'background', opacity: 0.88 }}
+              _active={{ bg: 'foreground', color: 'background' }}
+              disabled={!part.selectedSource}
+              onClick={part.apply}
+            >
+              <Check width={16} height={16} aria-hidden="true" />
+              {t(
+                part.removed.length > 0
+                  ? 'editor.partReplace'
+                  : 'editor.partInsert'
+              )}
+            </Button>
+          </VStack>
           {part.selectedSource && part.removed.length > 0 ? (
             <Text fontSize="xs" color="mutedForeground">
               {t('editor.partPreviewHint')}

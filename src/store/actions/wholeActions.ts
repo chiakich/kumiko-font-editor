@@ -5,9 +5,40 @@ import { withNewIds } from '@/store/actions/pathActions'
 import { markGlyphDirty } from '@/store/dirtyState'
 import { createEmptyMasterLayer } from '@/store/emptyGlyph'
 import { readOpenLayer, rememberMasterEdit } from '@/store/masterEdits'
-import type { GlobalState, WholeLayer } from '@/store/types'
+import type { GlobalState, MasterFill, WholeLayer } from '@/store/types'
 
 type ImmerSet = (fn: (state: GlobalState) => void) => void
+
+const fillMasters = (
+  state: GlobalState,
+  {
+    fontData,
+    glyph,
+    layer: open,
+  }: NonNullable<ReturnType<typeof readOpenLayer>>,
+  fills: MasterFill[]
+) =>
+  fills.flatMap(({ masterId, width, paths, beside }) => {
+    const target = state.fontData!.glyphs[glyph.id]!
+    const before = getActiveLayer(glyph, masterId)
+    const isAsPlanned = before
+      ? before.componentRefs.length === 0 &&
+        (before.paths === beside || before.paths.length + beside.length === 0)
+      : beside.length === 0
+    if (!isAsPlanned) return []
+    let layer = getActiveLayer(target, masterId)
+    if (!layer) {
+      const name = fontData.sources?.[masterId]?.name ?? masterId
+      target.layers![masterId] = createEmptyMasterLayer(masterId, name, width)
+      target.layerOrder = [...(target.layerOrder ?? [open.id]), masterId]
+      layer = target.layers![masterId]!
+    }
+    const after = [...beside, ...withNewIds(paths)]
+    layer.paths = after
+    layer.metrics.width ||= width
+    recomputeGlyphSidebearings(layer)
+    return [{ id: layer.id, before: beside, after }]
+  })
 
 export const buildWholeActions = (set: ImmerSet) => ({
   putWhole: (
@@ -31,31 +62,10 @@ export const buildWholeActions = (set: ImmerSet) => ({
       const glyph = state.fontData!.glyphs[glyphId]!
       // Those who hear of the change look up which parts these are.
       remember?.(placed.map((paths) => paths.map(({ id }) => id)))
-      const followed = others.flatMap(
-        ({ masterId, width: otherWidth, paths }) => {
-          let layer = getActiveLayer(glyph, masterId)
-          if (
-            layer &&
-            (layer.paths.length > 0 || layer.componentRefs.length > 0)
-          ) {
-            return []
-          }
-          if (!layer) {
-            const name = open.fontData.sources?.[masterId]?.name ?? masterId
-            glyph.layers![masterId] = createEmptyMasterLayer(
-              masterId,
-              name,
-              otherWidth
-            )
-            glyph.layerOrder = [...(glyph.layerOrder ?? [layerId]), masterId]
-            layer = glyph.layers![masterId]!
-          }
-          const after = withNewIds(paths)
-          layer.paths = after
-          layer.metrics.width ||= otherWidth
-          recomputeGlyphSidebearings(layer)
-          return [{ id: layer.id, before: [], after }]
-        }
+      const followed = fillMasters(
+        state,
+        open,
+        others.map((other) => ({ ...other, beside: [] }))
       )
       const layer = glyph.layers![layerId]!
       layer.paths = placed.flat()
@@ -71,5 +81,35 @@ export const buildWholeActions = (set: ImmerSet) => ({
       )
       markGlyphDirty(state, glyphId)
     })
+  },
+
+  putPart: (
+    glyphId: string,
+    paths: PathData[],
+    others: MasterFill[] = [],
+    remember?: (pathIds: string[]) => void
+  ) => {
+    const added = withNewIds(paths)
+    const pathIds = added.map(({ id }) => id)
+    set((state) => {
+      const open = readOpenLayer(state, glyphId)
+      if (!open) return
+      remember?.(pathIds)
+      const { layer } = open
+      const followed = fillMasters(state, open, others)
+      const layers = state.fontData!.glyphs[glyphId]!.layers!
+      layers[layer.id]!.paths = [...layer.paths, ...added]
+      recomputeGlyphSidebearings(layers[layer.id]!)
+      state.selectedNodeIds = []
+      state.selectedSegment = null
+      rememberMasterEdit(
+        state,
+        glyphId,
+        followed.map(({ id }) => layers[id]!),
+        followed
+      )
+      markGlyphDirty(state, glyphId)
+    })
+    return pathIds
   },
 })
