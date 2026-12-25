@@ -530,7 +530,12 @@ it('keeps the focus on that button when it moves up in a sheet', async () => {
   press(/^調整/)
   const addPoint = () => inDetails('加一個點')!
   addPoint().focus()
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
   fireEvent.click(addPoint())
+  expect(scroll.mock.contexts).toEqual([
+    addPoint().parentElement!.parentElement,
+  ])
+  scroll.mockRestore()
   expect(
     addPoint().compareDocumentPosition(
       within(details()!).getByText('位置與大小')

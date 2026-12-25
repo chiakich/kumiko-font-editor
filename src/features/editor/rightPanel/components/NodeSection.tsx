@@ -1,4 +1,5 @@
 import { Button, Grid, Stack, Text } from '@chakra-ui/react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import CornerNodeIcon from '@/assets/icons/CornerNodeIcon.svg?react'
 import SmoothNodeIcon from '@/assets/icons/SmoothNodeIcon.svg?react'
@@ -77,6 +78,13 @@ function StrokeSection({ glyph: shownGlyph }: { glyph: GlyphData }) {
   const node = active?.stroke.line[active.index]
   const [stroke, ...others] = listSelectedStrokes(glyph, selectedNodeIds)
   const room = stroke && findRoom(stroke.stroke.line, active && activePoint)
+  const sectionRef = useRef<HTMLDivElement>(null)
+  // In a sheet it moves up, out of sight where that was scrolled.
+  useEffect(() => {
+    if (activePoint?.isNew) {
+      sectionRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [activePoint])
   const addButton =
     stroke && others.length === 0 ? (
       <Button
@@ -95,7 +103,10 @@ function StrokeSection({ glyph: shownGlyph }: { glyph: GlyphData }) {
   const isPoint = active && node?.kind === 'oncurve'
   // One tree for both, or the button would be another one after its first press.
   return (
-    <Section title={isPoint ? t('editor.nodeType') : undefined}>
+    <Section
+      ref={sectionRef}
+      title={isPoint ? t('editor.nodeType') : undefined}
+    >
       <Stack gap={2}>
         {isPoint ? (
           <NodeTypeFields
