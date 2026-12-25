@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 import { buildFontGeometrySamples } from '@/lib/qualityCheck/glyphSampling'
+import { applyGlyphTransfer, packGlyph } from '@/lib/qualityCheck/glyphTransfer'
 import { resolveFontGlyphs } from '@/lib/qualityCheck/resolvedGlyph'
 
 const glyph = (id: string, layer: Partial<GlyphLayerData>): GlyphData => ({
@@ -64,9 +65,16 @@ it('measures the font without characters that are not all shown', () => {
   const fontData = {
     glyphs: Object.fromEntries(glyphs.map((item) => [item.id, item])),
   } as FontData
-  expect(
-    buildFontGeometrySamples(resolveFontGlyphs(fontData)).map(
-      ({ character }) => character
-    )
-  ).toEqual(['一', '二'])
+  const resolved = resolveFontGlyphs(fontData)
+  const inWorker: typeof resolved.glyphs = {}
+  applyGlyphTransfer(inWorker, {
+    glyphs: Object.values(resolved.glyphs).map(packGlyph),
+    removedIds: [],
+  })
+  for (const glyphsOfFont of [resolved.glyphs, inWorker])
+    expect(
+      buildFontGeometrySamples({ ...resolved, glyphs: glyphsOfFont }).map(
+        ({ character }) => character
+      )
+    ).toEqual(['一', '二'])
 })
