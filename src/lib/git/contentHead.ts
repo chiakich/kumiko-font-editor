@@ -3,7 +3,7 @@ import git from 'isomorphic-git'
 import { hasCommit } from '@/lib/git/commitTree'
 import { fetchRemoteBranch } from '@/lib/git/remote'
 import { RemoteUnreachableError } from '@/lib/git/remoteErrors'
-import type { GitWorktree } from '@/lib/git/worktree'
+import type { GitWorktree } from '@/lib/git/gitFileSystem'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 
 export interface ContentHead {

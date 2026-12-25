@@ -165,3 +165,8 @@ export const createGitFs = (store: FileStore) => {
 }
 
 export type GitFs = ReturnType<typeof createGitFs>
+
+export interface GitWorktree {
+  fs: GitFs
+  dir: string
+}

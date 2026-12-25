@@ -1,6 +1,10 @@
 import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
-import { createGitFs, orMissing, type GitFs } from '@/lib/git/gitFileSystem'
+import {
+  createGitFs,
+  orMissing,
+  type GitWorktree,
+} from '@/lib/git/gitFileSystem'
 import { initKeepingHead, restoreHead } from '@/lib/git/contentHead'
 import { createOpfsFileStore } from '@/lib/git/opfsFileStore'
 import type { FileStore } from '@/lib/git/fileStore'
@@ -16,10 +20,7 @@ export const KUMIKO_GIT_ROOT = 'kumiko/projects'
 export const worktreeDirFor = (projectId: string) =>
   `/${KUMIKO_GIT_ROOT}/${projectId}/worktree`
 
-export interface GitWorktree {
-  fs: GitFs
-  dir: string
-}
+export type { GitWorktree }
 
 const DEFAULT_COMMIT_AUTHOR = {
   name: 'Kumiko',

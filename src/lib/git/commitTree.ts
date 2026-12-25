@@ -1,6 +1,6 @@
 import '@/lib/git/nodeGlobals'
 import git, { type TreeEntry } from 'isomorphic-git'
-import type { GitWorktree } from '@/lib/git/worktree'
+import type { GitWorktree } from '@/lib/git/gitFileSystem'
 
 // path → blob OID to write, or null to delete.
 export type TreeChanges = ReadonlyMap<string, string | null>

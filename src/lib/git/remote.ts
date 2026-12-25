@@ -5,7 +5,7 @@ import {
   RemoteRefusedError,
   RemoteUnreachableError,
 } from '@/lib/git/remoteErrors'
-import type { GitWorktree } from '@/lib/git/worktree'
+import type { GitWorktree } from '@/lib/git/gitFileSystem'
 
 // Everything git-over-HTTP goes through our own origin: the credential stays in
 // the httpOnly session cookie and is injected server side.
