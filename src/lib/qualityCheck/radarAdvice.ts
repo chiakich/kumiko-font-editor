@@ -37,8 +37,14 @@ const BEARING_ACTIONS: Record<StructureSide, [string, string]> = {
 const formatDelta = (reason: RadarReason) =>
   formatRadarValue(Math.abs(reason.value - reason.median), reason.format)
 
-const relativeDelta = (reason: RadarReason) =>
-  `${Math.round(Math.abs(reason.value / reason.median - 1) * 100)}%`
+const formatPercent = (ratio: number) => `${Math.round(ratio * 100)}%`
+
+// How much the strokes have to change from what they are now.
+const changeToMedian = ({ value, median }: RadarReason) =>
+  formatPercent(Math.abs(median - value) / (value || median))
+
+const relativeDelta = ({ value, median }: RadarReason) =>
+  formatPercent(Math.abs(value / median - 1))
 
 const basisLabel = (reason: RadarReason) => {
   if (reason.basis === 'reference') {
@@ -64,7 +70,7 @@ const describeSamePart = (
   if (measure === 'stroke') {
     return {
       title: `${part}的筆畫比${basisLabel(reason)}偏${high ? '粗' : '細'}`,
-      action: `將${part}${high ? '調細' : '加粗'}約 ${relativeDelta(reason)}`,
+      action: `將${part}${high ? '調細' : '加粗'}約 ${changeToMedian(reason)}`,
     }
   }
   const isSideways = (axis === 'horizontal') === (measure === 'edge')
@@ -158,7 +164,7 @@ const describeBody = (
     case 'ink:stroke':
       return {
         title: `筆畫比${basisLabel(reason)}偏${high ? '粗' : '細'}`,
-        action: `將筆畫${high ? '調細' : '加粗'}約 ${relativeDelta(reason)}`,
+        action: `將筆畫${high ? '調細' : '加粗'}約 ${changeToMedian(reason)}`,
       }
     case 'part-stroke:x':
     case 'part-stroke:y': {

@@ -116,7 +116,7 @@ describe('buildRadarAdvice', () => {
       })
     )
     expect(advice.title).toContain('偏細')
-    expect(advice.action).toContain('加粗約 20%')
+    expect(advice.action).toContain('加粗約 25%')
   })
 
   it('names the lighter part when two parts differ in weight', () => {
@@ -136,8 +136,8 @@ describe('buildRadarAdvice', () => {
   })
 
   it.each([
-    ['stroke:horizontal:0', 40, '偏細', '加粗約 50%'],
-    ['stroke:horizontal:0', 120, '偏粗', '調細約 50%'],
+    ['stroke:horizontal:0', 40, '偏細', '加粗約 100%'],
+    ['stroke:horizontal:0', 160, '偏粗', '調細約 50%'],
     ['edge:horizontal:0', 120, '更靠右', '往左移約 40'],
     ['edge:horizontal:1', 120, '更靠左', '往右移約 40'],
     ['edge:vertical:0', 120, '更靠上', '往下移約 40'],
