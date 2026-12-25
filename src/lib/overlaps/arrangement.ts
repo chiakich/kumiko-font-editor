@@ -98,22 +98,29 @@ export const flatten = (curve: Curve) => {
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 // The blossom of the curve gives the control points of any part of it.
-const blossom = (curve: Curve, axis: 0 | 1, ts: number[]) => {
-  let values = curve.filter((_, index) => index % 2 === axis)
-  for (const t of ts) {
-    values = values.slice(1).map((value, index) => mix(values[index], value, t))
-  }
-  return values[0]
+const blossom = (
+  curve: Curve,
+  axis: 0 | 1,
+  a: number,
+  b: number,
+  c: number
+) => {
+  const first = mix(curve[axis], curve[axis + 2], a)
+  if (isLine(curve)) return first
+  const second = mix(curve[axis + 2], curve[axis + 4], a)
+  if (curve.length === 6) return mix(first, second, b)
+  const third = mix(curve[axis + 4], curve[axis + 6], a)
+  return mix(mix(first, second, b), mix(second, third, b), c)
 }
 
 export const getPart = (curve: Curve, from: number, to: number): Curve => {
-  const degree = curve.length / 2 - 1
-  const part: number[] = []
-  for (let index = 0; index <= degree; index += 1) {
-    const ts = Array.from({ length: degree }, (_, at) =>
-      at < degree - index ? from : to
-    )
-    part.push(blossom(curve, 0, ts), blossom(curve, 1, ts))
+  const part: Curve = []
+  const last = curve.length / 2 - 2
+  for (let index = 0; index <= last + 1; index += 1) {
+    const a = index > last ? to : from
+    const b = index > last - 1 ? to : from
+    const c = index > last - 2 ? to : from
+    part.push(blossom(curve, 0, a, b, c), blossom(curve, 1, a, b, c))
   }
   return part
 }
@@ -176,7 +183,7 @@ export const makeEdge = (
 }
 
 export const findNearest = (line: number[], x: number, y: number) => {
-  let distance = Infinity
+  let least = Infinity
   let at = 0
   const count = line.length / 2 - 1
   for (let index = 0; index < count; index += 1) {
@@ -189,13 +196,13 @@ export const findNearest = (line: number[], x: number, y: number) => {
       size === 0
         ? 0
         : Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / size))
-    const gap = Math.hypot(x0 + dx * t - x, y0 + dy * t - y)
-    if (gap < distance) {
-      distance = gap
+    const gap = (x0 + dx * t - x) ** 2 + (y0 + dy * t - y) ** 2
+    if (gap < least) {
+      least = gap
       at = (index + t) / count
     }
   }
-  return { distance, at }
+  return { distance: Math.sqrt(least), at }
 }
 
 const areTwins = (left: Edge, right: Edge) => {
