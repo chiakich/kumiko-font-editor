@@ -16,6 +16,28 @@
     "cleanHint": "Removes duplicate and superfluous points, and handles on straight lines. The shape looks the same.",
     "cleanDone": "Removed {{count}} superfluous point(s) and handle(s)",
     "cleanNone": "There are no points to clean up",
+    "simplify": "Reduce points",
+    "simplifyHint": "For outlines with too many points to edit. Draws the same shape again with fewer of them. Corners, extremes and straight lines stay.",
+    "reduce": {
+      "count": "{{before}} → {{after}} points",
+      "countLabel": "{{before}} points become {{after}}",
+      "level": "Exact or simple",
+      "levelValue": "{{value}}% simple",
+      "exact": "Exact",
+      "simple": "Simple",
+      "within": "The shape moves by {{units}} units at most",
+      "noneHere": "This exactly, no points can go.",
+      "cancel": "Cancel",
+      "accept": "Apply",
+      "done": "Reduced {{before}} points to {{after}}",
+      "none": "There are few points already, so none need to go",
+      "mastersDiffer": "This master could do with fewer, but other masters still need theirs in the same places. All must have equal points, so nothing was changed.",
+      "masters": {
+        "together": "{{count}} other master(s) or layer(s) lose the same points.",
+        "unlike": "Some masters had other points than this one before and stay as they are.",
+        "onlyHere": "“Change the points of other masters too” is off, so only this one changes and may no longer interpolate."
+      }
+    },
     "balance": "Balance handles",
     "balanceHint": "Makes both handles of the selected curves equally strong and keeps the shape as close as possible. Select a curve or its points first.",
     "balanceDone": "Balanced {{count}} curve(s)",

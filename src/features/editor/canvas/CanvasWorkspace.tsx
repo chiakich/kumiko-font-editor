@@ -192,7 +192,9 @@ export function CanvasWorkspace() {
       isInterpolatedGlyphLocation(fontData, activeEditorGlyph, editLocation),
     [activeEditorGlyph, editLocation, fontData]
   )
-  const isReadOnlyPreview = isDesignspaceScrubbing || isInterpolatedPreview
+  const isBetweenMasters = isDesignspaceScrubbing || isInterpolatedPreview
+  const isReadOnlyPreview =
+    isBetweenMasters || outlinePreview?.isBeforeShown === true
 
   const canUndo = useTemporalStore((state) => state.pastStates.length > 0)
   const canRedo = useTemporalStore((state) => state.futureStates.length > 0)
@@ -279,12 +281,12 @@ export function CanvasWorkspace() {
   )
 
   useEffect(() => {
-    if (!isReadOnlyPreview) {
+    if (!isBetweenMasters) {
       return
     }
     setSelectedNodeIds([])
     setSelectedSegment(null)
-  }, [isReadOnlyPreview, setSelectedNodeIds, setSelectedSegment])
+  }, [isBetweenMasters, setSelectedNodeIds, setSelectedSegment])
 
   const {
     compositionOverlayStyle,

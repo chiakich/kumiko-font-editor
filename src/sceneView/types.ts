@@ -177,6 +177,8 @@ export interface PositionedGlyph {
   y: number
   pointRefs?: Array<{ pathId: string; nodeId: string }>
   strokes?: ShownStroke[]
+  // What the shown outline would take the place of.
+  before?: GlyphData['path']
   isEditing?: boolean
   isEmpty?: boolean
   isHovered?: boolean

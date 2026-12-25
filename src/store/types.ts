@@ -131,6 +131,8 @@ export interface OutlinePreview {
   glyphId: string
   layerId: string
   paths: PathData[]
+  // Shows what it was before as well. The canvas is only to look at then.
+  isBeforeShown?: boolean
 }
 
 export interface OutlineEdit {
