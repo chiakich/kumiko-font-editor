@@ -19,6 +19,7 @@ import {
   addMasterToProject,
   type AddMasterMethod,
 } from '@/lib/project/addMasterFromBinary'
+import { withDatabaseHeld } from '@/lib/project/persistence'
 import {
   parseMasterCandidates,
   type MasterCandidate,
@@ -191,16 +192,18 @@ export function AddMasterModal({
 
       const importedGlyphs = selectedCandidate?.glyphs ?? null
       const distance = parseNumber(offsetDistance) ?? 0
-      const result = await addMasterToProject({
-        projectId,
-        source,
-        now: Date.now(),
-        method,
-        importedGlyphs: importedGlyphs ?? undefined,
-        createNewGlyphs: method === 'font' ? createNewGlyphs : false,
-        baseSourceId: method === 'font' ? undefined : baseSourceId,
-        offsetDistance: distance,
-      })
+      const result = await withDatabaseHeld(() =>
+        addMasterToProject({
+          projectId,
+          source,
+          now: Date.now(),
+          method,
+          importedGlyphs: importedGlyphs ?? undefined,
+          createNewGlyphs: method === 'font' ? createNewGlyphs : false,
+          baseSourceId: method === 'font' ? undefined : baseSourceId,
+          offsetDistance: distance,
+        })
+      )
 
       const layersByGlyphId = buildLoadedGlyphLayers(
         useStore.getState().fontData?.glyphs ?? {},

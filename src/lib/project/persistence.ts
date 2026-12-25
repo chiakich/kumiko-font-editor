@@ -1,4 +1,5 @@
 import {
+  KUMIKO_UI_STATE_STORE,
   DATABASE_UPGRADES,
   DatabaseUpgradeError,
   DB_VERSION,
@@ -13,8 +14,8 @@ export {
 } from '@/lib/project/databaseUpgrades'
 
 const DB_NAME = 'kumiko-font-editor'
-// Long enough for a save that is under way to go on.
-const LEAVE_WHEN_IDLE_MS = 1000
+// Other tabs save first, which takes a moment.
+const BLOCKED_AFTER_MS = 3000
 
 // Workers pass errors on as messages, so these are told apart by them.
 export const OUTDATED_MESSAGE = 'The database is newer than this app.'
@@ -24,8 +25,9 @@ export interface DatabaseListener {
   // Other tabs keep the database from being upgraded.
   onBlocked: () => void
   onReady: () => void
-  // Another tab upgrades the database, and this one cannot use it afterwards.
-  onOutdated: () => void
+  // Another tab waits to upgrade the database until this has settled, and this
+  // tab cannot use it afterwards.
+  onOutdated: () => void | Promise<void>
 }
 
 const listeners = new Set<DatabaseListener>()
@@ -35,7 +37,7 @@ export const listenToDatabase = (listener: DatabaseListener) => {
     listeners.delete(listener)
   }
 }
-const notify = (event: keyof DatabaseListener) =>
+const notify = (event: 'onBlocked' | 'onReady') =>
   listeners.forEach((listener) => listener[event]())
 
 export const connectDatabase = (
@@ -45,6 +47,12 @@ export const connectDatabase = (
   new Promise<IDBDatabase>((resolve, reject) => {
     const request = globalThis.indexedDB.open(DB_NAME, version)
     let isUpgrading = false
+    // The browser reports it only to the first of the tabs that wait.
+    const blockedTimer = setTimeout(() => notify('onBlocked'), BLOCKED_AFTER_MS)
+    const settle = () => {
+      clearTimeout(blockedTimer)
+      notify('onReady')
+    }
 
     request.onupgradeneeded = ({ oldVersion }) => {
       isUpgrading = true
@@ -57,13 +65,12 @@ export const connectDatabase = (
         transaction.abort()
       }
     }
-    request.onblocked = () => notify('onBlocked')
     request.onsuccess = () => {
-      notify('onReady')
+      settle()
       resolve(request.result)
     }
     request.onerror = () => {
-      notify('onReady')
+      settle()
       const { error } = request
       if (error?.name === 'VersionError') {
         reject(new DatabaseUpgradeError(OUTDATED_MESSAGE, { cause: error }))
@@ -77,44 +84,97 @@ export const connectDatabase = (
     }
   })
 
-let connection: Promise<IDBDatabase> | null = null
-let postponeLeaving: (() => void) | null = null
-
-const forgetConnection = () => {
-  connection = null
-  postponeLeaving = null
+interface Connection {
+  database: Promise<IDBDatabase>
+  // Set once another tab waits to upgrade.
+  leave: (() => void) | null
 }
 
 // One connection for all, as no new one opens while another tab waits to upgrade.
-const connect = async () => {
-  const database = await connectDatabase()
-  let timer: ReturnType<typeof setTimeout> | undefined
+let current: Connection | null = null
+let holds = 0
+
+const forget = (connection: Connection) => {
+  if (current === connection) current = null
+}
+
+const watchConnection = (connection: Connection, database: IDBDatabase) => {
   const leave = () => {
     database.close()
-    forgetConnection()
+    forget(connection)
   }
-  database.onclose = forgetConnection
+  database.onclose = () => forget(connection)
   database.onversionchange = ({ newVersion }) => {
     if (newVersion === null) {
       leave()
       return
     }
-    if (postponeLeaving) return
-    postponeLeaving = () => {
-      clearTimeout(timer)
-      timer = setTimeout(leave, LEAVE_WHEN_IDLE_MS)
-    }
-    postponeLeaving()
-    notify('onOutdated')
+    if (connection.leave) return
+    connection.leave = leave
+    // No timer here: a hidden page can wait for minutes until one fires.
+    const release = holdDatabase()
+    void Promise.allSettled(
+      [...listeners].map(async (listener) => listener.onOutdated())
+    ).then(release)
   }
-  return database
 }
 
-export const openDatabase = () => {
-  postponeLeaving?.()
-  connection ??= connect().catch((error: unknown) => {
-    forgetConnection()
-    throw error
-  })
+const connect = () => {
+  const connection: Connection = {
+    leave: null,
+    database: connectDatabase().then(
+      (database) => {
+        watchConnection(connection, database)
+        return database
+      },
+      (error: unknown) => {
+        forget(connection)
+        throw error
+      }
+    ),
+  }
   return connection
+}
+
+const isAlive = (database: IDBDatabase) => {
+  try {
+    database.transaction(KUMIKO_UI_STATE_STORE)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const openDatabase = async () => {
+  const connection = (current ??= connect())
+  const database = await connection.database
+  // The close event can come late or never.
+  if (isAlive(database)) return database
+  database.close()
+  forget(connection)
+  current ??= connect()
+  return current.database
+}
+
+// Keeps the connection while another tab waits to upgrade, until released.
+export const holdDatabase = () => {
+  holds += 1
+  openDatabase().catch(() => undefined)
+  let isHeld = true
+  return () => {
+    if (!isHeld) return
+    isHeld = false
+    holds -= 1
+    if (holds === 0) current?.leave?.()
+  }
+}
+
+// For jobs that would be left half done if they lost the database in between.
+export const withDatabaseHeld = async <T>(job: () => Promise<T>) => {
+  const release = holdDatabase()
+  try {
+    return await job()
+  } finally {
+    release()
+  }
 }

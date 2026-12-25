@@ -2,8 +2,9 @@ import {
   saveDraftSnapshotInWorker,
   saveProjectUiStateInWorker,
 } from '@/lib/project/draftSaveWorkerClient'
-import { describeDatabaseError } from '@/lib/project/databaseErrorText'
+import { describeSaveError } from '@/lib/project/databaseErrorText'
 import { GlyphSaveError } from '@/lib/project/glyphSaveError'
+import { withDatabaseHeld } from '@/lib/project/persistence'
 import i18n from '@/i18n'
 import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphCategories'
 import { publishProjectDraftSaved } from '@/lib/project/projectBroadcast'
@@ -36,9 +37,6 @@ export interface FlushPendingDraftInput {
     savedRevision?: number
   ) => void
 }
-
-const getErrorMessage = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message : fallback
 
 const MAX_NAMED_GLYPHS = 5
 
@@ -169,18 +167,15 @@ const flushPendingDraftNow = async ({
     settleSaved()
     return true
   } catch (cause) {
-    let error = cause
+    let message: string
     if (cause instanceof GlyphSaveError) {
       settleSaved(cause.glyphIds)
-      error = new Error(describeGlyphSaveError(cause, fontData), { cause })
+      message = describeGlyphSaveError(cause, fontData)
+    } else {
+      message = describeSaveError(cause)
     }
-    const databaseError = describeDatabaseError(cause)
-    if (databaseError) error = new Error(databaseError, { cause })
-    setPersistenceStatus(
-      'error',
-      getErrorMessage(error, 'Unable to save project draft.')
-    )
-    throw error
+    setPersistenceStatus('error', message)
+    throw new Error(message, { cause })
   }
 }
 
@@ -199,7 +194,7 @@ export const withDraftSavesHeld = async <T>(
   ]
   const current = (async () => {
     await Promise.allSettled(previous)
-    return task()
+    return withDatabaseHeld(task)
   })()
   projectReplacements.set(projectId, current)
 
@@ -223,7 +218,7 @@ export const runBetweenDraftSaves = async <T>(
   ]
   const current = (async () => {
     await Promise.allSettled(previous)
-    return task()
+    return withDatabaseHeld(task)
   })()
   projectFlushChains.set(projectId, current)
 

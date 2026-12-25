@@ -853,10 +853,28 @@ What happens when it does not go well:
   reload. Going back to an older version of the site therefore needs a new
   release that knows the database, not only the old files.
 - **An older tab is still open**: each page and worker keeps one connection. When
-  another tab wants to upgrade, the older tab saves its draft, closes the
-  connection after a second without use, and says that it must be reloaded.
-  Tabs from before this was added do not close it, so the new tab asks to close
-  them after three seconds.
+  another tab wants to upgrade, the older tab saves its draft, closes its
+  connections, and says that it must be reloaded. If the last changes could not
+  be saved, the notice says so. `withDatabaseHeld` keeps the connection during a
+  job of several transactions, and the upgrade waits for it: saves, imports, new
+  masters, Git sync, and the UFO export use it. The save worker holds its
+  connection until its page has saved for the last time.
+- **A new tab has to wait** for more than three seconds: it asks to close the
+  other tabs, and to look for unsaved changes in them first. Tabs from before
+  this was added do not close their connections by themselves. While a new tab
+  waits, they cannot save; that works again once the new tab is closed.
+
+`openDatabase` tries each connection before it returns it, because a browser can
+close one without saying so. Always call it again for the next transaction, and
+do not keep its result across a pause.
+
+Before raising the version, know that these are still open:
+
+- A job without `withDatabaseHeld` is cut off between two transactions by an
+  upgrade in another tab, and fails with the "older version" error. Use it for
+  every new job that writes in more than one transaction.
+- A job that never ends keeps the other tab waiting until this one is closed.
+- What is edited in an older tab after its last save cannot be stored any more.
 
 Databases of version 1 to 9 are from before the first release. Their stores are
 kept but not read.

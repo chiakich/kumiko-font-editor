@@ -23,10 +23,14 @@ export interface LoadedKumikoProject {
 
 export const useProjectList = () => {
   const [projects, setProjects] = useState<KumikoProjectSummary[]>([])
+  const [hasReadProjects, setHasReadProjects] = useState(false)
 
   useEffect(() => {
     listProjectSummaries()
-      .then(setProjects)
+      .then((read) => {
+        setProjects(read)
+        setHasReadProjects(true)
+      })
       .catch((error) => {
         console.error(error)
         reportDatabaseError(error)
@@ -84,6 +88,7 @@ export const useProjectList = () => {
 
   return {
     projects,
+    hasReadProjects,
     upsertProjectSummary,
     openProject,
     renameProject,

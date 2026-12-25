@@ -13,3 +13,16 @@ export const describeDatabaseError = (error: unknown) => {
     ? i18n.t('database.upgradeFailedDescription')
     : null
 }
+
+// The errors of a browser are in English and for programmers.
+export const describeSaveError = (error: unknown) => {
+  const { name, message } = error instanceof Error ? error : new Error()
+  if (message === OUTDATED_MESSAGE) {
+    return i18n.t('database.outdatedUnsavedDescription')
+  }
+  return i18n.t(
+    name === 'QuotaExceededError'
+      ? 'projectControl.localSaveNoSpace'
+      : 'projectControl.localSaveRefused'
+  )
+}

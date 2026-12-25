@@ -227,18 +227,12 @@ it('lets another tab upgrade after a last save', async () => {
     await new Promise<void>((done) => (transaction.oncomplete = () => done()))
   }
   await openDatabase()
-  let saved: Promise<void> | undefined
   const stop = listenToDatabase({
     onBlocked: () => {},
     onReady: () => {},
-    onOutdated: () => (saved = save('saved at the last moment')),
+    onOutdated: () => save('saved at the last moment'),
   })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const upgrade = openRaw(NEXT)
-  await vi.waitUntil(() => saved !== undefined)
-  await saved
-  vi.runAllTimers()
-  const upgraded = await upgrade
+  const upgraded = await openRaw(NEXT)
   opened.push(upgraded)
   stop()
   const [project] = (await readAll(upgraded)).kumiko_projects as {
@@ -248,20 +242,58 @@ it('lets another tab upgrade after a last save', async () => {
   await expect(save('too late')).rejects.toThrow()
 })
 
-it('tells that an older tab is in the way, until it is closed', async () => {
+it('replaces a connection that was closed without a word', async () => {
+  const { openDatabase } = await loadPersistence()
+  const dead = await openDatabase()
+  dead.close()
+  const [first, second] = await Promise.all([openDatabase(), openDatabase()])
+  expect(first).toBe(second)
+  expect(Object.keys(await readAll(first))).toHaveLength(3)
+
+  dead.onclose?.(new Event('close'))
+  expect(await openDatabase()).toBe(first)
+})
+
+it('keeps the connection of a job until its end', async () => {
+  const { withDatabaseHeld, openDatabase } = await loadPersistence()
+  let finish = () => {}
+  const job = withDatabaseHeld(async () => {
+    const before = await openDatabase()
+    await new Promise<void>((resolve) => (finish = resolve))
+    return (await openDatabase()) === before
+  })
+  await openDatabase()
+  let upgraded: IDBDatabase | undefined
+  const upgrade = openRaw(NEXT).then((database) => {
+    opened.push(database)
+    upgraded = database
+  })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(upgraded).toBeUndefined()
+  finish()
+  expect(await job).toBe(true)
+  await upgrade
+})
+
+it('tells every waiting tab that others are in the way', async () => {
   await store(10, DATA, createVersion10)
   const older = await openRaw(10)
   const { listenToDatabase } = await loadPersistence()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const events: string[] = []
   const stop = listenToDatabase({
-    onBlocked: () => {
-      events.push('blocked')
-      older.close()
-    },
+    onBlocked: () => events.push('blocked'),
     onReady: () => events.push('ready'),
     onOutdated: () => {},
   })
-  await connect(NEXT, { ...DATABASE_UPGRADES, [NEXT]: () => {} })
+  const upgrades = { ...DATABASE_UPGRADES, [NEXT]: () => {} }
+  const tabs = [connect(NEXT, upgrades), connect(NEXT, upgrades)]
+  await new Promise((resolve) => setImmediate(resolve))
+  vi.runAllTimers()
+  expect(events).toEqual(['blocked', 'blocked'])
+  older.close()
+  vi.useRealTimers()
+  await Promise.all(tabs)
   stop()
-  expect(events).toEqual(['blocked', 'ready'])
+  expect(events).toEqual(['blocked', 'blocked', 'ready', 'ready'])
 })
