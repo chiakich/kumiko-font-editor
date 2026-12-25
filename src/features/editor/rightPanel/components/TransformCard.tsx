@@ -107,7 +107,7 @@ export function TransformCard({
       ),
     [glyph, lockedPathIds, selectedNodeIds]
   )
-  const { movingNodes, resizeSelection } = useSelectionResize(
+  const { movingNodes, resizeSelection, carry } = useSelectionResize(
     glyph,
     selectedNodeIds,
     onMoveSelection
@@ -197,7 +197,9 @@ export function TransformCard({
       return
     }
 
-    onMoveSelection(buildMirrorUpdates(movingNodes, bounds, axis, origin))
+    onMoveSelection(
+      carry(buildMirrorUpdates(movingNodes, bounds, axis, origin))
+    )
   }
 
   const applyRotationStep = (direction: 1 | -1) => {
@@ -397,7 +399,7 @@ export function TransformCard({
         <AlignControls
           selection={blockSelection}
           advance={glyph ? activeLayer(glyph).metrics.width : 0}
-          onMove={onMoveSelection}
+          onMove={(updates) => onMoveSelection(carry(updates))}
         />
       )}
       <FoldedRow id="offset" label={t('editor.offset')}>

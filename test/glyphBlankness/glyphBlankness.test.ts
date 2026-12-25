@@ -69,6 +69,26 @@ describe('glyph blankness', () => {
     expect(isKnownBlankGlyph(makeGlyph({ id: '.notdef' }))).toBe(false)
   })
 
+  it.each([
+    ...'2000 2001 2003 2006 200C 200E 200F 202F 205F 00AD 2060 FE0F FEFF'
+      .split(' ')
+      .map((unicode) => ({ id: 'cid1', unicode })),
+    { id: 'uni2002.vert' },
+    { id: 'empty.circled' },
+  ])('knows that nothing is drawn for $id $unicode', (input) => {
+    expect(isEmptyGlyphToEdit(makeGlyph(input))).toBe(false)
+  })
+
+  it.each([
+    // The Arabic number sign and the ogham dash next to a space of its kind.
+    { id: 'cid1', unicode: '0600' },
+    { id: 'cid1', unicode: '1681' },
+    { id: 'uni6E56.vert' },
+    { id: 'emptyset', unicode: '2205' },
+  ])('still asks for $id $unicode', (input) => {
+    expect(isEmptyGlyphToEdit(makeGlyph(input))).toBe(true)
+  })
+
   it('excludes known blank glyphs from editable empty glyphs', () => {
     expect(isEmptyGlyphToEdit(makeGlyph({ id: 'space' }))).toBe(false)
     expect(isEmptyGlyphToEdit(makeGlyph({ id: '.notdef' }))).toBe(false)

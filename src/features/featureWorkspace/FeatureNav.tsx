@@ -141,7 +141,6 @@ export function FeatureNav({
               color="foreground"
               fontSize="22px"
               lineHeight="1.1"
-              whiteSpace="nowrap"
               letterSpacing="0"
             >
               {t('featureWorkspace.title')}

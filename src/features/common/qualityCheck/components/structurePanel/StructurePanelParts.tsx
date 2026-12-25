@@ -11,17 +11,15 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { NavArrowDown, NavArrowRight } from 'iconoir-react'
+import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
 import type { GlyphGeometrySample } from '@/lib/qualityCheck/glyphSampling'
 import { buildRadarAdvice } from '@/lib/qualityCheck/radarAdvice'
 import {
-  formatRadarReason,
   type RadarGlyphEvaluation,
   type RadarReason,
 } from '@/lib/qualityCheck/qualityRadar'
 import {
-  sideLabels,
-  strokeTypeLabels,
   type SideDistribution,
   type StructureBaseline,
   type StructureSide,
@@ -197,17 +195,22 @@ export function DistributionRow({
   colorScheme: string
   distribution: SideDistribution | null
 }) {
+  const { t } = useTranslation()
   return (
     <HStack justify="space-between" gap={3}>
       <Badge colorPalette={colorScheme}>{label}</Badge>
       {distribution ? (
         <Text fontFamily="mono" fontSize="xs">
-          眾數 {distribution.mode}・80% {distribution.p10}–{distribution.p90}・
-          {distribution.count} 字
+          {t('qualityCheck.structure.distribution', {
+            mode: distribution.mode,
+            low: distribution.p10,
+            high: distribution.p90,
+            count: distribution.count,
+          })}
         </Text>
       ) : (
         <Text fontFamily="mono" fontSize="xs" color="mutedForeground">
-          無樣本
+          {t('qualityCheck.structure.noSamples')}
         </Text>
       )}
     </HStack>
@@ -264,6 +267,7 @@ function SuspectReasonDetail({
   glyphIdByCharacter: Map<string, string>
   onLocateGlyph: (glyphId: string) => void
 }) {
+  const { t } = useTranslation()
   const advice = buildRadarAdvice(reason)
   const peers = (reason.peerCharacters ?? [])
     .map((character) => ({
@@ -279,7 +283,7 @@ function SuspectReasonDetail({
           colorPalette={advice.severity === 'warning' ? 'orange' : 'gray'}
           flexShrink={0}
         >
-          {radarReasonDimensionLabel(reason)}
+          {t(`qualityCheck.structure.basis.${reason.basis}`)}
         </Badge>
         <Text fontSize="sm" fontWeight="900">
           {advice.title}
@@ -290,13 +294,13 @@ function SuspectReasonDetail({
       </Text>
       {advice.action ? (
         <Text fontSize="xs" mt={1}>
-          建議：{advice.action}
+          {t('qualityCheck.structure.advice', { action: advice.action })}
         </Text>
       ) : null}
       {peers.length > 0 ? (
         <HStack gap={2} mt={2} align="center" flexWrap="wrap">
           <Text fontSize="xs" color="mutedForeground" fontWeight="800">
-            同組參照
+            {t('qualityCheck.structure.peers')}
           </Text>
           {peers.map((peer) => (
             <Stack
@@ -305,7 +309,11 @@ function SuspectReasonDetail({
               align="center"
               cursor={peer.glyphId ? 'pointer' : undefined}
               title={
-                peer.glyphId ? `開啟「${peer.character}」` : peer.character
+                peer.glyphId
+                  ? t('qualityCheck.structure.openPeer', {
+                      character: peer.character,
+                    })
+                  : peer.character
               }
               onClick={
                 peer.glyphId ? () => onLocateGlyph(peer.glyphId!) : undefined
@@ -332,15 +340,6 @@ function SuspectReasonDetail({
   )
 }
 
-const radarReasonDimensionLabel = (reason: RadarReason) =>
-  reason.basis === 'reference'
-    ? '參考結構'
-    : reason.basis === 'baseline'
-      ? '編輯前字形'
-      : reason.basis === 'same-part'
-        ? '相同部件'
-        : '同儕統計'
-
 export function SuspectRow({
   evaluation,
   rank,
@@ -360,6 +359,7 @@ export function SuspectRow({
   onDismiss: (evaluation: RadarGlyphEvaluation) => void
   onLocateGlyph: (glyphId: string) => void
 }) {
+  const { t } = useTranslation()
   return (
     <Box borderBottomWidth={1} borderColor="border">
       <HStack
@@ -421,7 +421,9 @@ export function SuspectRow({
                 flexShrink={0}
                 colorPalette={evaluation.score > 4 ? 'red' : 'orange'}
               >
-                風險 {evaluation.score.toFixed(1)}
+                {t('qualityCheck.structure.risk', {
+                  score: evaluation.score.toFixed(1),
+                })}
               </Tag.Root>
             </HStack>
             <HStack gap={1} flexWrap="wrap">
@@ -430,7 +432,7 @@ export function SuspectRow({
                   key={reason.key}
                   size="sm"
                   variant="subtle"
-                  title={formatRadarReason(reason)}
+                  title={buildRadarAdvice(reason).detail}
                 >
                   {buildRadarAdvice(reason).title}
                 </Tag.Root>
@@ -453,7 +455,7 @@ export function SuspectRow({
                 onDismiss(evaluation)
               }}
             >
-              不是問題
+              {t('qualityCheck.structure.dismiss')}
             </Button>
           ) : null}
           <Button
@@ -464,7 +466,7 @@ export function SuspectRow({
               onLocateGlyph(evaluation.glyphId)
             }}
           >
-            定位
+            {t('qualityCheck.locate')}
           </Button>
         </HStack>
       </HStack>
@@ -486,6 +488,7 @@ export function SuspectRow({
 }
 
 export function GlyphSideTable({ sample }: { sample: GlyphGeometrySample }) {
+  const { t } = useTranslation()
   return (
     <SimpleGrid columns={{ base: 1, md: 2 }} gap={2}>
       {STRUCTURE_SIDES.map((side) => {
@@ -493,17 +496,24 @@ export function GlyphSideTable({ sample }: { sample: GlyphGeometrySample }) {
         return (
           <HStack key={side} justify="space-between" gap={3}>
             <HStack gap={2}>
-              <Text fontSize="xs" fontWeight="800" w="34px">
-                {sideLabels[side]}
+              <Text
+                textTransform="capitalize"
+                fontSize="xs"
+                fontWeight="800"
+                minW="34px"
+              >
+                {t(`radarAdvice.side.${side}`)}
               </Text>
               <Badge
                 colorPalette={sideSample.type === 'framing' ? 'pink' : 'blue'}
               >
-                {strokeTypeLabels[sideSample.type]}
+                {t(`qualityCheck.structure.${sideSample.type}`)}
               </Badge>
             </HStack>
             <Text fontFamily="mono" fontSize="xs">
-              邊距 {sideSample.bearing}
+              {t('qualityCheck.structure.bearing', {
+                value: sideSample.bearing,
+              })}
             </Text>
           </HStack>
         )

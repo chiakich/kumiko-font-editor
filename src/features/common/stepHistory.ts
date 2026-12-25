@@ -41,7 +41,13 @@ let note: {
 // The step that was named, and where it was: there, the next press takes it.
 let announced: { entry: object; place: string; at: number } | null = null
 // From where the glyph of a named step was opened.
-let wayBack: { place: string; glyphIds: string[]; action: Action } | null = null
+let wayBack: {
+  place: string
+  glyphIds: string[]
+  // What was looked at, as keyOfView.
+  from: string
+  action: Action
+} | null = null
 let isStepping = false
 
 let isKeyHeld = false
@@ -115,6 +121,12 @@ const keyOfPlace = () =>
 useStore.subscribe(() => {
   if (wayBack && !isStepping && wayBack.place !== keyOfPlace()) dropWayBack()
 })
+
+const keyOfView = () => {
+  const { selectedGlyphId, activeMasterId, selectedLayerId } =
+    useStore.getState()
+  return [selectedGlyphId, activeMasterId, selectedLayerId].join()
+}
 
 const nameOf = (glyph: GlyphData) =>
   i18n.t('history.quoted', {
@@ -248,13 +260,19 @@ const offerWayBack = () => {
       view.onOpenGlyph(isInLine)
     },
   }
-  return { glyphIds: editorGlyphIds, action }
+  return { glyphIds: editorGlyphIds, from: keyOfView(), action }
 }
 
 const readWayBack = () =>
   wayBack?.place === keyOfPlace() && hasGlyphs(wayBack.glyphIds)
     ? wayBack
     : undefined
+
+// Going on can lead to where it began, which is no way back then.
+const findBackAction = () => {
+  const found = readWayBack()
+  return found?.from === keyOfView() ? undefined : found?.action
+}
 
 const announce = (step: Direction, next: NextStep) => {
   const glyph = findGlyphToOpen(next)
@@ -269,7 +287,7 @@ const announce = (step: Direction, next: NextStep) => {
   say({
     title: i18n.t(`history.${step}.${next.kind}`, { what: nameStep(next) }),
     description: i18n.t(`history.${step}.${glyph ? 'opened' : 'again'}`),
-    action: readWayBack()?.action,
+    action: findBackAction(),
   })
 }
 
@@ -307,7 +325,7 @@ const takeStep = (step: Direction, next: NextStep, wasAnnounced = false) => {
   if (workspaceView === 'overview' || glyphIdsOf() !== before) {
     useStore.getState().refreshFilteredGlyphList()
   }
-  const action = readWayBack()?.action
+  const action = findBackAction()
   if (!isSeen || action) {
     say({
       title: i18n.t(`history.${step}.done`, { what: nameStep(next) }),

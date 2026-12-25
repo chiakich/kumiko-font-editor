@@ -58,9 +58,7 @@ export function GitHubImportCard({
           alignSelf="flex-start"
           onClick={onToggleRefInput}
         >
-          {showRefInput
-            ? '收合 branch / tag / commit'
-            : '指定 branch / tag / commit'}
+          {showRefInput ? t('home.hideRef') : t('home.showRef')}
           <Text
             as="span"
             fontSize="sm"
@@ -84,7 +82,7 @@ export function GitHubImportCard({
         <Button
           onClick={() => void onImport()}
           loading={isLoading}
-          loadingText="下載與解析中..."
+          loadingText={t('home.downloading')}
         >
           {t('home.loadGitHubProject')}
         </Button>

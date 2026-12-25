@@ -123,6 +123,25 @@ describe('turning on the canvas', () => {
     expect(steps()).toBe(1)
   })
 
+  it('is taken back with Escape', async () => {
+    await canvas.send('pointerdown', KNOB)
+    await canvas.send('pointermove', [300, 700])
+    await canvas.key('keydown', { key: 'Escape' })
+    expect(canvas.model.turning).toBeUndefined()
+    expect(canvas.model.glyph!.glyph.path.getPoint!(0)).toMatchObject({
+      x: 100,
+      y: 100,
+    })
+    await canvas.send('pointermove', QUARTER)
+    expect(canvas.model.turning).toBeUndefined()
+    await canvas.send('pointerup', QUARTER)
+    expect(pathsOf('light')).toEqual(LIGHT)
+    expect(steps()).toBe(0)
+    expect(selectedPaths()).toEqual(['left'])
+    await canvas.drag([KNOB, [300, 700], QUARTER])
+    expect(pointsOf(findPath('left'))).toEqual(TURNED)
+  })
+
   it('counts on from the last turn', async () => {
     await canvas.drag([KNOB, [300, 700], QUARTER])
     expect(knob()).toMatchObject({ x: 150, y: 482 })

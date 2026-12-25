@@ -22,6 +22,16 @@ export const SCRIPT_RANGES: Array<{ from: number; to: number; label: string }> =
     { from: 0xac00, to: 0xd7af, label: 'Hangul Syllables' },
     { from: 0xf900, to: 0xfaff, label: 'CJK Compatibility Ideographs' },
     { from: 0xff00, to: 0xffef, label: 'Halfwidth and Fullwidth Forms' },
+    { from: 0x20000, to: 0x2a6df, label: 'CJK Extension B' },
+    { from: 0x2a700, to: 0x2b73f, label: 'CJK Extension C' },
+    { from: 0x2b740, to: 0x2b81f, label: 'CJK Extension D' },
+    { from: 0x2b820, to: 0x2ceaf, label: 'CJK Extension E' },
+    { from: 0x2ceb0, to: 0x2ebef, label: 'CJK Extension F' },
+    { from: 0x2ebf0, to: 0x2ee5f, label: 'CJK Extension I' },
+    { from: 0x2f800, to: 0x2fa1f, label: 'CJK Compatibility Ideographs' },
+    { from: 0x30000, to: 0x3134f, label: 'CJK Extension G' },
+    { from: 0x31350, to: 0x323af, label: 'CJK Extension H' },
+    { from: 0x323b0, to: 0x3347f, label: 'CJK Extension J' },
   ]
 
 const BLOCK_RANGES: Array<{ from: number; to: number; label: string }> = [
@@ -54,6 +64,20 @@ const BLOCK_RANGES: Array<{ from: number; to: number; label: string }> = [
   { from: 0xac00, to: 0xd7af, label: 'Hangul Syllables' },
   { from: 0xf900, to: 0xfaff, label: 'CJK Compatibility Ideographs' },
   { from: 0xff00, to: 0xffef, label: 'Halfwidth and Fullwidth Forms' },
+  { from: 0x20000, to: 0x2a6df, label: 'CJK Unified Ideographs Extension B' },
+  { from: 0x2a700, to: 0x2b73f, label: 'CJK Unified Ideographs Extension C' },
+  { from: 0x2b740, to: 0x2b81f, label: 'CJK Unified Ideographs Extension D' },
+  { from: 0x2b820, to: 0x2ceaf, label: 'CJK Unified Ideographs Extension E' },
+  { from: 0x2ceb0, to: 0x2ebef, label: 'CJK Unified Ideographs Extension F' },
+  { from: 0x2ebf0, to: 0x2ee5f, label: 'CJK Unified Ideographs Extension I' },
+  {
+    from: 0x2f800,
+    to: 0x2fa1f,
+    label: 'CJK Compatibility Ideographs Supplement',
+  },
+  { from: 0x30000, to: 0x3134f, label: 'CJK Unified Ideographs Extension G' },
+  { from: 0x31350, to: 0x323af, label: 'CJK Unified Ideographs Extension H' },
+  { from: 0x323b0, to: 0x3347f, label: 'CJK Unified Ideographs Extension J' },
 ]
 
 interface GlyphCategoryDefinition {

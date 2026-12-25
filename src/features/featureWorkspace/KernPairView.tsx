@@ -32,6 +32,8 @@ import {
   WorkspaceCenter,
   WorkspaceSidePanel,
 } from '@/features/featureWorkspace/WorkspaceFrame'
+import { buildGlyphIdByCharacter } from '@/lib/glyph/glyphIdByCharacter'
+import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { useOpenSpacingPairInEditor } from '@/features/common/navigation/useOpenInEditor'
 import { getShapingPreviewFontBuffer } from '@/features/common/openTypeFeatures/utils/shapingPreviewFont'
 import { PREVIEW_GLYPH_PLACEHOLDER } from '@/features/common/openTypeFeatures/utils/shapingPreviewTokens'
@@ -69,6 +71,21 @@ const selectorLabel = (selector: GlyphSelector, groups: GroupIndex) => {
   return `@${(group?.name ?? selector.classId).replace(/^@/, '')}`
 }
 
+// Says more to a reader than a name like uni571D.
+const readableLabel = (
+  selector: GlyphSelector,
+  groups: GroupIndex,
+  fontData: FontData
+) => {
+  const character =
+    selector.kind === 'glyph'
+      ? getGlyphUnicodeChar(fontData.glyphs[selector.glyph])
+      : null
+  return character && /^[\p{L}\p{N}\p{P}\p{S}]$/u.test(character)
+    ? character
+    : selectorLabel(selector, groups)
+}
+
 // A concrete glyph that can stand in for the selector in the pair preview.
 const selectorSampleGlyph = (
   selector: GlyphSelector,
@@ -83,11 +100,12 @@ const selectorSampleGlyph = (
 }
 
 // Text form of one pair side: '@name' names a kerning group, anything else a
-// glyph. Returns null when nothing in the project matches.
+// glyph by its name or its character. Returns null when nothing in the project matches.
 const parseKernSideText = (
   text: string,
   fontData: FontData,
-  groups: GroupIndex
+  groups: GroupIndex,
+  glyphIdByCharacter: ReadonlyMap<string, string>
 ): GlyphSelector | null => {
   const trimmed = text.trim()
   if (!trimmed) {
@@ -98,7 +116,10 @@ const parseKernSideText = (
     const group = groups.get(name) ?? groups.get(trimmed)
     return group ? { kind: 'class', classId: group.id } : null
   }
-  return fontData.glyphs[trimmed] ? { kind: 'glyph', glyph: trimmed } : null
+  const glyph = fontData.glyphs[trimmed]
+    ? trimmed
+    : glyphIdByCharacter.get(trimmed)
+  return glyph ? { kind: 'glyph', glyph } : null
 }
 
 function KernSideField({
@@ -301,11 +322,14 @@ export function KernPairView({
     activeMasterId,
     orientation
   )
+  const hasOwnPairs = Boolean(
+    orientedKerning(fontData, orientation).kerningPairsByMaster?.[
+      activeMasterId ?? ''
+    ]
+  )
   const activeMasterName =
     activeMasterId &&
-    orientedKerning(fontData, orientation).kerningPairsByMaster?.[
-      activeMasterId
-    ]
+    (hasOwnPairs || Object.keys(fontData.sources ?? {}).length > 1)
       ? (fontData.sources?.[activeMasterId]?.name ?? activeMasterId)
       : null
   const [filter, setFilter] = useState('')
@@ -316,8 +340,14 @@ export function KernPairView({
   const [draftValue, setDraftValue] = useState('')
 
   const groups = useMemo(() => buildGroupIndex(fontData), [fontData])
-  const draftLeftSelector = parseKernSideText(draftLeft, fontData, groups)
-  const draftRightSelector = parseKernSideText(draftRight, fontData, groups)
+  const glyphIdByCharacter = useMemo(
+    () => buildGlyphIdByCharacter(fontData),
+    [fontData]
+  )
+  const parseSide = (text: string) =>
+    parseKernSideText(text, fontData, groups, glyphIdByCharacter)
+  const draftLeftSelector = parseSide(draftLeft)
+  const draftRightSelector = parseSide(draftRight)
   const draftValueNumber = Number(draftValue.trim())
   const canAddPair =
     Boolean(draftLeftSelector && draftRightSelector) &&
@@ -344,9 +374,13 @@ export function KernPairView({
       return masterPairs
     }
     return masterPairs.filter((pair) =>
-      pairKey(pair, groups).toLowerCase().includes(query)
+      [
+        pairKey(pair, groups),
+        readableLabel(pair.left, groups, fontData),
+        readableLabel(pair.right, groups, fontData),
+      ].some((text) => text.toLowerCase().includes(query))
     )
-  }, [masterPairs, filter, groups])
+  }, [masterPairs, filter, groups, fontData])
 
   const selectedPair =
     pairs.find((pair) => pairKey(pair, groups) === selectedKey) ?? null
@@ -475,10 +509,10 @@ export function KernPairView({
                     onClick={() => setSelectedKey(isSelected ? null : key)}
                   >
                     <Text flex={1} minW={0} lineClamp={1}>
-                      {selectorLabel(pair.left, groups)}
+                      {readableLabel(pair.left, groups, fontData)}
                     </Text>
                     <Text flex={1} minW={0} lineClamp={1}>
-                      {selectorLabel(pair.right, groups)}
+                      {readableLabel(pair.right, groups, fontData)}
                     </Text>
                     <Input
                       size="2xs"

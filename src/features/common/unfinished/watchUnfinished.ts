@@ -61,6 +61,7 @@ const judge = async (
     before,
     glyph,
     font,
+    character: getGlyphCharacter(glyph) ?? '',
     slots: await listSlots(glyph),
     habits,
     begun: known?.begun,

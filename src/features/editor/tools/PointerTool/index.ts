@@ -75,6 +75,8 @@ import {
 } from '@/lib/strokes/shownStrokes'
 import { startGapFinder } from '@/features/editor/tools/PointerTool/gapDrag'
 import type { GapFinder } from '@/lib/spacing/gapSnap'
+import { startDragShaping } from '@/features/editor/tools/PointerTool/dragShaping'
+import type { ShapeKeeping } from '@/features/editor/shapeKeeping/shapeKeeping'
 import { StrokeKeepingDrag } from '@/features/editor/tools/PointerTool/strokeKeepingDrag'
 import {
   clearMarqueeOffer,
@@ -102,6 +104,7 @@ export class PointerTool extends BaseTool {
   private draggedShapes: WholeSelection | null = null
   private dragCopy: DragCopy | null = null
   private gapFinder: GapFinder | undefined
+  private shapeKeeping: ShapeKeeping | null = null
   private readonly strokeEditing = new StrokeEditing(
     this.sceneModel,
     this.sceneController,
@@ -421,7 +424,12 @@ export class PointerTool extends BaseTool {
     this.draggedShapes = null
     this.rememberPoints()
     let lastEvent: ToolEvent | undefined
-    const applyModifiers = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
+    const applyModifiers = (keyEvent: KeyboardEvent) => {
+      const { altKey, ctrlKey, shiftKey } = keyEvent
+      if (keyEvent.type === 'keydown' && keyEvent.key === 'Escape') {
+        this.cancelDrag()
+        return
+      }
       // A held key repeats, which is no movement.
       const hasChanged =
         altKey !== lastEvent?.altKey ||
@@ -448,7 +456,28 @@ export class PointerTool extends BaseTool {
     this.dragState = createInitialPointerDragState()
   }
 
+  // Nothing moves any more until the button is released.
+  private cancelDrag() {
+    const { mode } = this.dragState
+    if (mode === 'pending' || mode === 'rect-select') return
+    this.dragState.isCancelled = true
+    this.strokeKeeping?.stop()
+    this.strokeKeeping = null
+    if (this.getDraggedPath()) this.draggedGlyph = this.sceneModel.glyph
+    this.takeBackDrag()
+    this.dragCopy?.cancel()
+    this.dragCopy = null
+    this.sceneModel.alignmentGuides = []
+    this.sceneModel.gapMarks = []
+    this.updateSelectionTransformBounds()
+    this.sceneController.onClearPreviewGlyphMetrics?.(
+      this.sceneModel.glyph?.glyphId
+    )
+    this.canvasController.requestUpdate()
+  }
+
   private handleDragMove(event: ToolEvent) {
+    if (this.dragState.isCancelled) return
     const currentPoint = this.localPoint(event)
     this.dragState.currentPoint = currentPoint
     this.dragState.takesWhole = event.altKey
@@ -534,6 +563,13 @@ export class PointerTool extends BaseTool {
       if (this.dragState.mode === 'point-drag' && this.dragState.linkedHandle) {
         this.updateLinkedSmoothHandle(path, snappedDelta.x, snappedDelta.y)
       }
+      this.dragState.shapedHandles = this.shapeKeeping?.place(
+        snappedDelta,
+        event.altKey
+      )
+      this.dragState.shapedHandles?.forEach(({ x, y }, index) =>
+        updatePointPosition(path, { index, x, y })
+      )
     } else if (this.dragState.mode === 'curve-segment-deform') {
       deformDraggedSegment(path, {
         pointIndices: this.dragState.activePointIndices,
@@ -614,7 +650,8 @@ export class PointerTool extends BaseTool {
   }
 
   private showMovedPoints(path: PositionedGlyph['glyph']['path']) {
-    this.updateSelectionTransformBounds()
+    // The end of a stroke has no box, whatever it looks like on the way.
+    if (!this.shapeKeeping?.isOnlyEnds) this.updateSelectionTransformBounds()
     this.updatePreviewGlyphMetrics(path)
     invalidateGlyphPathCache(this.sceneModel.glyph?.glyph)
     this.canvasController.requestUpdate()
@@ -639,10 +676,12 @@ export class PointerTool extends BaseTool {
   }
 
   private handleDragEnd(event?: ToolEvent, isForMenu = false) {
-    void event
     this.strokeKeeping?.finish()
     this.strokeKeeping = null
     this.gapFinder = undefined
+    const { shapeKeeping } = this
+    this.shapeKeeping = null
+    if (this.dragState.isCancelled) return
     this.sceneModel.gapMarks = []
     let finalRectSelection: Set<string> | undefined
     if (this.dragState.mode === 'rect-select') {
@@ -671,6 +710,11 @@ export class PointerTool extends BaseTool {
     if (this.dragCopy) {
       this.dragCopy.finish(this.dragState.snappedDelta)
     } else if (finalRectSelection || this.getDraggedPath()) {
+      // The box is made anew as soon as the points are saved.
+      shapeKeeping?.remember(
+        this.dragState.snappedDelta,
+        event?.altKey ?? false
+      )
       commitMovedPoints(
         this.sceneModel.glyph,
         this.sceneController,
@@ -989,6 +1033,7 @@ export class PointerTool extends BaseTool {
             ]
           : []),
       ])
+      this.startShaping()
       this.sceneController.setSelectedPathHit(undefined)
       this.dragState.pointToggleOnClick = undefined
       return
@@ -1011,11 +1056,20 @@ export class PointerTool extends BaseTool {
       this.dragState.mode === 'line-segment-drag' ||
       this.dragState.mode === 'curve-segment-drag'
     ) {
+      this.startShaping()
       this.sceneController.setSelectedPathHit(hit.pathHit)
       return
     }
 
     this.sceneController.setSelectedPathHit(undefined)
+  }
+
+  private startShaping() {
+    this.shapeKeeping = startDragShaping(
+      this.sceneModel.glyph,
+      this.dragState.activePointIndices,
+      this.sceneController.selection
+    )
   }
 
   private get marqueeRect() {
