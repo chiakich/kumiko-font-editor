@@ -6,7 +6,10 @@ import {
 } from '@/features/editor/strokes/changeWeight'
 import { scaleSelection } from '@/features/editor/strokes/scaleSelection'
 import { StrokePreview } from '@/features/editor/strokes/strokePreview'
-import { toggleStrokeCorner } from '@/features/editor/strokes/strokePoint'
+import {
+  addStrokePoint,
+  toggleStrokeCorner,
+} from '@/features/editor/strokes/strokePoint'
 import { setActiveStrokePoint } from '@/features/editor/strokes/strokeState'
 import {
   BaseTool,
@@ -34,7 +37,6 @@ import {
 } from '@/lib/strokes/shownStrokes'
 import type { Stroke } from '@/lib/strokes/stroke'
 import {
-  addLinePoint,
   bendSegment,
   findNearestPlace,
   listPointIndices,
@@ -138,18 +140,12 @@ export class StrokeEditing {
     const isOnLine = distance(place, point) <= this.reach
     if (!target && !isOnLine && !this.isInside(shown, point)) return false
     if (getOnlySelectedStroke(strokes, selectionBefore) !== shown) return true
+    const glyphId = this.model.glyph?.glyphId
     if (target?.kind === 'point') {
-      const glyphId = this.model.glyph?.glyphId
       // A finger covers more than one point; it has buttons for this.
       if (glyphId && !isTouch) toggleStrokeCorner(glyphId, shown, target.index)
-    } else if (isOnLine && target?.kind !== 'weight') {
-      const added = addLinePoint(line, place)
-      this.save(shown, added.line)
-      setActiveStrokePoint({
-        pathId: shown.pathId,
-        index: added.index,
-        count: added.line.length,
-      })
+    } else if (glyphId && isOnLine && target?.kind !== 'weight') {
+      addStrokePoint(glyphId, shown, place)
     }
     return true
   }
@@ -159,17 +155,6 @@ export class StrokeEditing {
     return Boolean(
       path && this.canvas.context.isPointInPath(path, point.x, point.y)
     )
-  }
-
-  private save(shown: ShownStroke, line: StrokeNode[]) {
-    const glyphId = this.model.glyph?.glyphId
-    if (glyphId && line !== shown.stroke.line) {
-      useStore
-        .getState()
-        .updateStrokes(glyphId, [
-          { pathId: shown.pathId, stroke: { ...shown.stroke, line } },
-        ])
-    }
   }
 
   private async dragTarget(

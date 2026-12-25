@@ -35,8 +35,11 @@ export const describeOutline = (
   return `${describeNodes(nodes)}-${hashString([...points, ...numbers, cut].join(' '))}`
 }
 
+// Sums like 171.28999999999996 would be noise in files.
+const add = (a: number, b: number) => Math.round((a + b) * 1e4) / 1e4 + 0
+
 const moveLine = (line: StrokeNode[], x: number, y: number) =>
-  line.map((node) => ({ ...node, x: node.x + x, y: node.y + y }))
+  line.map((node) => ({ ...node, x: add(node.x, x), y: add(node.y, y) }))
 
 export const getArea = (nodes: PathNode[]) =>
   nodes.reduce((sum, node, index) => {

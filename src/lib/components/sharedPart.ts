@@ -117,7 +117,7 @@ const walkEvenly = (corners: Point[], count: number): Point[] => {
 }
 
 // Outlines as shares of the part, which may be wider in one character.
-const readCut = (paths: PathData[]) => {
+export const readCut = (paths: PathData[]) => {
   const bounds = measurePiece(paths)
   const width = Math.max(1, bounds.xMax - bounds.xMin)
   const height = Math.max(1, bounds.yMax - bounds.yMin)
@@ -146,10 +146,10 @@ const farthestFrom = (points: Point[], others: Point[]) =>
     )
   )
 
-type Cut = ReturnType<typeof readCut>
+export type Cut = ReturnType<typeof readCut>
 
 // The largest distance between outlines that stand for each other.
-const compareCuts = (left: Cut, right: Cut) => {
+export const compareCuts = (left: Cut, right: Cut) => {
   if (left.outlines.length !== right.outlines.length) return Infinity
   const pairs = left.outlines
     .flatMap((points, from) =>

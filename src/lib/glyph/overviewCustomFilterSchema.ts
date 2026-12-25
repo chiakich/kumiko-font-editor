@@ -24,6 +24,7 @@ const CUSTOM_FILTER_FIELDS = new Set<OverviewCustomFilterRuleField>([
   'component',
   'export',
   'empty',
+  'unfinished',
   'edited',
   'hasUnicode',
   'hasComponents',

@@ -1,6 +1,7 @@
 import { Box, Button, HStack, Stack, Tag, Text } from '@chakra-ui/react'
 import { NavArrowRight, PageSearch, Trash } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
+import { UnfinishedNotice } from '@/features/common/unfinished/UnfinishedNotice'
 import { ReviewNotice } from '@/features/common/glyphInspector/components/ReviewNotice'
 
 interface SelectedGlyphsCardProps {
@@ -38,6 +39,7 @@ export function SelectedGlyphsCard({
         </HStack>
 
         <ReviewNotice glyphIds={selectedGlyphIds} />
+        <UnfinishedNotice glyphIds={selectedGlyphIds} />
 
         <Stack gap={2}>
           <Button size="sm" onClick={onEnterEditor}>

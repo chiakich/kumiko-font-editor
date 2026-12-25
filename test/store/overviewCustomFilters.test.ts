@@ -102,6 +102,37 @@ describe('overview custom filter app preferences', () => {
     ).toEqual(createDefaultOverviewCustomFilters().map((filter) => filter.id))
   })
 
+  it('turns the saved list of empty glyphs into that of the unfinished', () => {
+    const emptyRule = {
+      field: 'empty' as const,
+      id: 'empty-is-true',
+      operator: 'is' as const,
+      value: 'true',
+    }
+    const emptyFilter = {
+      id: 'seeded:empty',
+      labelKey: 'fontOverview.filterLabels.emptyGlyphs',
+      mode: 'all' as const,
+      name: 'Empty Glyphs',
+      rules: [emptyRule],
+      source: 'seeded' as const,
+      sort: 'codePoint' as const,
+    }
+    const storage = createMemoryStorage()
+    const load = (rules: OverviewCustomFilter['rules']) => {
+      saveAppOverviewCustomFilters([{ ...emptyFilter, rules }], storage)
+      return loadAppOverviewCustomFilters(storage)[0]!
+    }
+    expect(load([emptyRule])).toEqual(
+      createDefaultOverviewCustomFilters().find(
+        ({ id }) => id === emptyFilter.id
+      )
+    )
+    // Unless someone has changed it.
+    const changed = [emptyRule, { ...emptyRule, field: 'export' as const }]
+    expect(load(changed).rules).toEqual(changed)
+  })
+
   it('does not hydrate filters from project UI state', () => {
     useStore.setState({ overviewCustomFilters: [] })
     const legacyProjectUiState = {

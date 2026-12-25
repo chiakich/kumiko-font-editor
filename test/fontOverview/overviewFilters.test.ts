@@ -5,6 +5,7 @@ import {
   customOverviewFilterIdToNodeId,
   filterGlyphsByOverviewSearch,
   getGlyphOverviewTree,
+  TODO_NODE_ID,
   type GlyphOverviewTreeNode,
 } from '@/lib/glyph/glyphOverview'
 import type { GlyphData, GlyphHint } from '@/domain'
@@ -287,6 +288,20 @@ describe('Glyphs-like overview tree', () => {
       ids(findNode(tree, seededFilterNodeId('has-color-label'))?.glyphs ?? [])
     ).toEqual(['logo.alt'])
     expect(findNode(tree, seededFilterNodeId('not-exporting'))).toBeNull()
+  })
+
+  it('lists what was begun next to what is empty', () => {
+    const withBegun = getGlyphOverviewTree(
+      glyphs,
+      {},
+      undefined,
+      new Set(['Aacute'])
+    )
+    expect(ids(findNode(withBegun, TODO_NODE_ID)?.glyphs ?? [])).toEqual([
+      'Aacute',
+      'uni4E00',
+      'logo.alt',
+    ])
   })
 
   it('adds custom filter sections under smart filters', () => {

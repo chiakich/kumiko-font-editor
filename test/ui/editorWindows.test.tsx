@@ -28,6 +28,11 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
       '湘\t氵:14,12,70,188:01\t相:66,10,186,190:01',
       '相\t木:14,12,98,188:01\t目:104,10,186,190:01',
       '泪\t氵:14,12,70,188:01\t月:66,10,186,190:01',
+      ...Array.from(
+        { length: 100 },
+        (_, index) =>
+          `${String.fromCodePoint(0x5000 + index)}\t氵:14,12,70,188:01\t古:66,10,186,190:01`
+      ),
     ].map((line) => {
       const { target, parts } = original.parseCompositionLine(line)!
       return [target, parts] as const
@@ -67,6 +72,7 @@ vi.mock('@/lib/components/componentSearchWorkerClient', () => ({
 
 import type { FontData, GlyphData, PathData } from '@/domain'
 import { EditorLayout } from '@/features/editor/EditorLayout'
+import { NOTE_OFFSET } from '@/features/editor/masters/noteOffset'
 import {
   announceOpening,
   followPartsNeed,
@@ -150,6 +156,16 @@ const glyph = (character: string, ...paths: PathData[]): GlyphData => ({
     },
   },
 })
+// Enough finished ones to tell where this font has the parts.
+const finished = Object.fromEntries(
+  Array.from({ length: 100 }, (_, index) => {
+    const character = String.fromCodePoint(0x5000 + index)
+    return [
+      character,
+      glyph(character, rect('l', 70, 340), rect('r', 350, 930)),
+    ]
+  })
+)
 const open = async (character: string) => {
   await act(async () => {
     store().setEditorTextState(character, [character], 1, 0)
@@ -472,10 +488,14 @@ it('adds a point to a centre line with a button', async () => {
     [500, 300],
     [500, 0],
   ])
-  // The new one is active, so the next comes after it.
+  // The new one is active, but the next goes where there is most room.
   expect(useStrokeState.getState().activePoint).toMatchObject({ index: 1 })
   fireEvent.click(inDetails('加一個點')!)
-  expect(places()[2]).toEqual([400, 300])
+  expect(places().slice(2)).toEqual([
+    [500, 300],
+    [500, 150],
+    [500, 0],
+  ])
   act(() => useStore.temporal.getState().undo())
   expect(useStrokeState.getState().activePoint).toBeNull()
   // Nothing comes after the last one.
@@ -485,6 +505,10 @@ it('adds a point to a centre line with a button', async () => {
     [500, 150],
     [500, 0],
   ])
+  // After one that was clicked.
+  touch(0, 5)
+  fireEvent.click(inDetails('加一個點')!)
+  expect(places()[1]).toEqual([200, 300])
 })
 
 it('has the buttons of a point on top on a phone', async () => {
@@ -501,6 +525,22 @@ it('has the buttons of a point on top on a phone', async () => {
   expect(isAbove()).toBe(false)
   touch(1, 3)
   expect(isAbove()).toBe(true)
+})
+
+it('keeps the note on other masters off the sheet of a phone', async () => {
+  const offset = () =>
+    document.documentElement.style.getPropertyValue(NOTE_OFFSET)
+  width = 375
+  await show('A')
+  const sheet = () => document.querySelector('[data-window=details]')!
+  press(/^調整/)
+  for (const element of document.querySelectorAll('*')) {
+    element.getBoundingClientRect = () =>
+      new DOMRect(0, 400, 375, element === sheet() ? 300 : 0)
+  }
+  // Stands for the observer, which happy-dom never calls.
+  fireEvent(window, new Event('resize'))
+  expect(offset()).toBe(`${window.innerHeight - 400 + 8}px`)
 })
 
 it('opens the row of a guide that is selected on the canvas', async () => {
@@ -605,22 +645,64 @@ it('fits again when the parts come up late, unless the view was moved', async ()
   expect(store().viewport).toEqual(view)
 })
 
+it('undoes a change of another character only after opening that', async () => {
+  await show('沐')
+  act(() => store().setWorkspaceView('editor'))
+  const { id } = pathsOf('沐')[0]!
+  act(() => store().reversePaths('沐', [id]))
+  const [first] = pathsOf('沐')[0]!.nodes
+  await open('枯')
+  press('放大')
+  press('復原')
+  await wait(40)
+  expect(pathsOf('沐')[0]!.nodes[0]).toBe(first)
+  expect(store().editorGlyphIds).toEqual(['沐'])
+  expect(centre()).toBeCloseTo(width / 2)
+  // Right after it, nobody has read what it says.
+  press('復原')
+  expect(pathsOf('沐')[0]!.nodes[0]).toBe(first)
+  await wait(700)
+  press('復原')
+  expect(pathsOf('沐')[0]!.nodes[0]).not.toEqual(first)
+
+  // In a line that shows both, the view stays.
+  act(() => store().setEditorTextState('枯沐', ['枯', '沐'], 1, 0))
+  await wait(40)
+  for (let count = 0; count < 5; count += 1) press('縮小')
+  const view = store().viewport
+  press('重做')
+  await wait(40)
+  expect(store().editorActiveGlyphIndex).toBe(1)
+  expect(store().viewport).toEqual(view)
+
+  for (let count = 0; count < 12; count += 1) press('放大')
+  act(() => store().setEditorActiveGlyphIndex(0))
+  const { zoom } = store().viewport
+  press('重做')
+  await wait(40)
+  expect(store().viewport.zoom).toBeLessThan(zoom)
+})
+
 it('says nothing of parts where they cannot be told or put in', async () => {
   const half = glyph('沽', rect('l', 70, 340))
   await show('沽', { glyphs: { 沽: half } })
-  expect(parts()).toBeInTheDocument()
+  expect(parts()).toBeNull()
+  cleanup()
+
+  await show('沽', { glyphs: { ...finished, 沽: half } })
+  await vi.waitFor(() => expect(parts()).toBeInTheDocument())
   cleanup()
 
   const withReference = glyph('沽', rect('l', 70, 340))
   withReference.layers!.m!.componentRefs = [
     { glyphId: 'A', x: 0, y: 0, scaleX: 1, scaleY: 1 } as never,
   ]
-  await show('沽', { glyphs: { 沽: withReference } })
+  await show('沽', { glyphs: { ...finished, 沽: withReference } })
   expect(parts()).toBeNull()
   cleanup()
 
   act(() => store().setDesignspaceScrubbing(true))
-  await show('沽', { glyphs: { 沽: half } })
+  await show('沽', { glyphs: { ...finished, 沽: half } })
   expect(parts()).toBeNull()
   act(() => store().setDesignspaceScrubbing(false))
 })

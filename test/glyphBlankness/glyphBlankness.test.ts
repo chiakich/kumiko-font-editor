@@ -71,6 +71,7 @@ describe('glyph blankness', () => {
 
   it('excludes known blank glyphs from editable empty glyphs', () => {
     expect(isEmptyGlyphToEdit(makeGlyph({ id: 'space' }))).toBe(false)
+    expect(isEmptyGlyphToEdit(makeGlyph({ id: '.notdef' }))).toBe(false)
     expect(isEmptyGlyphToEdit(makeGlyph({ id: 'A', drawn: false }))).toBe(true)
     expect(isEmptyGlyphToEdit(makeGlyph({ id: 'A', drawn: true }))).toBe(false)
   })
