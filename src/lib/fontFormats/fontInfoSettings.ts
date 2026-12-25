@@ -691,7 +691,9 @@ export const buildUfoLibFromFontData = (
     ...(fontData.fontInfo?.localizedNames
       ? { [KUMIKO_LOCALIZED_NAMES_LIB_KEY]: fontData.fontInfo.localizedNames }
       : {}),
-    ...(Object.keys(postscriptNames).length > 0
+    // The last name removed must not leave the imported list behind.
+    ...(Object.keys(postscriptNames).length > 0 ||
+    baseLib?.['public.postscriptNames'] !== undefined
       ? { 'public.postscriptNames': postscriptNames }
       : {}),
     'public.glyphOrder': glyphOrder,

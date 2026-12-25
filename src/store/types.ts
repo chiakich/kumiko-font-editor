@@ -228,6 +228,8 @@ export interface GlobalState {
   localDirtyGlyphIds: string[]
   localDeletedGlyphIds: string[]
   glyphEditTimes: GlyphEditTimes
+  // Last change here to anything but a glyph, by project.
+  projectEditTimes: Record<string, number>
   glyphGeometryAccess: Record<string, number>
   glyphGeometryAccessCounter: number
   editorGlyphIds: string[]

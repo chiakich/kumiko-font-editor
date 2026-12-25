@@ -129,3 +129,11 @@ it('stays deleted when that is what was chosen', async () => {
   const sent = Object.keys(await project.filesAt(await project.send()))
   expect(sent.filter((item) => item.endsWith('/D.glif'))).toEqual([])
 })
+
+it('takes its production name along, also when that was the last one', async () => {
+  const project = await setup('last name', {}, BASE)
+  await removeGlyph('last name', 'D')
+  const sent = await project.filesAt(await project.send())
+  expect(sent['Light.ufo/lib.plist']).not.toContain('D.prod')
+  expect(sent['Bold.ufo/lib.plist']).not.toContain('D.prod')
+})
