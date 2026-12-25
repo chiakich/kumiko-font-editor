@@ -26,6 +26,11 @@ Use three format-independent stores:
 | `kumiko_ui_state` | `[projectId, key]`     | Editor UI state, selected glyph/layer, and non-font user state. The persistence queue is runtime-only and is not stored here. |
 
 Overview custom filters are intentionally excluded from `kumiko_ui_state`.
+
+The key `begunGlyphs` records which glyph layers were begun in this browser,
+what they still lack, and which glyphs the user called finished. It is a note
+about work in progress, not font data: it never marks a project dirty and never
+goes to Git.
 They are app-level preferences backed by browser storage, because they describe
 the user's sidebar workflow rather than a specific font project.
 

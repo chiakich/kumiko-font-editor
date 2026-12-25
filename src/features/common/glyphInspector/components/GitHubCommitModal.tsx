@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { GitHubForkStatus, GitHubViewer } from '@/lib/github/githubAuth'
 import type { GitHubSyncTarget } from '@/lib/github/sync/types'
 import type { QualitySummary } from '@/lib/qualityCheck/qualityLint'
+import type { QualityProgress } from '@/features/common/qualityCheck/hooks/useQualityReport'
 import { GitHubSyncSectionContainer } from '@/features/common/glyphInspector/components/GitHubSyncSection'
 import {
   ChangeReceipt,
@@ -85,6 +86,7 @@ export interface GitHubCommitModalProps {
   onBlockingSyncConflictsChange: (hasBlockingSyncConflicts: boolean) => void
   hasBlockingSyncConflicts: boolean
   qualitySummary?: QualitySummary
+  qualityProgress?: QualityProgress
   onOpenQualityCheck?: () => void
 }
 
@@ -137,6 +139,7 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
   onBlockingSyncConflictsChange,
   hasBlockingSyncConflicts,
   qualitySummary,
+  qualityProgress,
   onOpenQualityCheck,
 }: GitHubCommitModalProps) {
   const { t } = useTranslation()
@@ -231,13 +234,19 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
           }
         : null
 
-  const hasBlockingQuality = Boolean(qualitySummary?.hasBlockingIssues)
+  const isSubmitted = workbenchState === 'submitted'
+  const isCheckingQuality = Boolean(qualityProgress?.isPending)
+  // The button then shows them instead of sending.
+  const hasBlockingQuality =
+    !isSubmitted &&
+    !isCheckingQuality &&
+    Boolean(qualitySummary?.hasBlockingIssues)
   const isSubmitBlocked =
     workbenchState === 'empty' ||
     // Everything on the receipt struck out is the same as nothing to send.
     sendCount === 0 ||
     workbenchState === 'conflict' ||
-    hasBlockingQuality ||
+    isCheckingQuality ||
     !canCommitToGitHub ||
     !editableRepo ||
     githubViewer?.canPush === false ||
@@ -257,7 +266,9 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
             ? t('gitFlow.proposal.viewProposal')
             : isCheckingSyncStatus
               ? t('glyphInspector.checkingRemote')
-              : t('gitFlow.footer.send', { count: sendCount })
+              : isCheckingQuality
+                ? t('gitFlow.footer.checkingQuality')
+                : t('gitFlow.footer.send', { count: sendCount })
 
   const footerMeta =
     workbenchState === 'submitted' && lastSubmitResult
@@ -516,6 +527,7 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
                       errorMessage={submitErrorMessage}
                       proposal={proposal}
                       qualitySummary={qualitySummary}
+                      qualityProgress={qualityProgress}
                       isAdvancedOpen={isAdvancedOpen}
                       canPushDirect={Boolean(githubForkStatus?.canDirectCommit)}
                       conflictSlot={
@@ -568,7 +580,7 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
                 ) : (
                   <Button
                     onClick={
-                      workbenchState === 'submitted'
+                      isSubmitted
                         ? () => {
                             if (lastSubmitResult?.compareUrl) {
                               window.open(
@@ -578,12 +590,14 @@ export const GitHubCommitModal = memo(function GitHubCommitModal({
                               )
                             }
                           }
-                        : onCreateCommit
+                        : hasBlockingQuality
+                          ? onOpenQualityCheck
+                          : onCreateCommit
                     }
                     loading={isCreatingGitHubCommit}
                     loadingText={t('glyphInspector.pushingCommit')}
                     disabled={
-                      workbenchState === 'submitted' ? false : isSubmitBlocked
+                      !isSubmitted && !hasBlockingQuality && isSubmitBlocked
                     }
                   >
                     {primaryLabel}

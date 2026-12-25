@@ -74,5 +74,11 @@ export const hasDrawableGlyphContent = (glyph: GlyphData) => {
   return hasDrawableLayer(glyph.layers ?? {})
 }
 
+const placeholderGlyphNames = new Set(['.notdef', '.null', 'nonmarkingreturn'])
+
+export const isMeantToBeDrawn = (glyph: GlyphData) =>
+  !placeholderGlyphNames.has(glyph.name.toLowerCase()) &&
+  !isKnownBlankGlyph(glyph)
+
 export const isEmptyGlyphToEdit = (glyph: GlyphData) =>
-  !isKnownBlankGlyph(glyph) && !hasDrawableGlyphContent(glyph)
+  !hasDrawableGlyphContent(glyph) && isMeantToBeDrawn(glyph)

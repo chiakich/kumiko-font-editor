@@ -1,8 +1,12 @@
 import type { GlyphEditTimes } from '@/lib/glyph/glyphEditTimes'
-import { getOverviewCustomFilterRuleValues } from '@/lib/glyph/overviewCustomFilterValues'
+import {
+  getOverviewCustomFilterRuleValues,
+  type GlyphIds,
+} from '@/lib/glyph/overviewCustomFilterValues'
 import { normalizeSearchText } from '@/lib/glyph/overviewSearch'
 import type {
   OverviewCustomFilter,
+  OverviewCustomFilterMode,
   OverviewCustomFilterPreset,
   OverviewCustomFilterRule,
   OverviewCustomFilterRuleCondition,
@@ -53,11 +57,12 @@ const createPresetFilter = (
   labelKey: string,
   name: string,
   rules: OverviewCustomFilterRule[],
-  sort: OverviewCustomFilterSort = 'codePoint'
+  sort: OverviewCustomFilterSort = 'codePoint',
+  mode: OverviewCustomFilterMode = 'all'
 ): OverviewCustomFilterPreset => ({
   filter: {
     labelKey,
-    mode: 'all',
+    mode,
     name,
     rules,
     sort,
@@ -76,9 +81,11 @@ const OVERVIEW_CUSTOM_FILTER_PRESETS: OverviewCustomFilterPreset[] = [
   ),
   createPresetFilter(
     'empty',
-    'fontOverview.filterLabels.emptyGlyphs',
-    'Empty Glyphs',
-    [createSeedRule('empty')]
+    'fontOverview.filterLabels.unfinished',
+    'Unfinished',
+    [createSeedRule('empty'), createSeedRule('unfinished')],
+    'codePoint',
+    'any'
   ),
   createPresetFilter(
     'has-color-label',
@@ -177,6 +184,29 @@ export const createDefaultOverviewCustomFilters = () =>
       source: 'seeded' as const,
     }))
 
+export const TODO_FILTER_ID = 'seeded:empty'
+
+export const TODO_NODE_ID = customOverviewFilterIdToNodeId(TODO_FILTER_ID)
+
+// It was only for empty glyphs at first, and is replaced if left as it was.
+export const updateTodoFilter = (filters: OverviewCustomFilter[]) => {
+  const todoFilter = createDefaultOverviewCustomFilters().find(
+    ({ id }) => id === TODO_FILTER_ID
+  )!
+  return filters.map((filter) => {
+    const [rule, ...others] = filter.rules
+    return filter.id === TODO_FILTER_ID &&
+      filter.labelKey === 'fontOverview.filterLabels.emptyGlyphs' &&
+      others.length === 0 &&
+      rule?.type !== 'group' &&
+      rule?.field === 'empty' &&
+      rule.operator === 'is' &&
+      rule.value === 'true'
+      ? todoFilter
+      : filter
+  })
+}
+
 const CUSTOM_FILTER_NUMERIC_FIELDS = new Set<OverviewCustomFilterRuleField>([
   'pathCount',
   'componentCount',
@@ -190,12 +220,14 @@ const parseComparableNumber = (value: string) => {
 const matchesOverviewCustomFilterRule = (
   glyph: GlyphData,
   rule: OverviewCustomFilterRuleCondition,
-  glyphEditTimes: GlyphEditTimes
+  glyphEditTimes: GlyphEditTimes,
+  unfinished: GlyphIds
 ) => {
   const values = getOverviewCustomFilterRuleValues(
     glyph,
     rule.field,
-    glyphEditTimes
+    glyphEditTimes,
+    unfinished
   )
   const normalizedValues = values.map((value) =>
     normalizeSearchText(value, false)
@@ -301,10 +333,16 @@ export const readsGlyphGeometry = (filter: OverviewCustomFilter) =>
 const matchesOverviewCustomFilterRuleNode = (
   glyph: GlyphData,
   rule: OverviewCustomFilterRule,
-  glyphEditTimes: GlyphEditTimes
+  glyphEditTimes: GlyphEditTimes,
+  unfinished: GlyphIds
 ): boolean => {
   if (!isCustomFilterRuleGroup(rule)) {
-    return matchesOverviewCustomFilterRule(glyph, rule, glyphEditTimes)
+    return matchesOverviewCustomFilterRule(
+      glyph,
+      rule,
+      glyphEditTimes,
+      unfinished
+    )
   }
 
   if (!rule.rules.length) {
@@ -314,16 +352,31 @@ const matchesOverviewCustomFilterRuleNode = (
   switch (rule.mode) {
     case 'any':
       return rule.rules.some((childRule) =>
-        matchesOverviewCustomFilterRuleNode(glyph, childRule, glyphEditTimes)
+        matchesOverviewCustomFilterRuleNode(
+          glyph,
+          childRule,
+          glyphEditTimes,
+          unfinished
+        )
       )
     case 'none':
       return rule.rules.every(
         (childRule) =>
-          !matchesOverviewCustomFilterRuleNode(glyph, childRule, glyphEditTimes)
+          !matchesOverviewCustomFilterRuleNode(
+            glyph,
+            childRule,
+            glyphEditTimes,
+            unfinished
+          )
       )
     case 'all':
       return rule.rules.every((childRule) =>
-        matchesOverviewCustomFilterRuleNode(glyph, childRule, glyphEditTimes)
+        matchesOverviewCustomFilterRuleNode(
+          glyph,
+          childRule,
+          glyphEditTimes,
+          unfinished
+        )
       )
   }
 }
@@ -331,7 +384,8 @@ const matchesOverviewCustomFilterRuleNode = (
 export const matchesOverviewCustomFilter = (
   glyph: GlyphData,
   filter: OverviewCustomFilter,
-  glyphEditTimes: GlyphEditTimes = {}
+  glyphEditTimes: GlyphEditTimes = {},
+  unfinished: GlyphIds = new Set()
 ) => {
   const rules = filter.rules
   if (!rules.length) {
@@ -341,16 +395,31 @@ export const matchesOverviewCustomFilter = (
   switch (filter.mode) {
     case 'any':
       return rules.some((rule) =>
-        matchesOverviewCustomFilterRuleNode(glyph, rule, glyphEditTimes)
+        matchesOverviewCustomFilterRuleNode(
+          glyph,
+          rule,
+          glyphEditTimes,
+          unfinished
+        )
       )
     case 'none':
       return rules.every(
         (rule) =>
-          !matchesOverviewCustomFilterRuleNode(glyph, rule, glyphEditTimes)
+          !matchesOverviewCustomFilterRuleNode(
+            glyph,
+            rule,
+            glyphEditTimes,
+            unfinished
+          )
       )
     case 'all':
       return rules.every((rule) =>
-        matchesOverviewCustomFilterRuleNode(glyph, rule, glyphEditTimes)
+        matchesOverviewCustomFilterRuleNode(
+          glyph,
+          rule,
+          glyphEditTimes,
+          unfinished
+        )
       )
   }
 }
