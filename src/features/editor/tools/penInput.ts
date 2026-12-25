@@ -5,13 +5,16 @@ import i18n from '@/i18n'
 interface PenInput {
   // Once there is a pen, only it draws and fingers move the canvas.
   hasPen: boolean
-  // Whether what drew last could tell how hard it was pressed.
+  // Whether what draws can tell how hard it is pressed, as far as is known.
   hasPressure: boolean
+  // A pen has drawn that could not.
+  isPenPlain: boolean
 }
 
 export const usePenInput = create<PenInput>(() => ({
   hasPen: false,
   hasPressure: false,
+  isPenPlain: false,
 }))
 
 // Someone who still writes knows why the finger does not.
@@ -21,20 +24,43 @@ let lastPenTime = 0
 let toast: string | null = null
 let hasTold = false
 
+export const notePressure = (hasPressure: boolean, isPen = false) => {
+  const { hasPressure: had, isPenPlain: wasPlain } = usePenInput.getState()
+  const isPenPlain = isPen ? !hasPressure : wasPlain
+  if (had !== hasPressure || wasPlain !== isPenPlain) {
+    usePenInput.setState({ hasPressure, isPenPlain })
+  }
+}
+
+// Almost every pen has pressure, so it is not doubted before the first stroke.
+const expectPressure = () => {
+  if (!usePenInput.getState().isPenPlain) notePressure(true)
+}
+
 export const notePen = (time: number) => {
   lastPenTime = time
   if (!usePenInput.getState().hasPen) usePenInput.setState({ hasPen: true })
+  expectPressure()
 }
 
-export const notePressure = (hasPressure: boolean) => {
-  if (usePenInput.getState().hasPressure !== hasPressure) {
-    usePenInput.setState({ hasPressure })
+// A pen that chooses the tool is known before it comes to the canvas.
+export const watchForPen = () => {
+  const look = ({ pointerType }: PointerEvent) => {
+    if (pointerType === 'pen') expectPressure()
   }
+  const events = ['pointerover', 'pointerdown'] as const
+  events.forEach((name) => window.addEventListener(name, look, true))
+  return () =>
+    events.forEach((name) => window.removeEventListener(name, look, true))
 }
 
 export const drawWithFingers = () => {
   hasTold = false
-  usePenInput.setState({ hasPen: false, hasPressure: false })
+  usePenInput.setState({
+    hasPen: false,
+    hasPressure: false,
+    isPenPlain: false,
+  })
 }
 
 // Also the way out for a pen that is lost or empty.

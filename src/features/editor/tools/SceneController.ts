@@ -360,6 +360,7 @@ export class SceneController {
     const isTouch = event.pointerType === 'touch'
     if (isTouch) {
       event.preventDefault()
+      this.sceneModel.pointer = null
       // A palm must not end the stroke of a pen or mouse.
       if (this.activePointerId !== null && !this.touchGesture.isActive) return
       this.mouseClickMargin = TOUCH_CLICK_MARGIN

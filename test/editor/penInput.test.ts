@@ -3,6 +3,7 @@ import { toaster } from '@/components/ui/toaster'
 import {
   drawWithFingers,
   notePen,
+  notePressure,
   tellOfHeldFinger,
   usePenInput,
 } from '@/features/editor/tools/penInput'
@@ -30,4 +31,23 @@ it('tells once why a finger does not draw, and again when the pen is gone', () =
   const { action } = create.mock.lastCall![0]
   action!.onClick()
   expect(usePenInput.getState().hasPen).toBe(false)
+})
+
+it('takes a pen for one with pressure until it has drawn without', () => {
+  const hasPressure = () => usePenInput.getState().hasPressure
+  expect(hasPressure()).toBe(false)
+  notePen(0)
+  expect(hasPressure()).toBe(true)
+  // A mouse drew in between.
+  notePressure(false)
+  expect(hasPressure()).toBe(false)
+  notePen(1)
+  expect(hasPressure()).toBe(true)
+  notePressure(false, true)
+  notePen(2)
+  expect(hasPressure()).toBe(false)
+  notePressure(true, true)
+  notePressure(false)
+  notePen(3)
+  expect(hasPressure()).toBe(true)
 })

@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useCanvasKeyboardShortcuts } from '@/features/editor/canvas/hooks/useCanvasKeyboardShortcuts'
 import { useCompareStore } from '@/features/editor/compare/compareStore'
+import { getBrushWeight } from '@/features/editor/strokes/drawing'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import type { FontData } from '@/domain'
 import { useStore } from '@/store'
@@ -361,4 +362,27 @@ it('starts comparing and steps with C, but still copies with Cmd+C', () => {
   })
   useCompareStore.setState({ isOpen: false, glyphId: null, offered: null })
   useStore.setState({ fontData: null, selectedGlyphId: null })
+})
+
+it('changes the size of the brush with the brackets, and only its', () => {
+  const weigh = (weight: { x: number; y: number } | null) =>
+    useStrokeState.setState(({ next }) => ({ next: { ...next, weight } }))
+  weigh(null)
+  const usual = getBrushWeight('A')
+  const { rerender } = render(<Canvas toolId="brush" />)
+  expect(press(']')).toBe(false)
+  const thicker = getBrushWeight('A')
+  expect(thicker.x).toBeGreaterThan(usual.x)
+  // What another input method makes of the same key.
+  press('「', document.body, { code: 'BracketLeft' })
+  expect(getBrushWeight('A')).toEqual(usual)
+  press('[')
+  expect(getBrushWeight('A').x).toBeLessThan(usual.x)
+  weigh(null)
+  // The browser goes back with it.
+  expect(press('[', document.body, { metaKey: true })).toBe(true)
+  press(']', query('input[type=text]'))
+  rerender(<Canvas toolId="stroke" />)
+  press(']')
+  expect(getBrushWeight('A')).toEqual(usual)
 })
