@@ -82,6 +82,8 @@ import {
 } from '@/lib/project/kumikoFontDataAdapter'
 import {
   buildMergedUfoFontInfo,
+  findLayerOfUfo,
+  getCanonicalLayerIdForUfo,
   getDefaultUfoSource,
   getSourceUfoId,
   getUfoSource,
@@ -561,8 +563,22 @@ export const applyKumikoRemoteSnapshot = async (input: {
       ({ relativePath, files }) =>
         relativePath === source.relativePath && Object.keys(files).length > 0
     )
+  const isDrawnIn = (glyphName: string, source: KumikoProjectUfoSource) => {
+    const { layers } =
+      recordsToSave.get(glyphName) ?? existingById.get(glyphName) ?? {}
+    return (
+      !layers ||
+      Boolean(
+        findLayerOfUfo(layers, {
+          canonicalLayerId: getCanonicalLayerIdForUfo(project, source),
+          ufoId: source.ufoId,
+        })
+      )
+    )
+  }
   const hasDropped = (glyphName: string, source: KumikoProjectUfoSource) =>
     droppedBy.get(glyphName)?.has(source.ufoId) ||
+    (!(glyphName in source.contents) && !isDrawnIn(glyphName, source)) ||
     // Upstream may not have an added master yet, nor all glyphs in it.
     ((source.isAddedMaster || isBraceUfo(source)) &&
       (!(glyphName in source.contents) || !isUpstream(source)))

@@ -722,13 +722,33 @@ export const readGlyphUfoSource = (
 export const readLayerUfoSource = (layer: KumikoGlyphLayerRecord | undefined) =>
   layer?.sourceData?.ufo ?? {}
 
-// Generic over the layer payload so the metadata-only scan can resolve the same
-// layer the export would pick, without loading geometry.
-export const selectLayerForUfo = <T>(
-  glyph: { layers: Record<string, T>; layerOrder: string[] },
-  defaultLayerId: string
+type MasterLayer = Pick<KumikoGlyphLayerRecord, 'type' | 'associatedMasterId'>
+
+export interface UfoLayerIds {
+  canonicalLayerId: string
+  ufoId: string
+}
+
+// None where the glyph is not drawn in the master that this UFO holds.
+export const findLayerOfUfo = <T extends MasterLayer>(
+  layers: Record<string, T>,
+  { canonicalLayerId, ufoId }: UfoLayerIds
 ): T | undefined =>
-  glyph.layers[defaultLayerId] ??
+  layers[canonicalLayerId] ??
+  layers[ufoId] ??
+  Object.values(layers).find(
+    ({ type, associatedMasterId }) =>
+      (type ?? 'master') === 'master' && associatedMasterId === canonicalLayerId
+  )
+
+// Generic over the layer payload so the metadata-only scan can resolve the same
+// layer the export would pick, without loading geometry. A UFO also takes glyphs
+// that no master has, and their layer can have any id.
+export const selectLayerForUfo = <T extends MasterLayer>(
+  glyph: { layers: Record<string, T>; layerOrder: string[] },
+  ids: UfoLayerIds
+): T | undefined =>
+  findLayerOfUfo(glyph.layers, ids) ??
   glyph.layerOrder.map((layerId) => glyph.layers[layerId]).find(Boolean) ??
   Object.values(glyph.layers)[0]
 

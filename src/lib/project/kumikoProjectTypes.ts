@@ -271,7 +271,13 @@ export interface KumikoGlyphSpecialLayerMetadata {
 export interface KumikoGlyphLayerPresence {
   layerOrder: string[]
   // ufoId is set when the outlines came from a UFO.
-  layers: Record<string, { hasBackground: boolean; ufoId?: string }>
+  layers: Record<
+    string,
+    Pick<KumikoGlyphLayerRecord, 'type' | 'associatedMasterId'> & {
+      hasBackground: boolean
+      ufoId?: string
+    }
+  >
 }
 
 export interface KumikoUiStateRecord {

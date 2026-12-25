@@ -72,7 +72,6 @@ import {
 import {
   findAddedMaster,
   getUfoSource,
-  isBraceUfo,
   listNewMasterUfos,
   withAddedMastersRecorded,
   type SentMasters,
@@ -1245,17 +1244,25 @@ export const switchGitProjectBranch = async (input: {
   const ufoSources = listProjectUfoSources(project)
   const readTree = async (sha: string) =>
     readListedTree(worktree, ufoSources, await readTreeOids(worktree, sha))
-  const [{ oids: remoteOids, nameByPath: listedNameByPath }, currentPaths] =
+  const [{ oids: remoteOids, nameByPath: listedNameByPath }, manifest] =
     await Promise.all([
       readTree(fetched.remoteHeadSha),
-      listUfoTreePaths(
-        input.target.projectId,
-        await buildKumikoUfoExportManifest(input.target.projectId, project, {
-          editedGlyphIds: new Set(),
-          heldBackGlyphIds: new Set(),
-        })
-      ),
+      buildKumikoUfoExportManifest(input.target.projectId, project, {
+        editedGlyphIds: new Set(),
+        heldBackGlyphIds: new Set(),
+      }),
     ])
+  const currentPaths = [
+    ...(await listUfoTreePaths(input.target.projectId, manifest)),
+    // Files that a glyph has in a master it is not drawn in.
+    ...manifest.ufos.flatMap(({ source, defaultLayer, undrawnGlyphIds }) =>
+      Object.entries(source.contents).flatMap(([name, fileName]) =>
+        undrawnGlyphIds.has(name)
+          ? [`${source.relativePath}/${defaultLayer.glyphDir}/${fileName}`]
+          : []
+      )
+    ),
+  ]
   assertUfosExist(project, remoteOids)
   // Records equal a trusted head, so only glyphs the two commits disagree on
   // need reading. Anything less certain replaces the whole font.
@@ -1583,12 +1590,8 @@ export const markGitCommitSynced = async (input: GitCommitSyncedInput) => {
               const liveContents = Object.fromEntries(
                 glyphs.flatMap(({ glyphId }) => {
                   const committed = committedNames.get(layerDir)?.[glyphId]
-                  // Not every glyph has to be drawn in these.
-                  if (
-                    (ufo.isAddedMaster || isBraceUfo(ufo)) &&
-                    !committed &&
-                    !(glyphId in ufo.contents)
-                  ) {
+                  // Not every glyph has to be drawn in every master.
+                  if (!committed && !(glyphId in ufo.contents)) {
                     return []
                   }
                   return [
