@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AUTO_DRAFT_SAVE_DELAY_MS,
   shouldBlockBeforeUnload,
-} from '@/hooks/useAutoDraftSave'
+} from '@/hooks/startAutoDraftSave'
 import type { PersistenceQueueState } from '@/store'
 
 const makeQueue = (
