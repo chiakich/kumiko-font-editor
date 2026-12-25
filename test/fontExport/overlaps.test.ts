@@ -171,6 +171,7 @@ it.each(['ttf', 'otf', 'woff'] as const)(
     expect(countContours(buffer)).toEqual({ 十: 1, 二: 2, 丨: 1, 上: 1, 下: 2 })
     expect(onProgress.mock.calls).toEqual([
       [{ completed: 0, total: 5 }],
+      [{ completed: 5, total: 5 }],
       [null],
     ])
     expect(onOverlapsKept).not.toHaveBeenCalled()

@@ -14,6 +14,16 @@ import { createWorkerRpcClient } from '@/lib/workers/createWorkerRpcClient'
 import { createPacer } from '@/lib/yieldToPage'
 
 const BATCH_SIZE = 128
+const MAX_WORKERS = 3
+
+// Leaves a core for the page, which draws the outlines and the progress.
+const countWorkers = () =>
+  typeof Worker === 'undefined'
+    ? 1
+    : Math.max(
+        1,
+        Math.min(MAX_WORKERS, (navigator.hardwareConcurrency || 2) - 1)
+      )
 
 type Outline = ReturnType<typeof drawExportOutline>['commands']
 
@@ -70,22 +80,34 @@ export const uniteGlyphs = async (
   const glyphsById = new Map(glyphs.map((glyph) => [glyph.id, glyph]))
   const united: UnitedOutlines['united'] = new Map()
   const overlappingIds = new Set<string>()
-  const { unite, stop } = startUniting(target)
-  try {
-    for (let start = 0; start < glyphs.length; start += BATCH_SIZE) {
-      onProgress?.({ completed: start, total: glyphs.length })
-      const batch = glyphs.slice(start, start + BATCH_SIZE)
-      const results = await unite(
-        batch.map((glyph) => drawExportOutline(glyph, glyphsById).commands)
-      )
-      for (const { index, outline } of unpackResults(results)) {
-        const { id } = batch[index]
-        if (outline[0] > 0) united.set(id, outline)
-        else overlappingIds.add(id)
+  let next = 0
+  let completed = 0
+  const work = async () => {
+    const { unite, stop } = startUniting(target)
+    try {
+      while (next < glyphs.length) {
+        const batch = glyphs.slice(next, next + BATCH_SIZE)
+        next += BATCH_SIZE
+        const results = await unite(
+          batch.map((glyph) => drawExportOutline(glyph, glyphsById).commands)
+        )
+        for (const { index, outline } of unpackResults(results)) {
+          const { id } = batch[index]
+          if (outline[0] > 0) united.set(id, outline)
+          else overlappingIds.add(id)
+        }
+        completed += batch.length
+        onProgress?.({ completed, total: glyphs.length })
       }
+    } finally {
+      stop()
     }
-  } finally {
-    stop()
   }
+  onProgress?.({ completed, total: glyphs.length })
+  const workers = Math.min(
+    countWorkers(),
+    Math.ceil(glyphs.length / BATCH_SIZE)
+  )
+  await Promise.all(Array.from({ length: workers }, work))
   return { united, overlappingIds }
 }
