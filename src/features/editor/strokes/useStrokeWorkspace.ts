@@ -10,6 +10,7 @@ import {
   useStrokeState,
 } from '@/features/editor/strokes/strokeState'
 import type { SceneController } from '@/features/editor/tools'
+import { watchForPen } from '@/features/editor/tools/penInput'
 import i18n from '@/i18n'
 import { selectWholePaths } from '@/features/editor/strokes/selectedStrokes'
 import { followActivePoint } from '@/features/editor/strokes/strokePoint'
@@ -80,6 +81,7 @@ export const useStrokeWorkspace = (
     return glyph !== undefined && isEmptyGlyphToEdit(glyph)
   })
   useFontWeights(toolId === 'stroke' || toolId === 'brush', isEmpty)
+  useEffect(watchForPen, [])
 
   useEffect(() => {
     if (isPenMode(toolId)) useStrokeState.setState({ penMode: toolId })

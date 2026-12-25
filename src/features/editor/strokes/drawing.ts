@@ -18,6 +18,7 @@ import {
   createStroke,
   lengthenStroke,
   suggestWeight,
+  type StrokeWeight,
 } from '@/lib/strokes/strokeDefaults'
 import { useStore } from '@/store'
 
@@ -31,18 +32,28 @@ const getLayer = (glyphId: string) => {
 export const getPaths = (glyphId: string): PathData[] =>
   getLayer(glyphId)?.layer.paths ?? []
 
-export const getNextWeight = (glyphId: string) => {
-  const { next, fontWeights } = useStrokeState.getState()
+let suggested: {
+  of: Parameters<typeof suggestWeight>
+  weight: StrokeWeight
+} | null = null
+
+// The brush asks for each frame, and measuring takes long.
+const getUsualWeight = (glyphId: string) => {
+  const { fontWeights } = useStrokeState.getState()
   const { activeMasterId, fontData } = useStore.getState()
-  return (
-    next.weight ??
-    suggestWeight(
-      getPaths(glyphId),
-      fontData?.unitsPerEm ?? 1000,
-      fontWeights?.[keyOfMaster(activeMasterId)] ?? null
-    )
-  )
+  const of: Parameters<typeof suggestWeight> = [
+    getPaths(glyphId),
+    fontData?.unitsPerEm ?? 1000,
+    fontWeights?.[keyOfMaster(activeMasterId)] ?? null,
+  ]
+  if (!suggested || suggested.of.some((item, index) => item !== of[index])) {
+    suggested = { of, weight: suggestWeight(...of) }
+  }
+  return suggested.weight
 }
+
+export const getNextWeight = (glyphId: string) =>
+  useStrokeState.getState().next.weight ?? getUsualWeight(glyphId)
 
 export const getNextCut = (): StrokeCut => {
   const { next, fontEnd } = useStrokeState.getState()
@@ -50,12 +61,13 @@ export const getNextCut = (): StrokeCut => {
 }
 
 // The uneven strokes of the brush say too little to measure its next one by.
-export const getBrushWeight = (glyphId: string) => {
-  const { next, brushed } = useStrokeState.getState()
-  return !next.weight && brushed?.glyphId === glyphId
-    ? brushed.weight
-    : getNextWeight(glyphId)
+export const getUsualBrushWeight = (glyphId: string) => {
+  const { brushed } = useStrokeState.getState()
+  return brushed?.glyphId === glyphId ? brushed.usual : getUsualWeight(glyphId)
 }
+
+export const getBrushWeight = (glyphId: string) =>
+  useStrokeState.getState().next.weight ?? getUsualBrushWeight(glyphId)
 
 export const getIsBrushFlat = () =>
   getBrushFlatChoice() ?? useStrokeState.getState().fontEnd === 'flat'

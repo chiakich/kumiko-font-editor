@@ -39,6 +39,8 @@ export interface SceneModel {
   strokeLabel?: { text: string; x: number; y: number }
   shapePreviewPath?: Path2D
   brushPreviewPath?: Path2D
+  // Read again for each frame, so it follows the pointer and the view.
+  brushNib?: () => BrushNib | null
   // Translucent preview of a component about to be inserted (glyph-local).
   componentGhostPath?: Path2D
   // Outlines a part replacement would remove (glyph-local).
@@ -125,6 +127,22 @@ export interface Ruler {
   touched: { x: number; y: number; glyphId?: string } | null
   // Drawn by hand, through the point and on in both ways.
   line: { x: number; y: number; way: { x: number; y: number } } | null
+}
+
+export interface NibSize {
+  width: number
+  height: number
+}
+
+// How thick the brush draws (glyph-local, font units).
+export interface BrushNib {
+  x: number
+  y: number
+  full: NibSize
+  // What a light touch gives, where that is another size.
+  light: NibSize | null
+  // While its size is changed.
+  text: string | null
 }
 
 export interface Measurement {
