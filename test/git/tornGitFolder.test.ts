@@ -1,8 +1,12 @@
 import 'fake-indexeddb/auto'
 import git from 'isomorphic-git'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readTreeOids } from '@/lib/git/commitTree'
-import { hasOpenPull, resolveContentHead } from '@/lib/git/contentHead'
+import { hasCommit, readTreeOids } from '@/lib/git/commitTree'
+import {
+  hasOpenPull,
+  resolveContentHead,
+  suspendContentHead,
+} from '@/lib/git/contentHead'
 import type { FileStore } from '@/lib/git/fileStore'
 import { withRepairedGitFolder } from '@/lib/git/gitFolder'
 import {
@@ -10,8 +14,11 @@ import {
   buildGitSyncReport,
   commitAndPushProject,
   markGitCommitSynced,
+  switchGitProjectBranch,
+  updateGitDraftFromUpstream,
 } from '@/lib/git/gitSync'
 import {
+  RemoteBranchMissingError,
   RemoteRefusedError,
   RemoteUnreachableError,
 } from '@/lib/git/remoteErrors'
@@ -27,6 +34,8 @@ const DRAFT = 'contributor/repo:draft'
 const github = vi.hoisted(() => ({
   worktree: null as unknown,
   error: null as Error | null,
+  // Only for this `owner/repo:branch`, if given.
+  failing: null as string | null,
 }))
 const remoteWorktree = () => github.worktree as GitWorktree
 
@@ -40,10 +49,11 @@ vi.mock('@/lib/git/remote', async (importOriginal) => {
       repo: string
       branch: string
     }) => {
-      if (github.error) throw github.error
+      const key = `${input.repo}:${input.branch}`
+      if (github.error && (github.failing ?? key) === key) throw github.error
       const { fs, dir } = input.worktree
-      const sha = heads.get(`${input.repo}:${input.branch}`)
-      if (!sha) throw new git.Errors.NotFoundError(input.branch)
+      const sha = heads.get(key)
+      if (!sha) throw new RemoteBranchMissingError(input.repo, input.branch)
       const held = new Set<string>()
       const refs = await git.listBranches({ fs, dir, remote: 'origin' })
       for (const ref of ['HEAD', ...refs.map((name) => `origin/${name}`)]) {
@@ -91,6 +101,9 @@ vi.mock('@/lib/git/remote', async (importOriginal) => {
       const key = `${input.repo}:${input.remoteRef.replace('refs/heads/', '')}`
       const oids = await listObjects(input.worktree, sha)
       const tip = heads.get(key)
+      if (tip && !(await hasCommit(input.worktree, tip))) {
+        throw new git.Errors.NotFoundError(tip)
+      }
       if (tip && !oids.includes(tip)) {
         throw new git.Errors.PushRejectedError('not-fast-forward')
       }
@@ -144,6 +157,7 @@ const createStore = () => {
   let left = Number.POSITIVE_INFINITY
   let tear = empty
   const writes: string[] = []
+  const listed: string[] = []
   const write: FileStore['writeFile'] = async (path, data) => {
     if (left <= 0) throw new Error('closed')
     left -= 1
@@ -155,6 +169,12 @@ const createStore = () => {
     ...inner,
     writeFile: write,
     writes,
+    listDir: (path: string) => {
+      listed.push(path)
+      return inner.listDir(path)
+    },
+    // Only a repair looks into the folders of the objects.
+    isSearched: () => listed.some((path) => /objects\/[0-9a-f]{2}$/.test(path)),
     closeAtWrite: (count: number, how: Tear) => {
       left = count
       tear = how
@@ -277,6 +297,7 @@ type Project = Awaited<ReturnType<typeof prepare>>
 
 beforeEach(() => {
   github.error = null
+  github.failing = null
 })
 
 describe('a tab that is closed while it writes', () => {
@@ -448,6 +469,23 @@ describe('a damaged folder', () => {
     await carryOn(t)
   })
 
+  it.each<[string, Tear]>([
+    ['empty', empty],
+    ['cut off', cut],
+  ])('starts over when an older commit is %s', async (_, how) => {
+    const t = await prepare()
+    await t.p.setWidth('A', 'Light', 111)
+    const older = await t.send()
+    await t.p.setWidth('B', 'Light', 222)
+    await t.send()
+    await t.publish('C', 700)
+    const loose = `objects/${older.slice(0, 2)}/${older.slice(2)}`
+    await t.store.damage(`${t.folder}/${loose}`, how)
+    expect((await t.pull()).remainingConflicts).toBe(0)
+    await t.send()
+    expect(await t.widths()).toEqual({ A: 111, B: 222, C: 700 })
+  })
+
   it.each(['objects/pack', 'objects'])(
     'starts over when %s is gone',
     async (path) => {
@@ -497,6 +535,75 @@ describe('a damaged folder', () => {
   })
 })
 
+describe('the marker of what the project holds', () => {
+  const marker = 'refs/kumiko/content'
+  const headOf = async (t: Project) =>
+    resolveContentHead({
+      worktree: await t.open(),
+      project: await loadKumikoProjectRecord(t.projectId),
+      canFetch: true,
+    })
+
+  it.each<[string, Tear]>([
+    ['empty', empty],
+    ['cut off', cut],
+  ])('says HEAD when it is %s', async (_, how) => {
+    const t = await prepareMerge()
+    await t.store.damage(`${t.folder}/${marker}`, how)
+    expect(await headOf(t)).toEqual({ sha: t.merge, isTrusted: true })
+
+    // Nobody here touched C, so what upstream took back stays taken back.
+    await t.publish('C', 500)
+    expect(await t.report()).toMatchObject({
+      conflicts: [],
+      unsentGlyphIds: ['B'],
+      remoteChanges: [{ path: 'Light.ufo/glyphs/C.glif' }],
+    })
+    await t.pull()
+    await t.send()
+    expect(await t.widths()).toEqual({ A: 111, B: 333, C: 500 })
+  })
+
+  it('vouches for nothing while records are replaced', async () => {
+    const t = await prepareMerge()
+    await t.store.damage(`${t.folder}/${marker}`, empty)
+    await suspendContentHead(await t.open(), t.merge)
+    expect(await headOf(t)).toEqual({ sha: t.merge, isTrusted: false })
+  })
+
+  it('leaves a HEAD without one to the import', async () => {
+    const t = await prepareMerge()
+    await t.store.deleteFile(`${t.folder}/${marker}`)
+    const project = await loadKumikoProjectRecord(t.projectId)
+    expect(await headOf(t)).toEqual({
+      sha: project!.githubSource!.commitSha,
+      isTrusted: false,
+    })
+  })
+
+  it.each(['HEAD', marker])(
+    'is not guessed when %s is locked',
+    async (path) => {
+      const t = await prepareMerge()
+      const worktree = await t.open()
+      const readFile = async (file: string, encoding?: string) => {
+        if (file.endsWith(`.git/${path}`)) throw new Error('locked')
+        return worktree.fs.promises.readFile(file, encoding)
+      }
+      await expect(
+        resolveContentHead({
+          worktree: {
+            ...worktree,
+            fs: { promises: { ...worktree.fs.promises, readFile } },
+          },
+          project: await loadKumikoProjectRecord(t.projectId),
+          canFetch: true,
+        })
+      ).rejects.toThrow('locked')
+    }
+  )
+})
+
 describe('trying again', () => {
   const readAll = async (t: Project) =>
     Promise.all(
@@ -543,6 +650,37 @@ describe('trying again', () => {
     expect(await readAll(t)).toEqual(before)
   })
 
+  it.each(['readFile', 'listDir', 'statPath'] as const)(
+    'removes nothing when a single %s fails',
+    async (name) => {
+      const t = await prepareMerge()
+      const before = await readAll(t)
+      let calls = 0
+      let failing = 0
+      const store = {
+        ...t.store,
+        [name]: async (path: string) => {
+          calls += 1
+          if (calls === failing) throw new Error('locked')
+          return t.store[name](path)
+        },
+      }
+      const run = fail(new Error('bug'))
+      const attempt = async () => {
+        calls = 0
+        await expect(
+          withRepairedGitFolder({ ...t.input, store }, run)
+        ).rejects.toThrow('bug')
+        return calls
+      }
+      const total = await attempt()
+      expect(total).toBeGreaterThan(name === 'statPath' ? 0 : 10)
+      for (failing = 1; failing <= total; failing += 1) await attempt()
+      expect(run).toHaveBeenCalledTimes(total + 1)
+      expect(await readAll(t)).toEqual(before)
+    }
+  )
+
   it.each([
     ['offline', new RemoteUnreachableError(null)],
     ['logged out', new RemoteRefusedError('401')],
@@ -558,6 +696,60 @@ describe('trying again', () => {
 
     github.error = null
     await carryOn(t)
+  })
+
+  it.each([
+    ['is refused', new RemoteRefusedError('403')],
+    ['fails', new git.Errors.HttpError(502, 'Bad', '')],
+  ])('waits for a draft that %s after it started over', async (_, error) => {
+    const t = await prepareMerge()
+    await t.store.removeDir(`${t.folder}/objects`, { recursive: true })
+    github.error = error
+    github.failing = DRAFT
+    await expect(t.report()).rejects.toBe(error)
+    github.error = null
+    await carryOn(t)
+  })
+
+  it('does not look for damage when there is something to do first', async () => {
+    const t = await prepareMerge()
+    const moved = await t.p.commit(
+      { 'Light.ufo/glyphs/D.glif': glif('D', 850) },
+      heads.get(DRAFT)!
+    )
+    heads.set(DRAFT, moved)
+    await expect(t.send()).rejects.toThrow('請先套用遠端更新')
+    await expect(
+      withRepairedGitFolder(t.input, () =>
+        switchGitProjectBranch({
+          target: {
+            projectId: t.projectId,
+            repo: 'owner/repo',
+            branch: 'main',
+          },
+          store: t.store,
+        })
+      )
+    ).rejects.toThrow('再切換版本')
+    await t.publish('B', 900)
+    await expect(
+      withRepairedGitFolder(t.input, () =>
+        updateGitDraftFromUpstream({
+          projectId: t.projectId,
+          upstreamRepo: 'owner/repo',
+          upstreamBranch: 'main',
+          pushRepo: 'contributor/repo',
+          pushBranch: 'draft',
+          store: t.store,
+        })
+      )
+    ).rejects.toThrow('有衝突')
+    expect(t.store.isSearched()).toBe(false)
+
+    await expect(
+      withRepairedGitFolder(t.input, fail(new Error('bug')))
+    ).rejects.toThrow('bug')
+    expect(t.store.isSearched()).toBe(true)
   })
 
   it('says so when a lost folder cannot be fetched again', async () => {
