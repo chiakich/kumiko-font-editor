@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FontData } from '@/domain'
-import { loadWholeFont } from '@/features/common/qualityCheck/wholeFont'
+import { createFontTransfer } from '@/features/common/qualityCheck/wholeFont'
 import { yieldToPage } from '@/lib/yieldToPage'
-import type { ResolvedFont } from '@/lib/qualityCheck/resolvedGlyph'
-import { createGlyphTransfer } from '@/lib/qualityCheck/glyphTransfer'
+import { getStructureBodyBox } from '@/lib/qualityCheck/hanClassification'
 import {
   createAnalysisReceiver,
   type AnalysisPart,
@@ -40,7 +39,7 @@ type WorkerResponse =
 type AnalysisMessageEvent = MessageEvent<WorkerResponse>
 
 let workerInstance: Worker | null = null
-let glyphTransfer = createGlyphTransfer()
+let takeFontChanges = createFontTransfer()
 let analysisReceiver = createAnalysisReceiver()
 
 const getWorker = () => {
@@ -56,7 +55,7 @@ const getWorker = () => {
 const discardWorker = () => {
   workerInstance?.terminate()
   workerInstance = null
-  glyphTransfer = createGlyphTransfer()
+  takeFontChanges = createFontTransfer()
   analysisReceiver = createAnalysisReceiver()
 }
 
@@ -76,7 +75,7 @@ const analysisCache = new WeakMap<
 const MAX_BUSY_MS = 8
 
 const analyzeInWorker = (
-  resolvedFont: ResolvedFont,
+  fontData: FontData,
   referenceData?: RadarReferenceData | null
 ) =>
   new Promise<PopulationAnalysis>((resolve, reject) => {
@@ -144,19 +143,26 @@ const analyzeInWorker = (
 
     const send = async () => {
       let startedAt = performance.now()
-      for (const chunk of glyphTransfer.takeChanges(resolvedFont.glyphs)) {
+      for await (const chunk of takeFontChanges(fontData)) {
+        if (hasFailed) {
+          return
+        }
         worker.postMessage({ type: 'sync-glyphs', payload: chunk })
         if (performance.now() - startedAt > MAX_BUSY_MS) {
           await yieldToPage()
           startedAt = performance.now()
         }
-        if (hasFailed) {
-          return
-        }
+      }
+      if (hasFailed) {
+        return
       }
       worker.postMessage({
         type: 'analyze',
-        payload: { requestId, bodyBox: resolvedFont.bodyBox, referenceData },
+        payload: {
+          requestId,
+          bodyBox: getStructureBodyBox(fontData),
+          referenceData,
+        },
       })
     }
     send().catch((error: unknown) => {
@@ -169,11 +175,11 @@ const analyzeInWorker = (
 let lastAnalysis: Promise<unknown> = Promise.resolve()
 
 const enqueueAnalysis = (
-  resolvedFont: ResolvedFont,
+  fontData: FontData,
   referenceData?: RadarReferenceData | null
 ) => {
   const analysis = lastAnalysis.then(() =>
-    analyzeInWorker(resolvedFont, referenceData)
+    analyzeInWorker(fontData, referenceData)
   )
   lastAnalysis = analysis.catch(() => undefined)
   return analysis
@@ -192,9 +198,7 @@ export const requestQualityAnalysis = (
   if (cached) {
     return cached
   }
-  const promise = loadWholeFont(fontData).then((resolvedFont) =>
-    enqueueAnalysis(resolvedFont, referenceData)
-  )
+  const promise = enqueueAnalysis(fontData, referenceData)
   promise.catch(() => {
     cacheByReferenceData.delete(referenceData)
   })
