@@ -1,4 +1,4 @@
-import type { GlyphHint, GlyphLayerData, PathData, PathNode } from '@/domain'
+import type { GlyphHint, GlyphLayerContent, PathData, PathNode } from '@/domain'
 import { readNodeSource, withNodeSource } from '@/lib/fontFormats/glyphsNodes'
 
 // Corners, caps and hints of a Glyphs file point at a node by the number of
@@ -97,7 +97,7 @@ const makeFinder = (
 }
 
 // Without those whose node was deleted.
-export const listHintsOnNodes = (layer: GlyphLayerData): GlyphHint[] => {
+export const listHintsOnNodes = (layer: GlyphLayerContent): GlyphHint[] => {
   const hints = layer.hints ?? []
   if (hints.length === 0) return hints
   const hintNodes = readHintNodes(layer)
@@ -115,7 +115,7 @@ export const listHintsOnNodes = (layer: GlyphLayerData): GlyphHint[] => {
 
 // What points at a node that was deleted goes with it, as in Glyphs.
 export const writeHints = (
-  layer: GlyphLayerData,
+  layer: GlyphLayerContent,
   paths: ReadonlyMap<number, PathData>,
   formatVersion: 2 | 3
 ): GlyphHint[] => {
@@ -141,6 +141,6 @@ export const writeHints = (
 }
 
 export const readHintNodes = (
-  layer: Pick<GlyphLayerData, 'sourceData'>
+  layer: Pick<GlyphLayerContent, 'sourceData'>
 ): HintNodes | undefined =>
   (layer.sourceData?.glyphs as { hintNodes?: HintNodes } | undefined)?.hintNodes
