@@ -125,18 +125,22 @@ export const proveCuts = async (
           isAlike(build, other.build) ? other.family : []
         )
       )
-    if (alone) {
-      const wanted = describe(alone.paths)
-      const alike = kins.filter(({ build }) => isAlike(build, wanted))
-      // The character by itself may be half drawn too.
-      if (alike.some(({ beside }) => beside.length > 0)) {
-        alike.forEach(({ cut }) => proven.add(cut))
-      }
-      continue
+    const wanted = alone && describe(alone.paths)
+    const alike = kins.filter(({ build }) => wanted && isAlike(build, wanted))
+    // The character by itself may be half drawn too.
+    if (alike.some(({ beside }) => beside.length > 0)) {
+      alike.forEach(({ cut }) => proven.add(cut))
     }
     toCheck.push(
       ...kins
-        .filter((kin) => kin.beside.length > 0 && familiesOf(kin).size >= 2)
+        .filter(
+          (kin) =>
+            !proven.has(kin.cut) &&
+            kin.beside.length > 0 &&
+            // As a radical it may have another shape, but not other outlines.
+            (!wanted || hasPlaces(kin.build, wanted)) &&
+            familiesOf(kin).size >= 2
+        )
         .slice(0, MAX_CHECKED)
         .map((kin) => ({ part: toForm(layout.part), kin }))
     )
