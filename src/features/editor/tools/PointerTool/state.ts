@@ -44,6 +44,7 @@ export interface PointerDragState {
   // A marquee takes all contours that it touches.
   takesWhole?: boolean
   didMove: boolean
+  isCancelled?: boolean
   altKey: boolean
   transformHandle?: TransformHandleId
   transformBounds?: { xMin: number; yMin: number; xMax: number; yMax: number }

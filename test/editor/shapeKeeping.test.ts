@@ -270,6 +270,43 @@ it('leaves whole contours and other contours as they are', async () => {
   )
 })
 
+it('takes a drag back with Escape', async () => {
+  const before = pointsOf(findPath('stroke'))
+  select(...END)
+  await canvas.send('pointerdown', [100, 100], press)
+  await canvas.send('pointermove', [60, 40], press)
+  await canvas.key('keydown', { key: 'Escape' })
+  const shown = before.map((_, index) => shownAt(index))
+  expect(shown).toEqual(before)
+  await canvas.send('pointermove', [20, 20], press)
+  expect(shownAt(3)).toEqual([100, 100])
+  await canvas.send('pointerup', [20, 20], press)
+  expect(pointsOf(findPath('stroke'))).toEqual(before)
+  expect(steps()).toBe(0)
+  expect(store().selectedNodeIds).toHaveLength(2)
+  // The next one is a drag like any other.
+  await canvas.drag(
+    [
+      [100, 100],
+      [60, 40],
+    ],
+    press
+  )
+  expect(pointAt(3)).toEqual([60, 40])
+})
+
+it('takes back the copy that Alt drags out with Escape', async () => {
+  selectPaths('stroke')
+  await canvas.send('pointerdown', [400, 800], { alt: true })
+  await canvas.send('pointermove', [460, 700], { alt: true })
+  expect(canvas.model.glyph!.pointRefs).toHaveLength(16)
+  await canvas.key('keydown', { key: 'Escape', altKey: true })
+  await canvas.send('pointerup', [460, 700], { alt: true })
+  expect(canvas.model.glyph!.pointRefs).toHaveLength(8)
+  expect(pathsOf()).toHaveLength(1)
+  expect(store().selectedNodeIds).toHaveLength(8)
+})
+
 it('moves an end with the arrow keys the same way', () => {
   const stroke = makeStroke()
   const keyOf = (index: number) => `stroke:${stroke.nodes[index]!.id}`

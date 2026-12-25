@@ -424,7 +424,12 @@ export class PointerTool extends BaseTool {
     this.draggedShapes = null
     this.rememberPoints()
     let lastEvent: ToolEvent | undefined
-    const applyModifiers = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
+    const applyModifiers = (keyEvent: KeyboardEvent) => {
+      const { altKey, ctrlKey, shiftKey } = keyEvent
+      if (keyEvent.type === 'keydown' && keyEvent.key === 'Escape') {
+        this.cancelDrag()
+        return
+      }
       // A held key repeats, which is no movement.
       const hasChanged =
         altKey !== lastEvent?.altKey ||
@@ -451,7 +456,28 @@ export class PointerTool extends BaseTool {
     this.dragState = createInitialPointerDragState()
   }
 
+  // Nothing moves any more until the button is released.
+  private cancelDrag() {
+    const { mode } = this.dragState
+    if (mode === 'pending' || mode === 'rect-select') return
+    this.dragState.isCancelled = true
+    this.strokeKeeping?.stop()
+    this.strokeKeeping = null
+    if (this.getDraggedPath()) this.draggedGlyph = this.sceneModel.glyph
+    this.takeBackDrag()
+    this.dragCopy?.cancel()
+    this.dragCopy = null
+    this.sceneModel.alignmentGuides = []
+    this.sceneModel.gapMarks = []
+    this.updateSelectionTransformBounds()
+    this.sceneController.onClearPreviewGlyphMetrics?.(
+      this.sceneModel.glyph?.glyphId
+    )
+    this.canvasController.requestUpdate()
+  }
+
   private handleDragMove(event: ToolEvent) {
+    if (this.dragState.isCancelled) return
     const currentPoint = this.localPoint(event)
     this.dragState.currentPoint = currentPoint
     this.dragState.takesWhole = event.altKey
@@ -654,6 +680,7 @@ export class PointerTool extends BaseTool {
     this.gapFinder = undefined
     const { shapeKeeping } = this
     this.shapeKeeping = null
+    if (this.dragState.isCancelled) return
     this.sceneModel.gapMarks = []
     let finalRectSelection: Set<string> | undefined
     if (this.dragState.mode === 'rect-select') {
