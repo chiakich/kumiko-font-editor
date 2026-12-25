@@ -79,7 +79,13 @@ it('leads to what holds sending back', async () => {
 
 it('lists what blocks before everything else', () => {
   const issue = (id: string, group: string, severity: string) =>
-    ({ id, group, severity, glyphName: id, message: '' }) as QualityIssue
+    ({
+      id,
+      group,
+      severity,
+      glyphLabel: id,
+      text: { key: 'spike' },
+    }) as QualityIssue
   const issues = [
     ...Array.from({ length: 120 }, (_, i) => issue(`w${i}`, 'A', 'warning')),
     issue('deep', 'A', 'blocking'),

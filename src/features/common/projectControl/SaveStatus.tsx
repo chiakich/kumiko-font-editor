@@ -62,7 +62,9 @@ export function SaveStatus() {
   if (status === 'error') {
     return (
       <Tooltip
-        content={t('projectControl.localSaveFailedRetryTooltip', { message })}
+        content={t('projectControl.localSaveFailedRetryTooltip', {
+          message: message.replace(/[。.]$/, ''),
+        })}
       >
         <Button
           {...STATUS}

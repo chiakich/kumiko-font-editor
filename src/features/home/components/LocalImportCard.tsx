@@ -72,7 +72,7 @@ export function LocalImportCard({
         <Button
           cursor="pointer"
           loading={isLoading}
-          loadingText="讀取與解析中..."
+          loadingText={t('home.reading')}
           flex="1"
           asChild
         >

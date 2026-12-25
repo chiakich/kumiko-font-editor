@@ -104,15 +104,23 @@ export function MixedProofPanel({
       />
       <HStack gap={2} wrap="wrap">
         <Tag.Root size="sm">matched {proofRun.matchedCount}</Tag.Root>
-        <Tag.Root size="sm">missing {proofRun.missingCount}</Tag.Root>
         <Tag.Root size="sm">
-          大寫高/漢字字面 {capRatio === null ? 'N/A' : `${capRatio}%`}
+          {t('qualityCheck.missing', { count: proofRun.missingCount })}
         </Tag.Root>
         <Tag.Root size="sm">
-          x字高/漢字字面 {xRatio === null ? 'N/A' : `${xRatio}%`}
+          {t('qualityCheck.capRatio', {
+            ratio: capRatio === null ? 'N/A' : `${capRatio}%`,
+          })}
         </Tag.Root>
         <Tag.Root size="sm">
-          數字高/漢字字面 {digitRatio === null ? 'N/A' : `${digitRatio}%`}
+          {t('qualityCheck.xRatio', {
+            ratio: xRatio === null ? 'N/A' : `${xRatio}%`,
+          })}
+        </Tag.Root>
+        <Tag.Root size="sm">
+          {t('qualityCheck.digitRatio', {
+            ratio: digitRatio === null ? 'N/A' : `${digitRatio}%`,
+          })}
         </Tag.Root>
       </HStack>
       <Stack gap={3} bg="card" borderWidth={1} borderColor="border" p={4}>

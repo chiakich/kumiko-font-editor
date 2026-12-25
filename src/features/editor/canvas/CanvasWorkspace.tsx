@@ -964,6 +964,7 @@ export function CanvasWorkspace() {
       {activeToolId === 'brush' && activeEditorGlyph && !isReadOnlyPreview ? (
         <BrushOptions
           glyphId={activeEditorGlyph.id}
+          onChange={requestCanvasUpdate}
           onUndo={handleUndo}
           onRedo={handleRedo}
         />

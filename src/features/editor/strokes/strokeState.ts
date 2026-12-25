@@ -33,9 +33,9 @@ interface StrokeState {
   fontWeights: Record<string, StrokeWeight> | null
   // Null while it is not known, and where the font has no usual one.
   fontEnd: 'flat' | 'round' | null
-  // What the brush drew last. Measured from its uneven strokes, the weight
-  // would drift from one to the next.
-  brushed: { glyphId: string; weight: StrokeWeight } | null
+  // Where the brush drew last, and what was usual there before. Measured from
+  // its uneven strokes, that would drift from one to the next.
+  brushed: { glyphId: string; usual: StrokeWeight } | null
   // The point of a centre line that was clicked last. It is only that point
   // while the line has as many.
   activePoint: ActiveStrokePoint | null

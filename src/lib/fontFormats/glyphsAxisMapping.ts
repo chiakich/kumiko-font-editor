@@ -1,4 +1,4 @@
-import { piecewiseLinearMap } from '@/font/fontra-ported/var-model'
+import { mapThroughPairs } from '@/font/axisMapping'
 import { findCustomParameter } from '@/lib/fontFormats/glyphsAxes'
 import type { FontAxis } from '@/domain'
 
@@ -80,10 +80,10 @@ export const mapGlyphsAxes = (
     if (!places || places.every(([design, user]) => design === user)) {
       return axis
     }
-    const placeOf = Object.fromEntries(places)
+    const placeOf = new Map(places)
     const toUser = (value: number) =>
-      placeOf[value] ??
-      Math.round(piecewiseLinearMap(value, placeOf) * 1e4) / 1e4
+      placeOf.get(value) ??
+      Math.round(mapThroughPairs(value, places) * 1e4) / 1e4
     const range = {
       minValue: toUser(axis.minValue),
       defaultValue: toUser(axis.defaultValue),

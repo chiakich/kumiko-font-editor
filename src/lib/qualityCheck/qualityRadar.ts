@@ -67,13 +67,6 @@ export {
  * 偏離群體越遠的字越值得人工檢查。
  */
 
-export const radarDimensionLabels: Record<RadarDimension, string> = {
-  boundary: '邊界一致性',
-  proportion: '字面比例',
-  ink: '墨量穩定',
-  balance: '視覺重心',
-}
-
 export interface RadarReason {
   key: string
   label: string
@@ -647,6 +640,3 @@ export const formatRadarValue = (
   }
   return value.toFixed(2)
 }
-
-export const formatRadarReason = (reason: RadarReason) =>
-  `${reason.label} ${formatRadarValue(reason.value, reason.format)}（同層中位 ${formatRadarValue(reason.median, reason.format)}，z ${reason.zScore.toFixed(1)}）`

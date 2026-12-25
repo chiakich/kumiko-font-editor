@@ -35,6 +35,7 @@ export function Home() {
     pendingGitHubDesignspaceImport,
     pendingLocalDesignspaceImport,
     projects,
+    hasReadProjects,
     setGithubRefInput,
     setGithubRepoInput,
     setShowGitHubRefInput,
@@ -152,6 +153,7 @@ export function Home() {
 
           <RecentProjectsList
             projects={projects}
+            hasReadProjects={hasReadProjects}
             onRenameProject={handleRenameProject}
             onDeleteProject={handleDeleteProject}
             onOpenProject={handleOpenProject}

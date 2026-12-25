@@ -3,15 +3,22 @@ import { activeLayer, type GlyphData, type PathData } from '@/domain'
 import {
   getBrushWeight,
   getNextWeight,
+  getUsualBrushWeight,
 } from '@/features/editor/strokes/drawing'
+import { setBrushWeight, useBrushNib } from '@/features/editor/strokes/brushNib'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import { BrushTool } from '@/features/editor/tools/BrushTool'
-import { drawWithFingers, usePenInput } from '@/features/editor/tools/penInput'
+import {
+  drawWithFingers,
+  notePen,
+  usePenInput,
+} from '@/features/editor/tools/penInput'
 import { makePath, off, on, quad } from '@/lib/curves/testOutlines'
 import { setIsBrushEven } from '@/lib/preferences/brushPreference'
 import { getArea } from '@/lib/strokes/stroke'
 import type { PenSample } from '@/lib/writing/samples'
 import { drawByHand, HANDS } from '@/lib/writing/testHands'
+import type { BrushNib } from '@/sceneView/types'
 import { useStore } from '@/store'
 
 const QUADRATIC = makePath(
@@ -62,12 +69,23 @@ const history = () => useStore.temporal.getState()
 const makeTool = (canEdit = true) => {
   const model = {
     canEdit,
-    glyph: { glyphId: 'A', x: 0, y: 0 } as { glyphId: string } | undefined,
+    glyph: { glyphId: 'A', x: 0, y: 0, glyph: { xAdvance: 1000 } } as
+      | { glyphId: string }
+      | undefined,
     brushPreviewPath: undefined,
+    pointer: null as { x: number; y: number } | null,
+    brushNib: undefined as (() => BrushNib | null) | undefined,
   }
   const canvas = {
     canvas: { style: {} },
-    localPoint: (point: object) => point,
+    // As in the tests of strokes, a page of font units.
+    localPoint: ({ x, y, pageX = x, pageY = y }: Record<string, number>) => ({
+      x: pageX,
+      y: pageY,
+    }),
+    canvasPoint: ({ x, y }: { x: number; y: number }) => ({ x, y }),
+    canvasWidth: 1000,
+    canvasHeight: 1000,
     magnification: 0.6,
     requestUpdate: () => undefined,
   }
@@ -80,7 +98,7 @@ const makeTool = (canEdit = true) => {
 const draw = async (
   { tool }: ReturnType<typeof makeTool>,
   samples: PenSample[],
-  { isCancelled = false, onEnd = () => {} } = {}
+  { isCancelled = false, altKey = false, onEnd = () => {} } = {}
 ) => {
   const events = samples.map(({ x, y, pressure, time }) => ({
     pageX: x,
@@ -88,6 +106,7 @@ const draw = async (
     pressure,
     time,
     pointerType: 'pen',
+    altKey,
     preventDefault: () => undefined,
   }))
   const [first, ...rest] = events
@@ -116,6 +135,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   setIsBrushEven(false)
+  useBrushNib.setState({ isSizing: false, at: null })
   useStrokeState.setState((state) => ({
     brushed: null,
     next: { ...state.next, weight: null },
@@ -221,4 +241,99 @@ it('leaves the glyph alone when nothing was meant or allowed', async () => {
   })
   expect(paths()).toEqual([])
   expect(history().pastStates).toHaveLength(0)
+})
+
+const sampleAt = (x: number): PenSample => ({
+  x,
+  y: 400,
+  pressure: 0.5,
+  time: x,
+})
+
+it('goes back to what was usual before its own strokes', async () => {
+  load([])
+  useStrokeState.setState((state) => ({
+    next: { ...state.next, weight: null },
+  }))
+  const usual = getBrushWeight('A')
+  setBrushWeight('A', { x: 150, y: 130 })
+  await draw(makeTool(), drawByHand(HANDS['橫']!, { pressureAt: press }))
+  expect(getUsualBrushWeight('A')).toEqual(usual)
+  setBrushWeight('A', getUsualBrushWeight('A'))
+  expect(getBrushWeight('A')).toEqual(usual)
+})
+
+it('shows its nib at the pointer, with a light touch once there is a pen', () => {
+  load([])
+  const { model, tool } = makeTool()
+  tool.activate()
+  expect(model.brushNib!()).toBeNull()
+  model.pointer = { x: 300, y: 200 }
+  expect(model.brushNib!()).toEqual({
+    x: 300,
+    y: 200,
+    full: { width: 80, height: 60 },
+    light: null,
+    text: null,
+  })
+  notePen(0)
+  const { full, light } = model.brushNib!()!
+  expect(full.width).toBeGreaterThan(80)
+  expect(light!.width).toBeLessThan(40)
+  setIsBrushEven(true)
+  expect(model.brushNib!()).toMatchObject({
+    full: { width: 80, height: 60 },
+    light: null,
+  })
+  model.canEdit = false
+  expect(model.brushNib!()).toBeNull()
+  tool.deactivate()
+  expect(model.brushNib).toBeUndefined()
+})
+
+it('shows a new size for a moment, also without a pointer', () => {
+  vi.useFakeTimers()
+  try {
+    load([])
+    const { model, tool } = makeTool()
+    tool.activate()
+    setBrushWeight('A', { x: 100, y: 75 })
+    expect(model.brushNib!()).toMatchObject({
+      x: 500,
+      y: 380,
+      full: { width: 100, height: 75 },
+      text: expect.stringMatching(/^\d+%$/),
+    })
+    vi.advanceTimersByTime(2000)
+    expect(model.brushNib!()).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('gets thicker and thinner with Alt and a drag, and draws nothing', async () => {
+  load([])
+  useStrokeState.setState((state) => ({
+    next: { ...state.next, weight: null },
+    fontWeights: { '': { x: 80, y: 60 } },
+  }))
+  const at: unknown[] = []
+  const resizeBy = (...xs: number[]) =>
+    draw(makeTool(), [500, ...xs.map((x) => 500 + x)].map(sampleAt), {
+      altKey: true,
+      onEnd: () => at.push(useBrushNib.getState().at),
+    })
+  await resizeBy(20)
+  expect(getBrushWeight('A')).toEqual({ x: 88, y: 66 })
+  await resizeBy(-15, -25, -9)
+  expect(getBrushWeight('A')).toEqual({ x: 88, y: 66 })
+  await resizeBy(-20)
+  expect(useStrokeState.getState().next.weight).toBeNull()
+  await resizeBy(-900)
+  expect(getBrushWeight('A')).toEqual({ x: 28, y: 21 })
+  expect(at).toEqual(Array(4).fill({ x: 500, y: 400 }))
+  expect(useBrushNib.getState().at).toBeNull()
+  expect(paths()).toEqual([])
+  expect(history().pastStates).toHaveLength(0)
+  useStrokeState.setState({ fontWeights: null })
 })
