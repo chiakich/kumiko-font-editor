@@ -4,6 +4,7 @@ import { VirtuosoGrid, type ListRange } from 'react-virtuoso'
 import type { GlyphData } from '@/domain'
 import { InlineGlyphPreview } from '@/features/editor/leftPanel/components/InlineGlyphPreview'
 import { getPreviewGlyphMap } from '@/features/editor/leftPanel/utils/previewGlyphMap'
+import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphOverview'
 import { useTranslation } from 'react-i18next'
 
 const StripList = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
@@ -52,9 +53,11 @@ const StripGlyph = memo(function StripGlyph({
   isActive,
   onSelect,
 }: StripGlyphProps) {
+  const character = getGlyphDisplayCharacter(glyph)
   return (
     <Button
       size="sm"
+      fontSize="lg"
       variant="ghost"
       minW="unset"
       p="3px"
@@ -66,7 +69,9 @@ const StripGlyph = memo(function StripGlyph({
         color: isActive ? 'primaryForeground' : 'foreground',
       }}
       onClick={() => onSelect(glyph.id)}
-      title={glyph.id}
+      aria-label={character || glyph.name}
+      aria-pressed={isActive}
+      title={character ? `${character} ${glyph.name}` : glyph.name}
     >
       <InlineGlyphPreview glyph={glyph} glyphMap={glyphMap} />
     </Button>

@@ -105,6 +105,36 @@
       "anchor-duplicate-name": "{{layer}} 有重複的錨點「{{anchor}}」"
     }
   },
+  "history": {
+    "quoted": "「{{name}}」",
+    "separator": "",
+    "manyGlyphs": "{{names}}等 {{count}} 個字",
+    "back": "回到{{name}}",
+    "kerning": "「{{left}}」和「{{right}}」的字距",
+    "kerningPairs": "「{{left}}」和「{{right}}」等 {{count}} 組的字距",
+    "project": {
+      "features": "整套字體的 OpenType 特性",
+      "kerning": "整套字體的字距",
+      "guidelines": "整套字體的參考線",
+      "settings": "整套字體的設定"
+    },
+    "undo": {
+      "changed": "上一步改的是{{what}}",
+      "added": "上一步新增了{{what}}",
+      "deleted": "上一步刪除了{{what}}",
+      "opened": "已經幫你打開。再按一次，才會復原。",
+      "again": "再按一次，才會復原。",
+      "done": "已復原{{what}}"
+    },
+    "redo": {
+      "changed": "要重做的是{{what}}的修改",
+      "added": "要重做的是新增{{what}}",
+      "deleted": "要重做的是刪除{{what}}",
+      "opened": "已經幫你打開。再按一次，才會重做。",
+      "again": "再按一次，才會重做。",
+      "done": "已重做{{what}}"
+    }
+  },
   "editor": {
     "proof": {
       "title": "試排",
@@ -128,7 +158,6 @@
     "measureThin": "{{size}} · 常見 {{usual}}，偏細",
     "addAnchor": "新增錨點",
     "addThisPairToEditor": "Add this pair to editor",
-    "addToEditor": "加入編輯器",
     "align": "對齊與等距",
     "alignLeft": "靠左對齊",
     "alignCenterX": "左右置中對齊",
@@ -165,7 +194,8 @@
     "brushEven": "均勻",
     "brushEvenHint": "整筆一樣粗，不理會筆壓",
     "componentPreview": "部件預覽",
-    "componentSearchHint": "滑過部件會高亮，點擊可直接複製進目前編輯字。",
+    "componentSearchHint": "點一下部件，就放進正在畫的字；拖曳可以框選幾個，再一起放。",
+    "insertFramed": "放進框選的",
     "convertToCurve": "改成曲線",
     "convertToCubicCurve": "轉換為三次曲線",
     "copy": "複製",
@@ -670,6 +700,11 @@
       "noWholeSource": "沒有別的字把完整的「{{part}}」當部件，可以改放{{smaller}}，或自己畫。",
       "quoted": "「{{part}}」"
     },
+    "steps": {
+      "allDone": "都完成了",
+      "goThrough": "箭頭依序走過",
+      "sameList": "目前的清單"
+    },
     "windows": {
       "close": "收起{{window}}",
       "characters": "字的切換",
@@ -734,6 +769,9 @@
     "openShort": "打開檢查",
     "highlightScopedGlyphs": "標示範圍內字",
     "loadingReport": "正在準備檢查結果…",
+    "checkedCount": "已檢查 {{checked}} / {{total}} 個字…",
+    "unread": "有 {{count}} 個字讀不到，沒有檢查。",
+    "showMore": "再列出 {{count}} 項",
     "scope": {
       "changed": "本次變更",
       "current": "目前字符",
@@ -867,6 +905,7 @@
         "component": "Component",
         "export": "會輸出",
         "empty": "空白",
+        "unfinished": "還沒畫完",
         "edited": "最近編輯",
         "hasUnicode": "有 Unicode",
         "hasComponents": "有 Components",
@@ -917,6 +956,7 @@
       "categoryUnencoded": "未編碼",
       "recentEdits": "最近編輯",
       "emptyGlyphs": "空白待編輯",
+      "unfinished": "還沒完成",
       "exporting": "會輸出",
       "notExporting": "不輸出",
       "hasUnicode": "有 Unicode",
@@ -983,15 +1023,41 @@
     "syncUpToDate": "已檢查遠端，目前沒有需要套用的更新。",
     "syncLocalChanges": "你有 {{count}} 項本機修改尚未送出。",
     "syncRemoteChanges": "合併目標有 {{count}} 項更新，建議先套用再送出修改。",
-    "syncConflictsTruncated": "只顯示前 {{shown}} 個，共 {{count}} 個衝突；其餘請用下方的批次處理。",
-    "syncKeepAllLocal": "全部保留本地",
-    "syncTakeAllRemote": "全部採用遠端",
-    "syncConflicts": "{{count}} 個字符在本地與遠端同時被修改：",
-    "syncRemoteDeleted": "遠端已刪除",
-    "syncKeepLocal": "保留本地",
-    "syncTakeRemote": "採用遠端",
+    "syncConflictsTruncated": "目前列出 {{shown}} 個，共 {{count}} 個。",
+    "syncKeepAllLocal": "全部保留我的",
+    "syncTakeAllRemote": "全部採用別人的",
+    "syncConflicts": "有 {{count}} 項你和別人都改過，每一項請選擇要留哪一邊：",
+    "syncKeepLocal": "保留我的",
+    "syncTakeRemote": "採用別人的",
     "syncApplyRemote": "套用遠端更新",
-    "syncResolveFirst": "還有 {{count}} 個衝突尚未選擇處理方式。",
+    "syncResolveFirst": "還有 {{count}} 項沒有選擇。",
+    "syncConflict": {
+      "separator": "、",
+      "keepDeleted": "維持刪除",
+      "deleteToo": "跟著刪除",
+      "showMore": "顯示更多",
+      "partialHint": "只有一邊改過的主板或背景，選哪一邊都會留下",
+      "mayBeCalled": "可能已經改名為「{{name}}」",
+      "breaksInterpolation": {
+        "keepLocal": "保留你的，各主板的輪廓會對不起來，無法內插",
+        "takeRemote": "採用別人的，各主板的輪廓會對不起來，無法內插",
+        "both": "不論選哪一邊，各主板的輪廓都會對不起來，無法內插"
+      },
+      "here": {
+        "changed": "你改了這個字",
+        "changedMasters": "你改了 {{masters}}",
+        "renamed": "你改了名稱，原本叫「{{name}}」",
+        "deleted": "你刪除了這個字",
+        "removedFile": "你這邊已經沒有這個檔案"
+      },
+      "upstream": {
+        "changed": "別人改了這個字",
+        "changedMasters": "別人改了 {{masters}}",
+        "renamed": "別人把名稱改成「{{name}}」",
+        "deleted": "別人刪除了這個字",
+        "removedFile": "別人移除了這個檔案"
+      }
+    },
     "toast": {
       "forkStatusFailedTitle": "讀取 GitHub 狀態失敗",
       "forkStatusFailedDescription": "目前無法讀取 GitHub fork 狀態。",
@@ -1029,6 +1095,8 @@
       "mergeFailedDescription": "目前無法合併上游變更。",
       "applyRemoteSuccessTitle": "已套用遠端更新",
       "applyRemoteSuccessDescription": "更新了 {{count}} 個檔案。",
+      "applyRemotePartialTitle": "還有項目需要選擇",
+      "applyRemotePartialDescription": "你和別人又改到相同的項目，那些項目還沒有套用，請重新選擇。",
       "applyRemoteFailedTitle": "套用遠端更新失敗",
       "applyRemoteFailedDescription": "目前無法套用遠端更新。"
     },
@@ -1055,6 +1123,7 @@
       "draftLabel": "草稿 {{draft}}",
       "filterAll": "全部",
       "filterConflict": "衝突",
+      "filterUnfinished": "還沒畫完",
       "totalItems": "項目",
       "totalVoided": "劃掉不送",
       "totalConflicts": "衝突",
@@ -1113,6 +1182,7 @@
     },
     "checks": {
       "qualityDetail": "{{blocking}} 個阻擋 · {{warning}} 個提醒",
+      "unread": "有 {{count}} 個字沒檢查到，還是可以送出。",
       "nothingToCheck": "沒有待檢查的修改"
     },
     "route": {
@@ -1151,6 +1221,7 @@
       "retry": "再試一次",
       "resolveFirst": "先處理衝突",
       "nothingToSend": "沒有可送出的修改",
+      "checkingQuality": "正在檢查字形…",
       "fixQualityFirst": "修正品質問題後送出",
       "savedLocally": "本機已存檔",
       "pushAborted": "推送中止 · 本機已存檔"
@@ -1814,6 +1885,19 @@
       "psts": "後置基底替換",
       "haln": "Halant 字形"
     }
+  },
+  "unfinished": {
+    "part": "「{{part}}」",
+    "lacks": "還缺{{parts}}",
+    "lacksInMaster": "「{{master}}」還缺{{parts}}",
+    "blankMaster": "「{{master}}」還沒畫",
+    "separator": "，",
+    "count": "{{count}} 個字還沒畫完",
+    "settle": "這樣就完成了",
+    "settleHint": "以後不再提醒這個字。只記在這個瀏覽器裡。",
+    "settled": "已標為完成",
+    "undoSettle": "還沒完成",
+    "showMaster": "切換過去"
   },
   "projectBar": {
     "title": "專案",

@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useUnfinished } from '@/features/common/unfinished/unfinishedStore'
 import {
   flattenGlyphOverviewTree,
   getGlyphOverviewTree,
@@ -24,6 +25,7 @@ export function useOverviewSections({
   onSelectedSectionChange,
 }: UseOverviewSectionsOptions) {
   const { t } = useTranslation()
+  const unfinished = useUnfinished()
 
   const overviewGlyphs = filteredGlyphList
 
@@ -32,9 +34,10 @@ export function useOverviewSections({
       getGlyphOverviewTree(
         overviewGlyphs,
         glyphEditTimes,
-        overviewCustomFilters
+        overviewCustomFilters,
+        unfinished
       ),
-    [glyphEditTimes, overviewCustomFilters, overviewGlyphs]
+    [glyphEditTimes, overviewCustomFilters, overviewGlyphs, unfinished]
   )
 
   const sections = useMemo(

@@ -33,6 +33,8 @@ interface WindowState {
   sheet: Sheet | null
   // Counts the characters that were opened, each of which is fitted.
   openings: number
+  // The last one was in the line already, so it may be in sight.
+  isOpenedInLine: boolean
 }
 
 const FOLDED_KEY = 'kumiko.app.detailsFolded.v1'
@@ -59,12 +61,13 @@ export const useWindowStore = create<WindowState>(() => ({
   isFolded: readFolded(),
   sheet: null,
   openings: 0,
+  isOpenedInLine: false,
 }))
 
 const { getState, setState } = useWindowStore
 
-export const announceOpening = () =>
-  setState({ openings: getState().openings + 1 })
+export const announceOpening = (isOpenedInLine = false) =>
+  setState({ openings: getState().openings + 1, isOpenedInLine })
 
 export const isDetailsFolded = (
   { isFolded }: Pick<WindowState, 'isFolded'>,

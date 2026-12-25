@@ -105,6 +105,36 @@
       "anchor-duplicate-name": "{{layer}} has the anchor \"{{anchor}}\" more than once"
     }
   },
+  "history": {
+    "quoted": "{{name}}",
+    "separator": ", ",
+    "manyGlyphs": "{{names}} and others, {{count}} glyphs in all",
+    "back": "Back to {{name}}",
+    "kerning": "the kerning of {{left}} and {{right}}",
+    "kerningPairs": "the kerning of {{left}} and {{right}} and other pairs, {{count}} in all",
+    "project": {
+      "features": "the OpenType features of the font",
+      "kerning": "the kerning of the font",
+      "guidelines": "the guidelines of the font",
+      "settings": "the settings of the font"
+    },
+    "undo": {
+      "changed": "The last step changed {{what}}",
+      "added": "The last step added {{what}}",
+      "deleted": "The last step deleted {{what}}",
+      "opened": "It is open now. Press undo again to take the step back.",
+      "again": "Press undo again to take it back.",
+      "done": "Undone: {{what}}"
+    },
+    "redo": {
+      "changed": "The next step changes {{what}}",
+      "added": "The next step adds {{what}}",
+      "deleted": "The next step deletes {{what}}",
+      "opened": "It is open now. Press redo again to repeat the step.",
+      "again": "Press redo again to repeat it.",
+      "done": "Redone: {{what}}"
+    }
+  },
   "editor": {
     "proof": {
       "title": "Proof",
@@ -128,7 +158,6 @@
     "measureThin": "{{size}} · usual {{usual}}, thin",
     "addAnchor": "Add anchor",
     "addThisPairToEditor": "Add this pair to editor",
-    "addToEditor": "Add to editor",
     "align": "Align and space",
     "alignLeft": "Align left",
     "alignCenterX": "Align horizontal centers",
@@ -165,7 +194,8 @@
     "brushEven": "Even",
     "brushEvenHint": "The same weight all along, whatever the pressure",
     "componentPreview": "Component preview",
-    "componentSearchHint": "Hover a component to highlight it. Click to copy it into the current glyph.",
+    "componentSearchHint": "Click a part to put it into the glyph you are drawing, or drag to frame several and put them in together.",
+    "insertFramed": "Put framed in",
     "convertToCurve": "Turn into a curve",
     "convertToCubicCurve": "Convert to cubic curve",
     "copy": "Copy",
@@ -675,6 +705,11 @@
       "noWholeSource": "No other character has a complete “{{part}}” as a part to take. Put in {{smaller}} instead, or draw it.",
       "quoted": "“{{part}}”"
     },
+    "steps": {
+      "allDone": "All done",
+      "goThrough": "Arrows go through",
+      "sameList": "This list"
+    },
     "windows": {
       "close": "Close {{window}}",
       "characters": "Characters",
@@ -739,6 +774,9 @@
     "openShort": "Open check",
     "highlightScopedGlyphs": "Highlight scoped glyphs",
     "loadingReport": "Preparing check results…",
+    "checkedCount": "Checked {{checked}} of {{total}} glyphs…",
+    "unread": "Could not be read and were not checked: {{count}}",
+    "showMore": "Show more ({{count}} left)",
     "scope": {
       "changed": "Changed glyphs",
       "current": "Current glyph",
@@ -873,6 +911,7 @@
         "component": "Component",
         "export": "Export",
         "empty": "Empty",
+        "unfinished": "Unfinished",
         "edited": "Recently edited",
         "hasUnicode": "Has Unicode",
         "hasComponents": "Has Components",
@@ -923,6 +962,7 @@
       "categoryUnencoded": "Unencoded",
       "recentEdits": "Recently Edited",
       "emptyGlyphs": "Empty Glyphs",
+      "unfinished": "Unfinished",
       "exporting": "Exporting",
       "notExporting": "Not Exporting",
       "hasUnicode": "Has Unicode",
@@ -989,15 +1029,41 @@
     "syncUpToDate": "Remote checked. There are no updates to apply.",
     "syncLocalChanges": "You have {{count}} local change(s) that have not been sent yet.",
     "syncRemoteChanges": "The merge target has {{count}} update(s). Apply them before sending your changes.",
-    "syncConflictsTruncated": "Showing the first {{shown}} of {{count}} conflicts. Resolve them in bulk below.",
-    "syncKeepAllLocal": "Keep local for all",
-    "syncTakeAllRemote": "Take remote for all",
-    "syncConflicts": "{{count}} glyph(s) modified both locally and on the remote:",
-    "syncRemoteDeleted": "Deleted on remote",
+    "syncConflictsTruncated": "Showing {{shown}} of {{count}}.",
+    "syncKeepAllLocal": "Keep mine for all",
+    "syncTakeAllRemote": "Take theirs for all",
+    "syncConflicts": "You and someone else both changed {{count}} item(s). Choose which version to keep for each:",
     "syncKeepLocal": "Keep mine",
-    "syncTakeRemote": "Take remote",
+    "syncTakeRemote": "Take theirs",
     "syncApplyRemote": "Apply remote updates",
-    "syncResolveFirst": "{{count}} conflict(s) still need a resolution.",
+    "syncResolveFirst": "{{count}} item(s) still need a choice.",
+    "syncConflict": {
+      "separator": ", ",
+      "keepDeleted": "Keep it deleted",
+      "deleteToo": "Delete mine too",
+      "showMore": "Show more",
+      "partialHint": "Masters and backgrounds that only one side changed are kept either way",
+      "mayBeCalled": "It may now be called “{{name}}”",
+      "breaksInterpolation": {
+        "keepLocal": "If you keep yours, the outlines of the masters will not match and cannot interpolate",
+        "takeRemote": "If you take theirs, the outlines of the masters will not match and cannot interpolate",
+        "both": "Whichever you choose, the outlines of the masters will not match and cannot interpolate"
+      },
+      "here": {
+        "changed": "You changed this glyph",
+        "changedMasters": "You changed {{masters}}",
+        "renamed": "You renamed it from “{{name}}”",
+        "deleted": "You deleted this glyph",
+        "removedFile": "You no longer have this file"
+      },
+      "upstream": {
+        "changed": "Someone else changed this glyph",
+        "changedMasters": "Someone else changed {{masters}}",
+        "renamed": "Someone else renamed it to “{{name}}”",
+        "deleted": "Someone else deleted this glyph",
+        "removedFile": "Someone else removed this file"
+      }
+    },
     "toast": {
       "forkStatusFailedTitle": "Couldn't load GitHub status",
       "forkStatusFailedDescription": "GitHub fork status is currently unavailable.",
@@ -1035,6 +1101,8 @@
       "mergeFailedDescription": "Upstream changes could not be merged.",
       "applyRemoteSuccessTitle": "Remote updates applied",
       "applyRemoteSuccessDescription": "Updated {{count}} file(s).",
+      "applyRemotePartialTitle": "Some items still need a choice",
+      "applyRemotePartialDescription": "You and someone else changed the same items again. Those were not applied; choose again.",
       "applyRemoteFailedTitle": "Couldn't apply remote updates",
       "applyRemoteFailedDescription": "Remote updates could not be applied."
     },
@@ -1061,6 +1129,7 @@
       "draftLabel": "Draft {{draft}}",
       "filterAll": "All",
       "filterConflict": "Conflicts",
+      "filterUnfinished": "Unfinished",
       "totalItems": "Items",
       "totalVoided": "Struck out",
       "totalConflicts": "Conflicts",
@@ -1119,6 +1188,7 @@
     },
     "checks": {
       "qualityDetail": "{{blocking}} blocking · {{warning}} warning(s)",
+      "unread": "Not checked: {{count}}. You can still send.",
       "nothingToCheck": "Nothing to check"
     },
     "route": {
@@ -1157,6 +1227,7 @@
       "retry": "Try again",
       "resolveFirst": "Resolve the conflicts first",
       "nothingToSend": "Nothing to send",
+      "checkingQuality": "Checking the characters…",
       "fixQualityFirst": "Fix the quality issues first",
       "savedLocally": "Saved on this device",
       "pushAborted": "Push aborted · saved on this device"
@@ -1820,6 +1891,19 @@
       "psts": "Post-base substitutions",
       "haln": "Halant forms"
     }
+  },
+  "unfinished": {
+    "part": "“{{part}}”",
+    "lacks": "Still needs {{parts}}",
+    "lacksInMaster": "“{{master}}” still needs {{parts}}",
+    "blankMaster": "“{{master}}” is not drawn yet",
+    "separator": "; ",
+    "count": "Not finished: {{count}}",
+    "settle": "Finished as it is",
+    "settleHint": "There are no more reminders about it. Kept in this browser only.",
+    "settled": "Marked as finished",
+    "undoSettle": "Not finished yet",
+    "showMaster": "Go there"
   },
   "projectBar": {
     "title": "Project",

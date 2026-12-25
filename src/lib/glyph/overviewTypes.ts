@@ -48,6 +48,7 @@ export type OverviewCustomFilterRuleField =
   | 'component'
   | 'export'
   | 'empty'
+  | 'unfinished'
   | 'edited'
   | 'hasUnicode'
   | 'hasComponents'
