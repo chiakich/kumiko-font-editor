@@ -6,7 +6,7 @@ import { reuseIds, type OutlineKind } from '@/lib/strokes/reshapeStroke'
 import { readStroke, withStroke, type Stroke } from '@/lib/strokes/stroke'
 import { outlineStrokes } from '@/lib/strokes/strokeOutline'
 
-const areAlike = (one: Stroke, other: Stroke) =>
+export const areAlike = (one: Stroke, other: Stroke) =>
   one.cut === other.cut &&
   one.isClockwise === other.isClockwise &&
   one.line.length === other.line.length &&

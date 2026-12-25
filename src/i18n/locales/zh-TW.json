@@ -355,7 +355,7 @@
     "strokeNotPut": "{{masters}} 有筆畫沒有放進去，因為那裡已經有一般輪廓",
     "strokeToMastersHint": "在其他主板加上同樣的筆畫，粗細依各主板的字調整；已經放過的會更新",
     "addStrokePoint": "加一個點",
-    "addStrokePointHint": "加在選取的點後面那一段的中間；沒有選取點時，加在最長的一段",
+    "addStrokePointHint": "加在選取的點後面那一段的中間；沒有選取點或連續加點時，加在最長的一段",
     "strokeSelectedHint": "選取的是筆畫。在畫布上拖曳中心線的點來改形狀；點一下中間的點，可以在這裡改成折線或平滑。粗細在畫布下方調整。",
     "partWeight": "筆畫粗細",
     "partWeightUpright": "直畫",

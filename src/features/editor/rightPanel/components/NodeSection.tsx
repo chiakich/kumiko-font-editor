@@ -9,6 +9,7 @@ import { listSelectedStrokes } from '@/features/editor/strokes/selectedStrokes'
 import {
   addStrokePoint,
   findActivePoint,
+  findRoom,
   toggleStrokeCorner,
 } from '@/features/editor/strokes/strokePoint'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
@@ -83,6 +84,7 @@ function StrokeSection({ glyph: shownGlyph }: { glyph: GlyphData }) {
   const active = findActivePoint(glyph, selectedNodeIds, activePoint)
   const node = active?.stroke.line[active.index]
   const [stroke, ...others] = listSelectedStrokes(glyph, selectedNodeIds)
+  const room = stroke && findRoom(stroke.stroke.line, active && activePoint)
   const addButton =
     stroke && others.length === 0 ? (
       <Button
@@ -90,7 +92,8 @@ function StrokeSection({ glyph: shownGlyph }: { glyph: GlyphData }) {
         variant="outline"
         w="100%"
         title={t('editor.addStrokePointHint')}
-        onClick={() => addStrokePoint(glyph.id, stroke, active?.index ?? null)}
+        disabled={!room}
+        onClick={() => room && addStrokePoint(glyph.id, stroke, room, true)}
       >
         {t('editor.addStrokePoint')}
       </Button>

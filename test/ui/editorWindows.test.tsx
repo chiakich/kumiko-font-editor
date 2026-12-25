@@ -67,6 +67,7 @@ vi.mock('@/lib/components/componentSearchWorkerClient', () => ({
 
 import type { FontData, GlyphData, PathData } from '@/domain'
 import { EditorLayout } from '@/features/editor/EditorLayout'
+import { NOTE_OFFSET } from '@/features/editor/masters/noteOffset'
 import {
   announceOpening,
   followPartsNeed,
@@ -472,10 +473,14 @@ it('adds a point to a centre line with a button', async () => {
     [500, 300],
     [500, 0],
   ])
-  // The new one is active, so the next comes after it.
+  // The new one is active, but the next goes where there is most room.
   expect(useStrokeState.getState().activePoint).toMatchObject({ index: 1 })
   fireEvent.click(inDetails('加一個點')!)
-  expect(places()[2]).toEqual([400, 300])
+  expect(places().slice(2)).toEqual([
+    [500, 300],
+    [500, 150],
+    [500, 0],
+  ])
   act(() => useStore.temporal.getState().undo())
   expect(useStrokeState.getState().activePoint).toBeNull()
   // Nothing comes after the last one.
@@ -485,6 +490,10 @@ it('adds a point to a centre line with a button', async () => {
     [500, 150],
     [500, 0],
   ])
+  // After one that was clicked.
+  touch(0, 5)
+  fireEvent.click(inDetails('加一個點')!)
+  expect(places()[1]).toEqual([200, 300])
 })
 
 it('has the buttons of a point on top on a phone', async () => {
@@ -501,6 +510,22 @@ it('has the buttons of a point on top on a phone', async () => {
   expect(isAbove()).toBe(false)
   touch(1, 3)
   expect(isAbove()).toBe(true)
+})
+
+it('keeps the note on other masters off the sheet of a phone', async () => {
+  const offset = () =>
+    document.documentElement.style.getPropertyValue(NOTE_OFFSET)
+  width = 375
+  await show('A')
+  const sheet = () => document.querySelector('[data-window=details]')!
+  press(/^調整/)
+  for (const element of document.querySelectorAll('*')) {
+    element.getBoundingClientRect = () =>
+      new DOMRect(0, 400, 375, element === sheet() ? 300 : 0)
+  }
+  // Stands for the observer, which happy-dom never calls.
+  fireEvent(window, new Event('resize'))
+  expect(offset()).toBe(`${window.innerHeight - 400 + 8}px`)
 })
 
 it('opens the row of a guide that is selected on the canvas', async () => {

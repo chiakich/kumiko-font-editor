@@ -23,6 +23,13 @@ const roundNode = <T extends Point>(node: T): T => ({
   y: Math.round(node.y) + 0,
 })
 
+// Whole units would turn a short handle by some degrees, which makes a corner.
+const roundFinely = <T extends Point>(node: T): T => ({
+  ...node,
+  x: Math.round(node.x * 100) / 100 + 0,
+  y: Math.round(node.y * 100) / 100 + 0,
+})
+
 export const isLineValid = (line: StrokeNode[]) => {
   let handles = 0
   for (const [index, { kind, x, y }] of line.entries()) {
@@ -209,7 +216,7 @@ export const moveLinePoint = (
     const moving = new Set([index, ...beside])
     return line.map((item, at) =>
       moving.has(at)
-        ? roundNode({ ...item, x: item.x + x, y: item.y + y })
+        ? roundFinely({ ...item, x: item.x + x, y: item.y + y })
         : item
     )
   }
@@ -225,7 +232,7 @@ export const moveLinePoint = (
   const direction = directionOf(to, anchor)
   if (anchor.smooth && opposite?.kind === 'offcurve' && direction) {
     const length = distance(anchor, opposite)
-    next[oppositeIndex] = roundNode({
+    next[oppositeIndex] = roundFinely({
       ...opposite,
       x: anchor.x + direction.x * length,
       y: anchor.y + direction.y * length,
@@ -261,20 +268,31 @@ export const bendSegment = (
   return [...before, bend(first!), bend(second!), ...after]
 }
 
+// Closer to each other, points are hard to tell apart and of no use.
+const MIN_GAP = 10
+
+// Leaves the line where it is. Null when there is no room for a point.
 export const addLinePoint = (
   line: StrokeNode[],
   { segment, t }: Pick<LinePlace, 'segment' | 't'>
-): { line: StrokeNode[]; index: number } => {
+): { line: StrokeNode[]; index: number } | null => {
   const { from, to, curve } = listSegments(line)[segment]!
   const [before, after] = splitAt(curve, t)
+  const place = after[0]!
+  if (
+    distance(curve[0]!, place) < MIN_GAP ||
+    distance(place, curve.at(-1)!) < MIN_GAP
+  ) {
+    return null
+  }
   const isCurve = curve.length === 4
-  const handle = (point: Point): StrokeNode =>
-    roundNode({ kind: 'offcurve', x: point.x, y: point.y })
+  const handle = ({ x, y }: Point): StrokeNode =>
+    roundFinely({ kind: 'offcurve', x, y })
   const middle = [
     ...before.slice(1, -1).map(handle),
-    roundNode<StrokeNode>({
+    roundFinely<StrokeNode>({
       kind: 'oncurve',
-      ...after[0]!,
+      ...place,
       ...(isCurve ? { smooth: true } : {}),
     }),
     ...after.slice(1, -1).map(handle),
@@ -313,8 +331,8 @@ export const removeLinePoint = (
     (distance(into[0]!, into.at(-1)!) + distance(out[0]!, out.at(-1)!) || 1)
   return [
     ...line.slice(0, from + 1),
-    roundNode(lengthen(line[from]!, first, share)),
-    roundNode(lengthen(line[to]!, last, 1 - share)),
+    roundFinely(lengthen(line[from]!, first, share)),
+    roundFinely(lengthen(line[to]!, last, 1 - share)),
     ...line.slice(to),
   ]
 }
@@ -353,7 +371,7 @@ export const toggleLineCorner = (
   if (!direction) return line
   const handleAt = (side: -1 | 1, neighbour: Point): StrokeNode => {
     const length = (distance(node, neighbour) / 3) * side
-    return roundNode({
+    return roundFinely({
       kind: 'offcurve',
       x: node.x + direction.x * length,
       y: node.y + direction.y * length,
@@ -362,7 +380,7 @@ export const toggleLineCorner = (
   const far = (own: number, neighbour: number, handle: number): StrokeNode =>
     Math.abs(own - neighbour) > 1
       ? line[handle]!
-      : roundNode({
+      : roundFinely({
           kind: 'offcurve',
           ...mix(line[neighbour]!, node, 1 / 3),
         })
@@ -380,4 +398,4 @@ export const toggleLineCorner = (
 export const mapLine = (
   line: StrokeNode[],
   move: (point: Point) => Point
-): StrokeNode[] => line.map((node) => roundNode({ ...node, ...move(node) }))
+): StrokeNode[] => line.map((node) => roundFinely({ ...node, ...move(node) }))

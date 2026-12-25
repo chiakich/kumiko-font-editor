@@ -53,7 +53,7 @@ fontra（`classes.py`）的 `VariableGlyph` 無 top-level 內容，`layers: dict
 
 ## 讓主板結構保持相同
 
-- **一起改結構**：加點、刪點、直線轉曲線、反轉、改起點、接合、切開、布林運算、再製（包括按住 Alt 拖曳）與用畫布上的把手[旋轉](moving-shapes.md#旋轉)，會在其他主板的同一個位置照做一次（`src/store/masterEdits.ts`），整組只佔一步復原。移動節點、平滑與折線、畫新輪廓、剪下與貼上只改目前的主板。
+- **一起改結構**：加點、刪點、直線轉曲線、反轉、改起點、接合、切開、布林運算、再製（包括按住 Alt 拖曳）與用畫布上的把手[旋轉](moving-shapes.md#旋轉)，會在其他主板的同一個位置照做一次（`src/store/masterEdits.ts`），整組只佔一步復原。移動節點、平滑與折線、畫新輪廓、剪下與貼上只改目前的主板。可調粗細的筆畫改的是[中心線的點](live-strokes.md#中心線的點)，也一起改。
 - **放進整個字**：在「放部件」視窗放進整個字時，其他空白的主板也用相同的來源拼好（見 [cjk-component-strategy.md](cjk-component-strategy.md)）。
 - **哪些圖層會跟著改**：離散軸位置相同、改之前結構相同，而且相應的點沒有錯開的主板與 brace 圖層（`src/font/fittingLayers.ts`）。備份從不更動。
 - **做法**：編輯寫成不修改輸入的函式。`followEdit`（`src/lib/masters/followEdit.ts`）先借用目前主板的 id 重做一次，再換回自己的 id。結果仍和目前主板相同才會採用；布林運算與重新連接的結果取決於形狀，還要先對過順序。

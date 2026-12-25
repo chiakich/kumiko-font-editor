@@ -7,6 +7,7 @@ import type {
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import type { PersistenceStatus } from '@/lib/project/persistenceStatus'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
+import type { LineEdit } from '@/lib/strokes/lineEdits'
 import type { Stroke } from '@/lib/strokes/stroke'
 import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import type {
@@ -522,6 +523,8 @@ export interface GlobalState {
     glyphId: string,
     updates: Array<{ pathId: string; stroke: Stroke }>
   ) => void
+  // For the points of a centre line, which other masters change as well.
+  editStrokeLine: (glyphId: string, pathId: string, edit: LineEdit) => void
   copyStrokes: (
     glyphId: string,
     layerId: string,
