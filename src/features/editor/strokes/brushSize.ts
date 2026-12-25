@@ -60,6 +60,16 @@ export const resizeBrush = (
   return size === 100 ? usual : scale(usual, size)
 }
 
+// Of a thin brush, a small step can round to what it is.
+const takeFirstChange = (
+  weight: StrokeWeight,
+  usual: StrokeWeight,
+  sizes: number[]
+) =>
+  sizes
+    .map((size) => resizeBrush(weight, usual, size))
+    .find((other) => !isSame(other, weight)) ?? weight
+
 export const stepBrushSize = (
   weight: StrokeWeight,
   usual: StrokeWeight,
@@ -68,10 +78,19 @@ export const stepBrushSize = (
   const size = readBrushSize(weight, usual)
   const sizes = KEY_SIZES.filter((other) => (other - size) * direction > 0)
   if (direction < 0) sizes.reverse()
-  return (
-    sizes
-      .map((other) => resizeBrush(weight, usual, other))
-      // Of a thin brush, a small step can round to what it is.
-      .find((other) => !isSame(other, weight)) ?? weight
-  )
+  return takeFirstChange(weight, usual, sizes)
 }
+
+// To one of the steps of the slider, or on from there the same way.
+export const moveBrushSize = (
+  weight: StrokeWeight,
+  usual: StrokeWeight,
+  step: number
+): StrokeWeight =>
+  takeFirstChange(
+    weight,
+    usual,
+    step < findSizeStep(readBrushSize(weight, usual))
+      ? BRUSH_SIZES.slice(0, step + 1).reverse()
+      : BRUSH_SIZES.slice(step)
+  )

@@ -23,6 +23,8 @@ const PEN_AWAY_MS = 20_000
 let lastPenTime = 0
 let toast: string | null = null
 let hasTold = false
+// Some browsers call a pen a mouse until it touches.
+let isHoverTold = false
 
 export const notePressure = (hasPressure: boolean, isPen = false) => {
   const { hasPressure: had, isPenPlain: wasPlain } = usePenInput.getState()
@@ -45,10 +47,16 @@ export const notePen = (time: number) => {
 
 // A pen that chooses the tool is known before it comes to the canvas.
 export const watchForPen = () => {
-  const look = ({ pointerType }: PointerEvent) => {
-    if (pointerType === 'pen') expectPressure()
+  const look = ({ type, pointerType, buttons }: PointerEvent) => {
+    const isHovering = type === 'pointermove' && buttons === 0
+    if (pointerType === 'pen') {
+      isHoverTold ||= isHovering
+      expectPressure()
+    } else if (pointerType === 'mouse' && isHovering && isHoverTold) {
+      notePressure(false)
+    }
   }
-  const events = ['pointerover', 'pointerdown'] as const
+  const events = ['pointerover', 'pointerdown', 'pointermove'] as const
   events.forEach((name) => window.addEventListener(name, look, true))
   return () =>
     events.forEach((name) => window.removeEventListener(name, look, true))
@@ -56,6 +64,7 @@ export const watchForPen = () => {
 
 export const drawWithFingers = () => {
   hasTold = false
+  isHoverTold = false
   usePenInput.setState({
     hasPen: false,
     hasPressure: false,

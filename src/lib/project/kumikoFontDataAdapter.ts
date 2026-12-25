@@ -19,6 +19,7 @@ import type {
   PathData,
   PathSegmentType,
 } from '@/domain'
+import { fillOwnGlyphFields } from '@/lib/fontFormats/ufoOwnGlyphFields'
 import { hashString } from '@/lib/hash'
 import { upgradeRawFeatureRules } from '@/lib/openTypeFeatures/upgradeRawFeatureRules'
 import { deterministicStringify } from '@/domain/deterministicStringify'
@@ -231,7 +232,7 @@ const toKumikoComponentRefRecord = (
   }
 }
 
-const toKumikoLayerContentRecord = (
+export const toKumikoLayerContentRecord = (
   content: GlyphLayerContent
 ): KumikoGlyphLayerContentRecord => {
   return {
@@ -521,14 +522,10 @@ export const kumikoGlyphRecordToGlyphData = (
     unicodes: normalizeUnicodeValues(record.unicodes),
     production: record.production,
     export: record.export,
-    category: record.category,
-    subCategory: record.subCategory,
     status: record.status,
     color: record.color,
     note: record.note,
-    leftMetricsKey: record.leftMetricsKey,
-    rightMetricsKey: record.rightMetricsKey,
-    widthMetricsKey: record.widthMetricsKey,
+    ...fillOwnGlyphFields(record),
     componentGlyphIds: record.componentGlyphIds,
     hasDrawableContent: record.hasDrawableContent,
     comments: record.comments,
