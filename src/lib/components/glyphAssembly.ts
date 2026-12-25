@@ -233,7 +233,7 @@ export const cutSource = (
     : null
 }
 
-const medianOf = (values: number[]) =>
+export const medianOf = (values: number[]) =>
   values.sort((left, right) => left - right)[values.length >> 1]!
 
 // A part such as 忄 has no horizontal strokes to measure, whole characters do.
@@ -250,7 +250,7 @@ const findTargetStems = (cuts: Cut[]): StemWidths | undefined => {
 }
 
 const MAX_WEIGHT_CHANGE = 1.25
-const limitWeightChange = (target: number, source: number) =>
+export const limitWeightChange = (target: number, source: number) =>
   target / source > MAX_WEIGHT_CHANGE || source / target > MAX_WEIGHT_CHANGE
     ? source
     : target
@@ -450,7 +450,7 @@ const rankCuts = (cuts: Cut[]) => {
 }
 
 // How close the parts of the sources stand to the rest of their characters.
-const measureUsualGap = (cuts: Cut[]) => {
+export const measureUsualGap = (cuts: Cut[]) => {
   const gaps = cuts
     .map(({ host, paths }) =>
       measureGap(

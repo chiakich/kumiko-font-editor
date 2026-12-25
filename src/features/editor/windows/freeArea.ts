@@ -41,10 +41,12 @@ const PHONE_TOOLBAR = 72
 export const PHONE_BARS_TOP = PHONE_BAR_HEIGHT + 4
 const PHONE_BARS_HEIGHT = 40
 const TOOLBAR_HALF = 212
+const DOCK_END = `var(${DOCK_WIDTH}, 0px) + ${EDGE + 8}px`
+const BESIDE_DOCK = `calc(${DOCK_END} + ${TOOLBAR_HALF}px)`
 // In a narrow window it moves aside for the switches at its left.
 export const TOOLBAR_CENTER = {
   base: '50%',
-  lg: `max(50%, calc(var(${DOCK_WIDTH}, 0px) + ${EDGE + 8 + TOOLBAR_HALF}px))`,
+  lg: `max(50%, ${BESIDE_DOCK})`,
 }
 // For the bars with the options of a tool.
 export const ABOVE_TOOLBAR = { base: '134px', lg: '76px' }
@@ -78,6 +80,32 @@ export const useInsets = (size: Size) => {
   useIsWide()
   useIsRoomy()
   return getInsets(size)
+}
+
+const BAR_GAP = 8
+
+// For a bar that is wider than the toolbar below it: over its middle, or as
+// near to it as the windows allow.
+export const useBarPlace = () => {
+  const { left, right } = useInsets({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  })
+  if (!useIsWide()) {
+    return {
+      left: '50%',
+      transform: 'translateX(-50%)',
+      maxW: `calc(100% - ${BAR_GAP}px)`,
+    }
+  }
+  const middle = `max(50vw, ${BESIDE_DOCK})`
+  const start = `max(${left + BAR_GAP}px, ${DOCK_END})`
+  const end = `100vw - ${right + BAR_GAP}px`
+  return {
+    left: TOOLBAR_CENTER.lg,
+    transform: `translateX(min(max(-50%, ${start} - ${middle}), ${end} - ${middle} - 100%))`,
+    maxW: `calc(${end} - ${start})`,
+  }
 }
 
 const getFitZoom = (size: Size, content: Size, rooms: Insets) =>

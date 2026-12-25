@@ -125,3 +125,15 @@ it('changes both weights with one slider and goes back in one click', async () =
   act(() => useStrokeState.setState({ fontWeights: { '': { x: 120, y: 40 } } }))
   expect(getBrushWeight('A')).toEqual({ x: 120, y: 40 })
 })
+
+it('is moved by every key, also for a thin font', async () => {
+  const user = userEvent.setup()
+  act(() => useStrokeState.setState({ fontWeights: { '': { x: 15, y: 15 } } }))
+  act(() => screen.getByLabelText('筆刷粗細').focus())
+  let last = 15
+  for (let key = 0; key < 3; key += 1) {
+    await user.keyboard('{ArrowLeft}')
+    expect(getBrushWeight('A').x).toBe(last - 1)
+    last -= 1
+  }
+})

@@ -126,6 +126,11 @@ export interface WholeLayer {
   paths: PathData[]
 }
 
+export interface MasterFill extends WholeLayer {
+  // What the master holds now, or nothing is added to it.
+  beside: PathData[]
+}
+
 export interface GlyphPathReplacement {
   glyphId: string
   layerId: string
@@ -566,6 +571,14 @@ export interface GlobalState {
     others?: WholeLayer[],
     remember?: (pathIds: string[][]) => void
   ) => void
+  // Adds to the open layer, and to other masters that go along.
+  putPart: (
+    glyphId: string,
+    paths: PathData[],
+    others?: MasterFill[],
+    // Told before anyone hears of the change.
+    remember?: (pathIds: string[]) => void
+  ) => string[]
   appendNodesToPath: (
     glyphId: string,
     pathId: string,
