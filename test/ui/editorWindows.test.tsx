@@ -523,6 +523,22 @@ it('keeps the focus on the button that adds points', async () => {
   expect(addPoint()).toHaveFocus()
 })
 
+it('keeps the focus on that button when it moves up in a sheet', async () => {
+  width = 375
+  await show('A')
+  await addCorner()
+  press(/^調整/)
+  const addPoint = () => inDetails('加一個點')!
+  addPoint().focus()
+  fireEvent.click(addPoint())
+  expect(
+    addPoint().compareDocumentPosition(
+      within(details()!).getByText('位置與大小')
+    ) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  expect(addPoint()).toHaveFocus()
+})
+
 it('has the buttons of a point on top on a phone', async () => {
   width = 375
   await show('A')
