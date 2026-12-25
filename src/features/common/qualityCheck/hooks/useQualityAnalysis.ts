@@ -67,9 +67,14 @@ let nextRequestId = 0
  * 同一份 fontData 快照只解析、傳輸、計算一次，所有 hook 共用同一個
  * promise，避免重複的主執行緒 resolve + structured clone 卡頓。
  */
+interface AnalysisRequest {
+  promise: Promise<PopulationAnalysis>
+  waiterCount: number
+}
+
 const analysisCache = new WeakMap<
   FontData,
-  Map<RadarReferenceData | null | undefined, Promise<PopulationAnalysis>>
+  Map<RadarReferenceData | null | undefined, AnalysisRequest>
 >()
 
 const MAX_BUSY_MS = 8
@@ -174,37 +179,37 @@ const analyzeInWorker = (
 // The worker holds one font at a time, so analyses must not interleave.
 let lastAnalysis: Promise<unknown> = Promise.resolve()
 
-const enqueueAnalysis = (
+const joinAnalysis = (
   fontData: FontData,
   referenceData?: RadarReferenceData | null
 ) => {
-  const analysis = lastAnalysis.then(() =>
-    analyzeInWorker(fontData, referenceData)
-  )
-  lastAnalysis = analysis.catch(() => undefined)
-  return analysis
+  const requests = analysisCache.get(fontData) ?? new Map()
+  analysisCache.set(fontData, requests)
+  const known: AnalysisRequest | undefined = requests.get(referenceData)
+  if (known) {
+    known.waiterCount += 1
+    return known
+  }
+  const promise = lastAnalysis.then(() => {
+    // Each takes seconds in a large font, longer than a look at a character.
+    if (request.waiterCount === 0) {
+      requests.delete(referenceData)
+      throw new Error('Nobody waits for this analysis any more.')
+    }
+    return analyzeInWorker(fontData, referenceData)
+  })
+  const request: AnalysisRequest = { promise, waiterCount: 1 }
+  requests.set(referenceData, request)
+  lastAnalysis = promise.catch(() => {
+    requests.delete(referenceData)
+  })
+  return request
 }
 
 export const requestQualityAnalysis = (
   fontData: FontData,
   referenceData?: RadarReferenceData | null
-): Promise<PopulationAnalysis> => {
-  let cacheByReferenceData = analysisCache.get(fontData)
-  if (!cacheByReferenceData) {
-    cacheByReferenceData = new Map()
-    analysisCache.set(fontData, cacheByReferenceData)
-  }
-  const cached = cacheByReferenceData.get(referenceData)
-  if (cached) {
-    return cached
-  }
-  const promise = enqueueAnalysis(fontData, referenceData)
-  promise.catch(() => {
-    cacheByReferenceData.delete(referenceData)
-  })
-  cacheByReferenceData.set(referenceData, promise)
-  return promise
-}
+): Promise<PopulationAnalysis> => joinAnalysis(fontData, referenceData).promise
 
 export interface QualityAnalysisState {
   analysis: PopulationAnalysis | null
@@ -244,7 +249,8 @@ export const useQualityAnalysis = (
 
     // effect 已被新一輪取代（fontData 變動）時丟棄過期結果
     let cancelled = false
-    requestQualityAnalysis(fontData, referenceData).then(
+    const request = joinAnalysis(fontData, referenceData)
+    request.promise.then(
       (analysis) => {
         if (!cancelled) {
           setResult({ source: fontData, analysis, error: null })
@@ -259,6 +265,7 @@ export const useQualityAnalysis = (
 
     return () => {
       cancelled = true
+      request.waiterCount -= 1
     }
   }, [enabled, fontData, referenceData])
 
