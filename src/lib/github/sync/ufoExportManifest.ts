@@ -53,6 +53,8 @@ import {
   DEFAULT_UFO_LAYER_ID,
   buildMergedUfoFontInfo,
   findAddedMaster,
+  findLayerOfUfo,
+  getDefaultUfoSource,
   getCanonicalLayerIdForUfo,
   getGenericExportSources,
   getProjectDesignspaceSource,
@@ -74,6 +76,7 @@ import {
 import { toUfoGlyphRecord } from '@/lib/github/sync/ufoGlyphRecords'
 import { kumikoGlyphRecordToGlyphData } from '@/lib/project/kumikoFontDataAdapter'
 import {
+  findSourceIdAtLocation,
   getDefaultLocation,
   getGlyphMasterLayerForSource,
   getOrderedGlyphLayers,
@@ -99,6 +102,9 @@ export interface KumikoUfoExportManifestUfo {
   // Glyph → file by folder, for every layer that holds glyphs.
   contentsByDir: Record<string, Record<string, string>>
   glyphIds: string[]
+  // Not drawn in this master, though the UFO may still have a file of them:
+  // Kumiko used to put the outline of another master there.
+  undrawnGlyphIds: ReadonlySet<string>
   // The subset of glyphIds whose canonical layer for this UFO carries a
   // background. Both projections read it so the path listing and the file
   // stream can never disagree on which background .glif files exist.
@@ -476,6 +482,95 @@ const makeBraceUfoSourceEntries = (
   })
 }
 
+const isSparseUfo = (
+  project: KumikoProjectRecord,
+  source: KumikoProjectUfoSource
+) => isBraceUfo(source) || Boolean(findAddedMaster(project, source.ufoId))
+
+// A UFO has a file for each glyph that is drawn in its master. Only the default
+// master borrows an outline, as compilers drop what is missing there.
+const listGlyphIdsByUfo = (input: {
+  project: KumikoProjectRecord
+  glyphIds: string[]
+  presence: ReadonlyMap<string, KumikoGlyphLayerPresence>
+  entries: KumikoUfoExportSourceEntry[]
+  newBraceEntries: KumikoUfoExportSourceEntry[]
+}) => {
+  const { project, glyphIds, presence, entries } = input
+  const claimed = new Set<string>()
+  const drawnByUfoId = new Map(
+    entries.map((entry) => {
+      const { source, layerIds } = entry
+      const ids = {
+        canonicalLayerId: getCanonicalLayerIdForUfo(project, source),
+        ufoId: source.ufoId,
+      }
+      const isNewBraceUfo = input.newBraceEntries.includes(entry)
+      const drawn = new Set(
+        glyphIds.filter(
+          (glyphId) =>
+            layerIds?.[glyphId] ??
+            (!isNewBraceUfo &&
+              findLayerOfUfo(presence.get(glyphId)?.layers ?? {}, ids))
+        )
+      )
+      drawn.forEach((glyphId) => claimed.add(glyphId))
+      return [source.ufoId, drawn] as const
+    })
+  )
+  // The first master of a font that began without sources can have its outlines
+  // in a layer that no source names.
+  const isUfoProject = Boolean(project.sourceData?.ufo?.ufos?.length)
+  const masterIds = new Set(
+    entries.flatMap(({ source }) => [
+      getCanonicalLayerIdForUfo(project, source),
+      source.ufoId,
+    ])
+  )
+  const hasUnnamedMaster = (glyphId: string) =>
+    Object.entries(presence.get(glyphId)?.layers ?? {}).some(
+      ([id, { type, associatedMasterId }]) =>
+        (type ?? 'master') === 'master' &&
+        !masterIds.has(id) &&
+        !masterIds.has(associatedMasterId ?? id)
+    )
+  const unnamed = isUfoProject
+    ? undefined
+    : [...drawnByUfoId.values()].find((drawn) => drawn.size === 0)
+  if (unnamed) {
+    glyphIds.filter(hasUnnamedMaster).forEach((glyphId) => {
+      unnamed.add(glyphId)
+      claimed.add(glyphId)
+    })
+  }
+  const sources = entries.map(({ source }) => source)
+  const defaultId = isUfoProject ? null : findSourceIdAtLocation(project, {})
+  const home =
+    sources.find(({ defaultLayerId }) => defaultLayerId === defaultId) ??
+    getDefaultUfoSource(project, sources)
+  const canBorrow = home && !isSparseUfo(project, home)
+  // A font that came without the glyph there is left that way.
+  const isLeftOut = (glyphId: string) =>
+    !home?.contents[glyphId] &&
+    sources.some(({ contents }) => contents[glyphId])
+  glyphIds
+    .filter(
+      (glyphId) =>
+        // One whose layers belong to no master would be in no file at all.
+        !claimed.has(glyphId) || (canBorrow && !isLeftOut(glyphId))
+    )
+    .forEach((glyphId) => home && drawnByUfoId.get(home.ufoId)?.add(glyphId))
+  return new Map(
+    [...drawnByUfoId].map(([ufoId, drawn]) => [
+      ufoId,
+      {
+        drawn: glyphIds.filter((glyphId) => drawn.has(glyphId)),
+        undrawn: new Set(glyphIds.filter((glyphId) => !drawn.has(glyphId))),
+      },
+    ])
+  )
+}
+
 export const buildMetadata = (
   project: KumikoProjectRecord,
   activeUfoId: string,
@@ -663,6 +758,13 @@ export const buildKumikoUfoExportManifest = async (
       )
     ),
   })
+  const glyphIdsByUfoId = listGlyphIdsByUfo({
+    project,
+    glyphIds,
+    presence: glyphScan.presence,
+    entries: ufoSourceEntries,
+    newBraceEntries: braceUfoSourceEntries,
+  })
   const ufos = ufoSourceEntries.map((entry) => {
     const { source, designspaceSource, layerIds } = entry
     const { defaultLayer, canonicalLayerId } = getUfoSource(
@@ -670,18 +772,9 @@ export const buildKumikoUfoExportManifest = async (
       source.ufoId,
       source
     )
-    const isNewBraceUfo = braceUfoSourceEntries.includes(entry)
-    // One that is not drawn in this master has no file there.
-    const isSparse =
-      isBraceUfo(source) || Boolean(findAddedMaster(project, source.ufoId))
-    const entryGlyphIds = isSparse
-      ? glyphIds.filter(
-          (glyphId) =>
-            layerIds?.[glyphId] ??
-            (!isNewBraceUfo &&
-              glyphScan.presence.get(glyphId)?.layers[canonicalLayerId])
-        )
-      : glyphIds
+    const { drawn, undrawn } = glyphIdsByUfoId.get(source.ufoId)!
+    const isSparse = isSparseUfo(project, source)
+    const entryGlyphIds = drawn
     const entryGlyphs = entryGlyphIds
       .map((glyphId) => glyphsById.get(glyphId))
       .filter((glyph): glyph is KumikoGlyphMetadataRecord => Boolean(glyph))
@@ -702,7 +795,8 @@ export const buildKumikoUfoExportManifest = async (
       project,
       source.ufoId,
       metadataContents,
-      entryGlyphs,
+      // The others keep the names and the order that this lib has for them.
+      isSparse ? entryGlyphs : glyphs,
       source
     )
     metadata.lib =
@@ -710,14 +804,16 @@ export const buildKumikoUfoExportManifest = async (
     const backgroundGlyphIds = new Set(
       entryGlyphIds.filter((glyphId) => {
         const presence = glyphScan.presence.get(glyphId)
-        return presence
-          ? Boolean(
-              selectLayerForUfo(
-                presence,
-                layerIds?.[glyphId] ?? canonicalLayerId
-              )?.hasBackground
-            )
-          : false
+        const layerId = layerIds?.[glyphId]
+        const layer =
+          presence &&
+          (layerId
+            ? presence.layers[layerId]
+            : selectLayerForUfo(presence, {
+                canonicalLayerId,
+                ufoId: source.ufoId,
+              }))
+        return Boolean(layer?.hasBackground)
       })
     )
     return {
@@ -739,6 +835,7 @@ export const buildKumikoUfoExportManifest = async (
         ])
       ),
       glyphIds: entryGlyphIds,
+      undrawnGlyphIds: isSparse ? new Set<string>() : undrawn,
       backgroundGlyphIds,
       canonicalLayerId,
       layerIds,
@@ -825,7 +922,12 @@ export const loadKumikoUfoExportGlyphBatch = async (input: {
   const targetLayer = input.targetLayer ?? defaultLayer
   return glyphs.flatMap((glyph) => {
     const layerId = input.layerIds?.[glyph.glyphId]
-    const layer = selectLayerForUfo(glyph, layerId ?? canonicalLayerId)
+    const layer = layerId
+      ? glyph.layers[layerId]
+      : selectLayerForUfo(glyph, {
+          canonicalLayerId,
+          ufoId: input.activeUfoId,
+        })
     if (
       targetLayer.layerId !== defaultLayer.layerId &&
       (!isUfoBackgroundLayer(targetLayer, defaultLayer) || !layer?.background)

@@ -81,10 +81,10 @@ export const toUfoGlyphRecord = (input: {
   const targetLayer = input.targetLayer ?? defaultLayer
   const layer = input.layerId
     ? input.glyph.layers[input.layerId]
-    : selectLayerForUfo(
-        input.glyph,
-        getCanonicalLayerIdForUfo(input.project, source)
-      )
+    : selectLayerForUfo(input.glyph, {
+        canonicalLayerId: getCanonicalLayerIdForUfo(input.project, source),
+        ufoId: source.ufoId,
+      })
   if (!layer) {
     throw new Error(`字圖 ${input.glyph.glyphId} 沒有可寫入 UFO 的 layer`)
   }

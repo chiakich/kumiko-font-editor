@@ -692,6 +692,22 @@ export const collectLocalChanges = async (input: {
         worktree,
         headOids.get(`${dir}/contents.plist`)
       )
+      // A file of a glyph that is not drawn here is for somebody else to judge,
+      // also where only our own listing still names it.
+      const listedFiles = new Set(Object.values(listing))
+      const known =
+        layer.layerId === ufo.defaultLayer.layerId
+          ? ufo.source.contents
+          : ufo.source.backgroundContents?.[layer.glyphDir]
+      for (const glyphId of ufo.undrawnGlyphIds) {
+        const former = known?.[glyphId]
+        const fileName =
+          listing[glyphId] ??
+          (former && !listedFiles.has(former) ? former : undefined)
+        if (fileName) {
+          expected.add(`${dir}/${String(fileName)}`)
+        }
+      }
       for (const [name, fileName] of Object.entries(listing)) {
         const path = `${dir}/${String(fileName)}`
         const owner = ownerByName.get(name)
@@ -932,6 +948,10 @@ export const collectLocalChanges = async (input: {
     for (const name of touchedNames) {
       if (heldBackNames.has(name)) {
         isNameHeldBack ||= localNames[name] !== beforeNames[name]
+        continue
+      }
+      // Not drawn in this master, and never named here.
+      if (!(name in defaultContents) && !(name in beforeNames)) {
         continue
       }
       if (localNames[name] === undefined) {
