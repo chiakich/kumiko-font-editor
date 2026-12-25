@@ -182,8 +182,9 @@ export const startShapeKeeping = (
         const result = points.map((point, index) => {
           const place =
             placed.get(first + index) ??
-            (isMoving(first + index) ? add(point, by) : point)
-          return { ...point, x: Math.round(place.x), y: Math.round(place.y) }
+            (isMoving(first + index) ? add(point, by) : null)
+          // Only what is saved gets rounded.
+          return place ? { ...point, ...roundPoint(place) } : point
         })
         // Moved without its curves, it starts anew but is an end as before.
         const next = isFollowing ? origin : { ...origin, source: result }

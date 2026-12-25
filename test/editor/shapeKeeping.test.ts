@@ -245,6 +245,23 @@ it('goes on taking an end for one after it was moved', async () => {
   expect(pointsOf(findPath('stroke'))).toEqual(pointsOf(dot))
 })
 
+it('knows an end again beside points that lie between whole units', async () => {
+  const half = makeStroke()
+  half.nodes[0] = { ...half.nodes[0]!, x: 400.5 }
+  half.nodes[7] = { ...half.nodes[7]!, y: 800.5 }
+  canvas.close()
+  open([half])
+  for (const [x, y] of [
+    [60, 40],
+    [130, 170],
+    [100, 100],
+  ] as const) {
+    select(...END)
+    await canvas.drag([pointAt(3), [x, y]], press)
+  }
+  expect(pointsOf(findPath('stroke'))).toEqual(pointsOf(half))
+})
+
 it('brings an almost straight end back after moves by parts of a unit', () => {
   const round = makePath([
     on(440, 900),
