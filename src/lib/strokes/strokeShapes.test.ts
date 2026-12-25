@@ -241,3 +241,17 @@ it.each([
     }
   }
 )
+
+it('fits masters where a corner turns the other way in one', () => {
+  for (const cut of ['square', 'level'] as const) {
+    const nodes = outlineStrokes(
+      [
+        makeStroke(lineOf('*500,800 *295,39 *380,150'), [110, 88], cut),
+        makeStroke(lineOf('*500,800 *500,60 *380,150'), [40, 32], cut),
+      ],
+      { kind: 'cubic' }
+    )
+    expect(nodes, cut).not.toBeNull()
+    expect(kindsOf(nodes![0]!), cut).toEqual(kindsOf(nodes![1]!))
+  }
+})

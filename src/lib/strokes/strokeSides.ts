@@ -586,7 +586,8 @@ const listJoints = (
 const joinSections = (
   masters: Section[][],
   joints: Joint[],
-  isRound: boolean
+  isRound: boolean,
+  keepsPoints: boolean
 ) => {
   for (const joint of joints) {
     const corners = masters.flatMap((sections, master) => {
@@ -608,13 +609,16 @@ const joinSections = (
       }
       const into = before[outside]
       const out = after[outside]
-      return { into, out, isGentle, mitre: findMitre(into, out, after.start) }
+      const mitre = findMitre(into, out, after.start)
+      return { into, out, outside, isGentle, mitre }
     })
     if (corners.every(({ mitre }) => mitre)) {
       corners.forEach(({ into, out, mitre }) => joinOutside(into, out, mitre!))
     } else if (
+      keepsPoints &&
       corners.length === masters.length &&
-      corners.some(({ mitre }) => mitre)
+      corners.some(({ mitre }) => mitre) &&
+      corners.every(({ outside }) => outside === corners[0]!.outside)
     ) {
       corners.forEach(({ into, out, mitre }) => joinApart(into, out, mitre))
     } else if (corners.every(({ isGentle }) => isGentle)) {
@@ -737,7 +741,10 @@ const cutEnds = (stroke: Stroke, sections: Section[]) => {
 
 // The same stroke in one or more masters. Null where the parts of their centre
 // lines do not match.
-export const traceSections = (strokes: Stroke[]): Section[][] | null => {
+export const traceSections = (
+  strokes: Stroke[],
+  keepsPoints = true
+): Section[][] | null => {
   const traced = strokes.map(traceStroke)
   if (traced.some(({ length }) => length === 0)) return null
   const count = strokes[0]!.line.length
@@ -765,7 +772,7 @@ export const traceSections = (strokes: Stroke[]): Section[][] | null => {
     }
   }
   masters.forEach((sections, index) => cutEnds(strokes[index]!, sections))
-  joinSections(masters, joints, strokes[0]!.cut === 'round')
+  joinSections(masters, joints, strokes[0]!.cut === 'round', keepsPoints)
   if (joints.every((joint) => !joint.includes(null))) return masters
   const corners = new Set(
     joints.map((joint) => {
