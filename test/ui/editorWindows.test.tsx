@@ -693,6 +693,44 @@ it('fits again when the parts come up late, unless the view was moved', async ()
   expect(store().viewport).toEqual(view)
 })
 
+it('undoes a change of another character only after opening that', async () => {
+  await show('沐')
+  act(() => store().setWorkspaceView('editor'))
+  const { id } = pathsOf('沐')[0]!
+  act(() => store().reversePaths('沐', [id]))
+  const [first] = pathsOf('沐')[0]!.nodes
+  await open('枯')
+  press('放大')
+  press('復原')
+  await wait(40)
+  expect(pathsOf('沐')[0]!.nodes[0]).toBe(first)
+  expect(store().editorGlyphIds).toEqual(['沐'])
+  expect(centre()).toBeCloseTo(width / 2)
+  // Right after it, nobody has read what it says.
+  press('復原')
+  expect(pathsOf('沐')[0]!.nodes[0]).toBe(first)
+  await wait(700)
+  press('復原')
+  expect(pathsOf('沐')[0]!.nodes[0]).not.toEqual(first)
+
+  // In a line that shows both, the view stays.
+  act(() => store().setEditorTextState('枯沐', ['枯', '沐'], 1, 0))
+  await wait(40)
+  for (let count = 0; count < 5; count += 1) press('縮小')
+  const view = store().viewport
+  press('重做')
+  await wait(40)
+  expect(store().editorActiveGlyphIndex).toBe(1)
+  expect(store().viewport).toEqual(view)
+
+  for (let count = 0; count < 12; count += 1) press('放大')
+  act(() => store().setEditorActiveGlyphIndex(0))
+  const { zoom } = store().viewport
+  press('重做')
+  await wait(40)
+  expect(store().viewport.zoom).toBeLessThan(zoom)
+})
+
 it('says nothing of parts where they cannot be told or put in', async () => {
   const half = glyph('沽', rect('l', 70, 340))
   await show('沽', { glyphs: { 沽: half } })

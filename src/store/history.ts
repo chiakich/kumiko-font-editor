@@ -1,6 +1,6 @@
 import type { StoreApi } from 'zustand'
 import type { TemporalState } from 'zundo'
-import type { FontData, GlyphData } from '@/domain'
+import type { FontData, GlyphData, KerningPair } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
   describeAxes,
@@ -38,14 +38,36 @@ interface HistoryStep {
   project: Map<string, Change<unknown>>
 }
 
+interface HistoryPlace {
+  view: GlobalState['workspaceView']
+  glyphId: string | null
+}
+
 export interface TemporalTrackedState {
   fontData: FontData | null
   step?: HistoryStep
+  // Where the step was made.
+  place?: HistoryPlace
 }
+
+export const readHistoryPlace = ({
+  workspaceView: view,
+  editorGlyphIds,
+  editorActiveGlyphIndex,
+  selectedGlyphId,
+}: GlobalState): HistoryPlace => ({
+  view,
+  glyphId:
+    (view === 'editor' ? editorGlyphIds[editorActiveGlyphIndex] : null) ??
+    selectedGlyphId,
+})
 
 export const partializeTemporalState = (
   state: GlobalState
-): TemporalTrackedState => ({ fontData: state.fontData })
+): TemporalTrackedState => ({
+  fontData: state.fontData,
+  place: readHistoryPlace(state),
+})
 
 // Opening or closing a project is not something to undo.
 export const areTemporalTrackedStatesEqual = (
@@ -106,7 +128,7 @@ export const createHistoryEntry = (
     }
   }
   return glyphs.size > 0 || project.size > 0
-    ? { fontData: null, step: { glyphs, project } }
+    ? { fontData: null, step: { glyphs, project }, place: currentState.place }
     : null
 }
 
@@ -212,6 +234,18 @@ const revealChange = (state: GlobalState, { glyphs, project }: HistoryStep) => {
   }
 }
 
+// The renamed glyph has its other id now, also where it is open.
+const followRename = (state: GlobalState, from: string[], to: string[]) => {
+  if (from.length !== 1 || to.length !== 1) return
+  const rename = (id: string) => (id === from[0] ? to[0]! : id)
+  if (state.editorGlyphIds.includes(from[0]!)) {
+    state.editorGlyphIds = state.editorGlyphIds.map(rename)
+  }
+  if (state.selectedGlyphId) {
+    state.selectedGlyphId = rename(state.selectedGlyphId)
+  }
+}
+
 const applyStep = (
   state: GlobalState,
   current: FontData,
@@ -240,6 +274,7 @@ const applyStep = (
     glyphs,
   }
 
+  followRename(state, deleted, added)
   markGlyphsDeleted(state, deleted)
   markGlyphsAdded(state, added)
   markGlyphsDirty(state, changed)
@@ -302,7 +337,11 @@ export const createHistoryActions = (
         store.setState((state) => applyStep(state, current, step, side))
         history.setState({
           [from]: history.getState()[from].slice(0, -1),
-          [to]: [...history.getState()[to], entry],
+          // Taking it back again is asked for here.
+          [to]: [
+            ...history.getState()[to],
+            { ...entry, place: readHistoryPlace(store.getState()) },
+          ],
         })
       }
     }
@@ -313,6 +352,95 @@ export const createHistoryActions = (
 }
 
 type HistoryApi = Pick<StoreApi<History>, 'getState' | 'setState'>
+
+const nameProjectChange = (project: HistoryStep['project']) => {
+  if (project.has('openTypeFeatures')) return 'features'
+  if ([...project.keys()].some((key) => /kerning/i.test(key))) return 'kerning'
+  return listMastersWithNewGuides(project).length > 0
+    ? 'guidelines'
+    : 'settings'
+}
+
+const findKind = (changes: Array<Change<unknown>>) => {
+  const [first] = changes
+  const isLikeFirst = ({ before, after }: Change<unknown>) =>
+    !before === !first!.before && !after === !first!.after
+  // Renaming adds a glyph and takes one away.
+  if (!first || !changes.every(isLikeFirst)) return 'changed'
+  return first.before ? (first.after ? 'changed' : 'deleted') : 'added'
+}
+
+const KERNING_KEYS = ['kerningPairs', 'verticalKerningPairs'] as const
+
+const listChangedPairs = (project: HistoryStep['project']): KerningPair[] => {
+  // A group with a new name is also written into its pairs.
+  if (project.has('kerningGroups')) return []
+  const listsOf = (key: (typeof KERNING_KEYS)[number]) => {
+    const own = project.get(key) as
+      | Change<KerningPair[] | undefined>
+      | undefined
+    const { before, after } = (project.get(`${key}ByMaster`) ?? {}) as Partial<
+      Change<Record<string, KerningPair[]>>
+    >
+    const masterIds = Object.keys({ ...before, ...after })
+    return [
+      { before: own?.before, after: own?.after },
+      ...masterIds.map((id) => ({ before: before?.[id], after: after?.[id] })),
+    ]
+  }
+  const keyOf = ({ left, right }: KerningPair) => JSON.stringify([left, right])
+  const changed = new Map<string, KerningPair>()
+  for (const { before = [], after = [] } of KERNING_KEYS.flatMap(listsOf)) {
+    const [old, next] = [new Set(before), new Set(after)]
+    for (const pair of [
+      ...after.filter((one) => !old.has(one)),
+      ...before.filter((one) => !next.has(one)),
+    ]) {
+      changed.set(keyOf(pair), pair)
+    }
+  }
+  return [...changed.values()]
+}
+
+// What the next undo or redo would change.
+export const readNextStep = (
+  history: Pick<HistoryApi, 'getState'>,
+  direction: 'undo' | 'redo'
+) => {
+  const { pastStates, futureStates } = history.getState()
+  const entry = (direction === 'undo' ? pastStates : futureStates).at(-1)
+  if (!entry?.step) return null
+  const { glyphs, project } = entry.step
+  const [from, to] =
+    direction === 'undo'
+      ? (['after', 'before'] as const)
+      : (['before', 'after'] as const)
+  const removed = [...glyphs].filter(([, change]) => !change[to])
+  const added = [...glyphs].filter(([, change]) => !change[from])
+  // Taking a name back is no removal.
+  const isRename = removed.length === 1 && added.length === 1
+  return {
+    entry,
+    removedIds: isRename ? [] : removed.map(([id]) => id),
+    pairs: glyphs.size === 0 ? listChangedPairs(project) : [],
+    place: entry.place,
+    glyphs: [...glyphs].map(([id, { before, after }]) => ({
+      id,
+      glyph: (before ?? after)!,
+    })),
+    kind: findKind([...glyphs.values()]),
+    project: glyphs.size === 0 ? nameProjectChange(project) : null,
+  }
+}
+
+export type NextStep = NonNullable<ReturnType<typeof readNextStep>>
+
+export const showStepLayer = (
+  state: GlobalState,
+  { step }: Partial<TemporalTrackedState>
+) => {
+  if (step && state.fontData) revealChange(state, step)
+}
 
 // The steps before a forgotten one can only be reached through it.
 const forgetSteps = (
