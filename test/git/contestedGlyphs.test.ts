@@ -39,8 +39,17 @@ vi.mock('@/lib/project/kumikoProjectPersistence', async (importOriginal) => {
   }
 })
 
-const { BASE, fileMap, fontinfo, glif, inBoth, lib, setup, summaryOfImport } =
-  await import('./multiMasterHarness')
+const {
+  BASE,
+  fileMap,
+  fontinfo,
+  glif,
+  inBoth,
+  lib,
+  NAMES,
+  setup,
+  summaryOfImport,
+} = await import('./multiMasterHarness')
 const { buildGitSyncReport } = await import('@/lib/git/gitSync')
 
 type Project = Awaited<ReturnType<typeof setup>>
@@ -1016,6 +1025,69 @@ it.each(CHOICES)(
     const { glyphs } = await expectSettled(project, id)
     expect(glyphs.C!.layers.Light!.metrics.width).toBe(
       choice === 'keepLocal' ? 300 : 700
+    )
+  }
+)
+
+it.each(
+  CHOICES.flatMap((choice) => [
+    ['swapped', choice, { A: 'B', B: 'A' }] as const,
+    ['shifted', choice, { A: 'B', B: 'E' }] as const,
+  ])
+)(
+  'keeps production names with their glyphs when upstream %s the names: %s',
+  async (_, choice, names: Record<string, string>) => {
+    const id = `production ${Object.values(names).join('')} ${choice}`
+    const project = await setup(
+      id,
+      {},
+      {
+        ...BASE,
+        ...inBoth('lib.plist', () => lib(NAMES, { A: 'A.prod', D: 'D.prod' })),
+      }
+    )
+    await project.setWidth('A', 'Light', 331)
+    const renamed = NAMES.map((name) => names[name] ?? name)
+    await pushUpstream(project, {
+      ...inBoth('glyphs/A.glif', () => glif(names.A!, 500)),
+      ...inBoth('glyphs/B.glif', () => glif(names.B!, 700)),
+      ...inBoth('bg/A.glif', () => null),
+      ...inBoth('bg/B.glif', () => null),
+      ...inBoth('bg/contents.plist', () => fileMap({})),
+      ...inBoth('glyphs/contents.plist', () =>
+        fileMap(
+          Object.fromEntries(
+            NAMES.map((name) => [names[name] ?? name, `${name}.glif`])
+          )
+        )
+      ),
+      ...inBoth('lib.plist', () =>
+        lib(renamed, { [names.A!]: 'A.prod', D: 'D.prod' })
+      ),
+    })
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect(
+      Object.keys(glyphs).filter((name) => glyphs[name]!.production)
+    ).toEqual(choice === 'keepLocal' ? ['A', 'D'] : [names.A, 'D'])
+  }
+)
+
+it.each(CHOICES)(
+  'gives a new glyph no production name of the other new one: %s',
+  async (choice) => {
+    const id = `production of new ${choice}`
+    const project = await setup(id, {})
+    await addGlyph(project, id, 'E', 300)
+    await pushUpstream(project, {
+      ...inBoth('glyphs/E.glif', () => glif('E', 700)),
+      ...listed({ ...REST, D: 'D.glif', E: 'E.glif' }),
+      ...inBoth('lib.plist', () => lib([...NAMES, 'E'], { E: 'E.prod' })),
+    })
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect(glyphs.E!.production ?? undefined).toBe(
+      choice === 'keepLocal' ? undefined : 'E.prod'
     )
   }
 )

@@ -214,12 +214,19 @@ export const markContestedGlyphs = (
       delete entry.keptDrawing
       if (entry.substitute || entry.renamedFrom) continue
       const [there, formerName] = [nameThere(entry), formerNameOf(entry)]
+      const isNewOnBothSides =
+        there !== undefined && liveNames.has(there) && !isKnown(there)
+      if (isNewOnBothSides || replacedNames.has(there!)) {
+        entry.isOtherGlyph = true
+      }
       if (there !== undefined && there !== entry.entity.name) {
         entry.upstreamName = there
         const isNew = !liveNames.has(there) && !isRemovedHere(there)
         const movedTo = movedToOf(entry)
         if (movedTo && isNew && !takenOverNames.has(there)) {
           entry.movedTo = movedTo
+        } else {
+          entry.isOtherGlyph = true
         }
       }
       if (formerName !== undefined) entry.formerName = formerName
@@ -250,6 +257,8 @@ export interface SettledNames {
   refused: ReadonlySet<string>
   // Mine as long as nobody decided.
   choices: ReadonlyMap<string, SyncConflictResolution>
+  // Not the same glyph on both sides, so nothing of the other side fits.
+  others: ReadonlySet<string>
 }
 
 export const NO_SETTLED_NAMES: SettledNames = {
@@ -257,6 +266,7 @@ export const NO_SETTLED_NAMES: SettledNames = {
   kept: new Set(),
   refused: new Set(),
   choices: new Map(),
+  others: new Set(),
 }
 
 // What a set of answers means for the lists of names in lib.plist.
@@ -264,7 +274,8 @@ export const settleNames = (
   entries: readonly EntitySyncEntry[],
   resolutions: Record<string, SyncConflictResolution>
 ): SettledNames => {
-  const [returned, kept, refused] = [
+  const [returned, kept, refused, others] = [
+    new Set<string>(),
     new Set<string>(),
     new Set<string>(),
     new Set<string>(),
@@ -280,6 +291,9 @@ export const settleNames = (
       const choice = resolutions[path] ?? 'keepLocal'
       choices.set(entity.name, choice)
       if (entry.upstreamName) choices.set(entry.upstreamName, choice)
+      if (entry.isOtherGlyph) {
+        others.add(entity.name).add(entry.upstreamName ?? entity.name)
+      }
     }
     if (remoteOid !== null) {
       const there = entry.upstreamName ?? renamedFrom ?? entity.name
@@ -304,5 +318,5 @@ export const settleNames = (
     }
   }
   remoteNames.forEach((name) => kept.delete(name))
-  return { returned, kept, refused, choices }
+  return { returned, kept, refused, choices, others }
 }

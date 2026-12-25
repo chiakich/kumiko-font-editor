@@ -122,7 +122,7 @@ export const mergeLibBlobs = async (
     theirs: string | null | undefined
   },
   resolution: SyncConflictResolution = 'takeRemote',
-  { returned, kept, refused, choices }: SettledNames = NO_SETTLED_NAMES
+  { returned, kept, refused, choices, others }: SettledNames = NO_SETTLED_NAMES
 ) => {
   const [base, ours, theirs] = await Promise.all([
     readPlistDict(worktree, orUndefined(oids.base)),
@@ -138,7 +138,8 @@ export const mergeLibBlobs = async (
     withoutNames(base, new Set([...returned, ...kept, ...refused])),
     ourLib,
     theirLib,
-    choices
+    choices,
+    others
   )
   return resolution === 'keepLocal'
     ? mergeUfoLib(baseLib, theirLib, ourLib)
@@ -508,8 +509,9 @@ export const createIncorporatedCommit = async (input: {
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
   const settledNames = settleNames(comparison.entries, resolutions)
-  const { returned, kept, refused } = settledNames
-  const hasSettledNames = returned.size + kept.size + refused.size > 0
+  const { returned, kept, refused, others } = settledNames
+  const hasSettledNames =
+    returned.size + kept.size + refused.size + others.size > 0
   const blobCache = {}
   const textStyleOf = (path: string) =>
     project
