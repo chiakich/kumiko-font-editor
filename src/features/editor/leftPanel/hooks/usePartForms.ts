@@ -392,7 +392,11 @@ export function usePartForms(
   )
   // What is there keeps the size that it was given.
   const isPutIn = replaceable?.length === 0
-  const { isOn: isFitting, fitted } = useFittedPart({
+  const {
+    isOn: isFitting,
+    fitted,
+    fitCurrent,
+  } = useFittedPart({
     glyph: selectedGlyph,
     slot,
     evidence: found?.sources ?? NO_SOURCES,
@@ -471,8 +475,9 @@ export function usePartForms(
             form,
             pathIds,
           })
-        const pathIds = fitted
-          ? putPart(glyphId, fitted.paths, fitted.others, remember)
+        const part = fitCurrent()
+        const pathIds = part
+          ? putPart(glyphId, part.paths, part.others, remember)
           : replacePaths(
               glyphId,
               removed.map((path) => path.id),

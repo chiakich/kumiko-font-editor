@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -244,6 +244,28 @@ it('puts the same part into the masters that lack it as well', async () => {
   act(() => useStore.temporal.getState().undo())
   expect(layersOf('明').m!.paths).toHaveLength(4)
   expect(layersOf('明').bold!.paths).toHaveLength(4)
+})
+
+it('puts it into all masters also right after an edit of them', async () => {
+  load(
+    [
+      glyph('明', { m: sun(), bold: sun(110) }),
+      glyph('月', { m: wide(), bold: wide(110) }),
+    ],
+    twoMasters
+  )
+  renderWithProviders(<Section />)
+  await waitFor(() => expect(added()).toHaveLength(4))
+
+  // Only what has settled can be an edit behind.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+
+  const { insertPoint } = useStore.getState()
+  act(() => void insertPoint('明', 'ri0', { segment: 0, curve: 0, t: 0.5 }))
+  expect(layersOf('明').bold!.paths[0]!.nodes).toHaveLength(5)
+  fireEvent.click(screen.getByRole('button', { name: '放進來' }))
+  const { m, bold } = layersOf('明')
+  expect([m!.paths.length, bold!.paths.length]).toEqual([8, 8])
 })
 
 it('leaves masters alone that are drawn, or not to go along', async () => {

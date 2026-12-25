@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
 import { createSourceFitter } from '@/features/editor/leftPanel/utils/fitSource'
 import type { PartSource } from '@/features/editor/leftPanel/utils/partGlyphs'
@@ -47,19 +47,23 @@ export const useFittedPart = ({
   )
   const { glyph, sources } = useSettled(current, evidence)
   const isActive = isOn && currentSources.length > 0
-  const fitter = useMemo(() => {
-    const { fontData } = useStore.getState()
-    return isActive && fontData && glyph && slot
-      ? createSourceFitter({
-          fontData,
-          glyph,
-          layer: activeLayer(glyph),
-          slot,
-          sources: evidence,
-          keepsMastersAlike,
-        })
-      : null
-  }, [evidence, glyph, isActive, keepsMastersAlike, slot])
+  const createFitter = useCallback(
+    (glyph: GlyphData | null) => {
+      const { fontData } = useStore.getState()
+      return isActive && fontData && glyph && slot
+        ? createSourceFitter({
+            fontData,
+            glyph,
+            layer: activeLayer(glyph),
+            slot,
+            sources: evidence,
+            keepsMastersAlike,
+          })
+        : null
+    },
+    [evidence, isActive, keepsMastersAlike, slot]
+  )
+  const fitter = useMemo(() => createFitter(glyph), [createFitter, glyph])
   const fitted = useMemo(() => {
     if (!fitter) return null
     if (sourceId === null) return fitter.fitBest(sources)
@@ -67,5 +71,16 @@ export const useFittedPart = ({
     return source ? fitter.fitSource(source) : null
   }, [fitter, sourceId, sources])
 
-  return { isOn, fitted }
+  // What is shown may be an edit behind, and its masters with it.
+  const fitCurrent = () => {
+    if (!fitted || glyph === currentGlyph) return fitted
+    const source = currentSources.find(
+      (other) => other.glyphId === fitted.glyphId
+    )
+    return source
+      ? (createFitter(currentGlyph)?.fitSource(source) ?? null)
+      : null
+  }
+
+  return { isOn, fitted, fitCurrent }
 }
