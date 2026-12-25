@@ -698,7 +698,8 @@
       "thenDone": "放好這個，這一欄會自己收起來。",
       "noSource": "沒有別的字把完整的「{{part}}」當部件，所以沒得拿，要自己畫。",
       "noWholeSource": "沒有別的字把完整的「{{part}}」當部件，可以改放{{smaller}}，或自己畫。",
-      "quoted": "「{{part}}」"
+      "quoted": "「{{part}}」",
+      "keepsStrokes": "這裡已經有手畫的筆畫。放進來時不會拿掉它們。"
     },
     "steps": {
       "allDone": "都完成了",

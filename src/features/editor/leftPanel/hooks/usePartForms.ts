@@ -345,7 +345,7 @@ export function usePartForms(
     [foundSources, isEditable, kept, replaceable]
   )
   const selectedSource =
-    choice.sourceId === null && replaceable && removed.length === 0
+    choice.sourceId === null && replaceable?.length === 0
       ? (sources[0] ?? null)
       : (sources.find(({ glyphId }) => glyphId === choice.sourceId) ?? null)
 
@@ -383,6 +383,7 @@ export function usePartForms(
     isMissing:
       slot !== null && missing.some(({ box }) => isSameBox(box, slot.box)),
     isSeparable: replaceable !== null,
+    keepsStrokes: Boolean(replaceable?.length) && removed.length === 0,
     forms: (matcher?.forms ?? []).map((value) => ({
       form: value,
       isSuggested: value === slot?.form,

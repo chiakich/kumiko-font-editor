@@ -260,9 +260,12 @@ const holdsOnlyThePart = (paths: PathData[], part: PathData[], limit: number) =>
 const isClearCopy = (
   part: { slot: PartSlot },
   target: { paths: PathData[]; slot: PartSlot; frame: PartFrame },
+  found: PathData[],
   removed: PathData[],
   added: PathData[]
 ) => {
+  // It may be the same part in fewer strokes, below the new one.
+  if (found.length > 0 && removed.length === 0) return false
   const emHeight =
     target.frame.verticalBox.top - target.frame.verticalBox.bottom
   const maxDifference = emHeight * MAX_SIZE_DIFFERENCE
@@ -302,7 +305,7 @@ export const planPartCopy = (
         kept,
         removed,
         added,
-        isClear: isClearCopy(part, target, removed, added),
+        isClear: isClearCopy(part, target, found, removed, added),
         isUnchanged: outlineKeyOf(added) === outlineKeyOf(removed),
       }
     : null

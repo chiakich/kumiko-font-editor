@@ -321,8 +321,17 @@ describe('copying a part to another glyph', () => {
     const plan = planPartCopy(threeDots, { ...target, slot: targetSlot! })!
     expect(plan.removed).toEqual([])
     expect(plan.kept.map(({ id }) => id)).toEqual(['long', 'shi'])
+    expect(plan.isClear).toBe(false)
     // One contour in place of one, but nothing like it.
     expect(planFor(target.paths)!.removed).toEqual([])
+  })
+
+  it('asks for a look where the same part is there in fewer strokes', () => {
+    const paths = [drawn('a', 80), drawn('b', 330), shi]
+    const plan = planPartCopy(threeDots, { paths, slot: targetSlot!, frame })!
+    expect(plan.removed).toEqual([])
+    expect(plan.added).toHaveLength(3)
+    expect(plan.isClear).toBe(false)
   })
 
   it('replaces a part that was drawn stroke by stroke', () => {

@@ -707,7 +707,8 @@
       "thenDone": "This closes by itself when the part is in.",
       "noSource": "No other character has a complete “{{part}}” as a part to take, so it has to be drawn.",
       "noWholeSource": "No other character has a complete “{{part}}” as a part to take. Put in {{smaller}} instead, or draw it.",
-      "quoted": "“{{part}}”"
+      "quoted": "“{{part}}”",
+      "keepsStrokes": "There are strokes drawn by hand here. Putting a part in leaves them where they are."
     },
     "steps": {
       "allDone": "All done",
