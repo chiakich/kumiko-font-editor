@@ -9,6 +9,7 @@ import {
 } from '@/lib/corners/measureCorners'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import { mayMissShapes } from '@/lib/glyph/undrawnShapes'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
@@ -76,7 +77,9 @@ const measure = async (projectId: string): Promise<FontCorners> => {
   for (const glyph of picked) {
     const { layers } = loaded.get(glyph.id) ?? glyph
     for (const layer of Object.values(layers ?? {})) {
-      if ((layer.type ?? 'master') !== 'master') continue
+      if ((layer.type ?? 'master') !== 'master' || mayMissShapes(layer)) {
+        continue
+      }
       const key = masterKeyOf(layer)
       samples.set(key, [
         ...(samples.get(key) ?? []),

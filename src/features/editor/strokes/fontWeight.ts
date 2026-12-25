@@ -8,6 +8,7 @@ import { measureStemWidths } from '@/lib/components/partScaling/stems'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { isCjkCharacter } from '@/lib/glyph/glyphRelations'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import { listUndrawnShapes } from '@/lib/glyph/undrawnShapes'
 import { readInk } from '@/lib/measure/ink'
 import {
   findUsualEnd,
@@ -62,6 +63,7 @@ const measureFont = async (projectId: string, fontData: FontData) => {
   const ends: StrokeEnd[] = []
   let stepEnd = 0
   for (const glyph of ids.flatMap((id) => glyphs[id] ?? [])) {
+    if (listUndrawnShapes(glyph, glyphs).length > 0) continue
     if (performance.now() >= stepEnd) {
       await yieldToPage()
       stepEnd = performance.now() + STEP_MS

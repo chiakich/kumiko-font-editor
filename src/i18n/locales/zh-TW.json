@@ -652,6 +652,22 @@
         "byHand": "刪除其中一份就好。"
       }
     },
+    "undrawn": {
+      "note": "這個字用了 Glyphs 的{{names}}，這裡的樣子和原字不同。存回 Glyphs 檔時會照樣保留。",
+      "kinds": {
+        "smart": "智慧部件",
+        "corner": "轉角部件",
+        "cap": "筆端部件",
+        "segment": "線段部件",
+        "brush": "筆刷",
+        "head": "筆頭",
+        "stroke": "描邊",
+        "mask": "遮罩",
+        "hidden": "隱藏的輪廓",
+        "picture": "圖片",
+        "curve": "特殊曲線"
+      }
+    },
     "insight": {
       "title": "檢查",
       "faults": "{{count}} 個問題",
@@ -778,6 +794,8 @@
       "featuresPage": "特性",
       "kerningPage": "字距",
       "isInterpolated": "這是內插出來的樣子，不能直接改。把軸移到一個主板上，就能編輯。",
+      "noLayerHere": "「{{master}}」還沒有這個字，所以不能直接改。",
+      "isAlternateLayer": "這是替換用的圖層，不能直接改。",
       "nothingSelected": "在畫布上點選筆畫或節點，就能在這裡調整。"
     },
     "dock": {
@@ -840,9 +858,6 @@
       "woff": "網頁字型。",
       "woff2": "網頁字型，檔案更小。"
     },
-    "transformTitle": "有歪斜的元件",
-    "transformDescription": "歪斜會以矩陣寫進檔案，請在 Glyphs 打開確認。",
-    "moreComponents": "還有 {{count}} 個",
     "staticFonts": "一般字型",
     "currentFont": "目前字型",
     "failed": "匯出失敗",
@@ -857,7 +872,6 @@
     "exportingVariable": "正在建立可變字型，可能需要數十秒...",
     "nothingChosen": "請選擇至少一個要匯出的字型檔案。",
     "cannotExport": "目前無法匯出字型。",
-    "transformCount": "匯出的檔案裡有 {{count}} 個歪斜的元件，請在 Glyphs 打開確認。",
     "notVariableTitle": "有些樣式沒有可變字型",
     "notVariableDescription": "「{{names}}」需要兩個以上的主板，其中一個在軸的預設值。其他樣式已匯出。",
     "nameSeparator": "」、「",
@@ -2122,6 +2136,12 @@
     "lacks": "還缺{{parts}}",
     "lacksInMaster": "「{{master}}」還缺{{parts}}",
     "blankMaster": "「{{master}}」還沒畫",
+    "copiedMaster": "「{{master}}」是從「{{source}}」複製來的，還沒改",
+    "copyMaster": "複製過來改",
+    "copyMasterHint": "先把「{{source}}」的輪廓放進「{{master}}」再修改。兩邊的點一樣，才能內插。",
+    "drawHere": "在這裡畫",
+    "interpolateMaster": "從內插的形狀改",
+    "interpolateMasterHint": "先把其他主板內插出來的形狀放進「{{master}}」再修改。點和其他主板一樣，才能內插。",
     "separator": "，",
     "count": "{{count}} 個字還沒畫完",
     "settle": "這樣就完成了",

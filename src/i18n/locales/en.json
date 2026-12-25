@@ -657,6 +657,22 @@
         "byHand": "Delete one of the copies."
       }
     },
+    "undrawn": {
+      "note": "This glyph uses {{names}} from Glyphs, so it looks different here. Saving it as a Glyphs file keeps them.",
+      "kinds": {
+        "smart": "smart components",
+        "corner": "corner components",
+        "cap": "cap components",
+        "segment": "segment components",
+        "brush": "brushes",
+        "head": "stroke heads",
+        "stroke": "strokes",
+        "mask": "masks",
+        "hidden": "hidden shapes",
+        "picture": "pictures",
+        "curve": "special curves"
+      }
+    },
     "insight": {
       "title": "Checks",
       "faults": "{{count}} to fix",
@@ -788,6 +804,8 @@
       "featuresPage": "Features",
       "kerningPage": "Kerning",
       "isInterpolated": "This is an interpolated view and cannot be edited. Move the axis to a master to edit.",
+      "noLayerHere": "“{{master}}” does not have this character yet, so it cannot be edited here.",
+      "isAlternateLayer": "This is an alternate layer and cannot be edited here.",
       "nothingSelected": "Select a contour or points on the canvas to adjust them here."
     },
     "dock": {
@@ -850,9 +868,6 @@
       "woff": "Web font.",
       "woff2": "Web font in a smaller file."
     },
-    "transformTitle": "Slanted components",
-    "transformDescription": "Their slant is written as a matrix. Please check them in Glyphs.",
-    "moreComponents": "{{count}} more",
     "staticFonts": "Static fonts",
     "currentFont": "Current font",
     "failed": "Export failed",
@@ -867,8 +882,6 @@
     "exportingVariable": "Building the variable font, which can take a while…",
     "nothingChosen": "Choose at least one font file to export.",
     "cannotExport": "The font cannot be exported right now.",
-    "transformCount_one": "The exported file has {{count}} slanted component. Please check it in Glyphs.",
-    "transformCount_other": "The exported file has {{count}} slanted components. Please check them in Glyphs.",
     "notVariableTitle": "Some styles have no variable font",
     "notVariableDescription": "{{names}} would need two or more masters, one of them at the default of the axis. The other styles were exported.",
     "nameSeparator": ", ",
@@ -2150,6 +2163,12 @@
     "lacks": "Still needs {{parts}}",
     "lacksInMaster": "“{{master}}” still needs {{parts}}",
     "blankMaster": "“{{master}}” is not drawn yet",
+    "copiedMaster": "“{{master}}” is still an unchanged copy of “{{source}}”",
+    "copyMaster": "Copy and adjust",
+    "copyMasterHint": "Puts the outlines of “{{source}}” into “{{master}}” to be adjusted. Interpolation needs the same points in both.",
+    "drawHere": "Draw it here",
+    "interpolateMaster": "Adjust the interpolated shape",
+    "interpolateMasterHint": "Puts the shape interpolated from the other masters into “{{master}}” to be adjusted. Its points match theirs, as interpolation needs.",
     "separator": "; ",
     "count": "Not finished: {{count}}",
     "settle": "Finished as it is",

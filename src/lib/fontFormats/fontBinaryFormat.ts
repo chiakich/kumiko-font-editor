@@ -21,6 +21,7 @@ import {
   isOffCurveNode,
   isOnCurveNode,
 } from '@/domain/glyphGeometry'
+import { parseOpenType } from '@/lib/fontFormats/parseOpenType'
 import { parseLegacyKernPairs } from '@/lib/fontFormats/legacyKernImport'
 import { activeLayer } from '@/domain/glyphLayer'
 import {
@@ -594,7 +595,7 @@ export const importBinaryFontFile = async (file: File) => {
   const ext = file.name.split('.').pop()?.toLowerCase()
   const rawBuffer = await file.arrayBuffer()
   const buffer = await unpackFont(rawBuffer)
-  const font = opentype.parse(buffer)
+  const font = parseOpenType(buffer)
   const glyphs: Record<string, GlyphData> = {}
   const glyphOrder: string[] = []
   const glyphIds = listGlyphIds(font)

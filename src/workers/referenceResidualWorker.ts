@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import opentype from 'opentype.js'
+import { parseOpenType } from '@/lib/fontFormats/parseOpenType'
 import { buildRadarReferenceDataFromOpenTypeFont } from '@/lib/qualityCheck/openTypeReferenceResiduals'
 import { getEnclosureCharacterSet } from '@/lib/qualityCheck/semanticStructure'
 import type { RadarReferenceData } from '@/lib/qualityCheck/qualityRadar'
@@ -46,7 +46,7 @@ self.onmessage = async (event: MessageEvent<BuildReferenceResidualMessage>) => {
 
   try {
     const [font, enclosureCharacters] = await Promise.all([
-      Promise.resolve(opentype.parse(fontBytes)),
+      parseOpenType(fontBytes),
       getEnclosureCharacterSet(),
     ])
     const result = buildRadarReferenceDataFromOpenTypeFont(

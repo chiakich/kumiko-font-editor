@@ -6,6 +6,14 @@ import {
   type G2AxisField,
 } from '@/lib/fontFormats/glyphsAxes'
 import { parseGuides } from '@/lib/fontFormats/guidelineRecords'
+import { readComponentPlace } from '@/lib/fontFormats/glyphsComponentPlace'
+import { markHintNodes, type HintNodes } from '@/lib/fontFormats/glyphsHints'
+import { parseG3Node } from '@/lib/fontFormats/glyphsNodes'
+import {
+  isUsualOrder,
+  type GlyphsLayerSource,
+  type ShapeOrder,
+} from '@/lib/fontFormats/glyphsShapes'
 import { mapGlyphsAxes } from '@/lib/fontFormats/glyphsAxisMapping'
 import { readGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
 import { readGlyphsParameters } from '@/lib/fontFormats/glyphsParameters'
@@ -41,6 +49,10 @@ import type {
   PathNode,
   PathSegmentType,
 } from '@/domain'
+import {
+  componentMatrixToRefFields,
+  type ComponentMatrix,
+} from '@/domain/componentTransform'
 import { takeStoredComments } from '@/lib/glyph/glyphComments'
 import { addImpliedPoints } from '@/domain/impliedPoints'
 import { parseGlyphsLabelColor } from '@/lib/color/kumikoColor'
@@ -306,37 +318,6 @@ const parseG2Node = (raw: string, index: number): PathNode | null => {
   return createOnCurveNode(index, x, y, segmentType, smooth, sourceData)
 }
 
-// Glyphs 3 node tuple: (x, y, type) where type is l/ls/c/cs/o/q/qs.
-const parseG3Node = (raw: unknown, index: number): PathNode | null => {
-  const tuple = asArray(raw)
-  if (tuple.length < 3) {
-    return null
-  }
-  const x = asNumber(tuple[0])
-  const y = asNumber(tuple[1])
-  const code = (asString(tuple[2]) ?? 'l').toLowerCase()
-  const sourceData =
-    tuple.length > 3
-      ? glyphsSourceData({ nodeTupleExtra: tuple.slice(3) })
-      : undefined
-  if (code.startsWith('o')) {
-    return createOffCurveNode(index, x, y, sourceData)
-  }
-  const segmentType = code.startsWith('q')
-    ? 'quadratic'
-    : code.startsWith('c')
-      ? 'cubic'
-      : 'line'
-  return createOnCurveNode(
-    index,
-    x,
-    y,
-    segmentType,
-    code.endsWith('s'),
-    sourceData
-  )
-}
-
 const isOnCurveNode = (
   node: PathNode
 ): node is Extract<PathNode, { kind: 'oncurve' }> => node.kind === 'oncurve'
@@ -515,7 +496,7 @@ const parseTransformString = (value: string): number[] | null => {
 
 // Read an (x, y) point from either a Glyphs 3 tuple `(x, y)` or a Glyphs 2
 // quoted string `"{x, y}"`.
-const parsePoint = (value: unknown): { x: number; y: number } | null => {
+export const parsePoint = (value: unknown): { x: number; y: number } | null => {
   if (Array.isArray(value)) {
     return { x: asNumber(value[0]), y: asNumber(value[1]) }
   }
@@ -584,6 +565,17 @@ const GLYPHS_LAYER_CANONICAL_KEYS = new Set([
   'userData',
 ])
 
+const GLYPHS_BACKGROUND_CANONICAL_KEYS = new Set([
+  'width',
+  'paths',
+  'components',
+  'shapes',
+  'anchors',
+  'guides',
+  'guideLines',
+  'hints',
+])
+
 const GLYPHS_PATH_CANONICAL_KEYS = new Set([
   'closed',
   'nodes',
@@ -600,6 +592,7 @@ const GLYPHS_COMPONENT_CANONICAL_KEYS = new Set([
   'pos',
   'position',
   'scale',
+  'slant',
   'angle',
   'automaticAlignment',
   'id',
@@ -643,6 +636,13 @@ const glyphsSourceData = (
   fields: Record<string, unknown> | undefined
 ): GlyphSourceData | undefined =>
   fields ? ({ glyphs: { fields } } as GlyphSourceData) : undefined
+
+const glyphsLayerSourceData = (
+  source: GlyphsLayerSource
+): GlyphSourceData | undefined => {
+  const glyphs = compactRecord({ ...source })
+  return glyphs ? { glyphs } : undefined
+}
 
 const parseIdentifier = (record: Raw): string | null =>
   asString(record.identifier) ?? asString(record.id)
@@ -695,12 +695,27 @@ const isNonEmptyLayerContent = (content: GlyphLayerContent) =>
   content.anchors.length > 0 ||
   content.guidelines.length > 0
 
-const parseGlyphsBackground = (layer: Raw): GlyphLayerContent | null => {
+const parseGlyphsBackground = (
+  layer: Raw,
+  layerName: string
+): GlyphLayerContent | null => {
   const backgroundRecord = asRecord(layer.background)
   if (Object.keys(backgroundRecord).length === 0) {
     return null
   }
-  const content = parseLayerContent(backgroundRecord)
+  const { shapeOrder, hintNodes, ...content } = parseLayerContent(
+    backgroundRecord,
+    `${layerName}/background`
+  )
+  const hints = parseGlyphsHints(backgroundRecord.hints)
+  const sourceData = glyphsLayerSourceData({
+    fields: extractGlyphsSourceFields(
+      backgroundRecord,
+      GLYPHS_BACKGROUND_CANONICAL_KEYS
+    ),
+    shapeOrder,
+    hintNodes,
+  })
   const background: GlyphLayerContent = {
     paths: content.paths,
     componentRefs: content.componentRefs,
@@ -711,6 +726,8 @@ const parseGlyphsBackground = (layer: Raw): GlyphLayerContent | null => {
       lsb: 0,
       rsb: content.width || asNumber(layer.width, 0),
     },
+    ...(hints && { hints }),
+    ...(sourceData && { sourceData }),
   }
   return isNonEmptyLayerContent(background) ? background : null
 }
@@ -722,30 +739,14 @@ const parseGlyphsHints = (value: unknown): GlyphLayerData['hints'] => {
   return hints.length > 0 ? hints : undefined
 }
 
-const componentFromMatrix = (
-  name: string,
-  matrix: number[],
-  index: number,
-  autoAlign?: boolean | null
-): GlyphComponentRef => ({
-  id: `c${index}`,
-  glyphId: name,
-  scaleX: matrix[0],
-  xyScale: matrix[1],
-  yxScale: matrix[2],
-  scaleY: matrix[3],
-  x: matrix[4],
-  y: matrix[5],
-  rotation: 0,
-  autoAlign,
-})
-
 interface ParsedLayerContent {
   paths: PathData[]
   componentRefs: GlyphComponentRef[]
   anchors: GlyphLayerData['anchors']
   guidelines: GlyphLayerData['guidelines']
   width: number
+  shapeOrder?: ShapeOrder
+  hintNodes?: HintNodes
 }
 
 const parseAnchors = (layer: Raw): GlyphLayerData['anchors'] =>
@@ -811,157 +812,111 @@ export const readGlyphsMasterGuidelines = (
   return guidelines.length > 0 ? { guidelines } : {}
 }
 
-const parseLayerContent = (layer: Raw): ParsedLayerContent => {
-  const paths: PathData[] = []
+export const readGlyphsPath = (path: Raw, index: number): PathData => ({
+  id: parseIdentifier(path) ?? `p${index}`,
+  identifier: parseIdentifier(path),
+  name: asString(path.name),
+  closed:
+    path.closed === 1 || path.closed === true || path.closed === undefined,
+  nodes: asArray(path.nodes)
+    .map((node, nodeIndex) =>
+      typeof node === 'string'
+        ? parseG2Node(node, nodeIndex)
+        : parseG3Node(node, nodeIndex)
+    )
+    .filter((node): node is PathNode => Boolean(node)),
+  customData: parseCustomData(path.userData),
+  sourceData: glyphsSourceData(
+    extractGlyphsSourceFields(path, GLYPHS_PATH_CANONICAL_KEYS)
+  ),
+})
+
+export const readGlyphsComponentMatrix = (component: Raw): ComponentMatrix => {
+  const { transform } = component
+  const numbers =
+    typeof transform === 'string'
+      ? parseTransformString(transform)
+      : asArray(transform).map((value) => asNumber(value))
+  if (numbers?.length === 6) {
+    const [a, b, c, d, e, f] = numbers
+    return { a, b, c, d, e, f }
+  }
+  const readPair = (value: unknown, fallback: number): [number, number] => {
+    const [first, second] = asArray(value)
+    return [asNumber(first, fallback), asNumber(second, fallback)]
+  }
+  return readComponentPlace(readPair(component.pos, 0), {
+    scale: readPair(component.scale, 1),
+    angle: asNumber(component.angle),
+    slant: readPair(component.slant, 0),
+  })
+}
+
+const readComponent = (
+  component: Raw,
+  glyphId: string,
+  index: number
+): GlyphComponentRef => ({
+  ...componentMatrixToRefFields(readGlyphsComponentMatrix(component)),
+  id: `c${index}`,
+  glyphId,
+  autoAlign:
+    component.automaticAlignment === undefined
+      ? null
+      : component.automaticAlignment === 1 ||
+        component.automaticAlignment === true,
+  identifier: parseIdentifier(component),
+  customData: parseCustomData(component.userData),
+  sourceData: glyphsSourceData(
+    extractGlyphsSourceFields(component, GLYPHS_COMPONENT_CANONICAL_KEYS)
+  ),
+})
+
+// `layerName` tells the nodes of this layer from those of all others.
+const parseLayerContent = (
+  layer: Raw,
+  layerName: string
+): ParsedLayerContent => {
   const componentRefs: GlyphComponentRef[] = []
-
-  const pushG2Path = (entry: unknown, pathIndex: number) => {
-    const path = asRecord(entry)
-    const nodes = asArray(path.nodes)
-      .map((node, nodeIndex) =>
-        typeof node === 'string'
-          ? parseG2Node(node, nodeIndex)
-          : parseG3Node(node, nodeIndex)
-      )
-      .filter((node): node is PathNode => Boolean(node))
-    paths.push({
-      id: parseIdentifier(path) ?? `p${pathIndex}`,
-      identifier: parseIdentifier(path),
-      name: asString(path.name),
-      closed:
-        path.closed === 1 || path.closed === true || path.closed === undefined,
-      nodes,
-      customData: parseCustomData(path.userData),
-      sourceData: glyphsSourceData(
-        extractGlyphsSourceFields(path, GLYPHS_PATH_CANONICAL_KEYS)
-      ),
-    })
-  }
-
-  const pushG2Component = (entry: unknown, index: number) => {
-    const component = asRecord(entry)
-    const name = asString(component.name) ?? asString(component.ref)
-    if (!name) {
-      return
-    }
-    const transform =
-      typeof component.transform === 'string'
-        ? parseTransformString(component.transform)
-        : null
-    componentRefs.push(
-      transform
-        ? componentFromMatrix(
-            name,
-            transform,
-            index,
-            component.automaticAlignment === undefined
-              ? null
-              : component.automaticAlignment === 1 ||
-                  component.automaticAlignment === true
-          )
-        : componentFromMatrix(
-            name,
-            [1, 0, 0, 1, 0, 0],
-            index,
-            component.automaticAlignment === undefined
-              ? null
-              : component.automaticAlignment === 1 ||
-                  component.automaticAlignment === true
-          )
-    )
-    const ref = componentRefs[componentRefs.length - 1]
-    ref.identifier = parseIdentifier(component)
-    ref.customData = parseCustomData(component.userData)
-    ref.sourceData = glyphsSourceData(
-      extractGlyphsSourceFields(component, GLYPHS_COMPONENT_CANONICAL_KEYS)
-    )
-  }
+  const shapeOrder: ShapeOrder = []
+  // By the number that hints know a contour by.
+  const pathByNumber = new Map<number, PathData>()
+  const addComponent = (entry: Raw, name: string, index: number) =>
+    componentRefs.push(readComponent(entry, name, index))
 
   // Glyphs 3: geometry lives in `shapes` (a contour has `nodes`, a component has `ref`).
-  const shapes = asArray(layer.shapes)
-  if (shapes.length > 0) {
-    shapes.forEach((entry, index) => {
-      const shape = asRecord(entry)
-      const ref = asString(shape.ref)
-      if (ref) {
-        const transform =
-          typeof shape.transform === 'string'
-            ? parseTransformString(shape.transform)
-            : Array.isArray(shape.transform)
-              ? shape.transform.map((v) => asNumber(v))
-              : null
-        if (transform && transform.length === 6) {
-          componentRefs.push(
-            componentFromMatrix(
-              ref,
-              transform,
-              index,
-              shape.automaticAlignment === undefined
-                ? null
-                : shape.automaticAlignment === 1 ||
-                    shape.automaticAlignment === true
-            )
-          )
-          const component = componentRefs[componentRefs.length - 1]
-          component.identifier = parseIdentifier(shape)
-          component.customData = parseCustomData(shape.userData)
-          component.sourceData = glyphsSourceData(
-            extractGlyphsSourceFields(shape, GLYPHS_COMPONENT_CANONICAL_KEYS)
-          )
-          return
-        }
-        const pos = asArray(shape.pos)
-        const scale = asArray(shape.scale)
-        componentRefs.push({
-          id: `c${index}`,
-          glyphId: ref,
-          x: asNumber(pos[0]),
-          y: asNumber(pos[1]),
-          scaleX: scale.length ? asNumber(scale[0], 1) : 1,
-          scaleY: scale.length ? asNumber(scale[1], 1) : 1,
-          rotation: asNumber(shape.angle),
-          xyScale: 0,
-          yxScale: 0,
-          autoAlign:
-            shape.automaticAlignment === undefined
-              ? null
-              : shape.automaticAlignment === 1 ||
-                shape.automaticAlignment === true,
-          identifier: parseIdentifier(shape),
-          customData: parseCustomData(shape.userData),
-          sourceData: glyphsSourceData(
-            extractGlyphsSourceFields(shape, GLYPHS_COMPONENT_CANONICAL_KEYS)
-          ),
-        })
-        return
-      }
-      const nodes = asArray(shape.nodes)
-        .map((node, nodeIndex) =>
-          typeof node === 'string'
-            ? parseG2Node(node, nodeIndex)
-            : parseG3Node(node, nodeIndex)
-        )
-        .filter((node): node is PathNode => Boolean(node))
-      paths.push({
-        id: parseIdentifier(shape) ?? `p${index}`,
-        identifier: parseIdentifier(shape),
-        name: asString(shape.name),
-        closed:
-          shape.closed === 1 ||
-          shape.closed === true ||
-          shape.closed === undefined,
-        nodes,
-        customData: parseCustomData(shape.userData),
-        sourceData: glyphsSourceData(
-          extractGlyphsSourceFields(shape, GLYPHS_PATH_CANONICAL_KEYS)
-        ),
-      })
-    })
-  } else {
+  const shapes = asArray(layer.shapes).map(asRecord)
+  shapes.forEach((shape, index) => {
+    const ref = asString(shape.ref)
+    if (ref) {
+      addComponent(shape, ref, index)
+      shapeOrder.push(`c${index}`)
+    } else if (shape.nodes) {
+      const path = readGlyphsPath(shape, index)
+      pathByNumber.set(index, path)
+      shapeOrder.push(path.id)
+    } else {
+      // A group or a picture among the shapes.
+      shapeOrder.push(shape)
+    }
+  })
+  if (shapes.length === 0) {
     // Glyphs 2: separate `paths` and `components` arrays.
-    asArray(layer.paths).forEach(pushG2Path)
-    asArray(layer.components).forEach(pushG2Component)
+    asArray(layer.paths).forEach((entry, index) =>
+      pathByNumber.set(index, readGlyphsPath(asRecord(entry), index))
+    )
+    asArray(layer.components)
+      .map(asRecord)
+      .forEach((component, index) => {
+        const name = asString(component.name) ?? asString(component.ref)
+        if (name) addComponent(component, name, index)
+      })
   }
+  const { paths, hintNodes } = markHintNodes(
+    parseGlyphsHints(layer.hints),
+    pathByNumber,
+    layerName
+  )
 
   return {
     paths: attachStrokes(
@@ -972,6 +927,8 @@ const parseLayerContent = (layer: Raw): ParsedLayerContent => {
     anchors: parseAnchors(layer),
     guidelines: parseGlyphsGuides(layer),
     width: asNumber(layer.width, 0),
+    ...(!isUsualOrder(shapeOrder, paths) && { shapeOrder }),
+    ...(hintNodes && { hintNodes }),
   }
 }
 
@@ -1274,6 +1231,8 @@ export const buildFontDataFromGlyphsDocument = (
     const glyphName =
       asString(rawGlyph.glyphname) ?? asString(rawGlyph.name) ?? 'glyph'
     const layers: ParsedGlyph['layers'] = []
+    // Glyphs 4 lists the forms of a smart glyph by the same coordinates.
+    const hasOwnAxes = asArray(rawGlyph.axes).length > 0
 
     for (const entry of asArray(rawGlyph.layers)) {
       const rawLayer = asRecord(entry)
@@ -1286,15 +1245,19 @@ export const buildFontDataFromGlyphsDocument = (
         asString(rawLayer.associatedMasterId) ??
         (masterIdSet.has(layerId) ? layerId : defaultMasterId)
       const isMaster = masterIdSet.has(layerId)
-      const { braceLocation = null, bracketAxisRules = null } = isMaster
-        ? {}
-        : readGlyphsLayerPlace(
-            rawLayer,
-            axisNames,
-            formatVersion,
-            associated ? sources[associated]?.location : undefined
-          )
-      const content = parseLayerContent(rawLayer)
+      const { braceLocation = null, bracketAxisRules = null } =
+        isMaster || hasOwnAxes
+          ? {}
+          : readGlyphsLayerPlace(
+              rawLayer,
+              axisNames,
+              formatVersion,
+              associated ? sources[associated]?.location : undefined
+            )
+      const { shapeOrder, hintNodes, ...content } = parseLayerContent(
+        rawLayer,
+        `${glyphName}/${layerId}`
+      )
       // A master layer is keyed by its master id so getGlyphLayer(glyph, masterId)
       // and the store's master switcher resolve it; backup layers keep their own id.
       layers.push({
@@ -1312,14 +1275,19 @@ export const buildFontDataFromGlyphsDocument = (
         bracketAxisRules,
         locked: parseOptionalBoolean(rawLayer.locked),
         visible: parseOptionalBoolean(rawLayer.visible),
-        background: parseGlyphsBackground(rawLayer),
+        background: parseGlyphsBackground(rawLayer, `${glyphName}/${layerId}`),
         image: parseGlyphsImage(rawLayer),
         hints: parseGlyphsHints(rawLayer.hints),
         color: parseGlyphsLabelColor(rawLayer.color),
         customData: parseCustomData(rawLayer.userData),
-        sourceData: glyphsSourceData(
-          extractGlyphsSourceFields(rawLayer, GLYPHS_LAYER_CANONICAL_KEYS)
-        ),
+        sourceData: glyphsLayerSourceData({
+          fields: extractGlyphsSourceFields(
+            rawLayer,
+            GLYPHS_LAYER_CANONICAL_KEYS
+          ),
+          shapeOrder,
+          hintNodes,
+        }),
         ...readGlyphsVerticalMetrics(rawLayer, originLines.get(associated)),
         content,
       })

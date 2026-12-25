@@ -70,7 +70,7 @@ describe('glyph blankness', () => {
   })
 
   it.each([
-    ...'2000 2001 2003 2006 200C 200E 200F 202F 205F 00AD 2060 FE0F FEFF'
+    ...'2000 2001 2003 2006 200C 200E 200F 202F 205F 2060 FE0F FEFF'
       .split(' ')
       .map((unicode) => ({ id: 'cid1', unicode })),
     { id: 'uni2002.vert' },
@@ -83,6 +83,9 @@ describe('glyph blankness', () => {
     // The Arabic number sign and the ogham dash next to a space of its kind.
     { id: 'cid1', unicode: '0600' },
     { id: 'cid1', unicode: '1681' },
+    { id: 'cid1', unicode: '1680' },
+    { id: 'uni00AD' },
+    ...['uni3000', 'cr', 'empty'].map((id) => ({ id, unicode: '6E56' })),
     { id: 'uni6E56.vert' },
     { id: 'emptyset', unicode: '2205' },
   ])('still asks for $id $unicode', (input) => {

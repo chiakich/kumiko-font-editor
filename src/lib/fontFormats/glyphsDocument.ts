@@ -82,6 +82,11 @@ export const extractGlyphsFontMasterFields = (
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }
 
+// 4 is written like 3, with more in it. Files of Glyphs 2 have no number.
+export const getGlyphsFileVersion = (
+  fields: Record<string, unknown> | null | undefined
+): number => Number(fields?.['.formatVersion']) || 2
+
 export const getGlyphsFormatVersion = (
   document: GlyphsDocument | null | undefined
-): 2 | 3 => (Number(document?.['.formatVersion']) >= 3 ? 3 : 2)
+): 2 | 3 => (getGlyphsFileVersion(document) >= 3 ? 3 : 2)

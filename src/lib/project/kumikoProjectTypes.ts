@@ -42,6 +42,7 @@ export interface KumikoProjectSourceData {
     isFullyRead?: boolean
     documentFields?: Record<string, unknown>
     fontMasterFields?: Record<string, Record<string, unknown>>
+    marks?: Record<string, string>
   }
   ufo?: {
     designspace?: Designspace | null

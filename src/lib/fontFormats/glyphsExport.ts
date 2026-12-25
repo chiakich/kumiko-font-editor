@@ -1,7 +1,13 @@
 import {
+  getGlyphsFileVersion,
   type GlyphsDocument,
   type OpenStepValue,
 } from '@/lib/fontFormats/glyphsDocument'
+import {
+  serializeOpenStepValue,
+  writeOpenStepKey,
+  writeOpenStepValue,
+} from '@/lib/fontFormats/openstepWriter'
 import { buildGlyphsFeatureFields } from '@/lib/fontFormats/glyphsFeatures'
 import { renameAxisKeys } from '@/font/renameAxes'
 import { writeGlyphsFontInfo } from '@/lib/fontFormats/glyphsFontInfo'
@@ -36,20 +42,41 @@ import {
 import {
   getComponentMatrix,
   isIdentityComponentMatrix,
+  type ComponentMatrix,
 } from '@/domain/componentTransform'
 import {
   getNodeSegmentType,
   getNodeType,
   isOffCurveNode,
 } from '@/domain/glyphGeometry'
+import {
+  isUnedited,
+  markWritten,
+  restoreKept,
+  type Kept,
+} from '@/lib/fontFormats/glyphsKept'
+import { writeHints } from '@/lib/fontFormats/glyphsHints'
+import { placeNode, serializeG3Node } from '@/lib/fontFormats/glyphsNodes'
+import { writeComponentPlace } from '@/lib/fontFormats/glyphsComponentPlace'
+import {
+  parsePoint,
+  readGlyphsComponentMatrix,
+  readGlyphsPath,
+} from '@/lib/fontFormats/glyphsImport'
+import {
+  orderShapes,
+  type GlyphsLayerSource,
+} from '@/lib/fontFormats/glyphsShapes'
 import type {
   FontData,
+  GlyphComponentRef,
   GlyphData,
   GlyphGuideline,
   GlyphImage,
   GlyphLayerData,
   GlyphLayerContent,
   GlyphSourceData,
+  PathData,
   PathNode,
 } from '@/domain'
 import { nearestGlyphsLabelColorIndex } from '@/lib/color/kumikoColor'
@@ -58,29 +85,7 @@ import {
   getPrimaryGlyphUnicode,
 } from '@/lib/glyph/glyphUnicode'
 
-// A pre-formatted OpenStep token emitted verbatim (no quoting, no re-indent).
-// Used for Glyphs 3 compact tuples like `(302,128,l)` and `pos = (250,700)`,
-// which must stay inline rather than being expanded by the array serializer.
-class RawGlyphsValue {
-  readonly raw: string
-  constructor(raw: string) {
-    this.raw = raw
-  }
-}
-
-const quoteString = (value: string) => {
-  // Digits without quotes are read as a number.
-  if (/^[A-Za-z0-9._/-]+$/.test(value) && !/^[-+.\d]+$/.test(value)) {
-    return value
-  }
-
-  return `"${value
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r')
-    .replace(/\t/g, '\\t')}"`
-}
+type Raw = Record<string, unknown>
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -99,13 +104,6 @@ const sourceGlyphsNodeExtraTokens = (
 ) => {
   const tokens = sourceGlyphsFields(sourceData).nodeExtraTokens
   return Array.isArray(tokens) ? tokens.map(String) : []
-}
-
-const sourceGlyphsNodeTupleExtra = (
-  sourceData: GlyphSourceData | null | undefined
-) => {
-  const extra = sourceGlyphsFields(sourceData).nodeTupleExtra
-  return Array.isArray(extra) ? extra : []
 }
 
 const hasRecordEntries = (value: Record<string, unknown> | null | undefined) =>
@@ -138,78 +136,6 @@ const serializeGlyphsImage = (image: GlyphImage): Record<string, unknown> => {
   }
 }
 
-const serializeOpenStepValueToChunks = (
-  value: unknown,
-  chunks: string[],
-  indentLevel = 0
-) => {
-  const indent = '  '.repeat(indentLevel)
-  const childIndent = '  '.repeat(indentLevel + 1)
-
-  if (value instanceof RawGlyphsValue) {
-    chunks.push(value.raw)
-    return
-  }
-
-  if (Array.isArray(value)) {
-    if (value.length === 0) {
-      chunks.push('()')
-      return
-    }
-
-    chunks.push('(\n')
-    value.forEach((item, index) => {
-      chunks.push(childIndent)
-      serializeOpenStepValueToChunks(item, chunks, indentLevel + 1)
-      chunks.push(index === value.length - 1 ? '\n' : ',\n')
-    })
-    chunks.push(indent, ')')
-    return
-  }
-
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>).filter(
-      ([, entryValue]) => entryValue !== undefined && entryValue !== null
-    )
-    if (entries.length === 0) {
-      chunks.push('{}')
-      return
-    }
-
-    chunks.push('{\n')
-    entries.forEach(([key, entryValue], index) => {
-      chunks.push(childIndent, quoteString(key), ' = ')
-      serializeOpenStepValueToChunks(entryValue, chunks, indentLevel + 1)
-      chunks.push(index === entries.length - 1 ? ';\n' : ';\n')
-    })
-    chunks.push(indent, '}')
-    return
-  }
-
-  if (typeof value === 'string') {
-    chunks.push(quoteString(value))
-    return
-  }
-
-  if (typeof value === 'number') {
-    chunks.push(String(value))
-    return
-  }
-
-  if (typeof value === 'boolean') {
-    chunks.push(value ? '1' : '0')
-    return
-  }
-
-  chunks.push('""')
-}
-
-export const serializeOpenStepValue = (value: unknown) => {
-  const chunks: string[] = []
-  serializeOpenStepValueToChunks(value, chunks, 0)
-  return chunks.join('')
-}
-
 const getG2NodeKeyword = (node: PathNode) => {
   const segmentType = getNodeSegmentType(node)
   return segmentType === 'quadratic'
@@ -220,7 +146,7 @@ const getG2NodeKeyword = (node: PathNode) => {
 }
 
 const serializeGlyphNode = (node: PathNode) => {
-  const coords = `${Math.round(node.x)} ${Math.round(node.y)}`
+  const coords = placeNode(node).join(' ')
   const extra = sourceGlyphsNodeExtraTokens(node.sourceData)
   const extraText = extra.length > 0 ? ` ${extra.join(' ')}` : ''
 
@@ -233,41 +159,42 @@ const serializeGlyphNode = (node: PathNode) => {
   return `${coords} ${keyword}${smooth}${extraText}`
 }
 
-const serializeLayerPaths = (layer: GlyphLayerData) =>
-  layer.paths.map((path) => ({
-    ...sourceGlyphsFields(path.sourceData),
-    ...(path.identifier ? { identifier: path.identifier } : {}),
-    ...(path.name ? { name: path.name } : {}),
-    ...(hasRecordEntries(path.customData) ? { userData: path.customData } : {}),
-    closed: path.closed ? 1 : 0,
-    nodes: path.nodes.map((node) => serializeGlyphNode(node)),
-  }))
+const serializePath = (
+  path: PathData,
+  serializeNode: (node: PathNode) => unknown
+): Raw => ({
+  ...sourceGlyphsFields(path.sourceData),
+  ...(path.identifier ? { identifier: path.identifier } : {}),
+  ...(path.name ? { name: path.name } : {}),
+  ...(hasRecordEntries(path.customData) ? { userData: path.customData } : {}),
+  closed: path.closed ? 1 : 0,
+  nodes: path.nodes.map(serializeNode),
+})
 
 const formatPointTuple = (x: number, y: number) =>
   `{${Math.round(x)}, ${Math.round(y)}}`
 
-const serializeLayerComponents = (layer: GlyphLayerData) =>
-  layer.componentRefs.map((component) => {
-    const matrix = getComponentMatrix(component)
-    return {
-      ...sourceGlyphsFields(component.sourceData),
-      name: component.glyphId,
-      ...(component.identifier ? { identifier: component.identifier } : {}),
-      ...(hasRecordEntries(component.customData)
-        ? { userData: component.customData }
-        : {}),
-      ...(component.autoAlign === undefined || component.autoAlign === null
-        ? {}
-        : { automaticAlignment: component.autoAlign ? 1 : 0 }),
-      ...(isIdentityComponentMatrix(matrix)
-        ? {}
-        : {
-            transform: `{${matrix.a}, ${matrix.b}, ${matrix.c}, ${matrix.d}, ${Math.round(matrix.e)}, ${Math.round(matrix.f)}}`,
-          }),
-    }
-  })
+const serializeComponentG2 = (component: GlyphComponentRef): Raw => {
+  const matrix = getComponentMatrix(component)
+  return {
+    ...sourceGlyphsFields(component.sourceData),
+    name: component.glyphId,
+    ...(component.identifier ? { identifier: component.identifier } : {}),
+    ...(hasRecordEntries(component.customData)
+      ? { userData: component.customData }
+      : {}),
+    ...(component.autoAlign === undefined || component.autoAlign === null
+      ? {}
+      : { automaticAlignment: component.autoAlign ? 1 : 0 }),
+    ...(isIdentityComponentMatrix(matrix)
+      ? {}
+      : {
+          transform: `{${matrix.a}, ${matrix.b}, ${matrix.c}, ${matrix.d}, ${Math.round(matrix.e)}, ${Math.round(matrix.f)}}`,
+        }),
+  }
+}
 
-const serializeLayerAnchors = (layer: GlyphLayerData) =>
+const serializeLayerAnchors = (layer: GlyphLayerContent) =>
   layer.anchors.map((anchor) => ({
     ...sourceGlyphsFields(anchor.sourceData),
     name: anchor.name,
@@ -298,130 +225,148 @@ const serializeGuides = (guidelines: GlyphGuideline[]) =>
 
 export type GlyphsFormatVersion = 2 | 3
 
-export interface GlyphsExportWarning {
-  code: 'glyphs3-shear-transform-unverified'
-  glyphId: string
-  layerId: string
-  componentId: string
-  message: string
-}
-
 // A Glyphs 3 source declares `.formatVersion = 3`; .glyphspackage is always G3.
 export const detectGlyphsFormatVersion = (
   document: Record<string, unknown> | null | undefined
 ): GlyphsFormatVersion =>
   document && Number(document['.formatVersion']) >= 3 ? 3 : 2
 
-export const getGlyphExportWarnings = (
-  glyph: GlyphData,
-  formatVersion: GlyphsFormatVersion
-): GlyphsExportWarning[] => {
-  if (formatVersion < 3) {
-    return []
+const isSameTurn = (left: ComponentMatrix, right: ComponentMatrix) =>
+  (['a', 'b', 'c', 'd'] as const).every(
+    (key) => Math.abs(left[key] - right[key]) < 1e-6
+  )
+
+const serializeComponentG3 = (component: GlyphComponentRef): Raw => {
+  const matrix = getComponentMatrix(component)
+  const [x, y] = [Math.round(matrix.e), Math.round(matrix.f)]
+  return {
+    ...sourceGlyphsFields(component.sourceData),
+    ref: component.glyphId,
+    ...(component.identifier ? { identifier: component.identifier } : {}),
+    ...(hasRecordEntries(component.customData)
+      ? { userData: component.customData }
+      : {}),
+    ...(component.autoAlign === undefined || component.autoAlign === null
+      ? {}
+      : { automaticAlignment: component.autoAlign ? 1 : 0 }),
+    ...(x !== 0 || y !== 0 ? { pos: [x, y] } : {}),
+    ...writeComponentPlace(matrix),
   }
-
-  return Object.values(glyph.layers ?? {}).flatMap((layer) =>
-    layer.componentRefs
-      .filter((component) => {
-        const matrix = getComponentMatrix(component)
-        return matrix.b !== 0 || matrix.c !== 0
-      })
-      .map((component) => ({
-        code: 'glyphs3-shear-transform-unverified' as const,
-        glyphId: glyph.id,
-        layerId: layer.id,
-        componentId: component.id,
-        message:
-          'Glyphs 3 export uses a matrix transform to preserve component shear; verify save/reopen behavior in Glyphs for this file.',
-      }))
-  )
 }
 
-export const getGlyphsExportWarnings = (
-  fontData: FontData,
-  formatVersion: GlyphsFormatVersion
-): GlyphsExportWarning[] =>
-  Object.values(fontData.glyphs).flatMap((glyph) =>
-    getGlyphExportWarnings(glyph, formatVersion)
-  )
+// The values before they are rounded, by which edits are told.
+export const listExactOfPath = (path: PathData, written: Raw): Raw => ({
+  ...written,
+  nodes: [written.nodes, path.nodes.map(({ x, y }) => [x, y])],
+})
 
-const getG3OnCurveCode = (node: PathNode) => {
-  const segmentType = getNodeSegmentType(node)
-  const base =
-    segmentType === 'quadratic' ? 'q' : segmentType === 'cubic' ? 'c' : 'l'
-  return getNodeType(node) === 'smooth' ? `${base}s` : base
+export const listExactOfComponent = (
+  component: GlyphComponentRef,
+  written: Raw
+): Raw => {
+  const { e, f } = getComponentMatrix(component)
+  return { ...written, place: [e, f] }
 }
 
-// Glyphs 3 node: compact tuple `(x,y,type)` with type l/ls/c/cs/o/q.
-const serializeG3Node = (node: PathNode) => {
-  const coords = `${Math.round(node.x)},${Math.round(node.y)}`
-  const code = isOffCurveNode(node) ? 'o' : getG3OnCurveCode(node)
-  const extra = sourceGlyphsNodeTupleExtra(node.sourceData)
-  return new RawGlyphsValue(
-    `(${[coords, code, ...extra.map((value) => serializeOpenStepValue(value))].join(',')})`
-  )
-}
+export const listExactOfContent = (
+  { anchors, metrics }: GlyphLayerContent,
+  written: Raw
+): Raw => ({
+  ...written,
+  width: metrics.width,
+  anchors: written.anchors && [
+    written.anchors,
+    anchors.map(({ x, y }) => [x, y]),
+  ],
+})
 
-const serializeLayerShapesG3 = (layer: GlyphLayerData) => {
-  const contours = layer.paths.map((path) => ({
-    ...sourceGlyphsFields(path.sourceData),
-    ...(path.identifier ? { identifier: path.identifier } : {}),
-    ...(path.name ? { name: path.name } : {}),
-    ...(hasRecordEntries(path.customData) ? { userData: path.customData } : {}),
-    closed: path.closed ? 1 : 0,
-    nodes: path.nodes.map((node) => serializeG3Node(node)),
-  }))
+const readLayerSource = (
+  layer: Pick<GlyphLayerData, 'sourceData'>
+): GlyphsLayerSource =>
+  asRecord(asRecord(layer.sourceData).glyphs) as GlyphsLayerSource
 
-  const components = layer.componentRefs.map((component) => {
-    // Read pos/scale/angle straight from the ref fields. The folded matrix would
-    // mix rotation into the diagonal, so it cannot be reused for `scale` here.
-    // Keep the compact native fields when possible, but fall back to the full
-    // component matrix for sheared refs so Glyphs 3 exports remain lossless.
+const readKept = (item: { sourceData?: GlyphSourceData }) =>
+  asRecord(asRecord(item.sourceData).glyphs).kept as Kept | undefined
+
+// Curves of two kinds in one layer were made into one kind when it was read, so
+// a contour that goes back as it was can have other nodes.
+const nodesAsWritten = (path: PathData, raw: Raw): PathData =>
+  (raw.nodes as unknown[]).length === path.nodes.length
+    ? path
+    : readGlyphsPath(raw, 0)
+
+// Everything that is drawn in a layer. What was not edited is written as it
+// stood in the file.
+const serializeLayerShapes = (
+  layer: GlyphLayerContent,
+  formatVersion: GlyphsFormatVersion,
+  isSameVersion: boolean
+) => {
+  const isG3 = formatVersion >= 3
+  const writePath = (path: PathData) => {
+    const raw = serializePath(path, isG3 ? serializeG3Node : serializeGlyphNode)
+    const kept = isSameVersion && readKept(path)
+    if (kept) restoreKept(raw, kept, listExactOfPath(path, raw))
+    return raw
+  }
+  const writeComponent = (component: GlyphComponentRef) => {
+    const raw = isG3
+      ? serializeComponentG3(component)
+      : serializeComponentG2(component)
+    const whole = readKept(component)?.whole
+    if (!isSameVersion || !whole) return raw
+    const was = whole.was as Raw
+    if (isUnedited(whole, listExactOfComponent(component, raw))) return was
+    // What was only moved or renamed is still turned in the words of the file.
     const matrix = getComponentMatrix(component)
-    const hasShear = matrix.b !== 0 || matrix.c !== 0
-    if (hasShear) {
-      return {
-        ...sourceGlyphsFields(component.sourceData),
-        ref: component.glyphId,
-        ...(component.identifier ? { identifier: component.identifier } : {}),
-        ...(hasRecordEntries(component.customData)
-          ? { userData: component.customData }
-          : {}),
-        ...(component.autoAlign === undefined || component.autoAlign === null
-          ? {}
-          : { automaticAlignment: component.autoAlign ? 1 : 0 }),
-        transform: new RawGlyphsValue(
-          `(${matrix.a},${matrix.b},${matrix.c},${matrix.d},${Math.round(matrix.e)},${Math.round(matrix.f)})`
-        ),
-      }
+    const wasMatrix = readGlyphsComponentMatrix(was)
+    const isInPlace = wasMatrix.e === matrix.e && wasMatrix.f === matrix.f
+    const isTurned = !isSameTurn(wasMatrix, matrix)
+    if (was.transform || !isG3) {
+      return isInPlace && !isTurned && !isG3
+        ? { ...raw, transform: was.transform }
+        : raw
     }
-    const x = Math.round(matrix.e)
-    const y = Math.round(matrix.f)
-    const hasScale = matrix.a !== 1 || matrix.d !== 1
+    const { scale, angle, slant } = was
     return {
-      ...sourceGlyphsFields(component.sourceData),
-      ref: component.glyphId,
-      ...(component.identifier ? { identifier: component.identifier } : {}),
-      ...(hasRecordEntries(component.customData)
-        ? { userData: component.customData }
-        : {}),
-      ...(component.autoAlign === undefined || component.autoAlign === null
-        ? {}
-        : { automaticAlignment: component.autoAlign ? 1 : 0 }),
-      ...(x !== 0 || y !== 0 ? { pos: new RawGlyphsValue(`(${x},${y})`) } : {}),
-      ...(hasScale
-        ? {
-            scale: new RawGlyphsValue(`(${matrix.a},${matrix.d})`),
-          }
-        : {}),
-      ...(component.rotation ? { angle: component.rotation } : {}),
+      ...raw,
+      ...(isInPlace && { pos: was.pos }),
+      ...(!isTurned && { scale, angle, slant }),
     }
-  })
-
-  return [...contours, ...components]
+  }
+  if (!isG3) {
+    const paths = layer.paths.map(writePath)
+    const nodes = layer.paths.map((path, index) =>
+      nodesAsWritten(path, paths[index])
+    )
+    return {
+      paths,
+      components: layer.componentRefs.map(writeComponent),
+      hints: writeHints(layer, new Map(nodes.entries()), 2),
+    }
+  }
+  const shapes = orderShapes(
+    readLayerSource(layer).shapeOrder,
+    layer.paths,
+    layer.componentRefs,
+    writePath,
+    writeComponent
+  )
+  return {
+    shapes: shapes.map(({ raw }) => raw),
+    hints: writeHints(
+      layer,
+      new Map(
+        shapes.flatMap(({ path, raw }, index) =>
+          path ? [[index, nodesAsWritten(path, raw)]] : []
+        )
+      ),
+      3
+    ),
+  }
 }
 
-const serializeLayerAnchorsG3 = (layer: GlyphLayerData) =>
+const serializeLayerAnchorsG3 = (layer: GlyphLayerContent) =>
   layer.anchors.map((anchor) => ({
     ...sourceGlyphsFields(anchor.sourceData),
     name: anchor.name,
@@ -429,15 +374,13 @@ const serializeLayerAnchorsG3 = (layer: GlyphLayerData) =>
     ...(hasRecordEntries(anchor.customData)
       ? { userData: anchor.customData }
       : {}),
-    pos: new RawGlyphsValue(
-      `(${Math.round(anchor.x)},${Math.round(anchor.y)})`
-    ),
+    pos: [Math.round(anchor.x), Math.round(anchor.y)],
   }))
 
 const serializeGuidesG3 = (guidelines: GlyphGuideline[]) =>
   guidelines.map((guide) => ({
     ...sourceGlyphsFields(guide.sourceData),
-    pos: new RawGlyphsValue(`(${roundGuide(guide.x)},${roundGuide(guide.y)})`),
+    pos: [roundGuide(guide.x), roundGuide(guide.y)],
     ...(guide.angle ? { angle: guide.angle } : {}),
     ...(guide.locked ? { locked: 1 } : {}),
     ...(guide.identifier ? { identifier: guide.identifier } : {}),
@@ -453,38 +396,68 @@ const isEmptyLayerContent = (content: GlyphLayerContent) =>
   content.anchors.length === 0 &&
   content.guidelines.length === 0
 
-const layerContentAsGlyphLayer = (
-  content: GlyphLayerContent
-): GlyphLayerData => ({
-  id: 'background',
-  name: 'background',
-  paths: content.paths,
-  componentRefs: content.componentRefs,
-  anchors: content.anchors,
-  guidelines: content.guidelines,
-  metrics: content.metrics,
-})
+// One that did not change is written with the place that it had in the file.
+const restoreAnchors = (
+  target: Raw,
+  { anchors, sourceData }: GlyphLayerContent
+) => {
+  const was = readKept({ sourceData })?.anchors?.was
+  if (!Array.isArray(was) || !Array.isArray(target.anchors)) return
+  target.anchors = target.anchors.map((written: Raw, index) => {
+    const { name, x, y } = anchors[index]
+    const old = was.map(asRecord).find((item) => {
+      const place = parsePoint(item.pos ?? item.position)
+      return item.name === name && place?.x === x && place.y === y
+    })
+    if (!old) return written
+    return 'pos' in written
+      ? { ...written, pos: old.pos }
+      : { ...written, position: old.position }
+  })
+}
+
+const restoreContent = (target: Raw, content: GlyphLayerContent) => {
+  const { kept } = readLayerSource(content)
+  if (!kept) return
+  const exact = listExactOfContent(content, target)
+  restoreAnchors(target, content)
+  restoreKept(target, kept, exact)
+}
 
 const serializeGlyphsBackground = (
   content: GlyphLayerContent,
-  formatVersion: GlyphsFormatVersion
+  formatVersion: GlyphsFormatVersion,
+  isSameVersion: boolean
 ): Record<string, unknown> => {
-  const layer = layerContentAsGlyphLayer(content)
-  if (formatVersion >= 3) {
-    return {
-      width: Math.round(content.metrics.width),
-      shapes: serializeLayerShapesG3(layer),
-      anchors: serializeLayerAnchorsG3(layer),
-      guides: serializeGuidesG3(layer.guidelines),
-    }
-  }
-  return {
+  const { shapes, paths, components, hints }: Raw = serializeLayerShapes(
+    content,
+    formatVersion,
+    isSameVersion
+  )
+  const fields = {
+    ...sourceGlyphsFields(content.sourceData),
     width: Math.round(content.metrics.width),
-    paths: serializeLayerPaths(layer),
-    components: serializeLayerComponents(layer),
-    anchors: serializeLayerAnchors(layer),
-    guideLines: serializeGuides(layer.guidelines),
+    shapes,
+    paths,
+    components,
+    hints,
+    ...(formatVersion >= 3
+      ? {
+          anchors: serializeLayerAnchorsG3(content),
+          guides: serializeGuidesG3(content.guidelines),
+        }
+      : {
+          anchors: serializeLayerAnchors(content),
+          guideLines: serializeGuides(content.guidelines),
+        }),
   }
+  const background: Raw = Object.fromEntries(
+    Object.entries(fields).filter(
+      ([, value]) => value && !(Array.isArray(value) && value.length === 0)
+    )
+  )
+  if (isSameVersion) restoreContent(background, content)
+  return background
 }
 
 export const applyLayerEdits = (
@@ -493,10 +466,16 @@ export const applyLayerEdits = (
   formatVersion: GlyphsFormatVersion = 2,
   context?: GlyphsRecordContext
 ) => {
+  const setOrDelete = (key: string, value: unknown) => {
+    const isEmpty = Array.isArray(value) && value.length === 0
+    if (value && !isEmpty) targetLayer[key] = value
+    else delete targetLayer[key]
+  }
   Object.assign(targetLayer, sourceGlyphsFields(layer.sourceData))
   targetLayer.layerId = layer.id
-  targetLayer.associatedMasterId = layer.associatedMasterId ?? layer.id
-  targetLayer.name = layer.name
+  const masterId = layer.associatedMasterId ?? layer.id
+  setOrDelete('associatedMasterId', masterId !== layer.id && masterId)
+  setOrDelete('name', layer.name)
   targetLayer.width = Math.round(layer.metrics.width)
   writeGlyphsVerticalMetrics(
     targetLayer,
@@ -535,15 +514,11 @@ export const applyLayerEdits = (
   if (layer.background && !isEmptyLayerContent(layer.background)) {
     targetLayer.background = serializeGlyphsBackground(
       layer.background,
-      formatVersion
+      formatVersion,
+      context?.isSameVersion ?? false
     )
   } else {
     delete targetLayer.background
-  }
-  if (layer.hints && layer.hints.length > 0) {
-    targetLayer.hints = layer.hints
-  } else {
-    delete targetLayer.hints
   }
   if (context && context.place.axisNames.length > 0) {
     const { braceLocation, bracketAxisRules } = layer
@@ -562,23 +537,24 @@ export const applyLayerEdits = (
         context.defaults,
     })
   }
+  // Without a name of its own a layer is called by its id here.
+  const isSpecial = Boolean(layer.braceLocation || layer.bracketAxisRules)
+  if (targetLayer.name === layer.id && !isSpecial) delete targetLayer.name
 
-  if (formatVersion >= 3) {
-    targetLayer.shapes = serializeLayerShapesG3(layer)
-    targetLayer.anchors = serializeLayerAnchorsG3(layer)
-    targetLayer.guides = serializeGuidesG3(layer.guidelines)
-    // Drop any stale Glyphs 2 keys carried over from the source layer.
-    delete targetLayer.paths
-    delete targetLayer.components
-    delete targetLayer.guideLines
-    return
+  const isSameVersion = context?.isSameVersion ?? false
+  const shapes = serializeLayerShapes(layer, formatVersion, isSameVersion)
+  const isG3 = formatVersion >= 3
+  // Without the keys of the other version, which the source layer may have.
+  for (const key of ['shapes', 'paths', 'components', 'hints'] as const) {
+    setOrDelete(key, (shapes as Raw)[key])
   }
-
-  targetLayer.paths = serializeLayerPaths(layer)
-  targetLayer.components = serializeLayerComponents(layer)
-  targetLayer.anchors = serializeLayerAnchors(layer)
-  targetLayer.guideLines = serializeGuides(layer.guidelines)
-  delete targetLayer.guides
+  setOrDelete(
+    'anchors',
+    isG3 ? serializeLayerAnchorsG3(layer) : serializeLayerAnchors(layer)
+  )
+  setOrDelete('guides', isG3 && serializeGuidesG3(layer.guidelines))
+  setOrDelete('guideLines', !isG3 && serializeGuides(layer.guidelines))
+  if (isSameVersion) restoreContent(targetLayer, layer)
 }
 
 // Keys a raw .glyphs record can be matched by, most-unique first. glyphname is
@@ -684,9 +660,12 @@ export const createBaseGlyphsDocument = (
     formatVersion,
     source,
   })
-  return {
+  const document: GlyphsDocument = {
     ...sameVersionFields,
-    '.formatVersion': formatVersion === 3 ? 3 : undefined,
+    '.formatVersion':
+      formatVersion === 3
+        ? Math.max(3, getGlyphsFileVersion(source?.fields))
+        : undefined,
     familyName:
       fontData.fontInfo?.familyName ??
       (typeof metadata.familyName === 'string'
@@ -726,6 +705,15 @@ export const createBaseGlyphsDocument = (
     }),
     glyphs: [],
   }
+  const marks = source?.formatVersion === formatVersion ? source.marks : null
+  for (const [key, mark] of Object.entries(marks ?? {})) {
+    if (markWritten(document[key]) !== mark) continue
+    document[key] =
+      key === 'fontMaster'
+        ? (metadata.fontMasters as GlyphsDocument['fontMaster'])
+        : (source!.fields[key] as OpenStepValue | undefined)
+  }
+  return document
 }
 
 // What the record of a glyph needs to know about its font.
@@ -739,6 +727,8 @@ export interface GlyphsRecordContext {
   // Of older projects: from the project's names to those of the file.
   renamedAxes: Record<string, string>
   place: Omit<GlyphsPlaceContext, 'masterLocation'>
+  // Written in the version that the project was read from.
+  isSameVersion: boolean
 }
 
 export const makeGlyphsRecordContext = (
@@ -772,6 +762,7 @@ export const makeGlyphsRecordContext = (
       ])
     ),
     place: { axisNames, formatVersion, isFromG2 },
+    isSameVersion: source?.formatVersion === formatVersion,
   }
 }
 
@@ -817,11 +808,9 @@ const serializeUnicodes = (
   formatVersion: GlyphsFormatVersion
 ) => {
   if (unicodes.length === 0) return null
-  if (formatVersion === 2) return new RawGlyphsValue(`"${unicodes.join(',')}"`)
+  if (formatVersion === 2) return unicodes.join(',')
   const codes = unicodes.map((unicode) => Number.parseInt(unicode, 16))
-  return codes.length === 1
-    ? codes[0]
-    : new RawGlyphsValue(`(${codes.join(',')})`)
+  return codes.length === 1 ? codes[0] : codes
 }
 
 export const createGlyphsRecordFromFontDataGlyph = (
@@ -838,7 +827,7 @@ export const createGlyphsRecordFromFontDataGlyph = (
     ...source,
     ...context?.groupFields(glyph.id, source),
     glyphname: glyph.id,
-    export: glyph.export === false ? 0 : 1,
+    export: glyph.export === false ? 0 : undefined,
   }
   assignOptional(
     patchedGlyph,
@@ -929,6 +918,7 @@ export const createGlyphsRecordFromFontDataGlyph = (
   }
 
   patchedGlyph.layers = patchedLayers
+  if (context?.isSameVersion) restoreKept(patchedGlyph, readKept(glyph))
   return patchedGlyph
 }
 
@@ -954,16 +944,27 @@ export const createGlyphsDocumentFromFontData = (
   return document
 }
 
+// One text for each glyph: a Blob of millions of pieces takes gigabytes.
+const pushGlyph = (record: Raw, chunks: string[], fileVersion: number) => {
+  chunks.push(serializeOpenStepValue(record, fileVersion), ',\n')
+}
+
+// Glyphs 4 leaves the comma after the last entry.
+const endList = (chunks: string[], fileVersion: number) => {
+  if (fileVersion < 4 && chunks[chunks.length - 1] === ',\n') {
+    chunks[chunks.length - 1] = '\n'
+  }
+  chunks.push(')')
+}
+
 const serializeGlyphsArrayToChunks = (
   rawGlyphs: Array<Record<string, unknown>>,
   fontData: FontData,
   chunks: string[],
-  indentLevel: number,
   formatVersion: GlyphsFormatVersion,
+  fileVersion: number,
   projectMetadata: Record<string, unknown> | null
 ) => {
-  const indent = '  '.repeat(indentLevel)
-  const childIndent = '  '.repeat(indentLevel + 1)
   const glyphValues = Object.values(fontData.glyphs)
   const glyphsById = new Map(glyphValues.map((glyph) => [glyph.id, glyph]))
   // Match keys → unique glyph id. glyph.id is the canonical glyphname; unicode
@@ -988,7 +989,6 @@ const serializeGlyphsArrayToChunks = (
 
   chunks.push('(\n')
 
-  let wroteAny = false
   for (const rawGlyph of rawGlyphs) {
     const matchedId = getRawGlyphMatchKeys(rawGlyph)
       .map((key) => idByMatchKey.get(key))
@@ -1003,10 +1003,7 @@ const serializeGlyphsArrayToChunks = (
         )
       : rawGlyph
 
-    chunks.push(childIndent)
-    serializeOpenStepValueToChunks(valueToWrite, chunks, indentLevel + 1)
-    chunks.push(',\n')
-    wroteAny = true
+    pushGlyph(valueToWrite, chunks, fileVersion)
     if (matchedId) {
       seenGlyphIds.add(matchedId)
     }
@@ -1017,8 +1014,7 @@ const serializeGlyphsArrayToChunks = (
       continue
     }
 
-    chunks.push(childIndent)
-    serializeOpenStepValueToChunks(
+    pushGlyph(
       createGlyphsRecordFromFontDataGlyph(
         undefined,
         glyph,
@@ -1026,20 +1022,11 @@ const serializeGlyphsArrayToChunks = (
         context
       ),
       chunks,
-      indentLevel + 1
+      fileVersion
     )
-    chunks.push(',\n')
-    wroteAny = true
   }
 
-  if (wroteAny) {
-    const lastChunk = chunks[chunks.length - 1]
-    if (lastChunk === ',\n') {
-      chunks[chunks.length - 1] = '\n'
-    }
-  }
-
-  chunks.push(indent, ')')
+  endList(chunks, fileVersion)
 }
 
 export const serializeGlyphsFileToBlob = (
@@ -1063,41 +1050,35 @@ export const serializeGlyphsFileToBlob = (
 
   const formatVersion =
     formatVersionOverride ?? detectGlyphsFormatVersion(baseDocument)
-  const chunks: string[] = []
-
-  const entries = Object.entries(
-    baseDocument as Record<string, unknown>
-  ).filter(([, entryValue]) => entryValue !== undefined)
-
-  chunks.push('{\n')
-  entries.forEach(([key, entryValue], index) => {
-    chunks.push('  ', quoteString(key), ' = ')
+  const fileVersion = getGlyphsFileVersion(baseDocument)
+  const chunks: string[] = ['{\n']
+  for (const key of Object.keys(baseDocument).sort()) {
+    const value = baseDocument[key]
+    if (value === undefined) continue
+    writeOpenStepKey(key, chunks, fileVersion)
     if (key === 'glyphs') {
-      const rawGlyphs = Array.isArray(entryValue)
-        ? (entryValue as Array<Record<string, unknown>>)
-        : []
       serializeGlyphsArrayToChunks(
-        rawGlyphs,
+        Array.isArray(value) ? (value as Array<Record<string, unknown>>) : [],
         fontData,
         chunks,
-        1,
         formatVersion,
+        fileVersion,
         projectMetadata
       )
     } else {
-      serializeOpenStepValueToChunks(entryValue, chunks, 1)
+      writeOpenStepValue(value, chunks, fileVersion)
     }
-    chunks.push(index === entries.length - 1 ? ';\n' : ';\n')
-  })
-  chunks.push('}')
-  chunks.push('\n')
+    chunks.push(';\n')
+  }
+  chunks.push('}\n')
   return new Blob(chunks, { type: 'text/plain;charset=utf-8' })
 }
 
 export interface GlyphsBatchSerializeResult {
   blob: Blob
+  // 4 for a project from a file of Glyphs 4.
+  fileVersion: number
   totalGlyphs: number
-  warnings: GlyphsExportWarning[]
 }
 
 export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
@@ -1117,22 +1098,18 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
     input.projectMetadata,
     input.options
   )
-  const entries = Object.entries(baseDocument).filter(
-    ([, entryValue]) => entryValue !== undefined
-  )
+  const fileVersion = getGlyphsFileVersion(baseDocument)
   const chunks: string[] = ['{\n']
-  const warnings: GlyphsExportWarning[] = []
   let totalGlyphs = 0
 
-  for (const [key, entryValue] of entries) {
-    chunks.push('  ', quoteString(key), ' = ')
+  for (const key of Object.keys(baseDocument).sort()) {
+    if (baseDocument[key] === undefined) continue
+    writeOpenStepKey(key, chunks, fileVersion)
     if (key === 'glyphs') {
       chunks.push('(\n')
-      let wroteAnyGlyph = false
       for await (const glyphBatch of input.glyphBatches) {
         for (const glyph of glyphBatch) {
-          chunks.push('    ')
-          serializeOpenStepValueToChunks(
+          pushGlyph(
             createGlyphsRecordFromFontDataGlyph(
               undefined,
               glyph,
@@ -1140,20 +1117,14 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
               context
             ),
             chunks,
-            2
+            fileVersion
           )
-          chunks.push(',\n')
-          warnings.push(...getGlyphExportWarnings(glyph, formatVersion))
           totalGlyphs += 1
-          wroteAnyGlyph = true
         }
       }
-      if (wroteAnyGlyph && chunks[chunks.length - 1] === ',\n') {
-        chunks[chunks.length - 1] = '\n'
-      }
-      chunks.push('  )')
+      endList(chunks, fileVersion)
     } else {
-      serializeOpenStepValueToChunks(entryValue, chunks, 1)
+      writeOpenStepValue(baseDocument[key], chunks, fileVersion)
     }
     chunks.push(';\n')
   }
@@ -1161,7 +1132,7 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
   chunks.push('}\n')
   return {
     blob: new Blob(chunks, { type: 'text/plain;charset=utf-8' }),
+    fileVersion,
     totalGlyphs,
-    warnings,
   }
 }

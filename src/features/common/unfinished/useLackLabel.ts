@@ -8,8 +8,15 @@ export const useLackLabel = () => {
   const sources = useStore((state) => state.fontData?.sources)
   return useCallback(
     (lacks: Lack[]) => {
-      const labels = lacks.map(({ masterId, parts }) => {
-        const master = masterId ? (sources?.[masterId]?.name ?? masterId) : ''
+      const labels = lacks.map(({ masterId, parts, copyOf }) => {
+        const nameOf = (id: string) => sources?.[id]?.name ?? id
+        const master = masterId ? nameOf(masterId) : ''
+        if (copyOf) {
+          return t('unfinished.copiedMaster', {
+            master,
+            source: nameOf(copyOf),
+          })
+        }
         const names = parts.map((part) => t('unfinished.part', { part }))
         const list = new Intl.ListFormat(i18n.language, {
           type: 'conjunction',

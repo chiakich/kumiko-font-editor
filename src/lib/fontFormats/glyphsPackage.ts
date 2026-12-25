@@ -1,5 +1,6 @@
 import {
   extractGlyphsMetadata,
+  getGlyphsFileVersion,
   type GlyphsDocument,
 } from '@/lib/fontFormats/glyphsDocument'
 import {
@@ -7,25 +8,32 @@ import {
   createGlyphsDocumentFromFontData,
   createGlyphsRecordFromFontDataGlyph,
   makeGlyphsRecordContext,
-  getGlyphExportWarnings,
-  type GlyphsExportWarning,
-  serializeOpenStepValue,
 } from '@/lib/fontFormats/glyphsExport'
+import {
+  listOwnFileNames,
+  makeGlyphFileNamer,
+  toDiskName,
+} from '@/lib/fontFormats/glyphsFileNames'
+import {
+  readFontFiles,
+  writeFontFiles,
+  writeOrderFile,
+  type GlyphsPackageData,
+} from '@/lib/fontFormats/glyphsPackageFiles'
+import { serializeOpenStepValue } from '@/lib/fontFormats/openstepWriter'
 import type { GlyphsSourceDocument } from '@/lib/fontFormats/glyphsMasters'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import type { FontData, GlyphData } from '@/domain'
 
-export interface GlyphsPackageData {
-  packageName: string
-}
+export type { GlyphsPackageData }
 
-export interface GeneratedGlyphsPackageData extends GlyphsPackageData {
+export interface GeneratedGlyphsPackageData {
+  packageName: string
   files: Record<string, string>
 }
 
 export interface GlyphsPackageBatchResult extends GeneratedGlyphsPackageData {
   totalGlyphs: number
-  warnings: GlyphsExportWarning[]
 }
 
 interface ParsedGlyphFileEntry {
@@ -36,6 +44,7 @@ interface ParsedGlyphFileEntry {
 export interface ParsedGlyphsPackage {
   document: GlyphsDocument
   packageData: GlyphsPackageData
+  order: string[]
   projectMetadata: Record<string, unknown>
 }
 
@@ -62,21 +71,14 @@ const sortGlyphEntries = (
   orderedGlyphNames: string[]
 ) => {
   const orderIndex = new Map(
-    orderedGlyphNames.map((glyphName, index) => [
-      glyphName.toLowerCase(),
-      index,
-    ])
+    orderedGlyphNames.map((glyphName, index) => [glyphName, index])
   )
 
   return [...entries].sort((left, right) => {
     const leftName =
-      typeof left.glyph.glyphname === 'string'
-        ? left.glyph.glyphname.toLowerCase()
-        : ''
+      typeof left.glyph.glyphname === 'string' ? left.glyph.glyphname : ''
     const rightName =
-      typeof right.glyph.glyphname === 'string'
-        ? right.glyph.glyphname.toLowerCase()
-        : ''
+      typeof right.glyph.glyphname === 'string' ? right.glyph.glyphname : ''
     const leftOrder = orderIndex.get(leftName)
     const rightOrder = orderIndex.get(rightName)
 
@@ -135,16 +137,15 @@ export const readGlyphsPackageFromFiles = async (
       )
       .map((entry) => [entry.packageRoot!.innerPath, entry.text] as const)
   )
-  const fontInfoText = fileMap['fontinfo.plist']
-  if (!fontInfoText) {
+  if (!fileMap['fontinfo.plist']) {
     throw new Error('找不到 fontinfo.plist，這不是有效的 .glyphspackage')
   }
 
-  const orderText = fileMap['order.plist']
-  const orderedGlyphNames = orderText
-    ? ((parseOpenStep(orderText) as string[]) ?? [])
-    : []
-  const baseDocument = parseOpenStep(fontInfoText) as GlyphsDocument
+  const {
+    document: baseDocument,
+    order: orderedGlyphNames,
+    packageData,
+  } = readFontFiles(fileMap, packageName)
 
   const glyphEntries = Object.entries(fileMap)
     .filter(
@@ -157,6 +158,14 @@ export const readGlyphsPackageFromFiles = async (
     }))
 
   const sortedGlyphEntries = sortGlyphEntries(glyphEntries, orderedGlyphNames)
+  const glyphFiles = listOwnFileNames(
+    new Map(
+      sortedGlyphEntries.map(({ glyph, relativePath }) => [
+        String(glyph.glyphname),
+        relativePath.slice('glyphs/'.length),
+      ])
+    )
+  )
   const document = {
     ...baseDocument,
     glyphs: sortedGlyphEntries.map((entry) => entry.glyph),
@@ -164,55 +173,17 @@ export const readGlyphsPackageFromFiles = async (
 
   return {
     document,
-    packageData: {
-      packageName,
-    },
+    packageData: { ...packageData, ...(glyphFiles && { glyphFiles }) },
+    order: orderedGlyphNames,
     projectMetadata: extractGlyphsMetadata(document) ?? {},
   }
 }
-
-const sanitizeGlyphFileName = (glyphName: string) =>
-  glyphName.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') ||
-  'untitled'
 
 const ensureGlyphsPackageName = (value: string | null | undefined) => {
   const packageName = value?.trim() || 'Untitled.glyphspackage'
   return packageName.toLowerCase().endsWith('.glyphspackage')
     ? packageName
     : `${packageName}.glyphspackage`
-}
-
-// One glyph file name, unique within the package. Exported so the materializer
-// and the path lister agree on names without duplicating the rule.
-export const sanitizeGlyphsPackageFileName = (
-  glyphName: string,
-  usedNames: Set<string>
-) => {
-  const baseName = sanitizeGlyphFileName(glyphName)
-  let index = 0
-  while (true) {
-    const suffix = index === 0 ? '' : `_${index + 1}`
-    const fileName = `${baseName}${suffix}.glyph`
-    if (!usedNames.has(fileName)) {
-      usedNames.add(fileName)
-      return fileName
-    }
-    index += 1
-  }
-}
-
-const getUniqueGlyphPath = (glyphName: string, usedPaths: Set<string>) => {
-  const baseName = sanitizeGlyphFileName(glyphName)
-  let index = 0
-  while (true) {
-    const suffix = index === 0 ? '' : `_${index + 1}`
-    const relativePath = `glyphs/${baseName}${suffix}.glyph`
-    if (!usedPaths.has(relativePath)) {
-      usedPaths.add(relativePath)
-      return relativePath
-    }
-    index += 1
-  }
 }
 
 export const createGlyphsPackageDataFromFontData = (input: {
@@ -225,13 +196,8 @@ export const createGlyphsPackageDataFromFontData = (input: {
     input.projectMetadata,
     3
   )
-  const fontInfoDocument = { ...document }
-  delete fontInfoDocument.glyphs
-
-  const files: Record<string, string> = {
-    'fontinfo.plist': `${serializeOpenStepValue(fontInfoDocument)}\n`,
-  }
-  const usedPaths = new Set<string>()
+  const files = writeFontFiles(document)
+  const nameFile = makeGlyphFileNamer()
   const orderedGlyphNames: string[] = []
 
   for (const glyph of document.glyphs ?? []) {
@@ -239,12 +205,12 @@ export const createGlyphsPackageDataFromFontData = (input: {
       typeof glyph.glyphname === 'string' && glyph.glyphname.length > 0
         ? glyph.glyphname
         : 'untitled'
-    const relativePath = getUniqueGlyphPath(glyphName, usedPaths)
-    files[relativePath] = `${serializeOpenStepValue(glyph)}\n`
+    const fileName = nameFile(glyphName)
+    files[`glyphs/${fileName}`] = `${serializeOpenStepValue(glyph)}\n`
     orderedGlyphNames.push(glyphName)
   }
 
-  files['order.plist'] = `${serializeOpenStepValue(orderedGlyphNames)}\n`
+  Object.assign(files, writeOrderFile(orderedGlyphNames, 3))
 
   return {
     packageName: ensureGlyphsPackageName(input.packageName),
@@ -252,11 +218,22 @@ export const createGlyphsPackageDataFromFontData = (input: {
   }
 }
 
+// Files that Kumiko does not read, unless one of its own takes their place.
+const listLeftovers = (
+  otherFiles: Record<string, string> = {},
+  files: Record<string, string>
+) => {
+  const taken = new Set(Object.keys(files).map(toDiskName))
+  return Object.fromEntries(
+    Object.entries(otherFiles).filter(([path]) => !taken.has(toDiskName(path)))
+  )
+}
+
 export const createGlyphsPackageDataFromGlyphBatches = async (input: {
   baseFontData: FontData
   projectMetadata: Record<string, unknown> | null
   glyphBatches: AsyncIterable<GlyphData[]>
-  packageName?: string | null
+  packageData?: GlyphsPackageData | null
   source?: GlyphsSourceDocument
 }): Promise<GlyphsPackageBatchResult> => {
   const options = { formatVersion: 3, source: input.source } as const
@@ -265,21 +242,16 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
     input.projectMetadata,
     options
   )
+  const version = getGlyphsFileVersion(document)
   const context = makeGlyphsRecordContext(
     input.baseFontData,
     input.projectMetadata,
     options
   )
 
-  const fontInfoDocument = { ...document }
-  delete fontInfoDocument.glyphs
-
-  const files: Record<string, string> = {
-    'fontinfo.plist': `${serializeOpenStepValue(fontInfoDocument)}\n`,
-  }
-  const usedPaths = new Set<string>()
+  const files = writeFontFiles(document)
+  const nameFile = makeGlyphFileNamer(input.packageData?.glyphFiles)
   const orderedGlyphNames: string[] = []
-  const warnings: GlyphsExportWarning[] = []
   let totalGlyphs = 0
 
   for await (const glyphBatch of input.glyphBatches) {
@@ -295,21 +267,23 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
         glyphRecord.glyphname.length > 0
           ? glyphRecord.glyphname
           : 'untitled'
-      const relativePath = getUniqueGlyphPath(glyphName, usedPaths)
-      files[relativePath] = `${serializeOpenStepValue(glyphRecord)}\n`
+      const fileName = nameFile(glyphName)
+      files[`glyphs/${fileName}`] =
+        `${serializeOpenStepValue(glyphRecord, version)}\n`
       orderedGlyphNames.push(glyphName)
-      warnings.push(...getGlyphExportWarnings(glyph, 3))
       totalGlyphs += 1
     }
   }
 
-  files['order.plist'] = `${serializeOpenStepValue(orderedGlyphNames)}\n`
+  Object.assign(
+    files,
+    writeOrderFile(orderedGlyphNames, version, input.packageData?.order)
+  )
 
   return {
-    packageName: ensureGlyphsPackageName(input.packageName),
-    files,
+    packageName: ensureGlyphsPackageName(input.packageData?.packageName),
+    files: { ...listLeftovers(input.packageData?.otherFiles, files), ...files },
     totalGlyphs,
-    warnings,
   }
 }
 

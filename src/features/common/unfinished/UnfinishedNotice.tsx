@@ -6,15 +6,22 @@ import {
   useUnfinished,
   useUnfinishedStore,
 } from '@/features/common/unfinished/unfinishedStore'
+import {
+  CopyMasterButton,
+  CopyMasterHint,
+} from '@/features/common/unfinished/CopyMasterButton'
 import { useLackLabel } from '@/features/common/unfinished/useLackLabel'
+import { getGlyphMasterLayerForSource } from '@/font/designspaceLocation'
 import { useStore } from '@/store'
 
 function Notice({
   text,
   isMarked = false,
+  hint,
   children,
 }: {
   text: string
+  hint?: ReactNode
   isMarked?: boolean
   children: ReactNode
 }) {
@@ -32,6 +39,7 @@ function Notice({
       <Text fontSize="xs" flex="1 0 auto" maxW="100%">
         {text}
       </Text>
+      {hint}
       <HStack gap={2} ml="auto">
         {children}
       </HStack>
@@ -65,9 +73,9 @@ export function UnfinishedNotice({ glyphIds }: { glyphIds: string[] }) {
   })
   // No master is chosen until someone does, and then the layer tells.
   const activeMasterId = useStore((state) => state.activeMasterId)
-  const activeLayerId = useStore(
-    (state) => state.fontData?.glyphs[onlyId ?? '']?.activeLayerId
-  )
+  const glyph = useStore((state) => state.fontData?.glyphs[onlyId ?? ''])
+  const activeLayerId = glyph?.activeLayerId
+  const isEditor = useStore((state) => state.workspaceView === 'editor')
   const setActiveMasterId = useStore((state) => state.setActiveMasterId)
 
   if (isSettled) {
@@ -92,17 +100,30 @@ export function UnfinishedNotice({ glyphIds }: { glyphIds: string[] }) {
     )
   }
   const lacks = unfinished.get(onlyId!)!
-  const isHere = lacks.some(({ layerId, masterId }) =>
+  const here = lacks.find(({ layerId, masterId }) =>
     activeMasterId ? masterId === activeMasterId : layerId === activeLayerId
   )
-  const elsewhere = isHere ? null : lacks[0]!.masterId
+  const { masterId } = here ?? lacks[0]!
+  // There is nothing to draw in until the character has a layer for it.
+  const isToBeCopied =
+    isEditor &&
+    Boolean(masterId && glyph?.layers) &&
+    !getGlyphMasterLayerForSource(glyph, masterId)
   return (
-    <Notice isMarked text={describe(lacks)}>
-      {elsewhere ? (
+    <Notice
+      isMarked
+      text={describe(lacks)}
+      hint={
+        isToBeCopied && <CopyMasterHint glyph={glyph!} masterId={masterId!} />
+      }
+    >
+      {isToBeCopied ? (
+        <CopyMasterButton glyph={glyph!} masterId={masterId!} />
+      ) : masterId && !here ? (
         <Button
           size="xs"
           variant="outline"
-          onClick={() => setActiveMasterId(elsewhere)}
+          onClick={() => setActiveMasterId(masterId)}
         >
           {t('unfinished.showMaster')}
         </Button>

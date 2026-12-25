@@ -22,6 +22,7 @@ import {
   type PartBatchSource,
 } from '@/features/editor/leftPanel/hooks/usePartForms'
 import type { PartSource } from '@/features/editor/leftPanel/utils/partGlyphs'
+import { ReadOnlyNote } from '@/features/editor/windows/ReadOnlyNote'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
 import type { PartSlot } from '@/lib/components/radicalForms'
 import { buildPathSvg } from '@/lib/glyph/glyphPreviewData'
@@ -103,13 +104,7 @@ export function PartFormSection({
   const glyphMap = useStore((state) => state.fontData?.glyphs)
 
   if (part.slots.length === 0) return null
-  if (!part.isEditable) {
-    return (
-      <Text fontSize="xs" color="mutedForeground">
-        {t('editor.windows.isInterpolated')}
-      </Text>
-    )
-  }
+  if (!part.isEditable) return <ReadOnlyNote glyph={glyph} />
   if (!part.isSeparable) {
     return (
       <Text fontSize="xs" color="mutedForeground">

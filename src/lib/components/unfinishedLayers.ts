@@ -9,6 +9,7 @@ import {
 } from '@/lib/components/missingParts'
 import { createInkTest, type InkHabits } from '@/lib/components/partInk'
 import type { PartFrame } from '@/lib/components/partReplacement'
+import { shapeOf } from '@/lib/glyph/beginningMaster'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { isMasterLayer } from '@/lib/glyph/masterLayers'
 
@@ -18,7 +19,17 @@ export interface Lack {
   masterId: string | null
   // None when nothing at all is drawn in this master.
   parts: string[]
+  // Drawn, but only as a copy of this other master.
+  copyOf?: string
 }
+
+// A layer that was copied from another master, and how it looked for as long as
+// nothing was drawn in it.
+export interface Copy {
+  of: string
+  shapes: string[]
+}
+export type Copies = Record<string, Copy>
 
 // `glyph`: it was empty here, or something was taken out of it.
 // `layer`: only this master was empty, which can be on purpose.
@@ -52,6 +63,7 @@ interface Input {
   // Null while nothing is known about the font.
   habits: FontHabits | null
   begun?: Beginnings
+  copies?: Copies
   placed?: PlacedPaths
 }
 
@@ -161,6 +173,11 @@ const findBeginning = (
     : undefined
 }
 
+// Two masters of a font can be alike on purpose, so only what was copied here
+// is a copy.
+export const isCopy = (layer: GlyphLayerData, copies: Copies | undefined) =>
+  Boolean(copies?.[layer.id]?.shapes.includes(shapeOf(layer)))
+
 export const judgeGlyph = (
   input: Input
 ): {
@@ -181,6 +198,15 @@ export const judgeGlyph = (
   const completeLayerIds: string[] = []
   for (const layer of layers) {
     const isBlank = isBlankLayer(layer)
+    const masterId = masterIdOf(layer)
+    const isUsual = habits?.usualMasters.has(masterId)
+    if (isCopy(layer, input.copies)) {
+      const known = input.begun?.[layer.id]
+      if (known) begun[layer.id] = known
+      const { of: copyOf } = input.copies![layer.id]!
+      lacks.push({ layerId: layer.id, masterId, parts: [], copyOf })
+      continue
+    }
     const missing = isBlank ? null : listMissing(layer, input)
     if (missing?.length === 0) {
       completeLayerIds.push(layer.id)
@@ -191,14 +217,12 @@ export const judgeGlyph = (
     begun[layer.id] = beginning
     // A font can have a master for some of its characters only.
     const isLacking = isBlank
-      ? isDrawn &&
-        beginning === 'glyph' &&
-        habits?.usualMasters.has(masterIdOf(layer))
+      ? isDrawn && beginning === 'glyph' && isUsual
       : missing
     if (isLacking) {
       lacks.push({
         layerId: layer.id,
-        masterId: hasMasters ? masterIdOf(layer) : null,
+        masterId: hasMasters ? masterId : null,
         parts: [...new Set(missing?.map(({ form }) => form))],
       })
     }
