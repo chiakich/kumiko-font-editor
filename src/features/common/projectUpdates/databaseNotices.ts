@@ -1,5 +1,5 @@
 import { toaster } from '@/components/ui/toaster'
-import { hasBlockingDraftChanges } from '@/hooks/useAutoDraftSave'
+import { hasBlockingDraftChanges } from '@/hooks/startAutoDraftSave'
 import { flushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import i18n from '@/i18n'
 import { describeDatabaseError } from '@/lib/project/databaseErrorText'

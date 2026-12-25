@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
 import { retrySave } from '@/features/common/projectUpdates/projectBroadcastUpdates'
+import { hasBlockingDraftChanges } from '@/hooks/startAutoDraftSave'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { useStore } from '@/store'
 
@@ -22,6 +23,10 @@ export function SaveStatus() {
   const { t } = useTranslation()
   const status = useStore((state) => state.persistenceStatus)
   const error = useStore((state) => state.persistenceError)
+  // Which glyph is open is stored too, but nobody waits for that.
+  const hasUnsavedWork = useStore((state) =>
+    hasBlockingDraftChanges(state.persistenceQueue)
+  )
   const saveNow = useFlushCurrentDraft()
   const [isBusy, setIsBusy] = useState(false)
   const message = error ?? t('projectControl.localSaveFailedFallback')
@@ -80,8 +85,8 @@ export function SaveStatus() {
       </Tooltip>
     )
   }
-  if (status === 'queued' && !isBusy) {
-    // Saving by itself waits for a pause, which a long burst of work has not.
+  if (status === 'queued' && hasUnsavedWork && !isBusy) {
+    // Saving by itself takes up to half a minute.
     return (
       <Tooltip content={t('projectControl.localSaveNow')}>
         <Button
@@ -100,7 +105,7 @@ export function SaveStatus() {
       </Tooltip>
     )
   }
-  const isSaving = status === 'saving' || isBusy
+  const isSaving = (status === 'saving' && hasUnsavedWork) || isBusy
   return (
     <Text
       {...STATUS}

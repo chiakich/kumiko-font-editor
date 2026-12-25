@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toaster } from '@/components/ui/toaster'
 import type { GlyphData, GlyphLayerData } from '@/domain'
 import { watchDatabase } from '@/features/common/projectUpdates/databaseNotices'
-import { shouldBlockBeforeUnload } from '@/hooks/useAutoDraftSave'
+import { shouldBlockBeforeUnload } from '@/hooks/startAutoDraftSave'
 import {
   flushCurrentDraft,
   requireSavedDraft,
