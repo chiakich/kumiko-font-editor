@@ -891,7 +891,10 @@
     "exportedFiles_one": "{{count}} file exported.",
     "exportedFiles_other": "{{count}} files exported.",
     "exportedGlyphs_one": "{{count}} glyph exported, files: {{files}}.",
-    "exportedGlyphs_other": "{{count}} glyphs exported, files: {{files}}."
+    "exportedGlyphs_other": "{{count}} glyphs exported, files: {{files}}.",
+    "overlapsKept": "The strokes of {{names}} could not be joined into one outline",
+    "overlapsKeptMany": "The strokes of {{count}} characters could not be joined into one outline: {{names}}…",
+    "overlapsKeptHint": "They look the same. Only an outline effect would show the lines inside."
   },
   "qualityCheck": {
     "title": "Quality check",

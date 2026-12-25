@@ -879,7 +879,10 @@
     "exportedZip": "已匯出 ZIP",
     "exportedFormat": "已匯出 {{format}}",
     "exportedFiles": "已匯出 {{count}} 個檔案。",
-    "exportedGlyphs": "已匯出 {{files}} 個檔案，包含 {{count}} 個字符。"
+    "exportedGlyphs": "已匯出 {{files}} 個檔案，包含 {{count}} 個字符。",
+    "overlapsKept": "「{{names}}」的筆畫沒能合成一個外框",
+    "overlapsKeptMany": "「{{names}}」等 {{count}} 個字的筆畫沒能合成一個外框",
+    "overlapsKeptHint": "字的樣子不變，只有加外框的效果會露出裡面的線。"
   },
   "qualityCheck": {
     "title": "品質檢查",

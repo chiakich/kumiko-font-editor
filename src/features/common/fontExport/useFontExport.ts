@@ -2,6 +2,7 @@ import i18n from '@/i18n'
 import { toaster } from '@/components/ui/toaster'
 import { zipSync } from 'fflate'
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   exportCanonicalProjectAsBinary,
   exportCanonicalProjectInstanceAsBinary,
@@ -109,8 +110,9 @@ interface ExportAsset {
 }
 
 export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
+  const { t } = useTranslation()
   const [isExporting, setIsExporting] = useState(false)
-  const [ufoExportProgress, setUfoExportProgress] = useState<{
+  const [exportProgress, setExportProgress] = useState<{
     completed: number
     total: number
   } | null>(null)
@@ -157,8 +159,8 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       ),
     [fontData]
   )
-  const loadingText = ufoExportProgress
-    ? i18n.t('fontExport.exportingCount', ufoExportProgress)
+  const loadingText = exportProgress
+    ? i18n.t('fontExport.exportingCount', exportProgress)
     : (exportStageLabel ?? i18n.t('fontExport.exporting'))
   const exportFont = async (
     formats: FontExportFormat[],
@@ -224,6 +226,13 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       const includeDefaultBinary = options.includeDefaultBinary !== false
 
       const skippedVariableNames: string[] = []
+      const overlappingNames = new Set<string>()
+      const staticOptions = {
+        withoutFeatures,
+        onProgress: setExportProgress,
+        onOverlapsKept: (names: string[]) =>
+          names.forEach((name) => overlappingNames.add(name)),
+      }
 
       const buildExportAssets = async (
         format: FontExportFormat
@@ -271,7 +280,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
               blob: await exportCanonicalProjectAsBinary({
                 projectId,
                 format,
-                withoutFeatures,
+                ...staticOptions,
               }),
               fileName: `${baseFileName}.${format}`,
               label: format.toUpperCase(),
@@ -289,7 +298,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
                 projectId,
                 format,
                 instanceId,
-                withoutFeatures,
+                ...staticOptions,
               }),
               fileName: getInstanceFileName(baseFileName, instance, format),
               label: `${format.toUpperCase()} ${instance.styleName || instance.name}`,
@@ -321,7 +330,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
           const result = await exportUfoAsZipBlob({
             projectId,
             markClean: usesSourceBackedUfoZipExport,
-            onProgress: setUfoExportProgress,
+            onProgress: setExportProgress,
           })
           return [
             {
@@ -379,6 +388,25 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         })
       }
 
+      if (overlappingNames.size > 0) {
+        const names = [...overlappingNames]
+        toaster.create({
+          title: t(
+            names.length > 3
+              ? 'fontExport.overlapsKeptMany'
+              : 'fontExport.overlapsKept',
+            {
+              count: names.length,
+              names: names.slice(0, 3).join(t('fontExport.nameSeparator')),
+            }
+          ),
+          description: t('fontExport.overlapsKeptHint'),
+          type: 'info',
+          duration: 5200,
+          closable: true,
+        })
+      }
+
       const totalUfoGlyphs = assets.find(
         (asset) => asset.totalGlyphs !== null
       )?.totalGlyphs
@@ -415,7 +443,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       console.warn('Font export failed.', error)
     } finally {
       setIsExporting(false)
-      setUfoExportProgress(null)
+      setExportProgress(null)
       setExportStageLabel(null)
     }
   }
@@ -438,7 +466,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         : undefined,
     isExporting,
     loadingText,
-    ufoExportProgress,
+    exportProgress,
     sourceFormat: getProjectArchiveSourceFormat(),
   }
 }
