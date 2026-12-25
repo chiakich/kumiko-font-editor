@@ -3,9 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   applyRemoteSnapshot,
   buildProjectSyncReport,
+  type SyncConflict,
   type SyncConflictResolution,
 } from '@/lib/github/sync'
 import { replaceOpenProject } from '@/features/common/glyphInspector/utils/reloadProject'
+import {
+  choiceForConflict,
+  withConflictChoice,
+} from '@/features/common/glyphInspector/utils/syncConflicts'
 import { requireSavedDraft } from '@/hooks/useFlushCurrentDraft'
 
 export const githubSyncReportQueryKey = (projectId: string | null) => [
@@ -58,25 +63,29 @@ export const useGitHubSyncStatus = (input: {
     },
   })
 
-  const setResolution = (path: string, resolution: SyncConflictResolution) =>
-    setResolutions((current) => ({ ...current, [path]: resolution }))
+  const report = reportQuery.data ?? null
+  const conflicts = report?.conflictGroups ?? []
 
-  // The conflict list is capped for rendering, so a large set can only be
-  // resolved in bulk.
+  const setResolution = (
+    conflict: SyncConflict,
+    resolution: SyncConflictResolution
+  ) =>
+    setResolutions((current) =>
+      withConflictChoice(current, conflict, resolution)
+    )
+
   const setAllResolutions = (resolution: SyncConflictResolution) =>
     setResolutions(
-      Object.fromEntries(
-        (reportQuery.data?.conflicts ?? []).map((entry) => [
-          entry.path,
-          resolution,
-        ])
+      withConflictChoice(
+        {},
+        { paths: conflicts.flatMap(({ paths }) => paths) },
+        resolution
       )
     )
 
-  const report = reportQuery.data ?? null
-  const unresolvedConflictCount = report
-    ? report.conflicts.filter((entry) => !resolutions[entry.path]).length
-    : 0
+  const unresolvedConflictCount = conflicts.filter(
+    (conflict) => !choiceForConflict(conflict, resolutions)
+  ).length
 
   return {
     report,

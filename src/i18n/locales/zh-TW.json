@@ -1023,15 +1023,41 @@
     "syncUpToDate": "已檢查遠端，目前沒有需要套用的更新。",
     "syncLocalChanges": "你有 {{count}} 項本機修改尚未送出。",
     "syncRemoteChanges": "合併目標有 {{count}} 項更新，建議先套用再送出修改。",
-    "syncConflictsTruncated": "只顯示前 {{shown}} 個，共 {{count}} 個衝突；其餘請用下方的批次處理。",
-    "syncKeepAllLocal": "全部保留本地",
-    "syncTakeAllRemote": "全部採用遠端",
-    "syncConflicts": "{{count}} 個字符在本地與遠端同時被修改：",
-    "syncRemoteDeleted": "遠端已刪除",
-    "syncKeepLocal": "保留本地",
-    "syncTakeRemote": "採用遠端",
+    "syncConflictsTruncated": "目前列出 {{shown}} 個，共 {{count}} 個。",
+    "syncKeepAllLocal": "全部保留我的",
+    "syncTakeAllRemote": "全部採用別人的",
+    "syncConflicts": "有 {{count}} 項你和別人都改過，每一項請選擇要留哪一邊：",
+    "syncKeepLocal": "保留我的",
+    "syncTakeRemote": "採用別人的",
     "syncApplyRemote": "套用遠端更新",
-    "syncResolveFirst": "還有 {{count}} 個衝突尚未選擇處理方式。",
+    "syncResolveFirst": "還有 {{count}} 項沒有選擇。",
+    "syncConflict": {
+      "separator": "、",
+      "keepDeleted": "維持刪除",
+      "deleteToo": "跟著刪除",
+      "showMore": "顯示更多",
+      "partialHint": "只有一邊改過的主板或背景，選哪一邊都會留下",
+      "mayBeCalled": "可能已經改名為「{{name}}」",
+      "breaksInterpolation": {
+        "keepLocal": "保留你的，各主板的輪廓會對不起來，無法內插",
+        "takeRemote": "採用別人的，各主板的輪廓會對不起來，無法內插",
+        "both": "不論選哪一邊，各主板的輪廓都會對不起來，無法內插"
+      },
+      "here": {
+        "changed": "你改了這個字",
+        "changedMasters": "你改了 {{masters}}",
+        "renamed": "你改了名稱，原本叫「{{name}}」",
+        "deleted": "你刪除了這個字",
+        "removedFile": "你這邊已經沒有這個檔案"
+      },
+      "upstream": {
+        "changed": "別人改了這個字",
+        "changedMasters": "別人改了 {{masters}}",
+        "renamed": "別人把名稱改成「{{name}}」",
+        "deleted": "別人刪除了這個字",
+        "removedFile": "別人移除了這個檔案"
+      }
+    },
     "toast": {
       "forkStatusFailedTitle": "讀取 GitHub 狀態失敗",
       "forkStatusFailedDescription": "目前無法讀取 GitHub fork 狀態。",
@@ -1069,6 +1095,8 @@
       "mergeFailedDescription": "目前無法合併上游變更。",
       "applyRemoteSuccessTitle": "已套用遠端更新",
       "applyRemoteSuccessDescription": "更新了 {{count}} 個檔案。",
+      "applyRemotePartialTitle": "還有項目需要選擇",
+      "applyRemotePartialDescription": "你和別人又改到相同的項目，那些項目還沒有套用，請重新選擇。",
       "applyRemoteFailedTitle": "套用遠端更新失敗",
       "applyRemoteFailedDescription": "目前無法套用遠端更新。"
     },

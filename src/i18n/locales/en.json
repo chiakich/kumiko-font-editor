@@ -1029,15 +1029,41 @@
     "syncUpToDate": "Remote checked. There are no updates to apply.",
     "syncLocalChanges": "You have {{count}} local change(s) that have not been sent yet.",
     "syncRemoteChanges": "The merge target has {{count}} update(s). Apply them before sending your changes.",
-    "syncConflictsTruncated": "Showing the first {{shown}} of {{count}} conflicts. Resolve them in bulk below.",
-    "syncKeepAllLocal": "Keep local for all",
-    "syncTakeAllRemote": "Take remote for all",
-    "syncConflicts": "{{count}} glyph(s) modified both locally and on the remote:",
-    "syncRemoteDeleted": "Deleted on remote",
+    "syncConflictsTruncated": "Showing {{shown}} of {{count}}.",
+    "syncKeepAllLocal": "Keep mine for all",
+    "syncTakeAllRemote": "Take theirs for all",
+    "syncConflicts": "You and someone else both changed {{count}} item(s). Choose which version to keep for each:",
     "syncKeepLocal": "Keep mine",
-    "syncTakeRemote": "Take remote",
+    "syncTakeRemote": "Take theirs",
     "syncApplyRemote": "Apply remote updates",
-    "syncResolveFirst": "{{count}} conflict(s) still need a resolution.",
+    "syncResolveFirst": "{{count}} item(s) still need a choice.",
+    "syncConflict": {
+      "separator": ", ",
+      "keepDeleted": "Keep it deleted",
+      "deleteToo": "Delete mine too",
+      "showMore": "Show more",
+      "partialHint": "Masters and backgrounds that only one side changed are kept either way",
+      "mayBeCalled": "It may now be called “{{name}}”",
+      "breaksInterpolation": {
+        "keepLocal": "If you keep yours, the outlines of the masters will not match and cannot interpolate",
+        "takeRemote": "If you take theirs, the outlines of the masters will not match and cannot interpolate",
+        "both": "Whichever you choose, the outlines of the masters will not match and cannot interpolate"
+      },
+      "here": {
+        "changed": "You changed this glyph",
+        "changedMasters": "You changed {{masters}}",
+        "renamed": "You renamed it from “{{name}}”",
+        "deleted": "You deleted this glyph",
+        "removedFile": "You no longer have this file"
+      },
+      "upstream": {
+        "changed": "Someone else changed this glyph",
+        "changedMasters": "Someone else changed {{masters}}",
+        "renamed": "Someone else renamed it to “{{name}}”",
+        "deleted": "Someone else deleted this glyph",
+        "removedFile": "Someone else removed this file"
+      }
+    },
     "toast": {
       "forkStatusFailedTitle": "Couldn't load GitHub status",
       "forkStatusFailedDescription": "GitHub fork status is currently unavailable.",
@@ -1075,6 +1101,8 @@
       "mergeFailedDescription": "Upstream changes could not be merged.",
       "applyRemoteSuccessTitle": "Remote updates applied",
       "applyRemoteSuccessDescription": "Updated {{count}} file(s).",
+      "applyRemotePartialTitle": "Some items still need a choice",
+      "applyRemotePartialDescription": "You and someone else changed the same items again. Those were not applied; choose again.",
       "applyRemoteFailedTitle": "Couldn't apply remote updates",
       "applyRemoteFailedDescription": "Remote updates could not be applied."
     },
