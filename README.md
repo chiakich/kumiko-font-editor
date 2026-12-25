@@ -74,11 +74,11 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 
 ### Files
 
-|                    | Formats                                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Open               | `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, `.ttf`, `.otf`, `.woff`, `.woff2`, or a `.zip` with one project or font |
-| Export for editing | UFO (ZIP), Glyphs 2 and 3. Projects opened from a `.glyphspackage` can also be saved as one                                  |
-| Export fonts       | TTF, OTF, WOFF, WOFF2, variable OTF                                                                                          |
+|                    | Formats                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open               | `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, `.ttf`, `.otf`, `.woff`, `.woff2`, or a `.zip` with one project or font                                                                |
+| Export for editing | UFO (ZIP), Glyphs 2 and 3, and 4 for projects that came from it. Projects opened from a `.glyphspackage` can also be saved as one. What you did not change in a Glyphs file stays as it was |
+| Export fonts       | TTF, OTF, WOFF, WOFF2, variable OTF                                                                                                                                                         |
 
 For `.ufo`, `.glyphspackage` and `.designspace` projects, choose or drop the whole folder.
 

@@ -2,10 +2,16 @@ import {
   createBaseGlyphsDocument,
   createGlyphsRecordFromFontDataGlyph,
   makeGlyphsRecordContext,
-  serializeOpenStepValue,
 } from '@/lib/fontFormats/glyphsExport'
+import { getGlyphsFileVersion } from '@/lib/fontFormats/glyphsDocument'
+import { serializeOpenStepValue } from '@/lib/fontFormats/openstepWriter'
 import { getGlyphsSourceDocument } from '@/lib/fontFormats/canonicalGlyphsExport'
-import { sanitizeGlyphsPackageFileName } from '@/lib/fontFormats/glyphsPackage'
+import { makeGlyphFileNamer } from '@/lib/fontFormats/glyphsFileNames'
+import {
+  writeFontFiles,
+  writeOrderFile,
+  type GlyphsPackageData,
+} from '@/lib/fontFormats/glyphsPackageFiles'
 import {
   listKumikoGlyphMetadataForProject,
   listSyncDirtyKumikoGlyphIds,
@@ -14,7 +20,10 @@ import {
   loadKumikoUiValue,
   makeKumikoGlyphKey,
 } from '@/lib/project/kumikoProjectPersistence'
-import { PROJECT_METADATA_UI_KEY } from '@/lib/project/projectRepository'
+import {
+  GLYPHS_PACKAGE_UI_KEY,
+  PROJECT_METADATA_UI_KEY,
+} from '@/lib/project/projectRepository'
 import {
   kumikoGlyphRecordToGlyphData,
   kumikoRecordsToFontData,
@@ -42,13 +51,12 @@ const packageRootFor = (title: string, projectId: string) => {
 
 // glyphName → file name, decided once so materialize and listPaths agree and a
 // partial rebuild writes the same path a full one would.
-const buildPackageFileNames = (glyphIds: readonly string[]) => {
-  const used = new Set<string>()
-  const byGlyphId = new Map<string, string>()
-  for (const glyphId of glyphIds) {
-    byGlyphId.set(glyphId, sanitizeGlyphsPackageFileName(glyphId, used))
-  }
-  return byGlyphId
+const buildPackageFileNames = (
+  glyphIds: readonly string[],
+  packageData: GlyphsPackageData | null
+) => {
+  const nameFile = makeGlyphFileNamer(packageData?.glyphFiles)
+  return new Map(glyphIds.map((glyphId) => [glyphId, nameFile(glyphId)]))
 }
 
 const loadPackageContext = async (projectId: string) => {
@@ -66,11 +74,37 @@ const loadPackageContext = async (projectId: string) => {
       .map((glyph) => glyph.glyphId)
       .filter((glyphId) => !ordered.has(glyphId)),
   ]
+  const packageData = await loadKumikoUiValue<GlyphsPackageData>(
+    projectId,
+    GLYPHS_PACKAGE_UI_KEY
+  )
   return {
     project,
+    packageData,
     glyphIds,
     root: packageRootFor(project.title, project.projectId),
-    fileNames: buildPackageFileNames(glyphIds),
+    fileNames: buildPackageFileNames(glyphIds, packageData),
+  }
+}
+
+const describeFont = async (
+  project: NonNullable<Awaited<ReturnType<typeof loadKumikoProjectRecord>>>
+) => {
+  // Font-level fields only, the geometry of glyphs is not needed.
+  const fontData = kumikoRecordsToFontData(project, [])
+  const metadata = await loadKumikoUiValue<Record<string, unknown>>(
+    project.projectId,
+    PROJECT_METADATA_UI_KEY
+  )
+  const options = {
+    formatVersion: 3,
+    source: getGlyphsSourceDocument(project),
+  } as const
+  return {
+    context: makeGlyphsRecordContext(fontData, metadata, options),
+    version: Math.max(3, getGlyphsFileVersion(options.source?.fields)),
+    makeFiles: () =>
+      writeFontFiles(createBaseGlyphsDocument(fontData, metadata, options)),
   }
 }
 
@@ -79,9 +113,8 @@ const loadPackageContext = async (projectId: string) => {
 export async function* materializeGlyphsPackage(
   options: MaterializeOptions
 ): AsyncGenerator<MaterializedFile> {
-  const { project, glyphIds, root, fileNames } = await loadPackageContext(
-    options.projectId
-  )
+  const { project, packageData, glyphIds, root, fileNames } =
+    await loadPackageContext(options.projectId)
   const scope = options.scope ?? 'all'
   const dirtyGlyphIds =
     scope === 'dirty'
@@ -93,32 +126,17 @@ export async function* materializeGlyphsPackage(
 
   options.onTotal?.(scopedGlyphIds.length)
 
-  // Font-level fields only; glyph geometry is streamed separately below.
-  const fontData = kumikoRecordsToFontData(project, [])
-  const metadata = await loadKumikoUiValue<Record<string, unknown>>(
-    project.projectId,
-    PROJECT_METADATA_UI_KEY
-  )
-  const documentOptions = {
-    formatVersion: 3,
-    source: getGlyphsSourceDocument(project),
-  } as const
-  const context = makeGlyphsRecordContext(fontData, metadata, documentOptions)
+  const { context, version, makeFiles } = await describeFont(project)
   const includeFontLevel = scope === 'all' || project.syncDirty === 1
 
   if (includeFontLevel) {
-    const document = createBaseGlyphsDocument(
-      fontData,
-      metadata,
-      documentOptions
-    )
-    const fontInfoDocument = { ...document }
-    delete fontInfoDocument.glyphs
-    yield {
-      path: joinPath(root, 'fontinfo.plist'),
-      text: `${serializeOpenStepValue(fontInfoDocument)}\n`,
-      entity: { kind: 'font', part: 'info' },
-      countsTowardTotal: false,
+    for (const [name, text] of Object.entries(makeFiles())) {
+      yield {
+        path: joinPath(root, name),
+        text,
+        entity: { kind: 'font', part: 'info' },
+        countsTowardTotal: false,
+      }
     }
   }
 
@@ -144,7 +162,7 @@ export async function* materializeGlyphsPackage(
       )
       yield {
         path: joinPath(root, 'glyphs', fileName),
-        text: `${serializeOpenStepValue(glyphRecord)}\n`,
+        text: `${serializeOpenStepValue(glyphRecord, version)}\n`,
         entity: { kind: 'glyph', name: record.glyphId },
         countsTowardTotal: true,
       }
@@ -155,16 +173,18 @@ export async function* materializeGlyphsPackage(
   // shrink it to whatever happened to be dirty.
   yield {
     path: joinPath(root, 'order.plist'),
-    text: `${serializeOpenStepValue(glyphIds)}\n`,
+    text: writeOrderFile(glyphIds, version, packageData?.order)['order.plist'],
     entity: { kind: 'font', part: 'order' },
     countsTowardTotal: false,
   }
 }
 
 export const listGlyphsPackagePaths = async (projectId: string) => {
-  const { glyphIds, root, fileNames } = await loadPackageContext(projectId)
+  const { project, glyphIds, root, fileNames } =
+    await loadPackageContext(projectId)
+  const { makeFiles } = await describeFont(project)
   return [
-    joinPath(root, 'fontinfo.plist'),
+    ...Object.keys(makeFiles()).map((name) => joinPath(root, name)),
     joinPath(root, 'order.plist'),
     ...glyphIds
       .map((glyphId) => fileNames.get(glyphId))

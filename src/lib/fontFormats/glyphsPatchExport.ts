@@ -1,9 +1,9 @@
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import {
   applyLayerEdits,
-  serializeOpenStepValue,
   type GlyphsFormatVersion,
 } from '@/lib/fontFormats/glyphsExport'
+import { serializeOpenStepValue } from '@/lib/fontFormats/openstepWriter'
 import type { GlyphsDocument } from '@/lib/fontFormats/glyphsDocument'
 import type { GlyphData } from '@/domain'
 import { activeLayer } from '@/domain/glyphLayer'

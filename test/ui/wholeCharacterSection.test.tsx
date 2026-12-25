@@ -155,6 +155,44 @@ it('shows the whole character on the canvas and puts it into all masters', async
   expect(requestWhole).toHaveBeenCalledTimes(1)
 })
 
+it('takes no part from a character that is not all shown', async () => {
+  requestWhole.mockResolvedValue(null)
+  const corner = { type: 'Corner', name: '_corner.x', origin: [0, 1] }
+  const drawn = [layer('light', [rect('d', 0)]), layer('bold', [rect('d', 0)])]
+  // Only one of its masters has the corner.
+  const cornered = [drawn[0]!, { ...drawn[1]!, hints: [corner] }]
+  const composed = (glyphId: string) =>
+    ['light', 'bold'].map((id) => ({
+      ...layer(id),
+      componentRefs: [
+        { id, glyphId, x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+      ],
+    }))
+  load(glyph('晴'))
+  useStore.setState(({ fontData }) => ({
+    fontData: {
+      ...fontData!,
+      glyphs: {
+        ...fontData!.glyphs,
+        請: glyph('請', cornered),
+        倩: glyph('倩', composed('請')),
+        萌: glyph('萌', composed('明')),
+      },
+    },
+  }))
+  renderWithProviders(section())
+  await waitFor(() => expect(requestWhole).toHaveBeenCalled())
+
+  const { loadCharacters } = requestWhole.mock.calls[0]![0]
+  const loaded: Array<Map<string, unknown>> = await loadCharacters([
+    ...'明請倩萌',
+  ])
+  expect(loaded.map((master) => [...master.keys()])).toEqual([
+    ['明', '萌'],
+    ['明', '萌'],
+  ])
+})
+
 it('goes to the parts and back', async () => {
   const user = userEvent.setup()
   requestWhole.mockResolvedValue(whole('明'))

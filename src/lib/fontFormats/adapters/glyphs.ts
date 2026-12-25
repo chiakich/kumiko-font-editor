@@ -6,10 +6,10 @@ import {
   type GlyphsDocument,
 } from '@/lib/fontFormats/glyphsDocument'
 import { buildFontDataFromGlyphsDocument } from '@/lib/fontFormats/glyphsImport'
-import {
-  readGlyphsPackageFromFiles,
-  type GlyphsPackageData,
-} from '@/lib/fontFormats/glyphsPackage'
+import { keepWordsOfFile } from '@/lib/fontFormats/glyphsKeepWords'
+import { isSameValue, keepValue } from '@/lib/fontFormats/glyphsKept'
+import { readGlyphsPackageFromFiles } from '@/lib/fontFormats/glyphsPackage'
+import type { GlyphsPackageData } from '@/lib/fontFormats/glyphsPackageFiles'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import type { ProjectSourceFormat } from '@/lib/project/projectFormats'
 import type { KumikoProjectSourceData } from '@/lib/project/kumikoProjectTypes'
@@ -48,6 +48,30 @@ const glyphsSourceData = (input: {
   },
 })
 
+const readProject = (
+  document: GlyphsDocument,
+  packageName: string | null = null
+) => {
+  const fontData = buildFontDataFromGlyphsDocument(document)
+  const projectMetadata = extractGlyphsMetadata(document) ?? {}
+  const projectSourceData = glyphsSourceData({
+    document,
+    packageName,
+    repoPath: null,
+  })
+  const glyphs = projectSourceData.glyphs!
+  const formatVersion = getGlyphsFormatVersion(document)
+  glyphs.marks = keepWordsOfFile(fontData, document, projectMetadata, {
+    formatVersion,
+    source: {
+      formatVersion,
+      fields: glyphs.documentFields ?? {},
+      isFullyRead: true,
+    },
+  })
+  return { fontData, projectMetadata, projectSourceData }
+}
+
 // Single-file .glyphs: parse the OpenStep document, then keep only Kumiko's
 // canonical FontData plus compact non-vector metadata.
 export const importGlyphsFile = async (
@@ -62,13 +86,7 @@ export const importGlyphsFile = async (
   return {
     projectId: `glyphs-${Date.now()}`,
     title: familyTitle(document, stripExtension(file.name)),
-    fontData: buildFontDataFromGlyphsDocument(document),
-    projectMetadata: extractGlyphsMetadata(document) ?? {},
-    projectSourceData: glyphsSourceData({
-      document,
-      packageName: null,
-      repoPath: null,
-    }),
+    ...readProject(document),
     projectSourceFormat: 'glyphs',
     projectGlyphsPackage: null,
   }
@@ -80,20 +98,18 @@ export const importGlyphsFile = async (
 export const importGlyphsPackage = async (
   files: FileList | File[]
 ): Promise<ImportedGlyphsProject> => {
-  const { document, packageData, projectMetadata } =
+  const { document, packageData, order } =
     await readGlyphsPackageFromFiles(files)
+  const project = readProject(document, packageData.packageName)
+  const { glyphOrder } = project.fontData
 
   return {
     projectId: `glyphs-${Date.now()}`,
     title: familyTitle(document, stripExtension(packageData.packageName)),
-    fontData: buildFontDataFromGlyphsDocument(document),
-    projectMetadata,
-    projectSourceData: glyphsSourceData({
-      document,
-      packageName: packageData.packageName,
-      repoPath: null,
-    }),
+    ...project,
     projectSourceFormat: 'glyphspackage',
-    projectGlyphsPackage: packageData,
+    projectGlyphsPackage: isSameValue(order, glyphOrder)
+      ? packageData
+      : { ...packageData, order: keepValue(order, glyphOrder) },
   }
 }

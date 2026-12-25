@@ -657,6 +657,22 @@
         "byHand": "Delete one of the copies."
       }
     },
+    "undrawn": {
+      "note": "This glyph uses {{names}} from Glyphs, so it looks different here. Saving it as a Glyphs file keeps them.",
+      "kinds": {
+        "smart": "smart components",
+        "corner": "corner components",
+        "cap": "cap components",
+        "segment": "segment components",
+        "brush": "brushes",
+        "head": "stroke heads",
+        "stroke": "strokes",
+        "mask": "masks",
+        "hidden": "hidden shapes",
+        "picture": "pictures",
+        "curve": "special curves"
+      }
+    },
     "insight": {
       "title": "Checks",
       "faults": "{{count}} to fix",
@@ -852,9 +868,6 @@
       "woff": "Web font.",
       "woff2": "Web font in a smaller file."
     },
-    "transformTitle": "Slanted components",
-    "transformDescription": "Their slant is written as a matrix. Please check them in Glyphs.",
-    "moreComponents": "{{count}} more",
     "staticFonts": "Static fonts",
     "currentFont": "Current font",
     "failed": "Export failed",
@@ -869,8 +882,6 @@
     "exportingVariable": "Building the variable font, which can take a while…",
     "nothingChosen": "Choose at least one font file to export.",
     "cannotExport": "The font cannot be exported right now.",
-    "transformCount_one": "The exported file has {{count}} slanted component. Please check it in Glyphs.",
-    "transformCount_other": "The exported file has {{count}} slanted components. Please check them in Glyphs.",
     "notVariableTitle": "Some styles have no variable font",
     "notVariableDescription": "{{names}} would need two or more masters, one of them at the default of the axis. The other styles were exported.",
     "nameSeparator": ", ",

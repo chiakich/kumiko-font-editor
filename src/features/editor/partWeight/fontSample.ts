@@ -19,6 +19,7 @@ import {
   sampleWeight,
   type WeightSample,
 } from '@/lib/components/partWeight/usualWeight'
+import { listUndrawnShapes } from '@/lib/glyph/undrawnShapes'
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 
@@ -49,7 +50,9 @@ let measured = new Map<string, Measured>()
 
 const measureGlyph = (font: SampledFont, glyph: GlyphData | undefined) => {
   const byMaster: Measured['byMaster'] = {}
-  if (!glyph) return byMaster
+  if (!glyph || listUndrawnShapes(glyph, font.glyphs).length > 0) {
+    return byMaster
+  }
   for (const masterId of [null, ...Object.keys(font.sources ?? {})]) {
     // One that was not drawn in this master yet tells nothing about it.
     if (!getActiveLayer(glyph, masterId)) continue

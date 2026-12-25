@@ -28,6 +28,7 @@ import {
 import { unionBoxes } from '@/lib/glyph/glyphwikiComposition'
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
 import { keyOfBox } from '@/lib/components/missingParts'
+import { mayMissShapes } from '@/lib/glyph/undrawnShapes'
 import { canonicalizeComponent } from '@/lib/glyph/glyphwikiVariants'
 import {
   usePartDatasets,
@@ -94,7 +95,12 @@ const findSources = async (
   const cuts = donors.flatMap((donor, index): PartSource[] => {
     const glyph = glyphs[index]
     const layer = donorLayerOf(glyph, input.layerId, fontData)
-    if (!glyph || !layer || layer.componentRefs.length > 0) {
+    if (
+      !glyph ||
+      !layer ||
+      layer.componentRefs.length > 0 ||
+      mayMissShapes(layer)
+    ) {
       return []
     }
     const frame = frameOf(fontData, layer.metrics.width)
@@ -333,6 +339,10 @@ export function usePartForms(
   }, [datasets, glyphId, projectId, search])
 
   const hasComponentRefs = Boolean(layer?.componentRefs.length)
+  const isAllShown = useMemo(
+    () => Boolean(layer && !mayMissShapes(layer)),
+    [layer]
+  )
   const swapped = useMemo(() => {
     const part =
       slot &&
@@ -436,6 +446,7 @@ export function usePartForms(
     drawnForm &&
     glyphId &&
     layerId &&
+    isAllShown &&
     removed.length > 0 &&
     batchTargets
       ? {

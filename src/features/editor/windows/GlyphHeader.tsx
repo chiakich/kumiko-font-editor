@@ -8,6 +8,7 @@ import { useUnfinished } from '@/features/common/unfinished/unfinishedStore'
 import { ReadOnlyNote } from '@/features/editor/windows/ReadOnlyNote'
 import { useMissingMaster } from '@/features/editor/windows/useMissingMaster'
 import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
+import { UndrawnNote } from '@/features/editor/windows/UndrawnNote'
 import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphOverview'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 import { useStore } from '@/store'
@@ -68,6 +69,7 @@ export function GlyphHeader({
       <ReviewNotice glyphIds={[glyph.id]} />
       <UnfinishedNotice glyphIds={[glyph.id]} />
       {isMissingHere && !isListed ? <ReadOnlyNote glyph={glyph} /> : null}
+      {glyphMap ? <UndrawnNote glyph={glyph} glyphMap={glyphMap} /> : null}
       <GlyphColorLabelPicker value={glyph.color} onChange={onColorChange} />
     </Stack>
   )

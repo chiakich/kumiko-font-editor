@@ -151,6 +151,72 @@ describe('the ink of a real hand', () => {
     expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(0.35)
   })
 
+  // Where it is set down, on the way, and before it is lifted.
+  it.each([0, 0.5, 1])(
+    'shows all of what is pressed at rest, %d of the way',
+    (share) => {
+      const samples: PenSample[] = []
+      const add = (x: number, pressure: number) => {
+        const tremble = Math.sin(samples.length) * 0.8
+        const time = samples.length * 5
+        samples.push({ x: 100 + x, y: 300 + tremble, pressure, time })
+      }
+      const place = share * 500
+      for (let x = 0; x < place; x += 5) add(x, 0.15)
+      for (let step = 0; step < 50; step += 1) {
+        add(place, 0.15 + 0.45 * Math.min(1, step / 30))
+      }
+      for (let x = place + 5; x < 500; x += 5) add(x, 0.15)
+      for (const weight of [60, 100, 200]) {
+        const options = {
+          ...optionsFor(TABLET),
+          weight: { x: weight, y: weight },
+        }
+        for (const { places } of [
+          readHandwriting(samples, options),
+          finishHandwriting(samples, options).ink,
+        ]) {
+          const widthAt = (x: number) =>
+            Math.max(
+              ...places
+                .filter((other) => Math.abs(other.x - 100 - x) < weight / 10)
+                .map(({ radius }) => (radius * 2) / weight)
+            )
+          expect(widthAt(place)).toBeGreaterThan(1.1)
+          expect(widthAt(share === 1 ? 250 : 500)).toBeLessThan(0.8)
+        }
+      }
+    }
+  )
+
+  it('ends a short dot wide when the hand brakes', () => {
+    const samples: PenSample[] = []
+    for (let time = 0; time <= 170; time += 8) {
+      const way = 160 * (1 - (1 - time / 170) ** 1.5)
+      const [x, y] = [Math.round(way * 0.7), Math.round(way * -0.7)]
+      samples.push({ x, y, pressure: 0.5, time })
+    }
+    const { places } = finishHandwriting(samples, {
+      ...optionsFor(mouse(8, 1)),
+      weight: { x: 100, y: 80 },
+    }).ink
+    expect(places.at(-1)!.radius * 2).toBeGreaterThan(38)
+  })
+
+  it('keeps a thin quick stroke calm when reports come late', () => {
+    const device = mouse(8, 1 / 0.45)
+    const roughness = [1, 2, 3, 4, 5, 6].map((seed) => {
+      const samples = drawOnDevice(HANDS['撇']!, device, { speed: 3, seed })
+      const { places } = readHandwriting(samples, {
+        ...optionsFor(device),
+        weight: { x: 40, y: 40 },
+      })
+      const widths = places.map(({ radius }) => radius * 2).slice(20, -40)
+      return sumOf(listChanges(widths))
+    })
+    expect(sumOf(roughness) / roughness.length).toBeLessThan(32)
+  })
+
   it('goes on as before after a rest', () => {
     const device = mouse(8, 2)
     const widths = widthsOf(
