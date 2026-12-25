@@ -27,6 +27,8 @@ import {
   type SemanticPartLayout,
 } from '@/lib/qualityCheck/partSpacingMetrics'
 
+const MAX_COMPONENT_DEPTH = 5
+
 /**
  * 母體統計分析的單一特徵來源：每個字形「攤平一次」即同時得到
  * 邊界筆畫分類與墨水度量，供結構基準與離群偵測共用，
@@ -68,6 +70,19 @@ export const buildGlyphGeometrySample = (
   }
 }
 
+// Also by one of its components.
+const isPartial = (
+  glyph: ResolvedGlyph | undefined,
+  glyphs: Record<string, ResolvedGlyph>,
+  depth = 0
+): boolean =>
+  Boolean(glyph) &&
+  (glyph!.isPartial ||
+    (depth < MAX_COMPONENT_DEPTH &&
+      glyph!.componentRefs.some(({ glyphId }) =>
+        isPartial(glyphs[glyphId], glyphs, depth + 1)
+      )))
+
 export const buildFontGeometrySamples = (
   resolvedFont: ResolvedFont,
   partLayoutsByCharacter?: ReadonlyMap<string, SemanticPartLayout>
@@ -77,6 +92,7 @@ export const buildFontGeometrySamples = (
     if (!isHanGlyph(glyph) || isPartFormCharacter(getGlyphCharacter(glyph))) {
       continue
     }
+    if (isPartial(glyph, resolvedFont.glyphs)) continue
     const sample = buildGlyphGeometrySample(
       glyph,
       resolvedFont.glyphs,

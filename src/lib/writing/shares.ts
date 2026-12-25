@@ -1,4 +1,5 @@
 import { distance } from '@/lib/curves/bezier'
+import type { Rest } from '@/lib/writing/rests'
 import type { PenSample } from '@/lib/writing/samples'
 
 const MOST = 1.15
@@ -19,15 +20,21 @@ const smoothStep = (from: number, to: number, value: number) => {
 
 // In milliseconds.
 const CALM_TIME = 25
-const LIFT_TIME = 60
+const STEADY_TIME = 80
 const RESTING = [45, 75] as const
-// Of the weight.
-const LIFT_WAY = 0.4
+// How the stroke ends is told by its last milliseconds, but no fewer than a slow
+// hand takes for this much of the weight. While drawing, the tip has to stay calm.
+const ENDING = {
+  lifted: { time: 55, way: 0.3 },
+  drawing: { time: 70, way: 0.5 },
+}
 // In weights per millisecond.
 const CREEPING = [0.001, 0.003] as const
 const FASTEST = -0.25
 const SLOWEST = 0.06
 const TIP = 0.06
+// How many places a rest counts for, more than there are around it.
+const REST_MASS = 200
 
 // A straight line through what lies near each place, which counts less the
 // further off it is: its value and slope there. Unlike a mean it keeps the ends
@@ -36,7 +43,9 @@ const fitNearby = (
   places: number[],
   values: number[],
   reachAt: (index: number) => number,
-  ahead: number
+  ahead: number,
+  // How much each place counts.
+  masses: number[]
 ) =>
   places.map((place, index) => {
     const reach = reachAt(index)
@@ -53,7 +62,7 @@ const fitNearby = (
       const x = (places[at]! - place) / reach
       const y = values[at]! - own
       const near = 1 - x * x
-      const factor = near * near
+      const factor = near * near * masses[at]!
       sum += factor
       sumX += factor * x
       sumXX += factor * x * x
@@ -100,7 +109,14 @@ const compareSpeeds = (
   usual: number[],
   weight: number
 ) => {
-  const paces = fitNearby(lengths, times, () => weight * 2.5, weight)
+  const paces = fitNearby(
+    lengths,
+    times,
+    // Late reports of a quick hand need more time to even out.
+    (index) => Math.max(weight * 2.5, usual[index]! * STEADY_TIME),
+    weight,
+    lengths.map(() => 1)
+  )
   let to = 0
   return paces.map(({ slope }, index) => {
     while (
@@ -118,20 +134,16 @@ const measureFlick = (
   points: PenSample[],
   lengths: number[],
   usual: number,
-  weight: number
+  weight: number,
+  isLifted: boolean
 ) => {
   const times = points.map(({ time }) => time)
   const last = lengths.length - 1
   if (usual <= 0) return 0
-  // Over less than this, a slow hand goes only a pixel or two.
-  const way = lengths[last]! - weight * LIFT_WAY
+  const { time, way } = isLifted ? ENDING.lifted : ENDING.drawing
+  const since = times[last]! - Math.max(time, (weight * way) / usual)
   let from = Math.max(0, last - 1)
-  while (
-    from > 0 &&
-    (lengths[from]! > way || times[from]! > times[last]! - LIFT_TIME)
-  ) {
-    from -= 1
-  }
+  while (from > 0 && times[from]! > since) from -= 1
   const speed =
     (lengths[last]! - lengths[from]!) / Math.max(1, times[last]! - times[from]!)
   const rest = times[last]! - times[Math.max(0, last - 1)]!
@@ -149,7 +161,7 @@ const simulate = (points: PenSample[], weight: number, isLifted: boolean) => {
   const times = listMovingTimes(points)
   const usual = listUsualSpeeds(lengths, times)
   const speeds = compareSpeeds(lengths, times, usual, weight)
-  const flick = measureFlick(points, lengths, usual.at(-1)!, weight)
+  const flick = measureFlick(points, lengths, usual.at(-1)!, weight, isLifted)
   const total = lengths.at(-1)!
   // Until the pen is lifted, the point stays short and leaves the rest alone.
   const point = isLifted ? 1 + 1.6 * flick : 1
@@ -174,15 +186,25 @@ const simulate = (points: PenSample[], weight: number, isLifted: boolean) => {
 }
 
 // What a device tells of the pressure trembles even when the hand does not.
-const calmPressures = (points: PenSample[], weight: number) => {
+const calmPressures = (points: PenSample[], weight: number, rests: Rest[]) => {
   const lengths = listLengths(points)
+  const pressures = points.map(({ pressure }) => pressure)
+  const masses = points.map(() => 1)
+  // Where it rests, though, the pen can press as a brush that is set down.
+  for (const { from, to, pressure } of rests) {
+    const middle = (from + to) / 2
+    const at = points.findIndex(({ time }) => time >= middle)
+    pressures[at] = pressure
+    masses[at] = REST_MASS
+  }
   const usual = listUsualSpeeds(lengths, listMovingTimes(points))
   return fitNearby(
     lengths,
-    points.map(({ pressure }) => pressure),
+    pressures,
     // A quick pen tells its pressure at few places.
     (index) => clamp(usual[index]! * CALM_TIME, weight * 0.5, weight),
-    weight
+    weight,
+    masses
   ).map(({ value }) => Math.max(0, value))
 }
 
@@ -191,10 +213,11 @@ export const listShares = (
   points: PenSample[],
   source: 'even' | 'pen' | 'simulated',
   weight: number,
-  isLifted = true
+  isLifted = true,
+  rests: Rest[] = []
 ): number[] => {
   if (source === 'even' || points.length === 0) return points.map(() => 1)
   return source === 'pen'
-    ? calmPressures(points, weight).map(shareOfPressure)
+    ? calmPressures(points, weight, rests).map(shareOfPressure)
     : simulate(points, weight, isLifted)
 }

@@ -28,16 +28,19 @@ import {
 import { unionBoxes } from '@/lib/glyph/glyphwikiComposition'
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
 import { keyOfBox } from '@/lib/components/missingParts'
+import { mayMissShapes } from '@/lib/glyph/undrawnShapes'
 import { canonicalizeComponent } from '@/lib/glyph/glyphwikiVariants'
 import {
   usePartDatasets,
   type PartDatasets,
 } from '@/features/editor/leftPanel/hooks/usePartDatasets'
+import { useFittedPart } from '@/features/editor/leftPanel/hooks/useFittedPart'
 import {
   donorLayerOf,
   frameOf,
   loadGlyphs,
   selectPaths,
+  type PartSource,
 } from '@/features/editor/leftPanel/utils/partGlyphs'
 import {
   getPlacedParts,
@@ -66,14 +69,6 @@ export interface PartBatchSource {
   targets: PartDonor[]
 }
 
-export interface PartSource {
-  glyphId: string
-  paths: PathData[]
-  // As it stands in the character that it comes from.
-  cut: PathData[]
-  whole: PathData[]
-}
-
 interface SourceSearch {
   projectId: string
   fontData: FontData
@@ -98,8 +93,14 @@ const findSources = async (
     ...donors.map((donor) => donor.glyphId),
   ])
   const cuts = donors.flatMap((donor, index): PartSource[] => {
-    const layer = donorLayerOf(glyphs[index], input.layerId, fontData)
-    if (!layer || layer.componentRefs.length > 0) {
+    const glyph = glyphs[index]
+    const layer = donorLayerOf(glyph, input.layerId, fontData)
+    if (
+      !glyph ||
+      !layer ||
+      layer.componentRefs.length > 0 ||
+      mayMissShapes(layer)
+    ) {
       return []
     }
     const frame = frameOf(fontData, layer.metrics.width)
@@ -111,6 +112,9 @@ const findSources = async (
             glyphId: donor.glyphId,
             cut: part,
             whole: layer.paths,
+            slot: donor.slot,
+            advanceWidth: frame.advanceWidth,
+            glyph,
             paths: placePart(
               part,
               { slot: donor.slot, frame },
@@ -123,7 +127,7 @@ const findSources = async (
   return keepConsistentCuts(
     cuts,
     donorLayerOf(standalone, input.layerId, fontData)?.paths.length ?? null
-  ).slice(0, MAX_SOURCES)
+  )
 }
 
 const makeMatcher = (
@@ -246,6 +250,7 @@ export function usePartForms(
     (state) => state.fontData?.lineMetricsHorizontalLayout
   )
   const replacePaths = useStore((state) => state.replacePaths)
+  const putPart = useStore((state) => state.putPart)
   const setPreview = useStore((state) => state.setPartReplacementPreview)
   const [choice, setChoice] = useState<{
     // Null for the first one that is not drawn.
@@ -334,6 +339,10 @@ export function usePartForms(
   }, [datasets, glyphId, projectId, search])
 
   const hasComponentRefs = Boolean(layer?.componentRefs.length)
+  const isAllShown = useMemo(
+    () => Boolean(layer && !mayMissShapes(layer)),
+    [layer]
+  )
   const swapped = useMemo(() => {
     const part =
       slot &&
@@ -394,23 +403,41 @@ export function usePartForms(
   const sources = useMemo(
     () =>
       replaceable && isEditable
-        ? foundSources.filter((source) => canShareLayer(kept, source.paths))
+        ? foundSources
+            .slice(0, MAX_SOURCES)
+            .filter((source) => canShareLayer(kept, source.paths))
         : NO_SOURCES,
     [foundSources, isEditable, kept, replaceable]
   )
+  // What is there keeps the size that it was given.
+  const isPutIn = replaceable?.length === 0
+  const {
+    isOn: isFitting,
+    fitted,
+    fitCurrent,
+  } = useFittedPart({
+    glyph: selectedGlyph,
+    slot,
+    evidence: found?.sources ?? NO_SOURCES,
+    sources: isPutIn ? sources : NO_SOURCES,
+    sourceId: choice.sourceId,
+  })
   const selectedSource =
-    choice.sourceId === null && replaceable?.length === 0
-      ? (sources[0] ?? null)
+    choice.sourceId === null && isPutIn
+      ? (sources.find(({ glyphId }) => glyphId === fitted?.glyphId) ??
+        sources[0] ??
+        null)
       : (sources.find(({ glyphId }) => glyphId === choice.sourceId) ?? null)
+  const added = fitted?.paths ?? selectedSource?.paths
 
   const isSuggested = choice.form === null && choice.sourceId === null
   useEffect(() => {
-    if (!selectedSource) {
+    if (!added) {
       return
     }
-    setPreview({ added: selectedSource.paths, removed, isSuggested })
+    setPreview({ added, removed, isSuggested })
     return () => setPreview(null)
-  }, [isSuggested, removed, selectedSource, setPreview])
+  }, [added, isSuggested, removed, setPreview])
 
   const drawnForm = swapped?.form ?? slot?.form
   const batchTargets = drawnForm ? donorsByForm.get(drawnForm) : undefined
@@ -419,6 +446,7 @@ export function usePartForms(
     drawnForm &&
     glyphId &&
     layerId &&
+    isAllShown &&
     removed.length > 0 &&
     batchTargets
       ? {
@@ -451,6 +479,9 @@ export function usePartForms(
     sources,
     smaller: found && found.search === search ? found.smaller : NONE,
     selectedSource,
+    isPutIn,
+    isFitting,
+    fitted,
     kept,
     removed,
     selectForm: (value: string) =>
@@ -461,16 +492,20 @@ export function usePartForms(
       setChoice({ ...choice, sourceId: sourceId ?? '' }),
     apply: () => {
       if (glyphId && form && slot && selectedSource) {
-        const pathIds = replacePaths(
-          glyphId,
-          removed.map((path) => path.id),
-          selectedSource.paths,
-          (pathIds) =>
-            rememberPlacedPart([projectId, glyphId, layerId], slot.box, {
-              form,
-              pathIds,
-            })
-        )
+        const remember = (pathIds: string[]) =>
+          rememberPlacedPart([projectId, glyphId, layerId], slot.box, {
+            form,
+            pathIds,
+          })
+        const part = fitCurrent()
+        const pathIds = part
+          ? putPart(glyphId, part.paths, part.others, remember)
+          : replacePaths(
+              glyphId,
+              removed.map((path) => path.id),
+              selectedSource.paths,
+              remember
+            )
         selectPaths(glyphId, pathIds)
         // The same part can be missing in a second place.
         const isLast = missing.every(

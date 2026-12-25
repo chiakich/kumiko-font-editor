@@ -652,6 +652,22 @@
         "byHand": "刪除其中一份就好。"
       }
     },
+    "undrawn": {
+      "note": "這個字用了 Glyphs 的{{names}}，這裡的樣子和原字不同。存回 Glyphs 檔時會照樣保留。",
+      "kinds": {
+        "smart": "智慧部件",
+        "corner": "轉角部件",
+        "cap": "筆端部件",
+        "segment": "線段部件",
+        "brush": "筆刷",
+        "head": "筆頭",
+        "stroke": "描邊",
+        "mask": "遮罩",
+        "hidden": "隱藏的輪廓",
+        "picture": "圖片",
+        "curve": "特殊曲線"
+      }
+    },
     "insight": {
       "title": "檢查",
       "faults": "{{count}} 個問題",
@@ -733,6 +749,10 @@
       "isMissing": "還缺",
       "withPart": "含「{{part}}」的字",
       "pickSource": "從哪個字拿「{{part}}」？點一下先在畫布上看。",
+      "fit": "配合這個字的大小和粗細",
+      "fitHint": "關掉後，部件會照原本的大小放進來。",
+      "fitPlain": "這個部件不適合調整，會照原本的大小放進來。",
+      "otherMasters": "{{names}} 也會放進同樣的部件。",
       "pickFarSource": "字體裡的「{{part}}」都和這裡需要的大小不同。放進來後，拖曳外框調整大小。",
       "thenNext": "放好後換「{{part}}」。",
       "thenDone": "放好這個，這一欄會自己收起來。",
@@ -836,9 +856,6 @@
       "woff": "網頁字型。",
       "woff2": "網頁字型，檔案更小。"
     },
-    "transformTitle": "有歪斜的元件",
-    "transformDescription": "歪斜會以矩陣寫進檔案，請在 Glyphs 打開確認。",
-    "moreComponents": "還有 {{count}} 個",
     "staticFonts": "一般字型",
     "currentFont": "目前字型",
     "failed": "匯出失敗",
@@ -853,7 +870,6 @@
     "exportingVariable": "正在建立可變字型，可能需要數十秒...",
     "nothingChosen": "請選擇至少一個要匯出的字型檔案。",
     "cannotExport": "目前無法匯出字型。",
-    "transformCount": "匯出的檔案裡有 {{count}} 個歪斜的元件，請在 Glyphs 打開確認。",
     "notVariableTitle": "有些樣式沒有可變字型",
     "notVariableDescription": "「{{names}}」需要兩個以上的主板，其中一個在軸的預設值。其他樣式已匯出。",
     "nameSeparator": "」、「",

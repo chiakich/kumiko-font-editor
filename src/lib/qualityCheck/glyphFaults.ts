@@ -1,6 +1,7 @@
 import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import { listAlikeMasters } from '@/font/alikeMasters'
+import { isMeantOpen } from '@/lib/glyph/undrawnShapes'
 import type { GlyphDismissals } from '@/lib/qualityCheck/qualityDismissals'
 import { planOutlineFix } from '@/lib/qualityCheck/fixOutline'
 import {
@@ -56,7 +57,14 @@ export const listGlyphFaults = (
     }),
     unitsPerEm
   ).filter(({ id }) => !ownIds.has(id))
-  const faults = elsewhere.length > 0 ? [...own, ...elsewhere] : own
+  const meantOpen = new Set(
+    layer.paths
+      .filter((path) => !path.closed && isMeantOpen(glyph.name, path))
+      .map(({ id }) => id)
+  )
+  const faults = [...own, ...elsewhere].filter(
+    ({ kind, pathId }) => kind !== 'open' || !meantOpen.has(pathId)
+  )
   known.set(glyph, { axes, sources, faults })
   return faults
 }

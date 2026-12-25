@@ -1,8 +1,25 @@
-import { activeLayer, type FontData, type GlyphData } from '@/domain'
+import {
+  activeLayer,
+  type FontData,
+  type GlyphData,
+  type PathData,
+} from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { getFontVerticalBox } from '@/lib/components/componentAssembly'
+import type { PartSlot } from '@/lib/components/radicalForms'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
 import { useStore } from '@/store'
+
+export interface PartSource {
+  glyphId: string
+  paths: PathData[]
+  // As it stands in the character that it comes from.
+  cut: PathData[]
+  whole: PathData[]
+  slot: PartSlot
+  advanceWidth: number
+  glyph: GlyphData
+}
 
 export const frameOf = (
   fontData: Pick<FontData, 'unitsPerEm' | 'lineMetricsHorizontalLayout'>,

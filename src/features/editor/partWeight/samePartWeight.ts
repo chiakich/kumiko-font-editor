@@ -27,6 +27,7 @@ import {
   canonicalizeComponent,
   getGlyphwikiVariantMap,
 } from '@/lib/glyph/glyphwikiVariants'
+import { listUndrawnShapes } from '@/lib/glyph/undrawnShapes'
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 
@@ -106,6 +107,7 @@ const readSameParts = async (
     const other = glyphs[id]
     // One that was not drawn in this master yet tells nothing about it.
     if (!other || !getActiveLayer(other, masterId)) continue
+    if (listUndrawnShapes(other, glyphs).length > 0) continue
     await yieldToPage()
     if (isStale()) return null
     const outline = readComparedOutline({ ...font, glyphs }, other, place)

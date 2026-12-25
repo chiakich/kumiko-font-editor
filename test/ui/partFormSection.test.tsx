@@ -35,6 +35,7 @@ import {
   getPlacedParts,
   rememberPlacedPart,
 } from '@/features/editor/leftPanel/utils/placedParts'
+import { setFitsParts } from '@/lib/preferences/fitPartsPreference'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -109,7 +110,10 @@ beforeEach(() => {
   })
   useStore.temporal.getState().clear()
 })
-afterEach(() => useStore.getState().closeProjectState())
+afterEach(() => {
+  setFitsParts(true)
+  useStore.getState().closeProjectState()
+})
 
 it('suggests the form for the position, previews a swap, then applies it', async () => {
   const user = userEvent.setup()
@@ -380,7 +384,33 @@ it('offers a part beside one that was put in too wide', async () => {
   ).toBeInTheDocument()
 })
 
+const withCorner = (item: GlyphData): GlyphData => ({
+  ...item,
+  layers: {
+    m: {
+      ...item.layers!.m!,
+      hints: [{ type: 'Corner', name: '_corner.x', origin: [0, 1] }],
+    },
+  },
+})
+
+it('takes no part from a character that is not all shown, nor changes it', async () => {
+  const user = userEvent.setup()
+  setGlyphs([
+    withCorner(glyph('仕', [rect('ren2', 65, -50, 340, 805), shi])),
+    glyph('付', [rect('ren5', 65, -50, 340, 805), shi]),
+  ])
+  renderWithProviders(<Section />)
+  expect(await screen.findByRole('button', { name: '付' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: '仕' })).toBeNull()
+
+  act(() => setGlyphs([withCorner(glyph('仕', [shi]))]))
+  await openBatch(user)
+  expect(screen.getByRole('button', { name: '套用到 0 個字' })).toBeDisabled()
+})
+
 it('offers a part of another size when there is no better one', async () => {
+  setFitsParts(false)
   const user = userEvent.setup()
   setGlyphs([
     glyph('銘', [rect('jin', 50, -50, 440, 805)]),

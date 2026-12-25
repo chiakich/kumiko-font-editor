@@ -155,11 +155,11 @@ export function parseOpenStep(input: string): OpenStepValue {
       // '"' or "'"
       return parseString(c)
     } else if (c === 0x3c) {
-      // '<'
-      pos++
-      const end = input.indexOf('>', pos)
+      // '<', data that is only kept to be written back
+      const start = pos + 1
+      const end = input.indexOf('>', start)
       pos = end === -1 ? len : end + 1
-      return null // ignore hex data
+      return { $data: input.substring(start, end === -1 ? len : end) }
     } else {
       // unquoted string
       const start = pos

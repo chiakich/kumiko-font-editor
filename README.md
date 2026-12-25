@@ -27,7 +27,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 - **Coverage lists**: see which characters of a set, such as JF7000, are missing and how many are still empty, and add the missing ones in one step.
 - **Unfinished characters**: empty and half-drawn characters are kept in one list that names the missing parts. The arrows in the editor go through it and come back to the ones you skipped.
 - **Put in the whole character**: open an empty character and Kumiko shows it built from parts of the same font, one click away, in every master. When it is not sure, it leaves you to put in the parts one by one.
-- **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
+- **Find parts to reuse**: search the font for characters that share a part and put it in, fitted to the size and weight of its place. Turn that off to copy it as it was drawn.
 - **Compare with another character**: show one from the same font behind your drawing, aligned as a whole or by the part they share, and step to the next with one key.
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
@@ -75,11 +75,11 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 
 ### Files
 
-|                    | Formats                                                                                                                      |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Open               | `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, `.ttf`, `.otf`, `.woff`, `.woff2`, or a `.zip` with one project or font |
-| Export for editing | UFO (ZIP), Glyphs 2 and 3. Projects opened from a `.glyphspackage` can also be saved as one                                  |
-| Export fonts       | TTF, OTF, WOFF, WOFF2, variable OTF                                                                                          |
+|                    | Formats                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open               | `.ufo`, `.designspace`, `.glyphs`, `.glyphspackage`, `.ttf`, `.otf`, `.woff`, `.woff2`, or a `.zip` with one project or font                                                                |
+| Export for editing | UFO (ZIP), Glyphs 2 and 3, and 4 for projects that came from it. Projects opened from a `.glyphspackage` can also be saved as one. What you did not change in a Glyphs file stays as it was |
+| Export fonts       | TTF, OTF, WOFF, WOFF2, variable OTF                                                                                                                                                         |
 
 For `.ufo`, `.glyphspackage` and `.designspace` projects, choose or drop the whole folder.
 

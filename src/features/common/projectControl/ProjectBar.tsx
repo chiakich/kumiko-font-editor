@@ -325,7 +325,6 @@ export function ProjectBar({
         isExporting={fontExport.isExporting}
         loadingText={fontExport.loadingText}
         openTypeWarnings={fontExport.openTypeExportWarnings}
-        glyphsWarnings={fontExport.glyphsExportWarnings}
         exportInstances={fontExport.exportInstances}
         canExportVariableFont={fontExport.canExportVariableFont}
         sourceFormat={fontExport.sourceFormat}

@@ -1,6 +1,7 @@
 import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
 import { fitWriting } from '@/lib/writing/fitWriting'
 import { inkOfDrawing, inkOfWritten, type Ink } from '@/lib/writing/ink'
+import { findRests } from '@/lib/writing/rests'
 import { hasPressure, type PenSample } from '@/lib/writing/samples'
 import { listShares } from '@/lib/writing/shares'
 import { spreadEvenly } from '@/lib/writing/smooth'
@@ -17,7 +18,7 @@ export interface HandwritingOptions {
 
 const spreadSamples = (
   samples: PenSample[],
-  { weight, isEven }: HandwritingOptions,
+  { weight, shake, isEven }: HandwritingOptions,
   isLifted: boolean
 ) => {
   const isPressed = hasPressure(samples)
@@ -26,7 +27,8 @@ const spreadSamples = (
     spread,
     isEven ? 'even' : isPressed ? 'pen' : 'simulated',
     Math.max(weight.x, weight.y),
-    isLifted
+    isLifted,
+    isPressed ? findRests(samples, shake) : []
   )
   const points = spread.map(({ x, y }, index) => ({
     x,
