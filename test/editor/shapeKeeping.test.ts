@@ -232,6 +232,15 @@ it('goes on taking an end for one after it was moved', async () => {
     await canvas.drag([from, [from[0], from[1] + y]], press)
     expect(canvas.model.selectionTransformBounds).toBeUndefined()
   }
+  select(3, 4)
+  await canvas.send('pointerdown', [360, 500])
+  for (const y of [510, 520, 530, 540, 560]) {
+    await canvas.send('pointermove', [360, y])
+    expect(canvas.model.selectionTransformBounds).toBeUndefined()
+  }
+  await canvas.key('keydown', { key: 'Escape' })
+  await canvas.send('pointerup', [360, 560])
+  expect(steps()).toBe(0)
   await move(40)
   const once = pointsOf(findPath('stroke'))
   await move(30)

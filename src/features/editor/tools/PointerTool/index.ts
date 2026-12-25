@@ -650,7 +650,8 @@ export class PointerTool extends BaseTool {
   }
 
   private showMovedPoints(path: PositionedGlyph['glyph']['path']) {
-    this.updateSelectionTransformBounds()
+    // The end of a stroke has no box, whatever it looks like on the way.
+    if (!this.shapeKeeping?.isOnlyEnds) this.updateSelectionTransformBounds()
     this.updatePreviewGlyphMetrics(path)
     invalidateGlyphPathCache(this.sceneModel.glyph?.glyph)
     this.canvasController.requestUpdate()
