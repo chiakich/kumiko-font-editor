@@ -1780,7 +1780,7 @@
     "featureVariationsReadOnly": "read-only",
     "featureVariationsHint": "Feature changes along an axis of the imported font. Kumiko shows them but cannot edit them, and the exported font does not have them.",
     "featureVariationsAlways": "(unconditional)",
-    "kernMaster": "master: {{master}}",
+    "kernMaster": "Master: {{master}}",
     "kernVerticalChipHint": "This project has vertical kerning. HarfBuzz does not apply vkrn on its own — enable the vkrn feature above to see it.",
     "allFeatures": "All features",
     "tryOut": "Try out",

@@ -1,7 +1,7 @@
 import { setSetInColumns } from '@/lib/preferences/writingDirection'
 import { findVerticalAlternate } from '@/lib/openTypeFeatures/verticalAlternates'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
-import { buildGlyphIdByCharacter } from '@/features/editor/canvas/workspace/layout/textInput'
+import { buildGlyphIdByCharacter } from '@/lib/glyph/glyphIdByCharacter'
 import { useStore } from '@/store'
 
 // Opens the glyph that the column shows, in place of the one that was typed.

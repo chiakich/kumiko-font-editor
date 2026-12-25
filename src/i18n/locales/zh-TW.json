@@ -1766,7 +1766,7 @@
     "featureVariationsReadOnly": "唯讀",
     "featureVariationsHint": "匯入的字型隨軸變化的特性。這裡只能看，不能編輯，也不會收進匯出的字型。",
     "featureVariationsAlways": "(無條件)",
-    "kernMaster": "Master:{{master}}",
+    "kernMaster": "主板：{{master}}",
     "kernVerticalChipHint": "此專案有直排字距。HarfBuzz 不會自動套用 vkrn,請在右上開啟 vkrn 特性才看得到效果。",
     "allFeatures": "全部特性",
     "tryOut": "試打",
