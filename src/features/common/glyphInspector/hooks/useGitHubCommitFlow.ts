@@ -18,6 +18,7 @@ import {
   loadKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import type { FontData } from '@/domain'
+import { countUnsentGlyphs } from '@/features/common/projectControl/sendState'
 import { useStore } from '@/store'
 import {
   buildSuggestedGitHubBranchName,
@@ -36,6 +37,11 @@ import {
   useGitHubSyncStatus,
 } from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
 import { buildGlyphCommitMessage } from '@/lib/github/sync/commitMessage'
+import { useIsOverdue } from '@/features/common/glyphInspector/hooks/useIsOverdue'
+import {
+  isProjectEditedSince,
+  listGlyphsEditedSince,
+} from '@/features/common/glyphInspector/utils/comparedReport'
 import { useGitSyncPrewarm } from '@/features/common/glyphInspector/hooks/useGitSyncPrewarm'
 import { useTranslation } from 'react-i18next'
 import {
@@ -62,6 +68,8 @@ import {
   switchGitBranch,
   type GitHubCommitFlowContext,
 } from '@/features/common/glyphInspector/utils/gitHubCommitFlowActions'
+
+const SLOW_COMPARISON_MS = 5000
 
 interface UseGitHubCommitFlowInput {
   projectId: string | null
@@ -90,6 +98,10 @@ export const useGitHubCommitFlow = ({
 }: UseGitHubCommitFlowInput) => {
   const { t } = useTranslation()
   const persistenceStatus = useStore((state) => state.persistenceStatus)
+  const glyphEditTimes = useStore((state) => state.glyphEditTimes)
+  const projectEditTime = useStore(
+    (state) => state.projectEditTimes[projectId ?? '']
+  )
   const gitHubModal = useDisclosure()
   const [isPreparingGitHubCommit, setIsPreparingGitHubCommit] = useState(false)
   // The git transport does not go through a mutation, so its pending state has
@@ -433,11 +445,32 @@ export const useGitHubCommitFlow = ({
     },
   }
 
+  const changedGlyphIds = [...localDirtyGlyphIds, ...localDeletedGlyphIds]
+  const comparisonStart = syncReport?.start
+  const isComparing =
+    viewerQuery.isLoading || (syncStatus.isLoading && !syncReport)
+
   return {
     openGitHubModal: handleOpenGitHubModal,
     modalProps,
     versionMenuProps,
-    pendingChangeCount: changeReceipt.totalCount,
+    pendingGlyphCount: countUnsentGlyphs(
+      changeReceipt,
+      comparisonStart
+        ? listGlyphsEditedSince(
+            comparisonStart,
+            { glyphEditTimes, localDeletedGlyphIds },
+            changedGlyphIds
+          )
+        : []
+    ),
+    isComparing,
+    isComparingSlowly: useIsOverdue(isComparing, SLOW_COMPARISON_MS),
+    hasFontChanges:
+      changeReceipt.fontLines.length > 0 ||
+      (comparisonStart
+        ? isProjectEditedSince(comparisonStart, projectEditTime)
+        : canCommitToGitHub && changedGlyphIds.length === 0),
     conflictCount: changeReceipt.conflictCount,
     hasSubmitError: Boolean(submitErrorMessage),
     isSubmitting: isCommittingToGitHub,

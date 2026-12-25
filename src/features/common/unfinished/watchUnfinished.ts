@@ -4,7 +4,11 @@ import {
   readPlacedParts,
   writePlacedParts,
 } from '@/features/common/unfinished/placedParts'
-import { measureFontHabits } from '@/features/common/unfinished/fontHabits'
+import {
+  measureFontHabits,
+  readGlyphs,
+  watchFontHabits,
+} from '@/features/common/unfinished/fontHabits'
 import {
   keepBegunGlyphs,
   loadBegunGlyphs,
@@ -21,11 +25,8 @@ import {
 } from '@/lib/glyph/glyphBlankness'
 import { getGlyphCharacter, isCjkCharacter } from '@/lib/glyph/glyphRelations'
 import { getGlyphwikiCompositionMap } from '@/lib/glyph/glyphwikiComposition'
-import { loadProjectGlyphGeometries } from '@/lib/project/projectRepository'
 import { createPacer } from '@/lib/yieldToPage'
 import { useStore, type GlobalState } from '@/store'
-
-const GLYPHS_PER_LOAD = 200
 
 type Seen = Pick<GlobalState, 'fontData' | 'glyphEditTimes'>
 
@@ -203,37 +204,38 @@ const lookAgain = async (
   )
   if (ids.length === 0) return
   const habits = await measureFontHabits()
+  const { fontData } = useStore.getState()
+  if (!projectId || !fontData) return
   const pace = createPacer()
-  for (let start = 0; start < ids.length; start += GLYPHS_PER_LOAD) {
-    const batch = ids.slice(start, start + GLYPHS_PER_LOAD)
-    const stored = await loadProjectGlyphGeometries(projectId!, batch)
-    const changes: BegunGlyphs = {}
-    for (const glyph of stored) {
-      const { fontData } = useStore.getState()
-      const before = known[glyph.id]
-      if (!before || !fontData) continue
-      const { judged } = await judge(
-        { before: undefined, glyph },
-        { font: fontData, habits },
-        projectId!,
-        before
-      )
-      const state = useStore.getState()
-      if (
-        state.projectId !== projectId ||
-        state.projectLoadCount !== projectLoadCount
-      ) {
-        return
-      }
-      // Edited since, which is judged by itself.
-      const { glyphs } = useUnfinishedStore.getState()
-      if (glyphs[glyph.id] !== before) continue
-      changes[glyph.id] = { ...before, lacks: judged.lacks ?? [] }
-      await pace()
-    }
-    // Another version of the project may still lack it, so nothing is saved.
-    showBegunGlyphs(projectId!, changes)
+  const changes: BegunGlyphs = {}
+  for await (const glyph of readGlyphs(projectId, ids, fontData)) {
+    const before = known[glyph.id]
+    if (!before) continue
+    const { judged } = await judge(
+      { before: undefined, glyph },
+      { font: fontData, habits },
+      projectId,
+      before
+    )
+    changes[glyph.id] = { ...before, lacks: judged.lacks ?? [] }
+    await pace()
   }
+  const state = useStore.getState()
+  if (
+    state.projectId !== projectId ||
+    state.projectLoadCount !== projectLoadCount
+  ) {
+    return
+  }
+  // Edited since, which is judged by itself.
+  const { glyphs: shown } = useUnfinishedStore.getState()
+  // Another version of the project may still lack it, so nothing is saved.
+  showBegunGlyphs(
+    projectId,
+    Object.fromEntries(
+      Object.entries(changes).filter(([id]) => shown[id] === known[id])
+    )
+  )
 }
 
 const open = async (state: GlobalState) => {
@@ -272,6 +274,11 @@ export const watchUnfinished = (quietMs = 400) => {
     enqueue(() => judgeEdits(from, now, origins))
   }
   enqueue(() => open(useStore.getState()))
+  const stopHabits = watchFontHabits(() =>
+    enqueue(() =>
+      lookAgain(useUnfinishedStore.getState().glyphs, useStore.getState())
+    )
+  )
   const unsubscribe = useStore.subscribe((state, previous) => {
     if (
       state.projectId !== previous.projectId ||
@@ -299,6 +306,7 @@ export const watchUnfinished = (quietMs = 400) => {
   })
   return () => {
     unsubscribe()
+    stopHabits()
     settle()
   }
 }

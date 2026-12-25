@@ -23,6 +23,7 @@ import {
 import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
 import {
+  isRenamedOnly,
   isSameBackgroundFile,
   isSameGlyphFile,
   mergeGlyphFiles,
@@ -122,7 +123,7 @@ export const mergeLibBlobs = async (
     theirs: string | null | undefined
   },
   resolution: SyncConflictResolution = 'takeRemote',
-  { returned, kept, refused, choices }: SettledNames = NO_SETTLED_NAMES
+  { returned, kept, refused, choices, others }: SettledNames = NO_SETTLED_NAMES
 ) => {
   const [base, ours, theirs] = await Promise.all([
     readPlistDict(worktree, orUndefined(oids.base)),
@@ -138,7 +139,8 @@ export const mergeLibBlobs = async (
     withoutNames(base, new Set([...returned, ...kept, ...refused])),
     ourLib,
     theirLib,
-    choices
+    choices,
+    others
   )
   return resolution === 'keepLocal'
     ? mergeUfoLib(baseLib, theirLib, ourLib)
@@ -310,6 +312,7 @@ export const compareWithRemote = async (input: {
   const blobCache = {}
 
   const entries: EntitySyncEntry[] = []
+  const renamedPaths = new Set<string>()
   for (const path of new Set([
     ...headOids.keys(),
     ...baseOids.keys(),
@@ -413,6 +416,20 @@ export const compareWithRemote = async (input: {
       status = 'conflict'
     }
     const remoteName = remoteTree.nameByPath.get(path)
+    if (
+      status === 'remoteModified' &&
+      entity.kind === 'glyph' &&
+      localOid === baseOid &&
+      remoteName !== undefined &&
+      remoteName !== entity.name &&
+      formerNames.has(remoteName) &&
+      isRenamedOnly(
+        await readText(worktree, baseOid!, blobCache),
+        await readText(worktree, remoteOid!, blobCache)
+      )
+    ) {
+      renamedPaths.add(path)
+    }
     const isRenamedHere =
       entity.kind === 'glyph' &&
       !substitute &&
@@ -438,7 +455,8 @@ export const compareWithRemote = async (input: {
   markContestedGlyphs(
     entries,
     { base: baseTree, head: headTree, remote: remoteTree },
-    local.glyphIdsChangedElsewhere
+    local.glyphIdsChangedElsewhere,
+    renamedPaths
   )
   const settledNames = settleNames(entries, {})
   for (const entry of entries) {
@@ -508,8 +526,9 @@ export const createIncorporatedCommit = async (input: {
   const libPaths = libPathsOf(project)
   const ufoListingPaths = listingPathsOf(project)
   const settledNames = settleNames(comparison.entries, resolutions)
-  const { returned, kept, refused } = settledNames
-  const hasSettledNames = returned.size + kept.size + refused.size > 0
+  const { returned, kept, refused, others } = settledNames
+  const hasSettledNames =
+    returned.size + kept.size + refused.size + others.size > 0
   const blobCache = {}
   const textStyleOf = (path: string) =>
     project

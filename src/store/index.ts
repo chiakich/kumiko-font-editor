@@ -80,6 +80,7 @@ const initialState = {
   localDirtyGlyphIds: [],
   localDeletedGlyphIds: [],
   glyphEditTimes: {},
+  projectEditTimes: {},
   glyphGeometryAccess: {},
   glyphGeometryAccessCounter: 0,
   editorGlyphIds: [],

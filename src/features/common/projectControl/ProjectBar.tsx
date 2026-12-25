@@ -46,8 +46,10 @@ const SEND_COLORS = {
   sending: 'mutedForeground',
   conflicts: 'warningText',
   failed: 'dangerText',
+  comparing: 'mutedForeground',
   signedOut: 'mutedForeground',
   pending: 'foreground',
+  fontChanges: 'foreground',
   clean: 'mutedForeground',
 } as const
 
@@ -166,7 +168,7 @@ export function ProjectBar({
                     color={SEND_COLORS[send.kind]}
                     onClick={openSendModal}
                   >
-                    {send.kind === 'sending' ? (
+                    {send.kind === 'sending' || send.kind === 'comparing' ? (
                       <Spinner size="xs" borderWidth="1.5px" />
                     ) : send.kind === 'conflicts' || send.kind === 'failed' ? (
                       <WarningTriangle

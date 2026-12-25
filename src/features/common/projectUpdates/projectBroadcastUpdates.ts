@@ -66,7 +66,8 @@ const mergeSavedGlyphs = (message: ProjectDraftSavedMessage) =>
     forgetContourLocks(replacedGlyphIds)
     store.hydratePersistedLocalChanges(
       [...new Set([...store.localDirtyGlyphIds, ...unsentGlyphIds])],
-      store.localDeletedGlyphIds
+      store.localDeletedGlyphIds,
+      Object.fromEntries([...savedGlyphIds].map((id) => [id, Date.now()]))
     )
     return true
   })
@@ -81,6 +82,11 @@ export const applyProjectBroadcast = async (
   }
   if (action === 'conflict') {
     reportSaveConflict()
+  }
+  if (message.projectChanged) {
+    useStore.setState((state) => {
+      state.projectEditTimes[message.projectId] = Date.now()
+    })
   }
   // Settling a conflict loads the project again, so settings can wait.
   if (

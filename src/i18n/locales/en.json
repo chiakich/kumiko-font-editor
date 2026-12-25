@@ -1917,6 +1917,8 @@
     "sendConflicts": "{{count}} conflicts",
     "sendFailed": "Not sent",
     "signIn": "Sign in to send",
+    "comparing": "Comparing",
+    "sendFontChanges": "Send changes",
     "nothingToSend": "All sent",
     "export": "Export font…",
     "version": "Version",
