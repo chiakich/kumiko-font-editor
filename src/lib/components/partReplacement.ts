@@ -14,6 +14,7 @@ import {
   unionBoxes,
   type GlyphwikiPartBox,
 } from '@/lib/glyph/glyphwikiComposition'
+import { getStroke } from '@/lib/strokes/stroke'
 
 export interface PartFrame {
   advanceWidth: number
@@ -163,10 +164,44 @@ export const findReplaceablePart = (
   return isMerged ? null : part
 }
 
+const sizeDifferenceOf = (left: Rect, right: Rect) =>
+  Math.max(
+    Math.abs(left.xMax - left.xMin - (right.xMax - right.xMin)),
+    Math.abs(left.yMax - left.yMin - (right.yMax - right.yMin))
+  )
+
 const centerOf = (rect: Rect) => ({
   x: (rect.xMin + rect.xMax) / 2,
   y: (rect.yMin + rect.yMax) / 2,
 })
+
+const sizeOf = ({ xMin, xMax, yMin, yMax }: Rect) => [xMax - xMin, yMax - yMin]
+
+// A thin side may differ a lot, as strokes have other weights.
+const isUnlike = (size: number[], partSize: number[]) =>
+  partSize.some((length, axis) => {
+    const difference = Math.abs(length - size[axis]!)
+    return difference > length * 0.4 && difference > Math.max(...partSize) * 0.1
+  })
+
+// Strokes drawn one by one can lie in the place of a part that is not drawn yet.
+const areStrokesOfAnother = (found: PathData[], part: PathData[]) => {
+  if (found.length === 0 || !found.every((path) => getStroke(path))) {
+    return false
+  }
+  const [bounds, partBounds] = [getPathsBounds(found), getPathsBounds(part)]
+  return (
+    found.length < part.length ||
+    (found.length === 1 &&
+      bounds !== null &&
+      partBounds !== null &&
+      isUnlike(sizeOf(bounds), sizeOf(partBounds)))
+  )
+}
+
+// What goes when another drawing of the part comes in.
+export const listReplacedPaths = (found: PathData[], part: PathData[]) =>
+  areStrokesOfAnother(found, part) ? [] : found
 
 // Translation only, as scaling would change the stroke weight.
 export const placePart = (
@@ -217,12 +252,6 @@ export interface PartCopyPlan {
 const GOOD_FIT_SCORE = 0.2
 const MAX_SIZE_DIFFERENCE = 0.12
 
-const sizeDifferenceOf = (left: Rect, right: Rect) =>
-  Math.max(
-    Math.abs(left.xMax - left.xMin - (right.xMax - right.xMin)),
-    Math.abs(left.yMax - left.yMin - (right.yMax - right.yMin))
-  )
-
 // All that an unfinished glyph holds may be this part, away from its slot.
 const holdsOnlyThePart = (paths: PathData[], part: PathData[], limit: number) =>
   paths.length === part.length &&
@@ -258,10 +287,11 @@ export const planPartCopy = (
   part: { paths: PathData[]; slot: PartSlot; frame: PartFrame },
   target: { paths: PathData[]; slot: PartSlot; frame: PartFrame }
 ): PartCopyPlan | null => {
-  const removed = findReplaceablePart(target.paths, target.slot, target.frame)
-  if (!removed || part.paths.length === 0) {
+  const found = findReplaceablePart(target.paths, target.slot, target.frame)
+  if (!found || part.paths.length === 0) {
     return null
   }
+  const removed = listReplacedPaths(found, part.paths)
   const kept = target.paths.filter((path) => !removed.includes(path))
   const added =
     removed.length > 0

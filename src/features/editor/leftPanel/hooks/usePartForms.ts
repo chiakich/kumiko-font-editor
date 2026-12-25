@@ -12,6 +12,7 @@ import {
   cutPartFromDonor,
   findReplaceablePart,
   keepConsistentCuts,
+  listReplacedPaths,
   placePart,
   rankPartDonors,
   type PartDonor,
@@ -46,6 +47,7 @@ const MAX_TRIED_SOURCES = 24
 
 const EMPTY_PATHS: PathData[] = []
 const NONE: string[] = []
+const NO_SOURCES: PartSource[] = []
 
 interface PartMatcher {
   forms: string[]
@@ -321,22 +323,29 @@ export function usePartForms(
     swapped,
     unitsPerEm,
   ])
-  const removed = replaceable ?? EMPTY_PATHS
+  const isSearching = search !== null && found?.search !== search
+  const foundSources = found && !isSearching ? found.sources : NO_SOURCES
+  const removed = useMemo(() => {
+    const [source] = foundSources
+    if (!replaceable) return EMPTY_PATHS
+    return swapped || !source
+      ? replaceable
+      : listReplacedPaths(replaceable, source.paths)
+  }, [foundSources, replaceable, swapped])
   const kept = useMemo(() => {
     const removedIds = new Set(removed.map((path) => path.id))
     return layerPaths.filter((path) => !removedIds.has(path.id))
   }, [layerPaths, removed])
 
-  const isSearching = search !== null && found?.search !== search
   const sources = useMemo(
     () =>
-      replaceable && isEditable && found && found.search === search
-        ? found.sources.filter((source) => canShareLayer(kept, source.paths))
-        : [],
-    [found, isEditable, kept, replaceable, search]
+      replaceable && isEditable
+        ? foundSources.filter((source) => canShareLayer(kept, source.paths))
+        : NO_SOURCES,
+    [foundSources, isEditable, kept, replaceable]
   )
   const selectedSource =
-    choice.sourceId === null && replaceable?.length === 0
+    choice.sourceId === null && replaceable && removed.length === 0
       ? (sources[0] ?? null)
       : (sources.find(({ glyphId }) => glyphId === choice.sourceId) ?? null)
 
