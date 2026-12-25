@@ -116,8 +116,8 @@ layers = (
 {
 layerId = m1;
 partSelection = {
-Height = 2;
 Width = 2;
+Height = 2;
 };
 shapes = (
 {
@@ -137,8 +137,8 @@ associatedMasterId = m1;
 layerId = "7044D680-E4A7-43C8-BB5B-FCD77C702C9B";
 name = wh;
 partSelection = {
-Height = 1;
 Width = 1;
+Height = 1;
 };
 shapes = (
 {

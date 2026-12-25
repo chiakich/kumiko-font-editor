@@ -91,7 +91,10 @@ export const writeOpenStepValue = (
     }
     const record = value as Record<string, unknown>
     chunks.push('{\n')
-    for (const name of Object.keys(record).sort()) {
+    const names = Object.keys(record)
+    // Only the axes of a smart glyph stay in their own order.
+    if (key !== 'partSelection') names.sort()
+    for (const name of names) {
       if (isLeftOut(record[name])) continue
       writeOpenStepKey(name, chunks, version)
       const child = record[name]
