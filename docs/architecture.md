@@ -56,10 +56,12 @@ key ideas:
   oldest first, and each remembers where it was made (`history.ts`). Undo and
   redo go through `features/common/stepHistory.ts`: a step on another glyph
   first opens that glyph, or is named where there is nothing to open (several
-  glyphs, added or deleted ones, the whole font, and everything in the
-  overview), and only the next press takes it. What was done in the same place
-  is taken at once, naming the glyphs that are not shown. Never call
-  `temporal.undo()` from the UI.
+  glyphs, added or deleted ones, the whole font, and in the overview
+  everything made in the editor). Only a new press after a short pause takes
+  it, never a held key or the next of several quick taps. What was done in the
+  same place is taken at once, naming the glyphs that are not on the canvas.
+  The note keeps the way back to the line and master where undo began. Never
+  call `temporal.undo()` from the UI.
 - **Server state stays out of the store.** GitHub reads go through TanStack
   Query so caching and revalidation aren't reinvented in Zustand.
 - **Feature-local state is preferred when possible.** If a feature only needs to

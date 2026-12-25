@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toaster } from '@/components/ui/toaster'
 import type { FontData } from '@/domain'
 import { useHistoryShortcuts } from '@/features/fontOverview/hooks/useHistoryShortcuts'
@@ -15,20 +15,23 @@ const Overview = () => {
   useHistoryShortcuts()
   return null
 }
-const press = (isRedo = false) =>
-  fireEvent.keyDown(window, { key: 'z', metaKey: true, shiftKey: isRedo })
+const press = (isRedo = false, { repeat = false, after = 1000 } = {}) => {
+  const key = { key: 'z', metaKey: true, shiftKey: isRedo, repeat }
+  vi.advanceTimersByTime(after)
+  fireEvent.keyDown(window, key)
+}
+const hold = () => {
+  press(false, { after: 400 })
+  for (let count = 0; count < 30; count += 1) {
+    press(false, { repeat: true, after: 30 })
+  }
+}
 const firstNode = () =>
   store().fontData!.glyphs.A!.layers!.m!.paths[0]!.nodes[0]!.id
 
-afterEach(() => {
-  cleanup()
-  store().closeProjectState()
-  vi.restoreAllMocks()
-})
-
-it('names a step of the editor before undoing it, and keeps the list right', async () => {
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
   await i18n.changeLanguage('zh-TW')
-  const say = vi.spyOn(toaster, 'create')
   store().loadProjectState('p', 'P', {
     glyphOrder: ['A', 'B'],
     glyphs: Object.fromEntries(
@@ -46,6 +49,17 @@ it('names a step of the editor before undoing it, and keeps the list right', asy
   } as unknown as FontData)
   store().setWorkspaceView('editor')
   store().setEditorTextState('A', ['A'], 1, 0)
+  useStore.temporal.getState().clear()
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  store().closeProjectState()
+  vi.restoreAllMocks()
+})
+
+it('names a step of the editor before undoing it, and keeps the list right', () => {
+  const say = vi.spyOn(toaster, 'create')
   store().reversePaths('A', ['p'])
   store().setWorkspaceView('overview')
   store().setSelectedGlyphId('B')
@@ -67,4 +81,34 @@ it('names a step of the editor before undoing it, and keeps the list right', asy
   // It was just undone here.
   press(true)
   expect(firstNode()).toBe(before)
+})
+
+it('stops at a named step while the key is held', () => {
+  const steps = () => useStore.temporal.getState().pastStates.length
+  const say = vi.spyOn(toaster, 'create')
+  for (let count = 0; count < 3; count += 1) store().reversePaths('A', ['p'])
+  store().setEditorTextState('B', ['B'], 1, 0)
+  render(<Overview />)
+  hold()
+  expect(steps()).toBe(3)
+  expect(store().editorGlyphIds).toEqual(['A'])
+  // Pressed anew it is taken, and held it goes on where one can see it.
+  hold()
+  expect(steps()).toBe(0)
+
+  act(() => store().setWorkspaceView('overview'))
+  store().addGlyphs(
+    ['C', 'D', 'E', 'F'].map((id) => ({ id, name: id, unicode: null }))
+  )
+  store().reversePaths('B', ['p'])
+  say.mockClear()
+  hold()
+  expect(steps()).toBe(1)
+  expect(store().fontData!.glyphs.C).toBeDefined()
+  expect(say.mock.calls.map(([{ title }]) => title)).toEqual([
+    '已復原「B」',
+    '上一步新增了「C」「D」「E」等 4 個字',
+  ])
+  hold()
+  expect(steps()).toBe(0)
 })

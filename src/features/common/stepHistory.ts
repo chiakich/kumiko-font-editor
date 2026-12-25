@@ -1,5 +1,5 @@
 import { toaster as mainToaster } from '@/components/ui/toaster'
-import { activeLayer, type GlyphData } from '@/domain'
+import { activeLayer, type GlyphData, type KerningPair } from '@/domain'
 import i18n from '@/i18n'
 import { keepExisting } from '@/lib/curves/editGlyphCurves'
 import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphOverview'
@@ -13,6 +13,11 @@ import {
 
 type Direction = 'undo' | 'redo'
 
+interface Action {
+  label: string
+  onClick: () => void
+}
+
 interface HistoryView {
   toaster: typeof mainToaster
   onOpenGlyph: (isInLine: boolean) => void
@@ -20,22 +25,66 @@ interface HistoryView {
 
 const NAMED_GLYPHS = 3
 const NOTE_MS = 6000
+const SAME_NOTE_MS = 1000
+// Presses closer together than this were not made after reading a note.
+const READ_MS = 500
 
 const NO_VIEW: HistoryView = { toaster: mainToaster, onOpenGlyph: () => {} }
 let view = NO_VIEW
-let note: { source: HistoryView['toaster']; id: string } | null = null
+let note: {
+  source: HistoryView['toaster']
+  id: string
+  title: string
+  action?: Action
+  saidAt: number
+} | null = null
 // The step that was named, and where it was: there, the next press takes it.
 let announced: { entry: object; place: string } | null = null
+// From where the glyph of a named step was opened.
+let wayBack: { place: string; action: Action } | null = null
+let pressedAt = -Infinity
+let isStepping = false
+
+let isKeyHeld = false
+if (typeof window !== 'undefined') {
+  // Also a held Enter presses a button again and again.
+  window.addEventListener(
+    'keydown',
+    ({ repeat }) => {
+      isKeyHeld = repeat
+    },
+    true
+  )
+  // A Mac sends no keyup for a letter while Command is down.
+  for (const type of ['keyup', 'pointerdown']) {
+    window.addEventListener(type, () => (isKeyHeld = false), true)
+  }
+}
 
 const dropNote = () => {
   if (note) note.source.dismiss(note.id)
   note = null
 }
 
-const say = (toast: Parameters<HistoryView['toaster']['create']>[0]) => {
+const say = (toast: {
+  title: string
+  description?: string
+  action?: Action
+}) => {
+  const { title, action } = toast
+  // It would flicker while a held key goes back through one glyph.
+  if (
+    action &&
+    note?.action === action &&
+    note.title === title &&
+    Date.now() - note.saidAt < SAME_NOTE_MS
+  ) {
+    return
+  }
   dropNote()
   const { toaster: source } = view
-  note = { source, id: source.create({ duration: NOTE_MS, ...toast }) }
+  const id = source.create({ duration: NOTE_MS, type: 'info', ...toast })
+  note = { source, id, title, action, saidAt: Date.now() }
 }
 
 // The editor tells where its notes go and how it brings a glyph into sight.
@@ -48,22 +97,52 @@ export const setHistoryView = (next: HistoryView) => {
 }
 
 useStore.temporal.subscribe(({ pastStates }, previous) => {
+  if (isStepping || pastStates === previous.pastStates) return
+  wayBack = null
   // The named step is not the next one any more.
-  if (announced && pastStates !== previous.pastStates) {
-    announced = null
-    dropNote()
-  }
+  if (announced) dropNote()
+  announced = null
 })
 
 const keyOfPlace = () =>
   Object.values(readHistoryPlace(useStore.getState())).join()
+
+// Somewhere else, or back again on one's own, there is no way back to offer.
+useStore.subscribe(() => {
+  if (wayBack && !isStepping && wayBack.place !== keyOfPlace()) wayBack = null
+})
 
 const nameOf = (glyph: GlyphData) =>
   i18n.t('history.quoted', {
     name: getGlyphDisplayCharacter(glyph) || glyph.name,
   })
 
-const nameStep = ({ glyphs, project }: NextStep) => {
+const nameSelector = (selector: KerningPair['left']) => {
+  const { fontData } = useStore.getState()
+  if (selector.kind === 'glyph') {
+    const glyph = fontData?.glyphs[selector.glyph]
+    return glyph
+      ? getGlyphDisplayCharacter(glyph) || glyph.name
+      : selector.glyph
+  }
+  const { classId } = selector
+  const group = fontData?.kerningGroups?.find(({ id, name }) =>
+    [id, name, `@${name}`].includes(classId)
+  )
+  return `@${(group?.name ?? classId).replace(/^@/, '')}`
+}
+
+const namePairs = (pairs: KerningPair[]) => {
+  const [{ left, right }] = pairs as [KerningPair]
+  return i18n.t(pairs.length > 1 ? 'history.kerningPairs' : 'history.kerning', {
+    left: nameSelector(left),
+    right: nameSelector(right),
+    count: pairs.length,
+  })
+}
+
+const nameStep = ({ glyphs, pairs, project }: NextStep) => {
+  if (project === 'kerning' && pairs.length > 0) return namePairs(pairs)
   if (project) return i18n.t(`history.project.${project}`)
   // Renaming takes one glyph away and adds another.
   const names = [...new Set(glyphs.map(({ glyph }) => nameOf(glyph)))]
@@ -73,24 +152,39 @@ const nameStep = ({ glyphs, project }: NextStep) => {
     : shown
 }
 
-const isInSight = ({ glyphs, place }: NextStep) => {
-  const now = readHistoryPlace(useStore.getState())
+const isOnCanvas = ({ glyphs, kind }: NextStep) => {
+  const { view, glyphId } = readHistoryPlace(useStore.getState())
   return (
-    (glyphs.length === 1 && glyphs[0]!.id === now.glyphId) ||
-    (place?.view === now.view &&
-      (now.view !== 'editor' || place.glyphId === now.glyphId))
+    view === 'editor' &&
+    kind === 'changed' &&
+    glyphs.length > 0 &&
+    glyphs.every(({ id }) => id === glyphId)
+  )
+}
+
+// Whether it can be taken without being named before.
+const isExpected = (next: NextStep) => {
+  if (isOnCanvas(next)) return true
+  const now = readHistoryPlace(useStore.getState())
+  // A held key goes on only through what is seen to change.
+  if (isKeyHeld || next.place?.view !== now.view) return false
+  return (
+    now.view !== 'editor' ||
+    (next.place.glyphId === now.glyphId &&
+      !next.removedIds.includes(now.glyphId ?? ''))
   )
 }
 
 // A glyph that the step adds or takes away cannot be looked at both times.
 const findGlyphToOpen = ({ glyphs, kind, place }: NextStep) => {
-  const { fontData, workspaceView } = useStore.getState()
-  if (workspaceView !== 'editor' || kind !== 'changed') return null
+  const { fontData } = useStore.getState()
+  const now = readHistoryPlace(useStore.getState())
+  if (now.view !== 'editor' || kind !== 'changed') return null
   const { id } =
     glyphs.length === 1
       ? glyphs[0]!
       : (glyphs.find((glyph) => glyph.id === place?.glyphId) ?? {})
-  return fontData?.glyphs[id ?? ''] ?? null
+  return (id !== now.glyphId && fontData?.glyphs[id ?? '']) || null
 }
 
 const openGlyph = (glyph: GlyphData) => {
@@ -109,22 +203,33 @@ const openGlyph = (glyph: GlyphData) => {
   view.onOpenGlyph(index >= 0)
 }
 
-const offerWayBack = () => {
+const offerWayBack = (): Action | undefined => {
   const {
     fontData,
     editorText,
     editorGlyphIds,
     editorTextCursorIndex,
     editorActiveGlyphIndex,
+    activeMasterId,
+    selectedLayerId,
+    editLocation,
   } = useStore.getState()
   const from = fontData?.glyphs[editorGlyphIds[editorActiveGlyphIndex] ?? '']
   if (!from) return undefined
   return {
     label: i18n.t('history.back', { name: nameOf(from) }),
     onClick: () => {
+      wayBack = null
       const state = useStore.getState()
       if (!editorGlyphIds.every((id) => state.fontData?.glyphs[id])) return
       const isInLine = editorGlyphIds.join() === state.editorGlyphIds.join()
+      // Its axes may have other names since.
+      const isMasterKept =
+        state.fontData?.axes === fontData?.axes &&
+        (!activeMasterId || state.fontData?.sources?.[activeMasterId])
+      if (isMasterKept) {
+        useStore.setState({ activeMasterId, selectedLayerId, editLocation })
+      }
       state.setEditorTextState(
         editorText,
         editorGlyphIds,
@@ -136,19 +241,25 @@ const offerWayBack = () => {
   }
 }
 
+const readWayBack = () =>
+  wayBack?.place === keyOfPlace() ? wayBack.action : undefined
+
 const announce = (step: Direction, next: NextStep) => {
   const glyph = findGlyphToOpen(next)
-  const wayBack = glyph ? offerWayBack() : undefined
   if (glyph) {
+    // Through several glyphs it still leads to where the first press was made.
+    const action = readWayBack() ?? offerWayBack()
     openGlyph(glyph)
     useStore.setState((state) => showStepLayer(state, next.entry))
+    wayBack = action ? { place: keyOfPlace(), action } : null
   }
   announced = { entry: next.entry, place: keyOfPlace() }
+  // A held key can come to a step long after it went down.
+  pressedAt = Date.now()
   say({
     title: i18n.t(`history.${step}.${next.kind}`, { what: nameStep(next) }),
     description: i18n.t(`history.${step}.${glyph ? 'opened' : 'again'}`),
-    type: 'info',
-    action: wayBack,
+    action: readWayBack(),
   })
 }
 
@@ -166,26 +277,31 @@ const dropVanishedSelection = () => {
   if (kept.segment !== selectedSegment) state.setSelectedSegment(null)
 }
 
-const takeStep = (step: Direction, next: NextStep | null) => {
-  const wasAnnounced = announced !== null
-  const { workspaceView, fontData } = useStore.getState()
-  const { glyphId } = readHistoryPlace(useStore.getState())
+const takeStep = (step: Direction, next: NextStep, wasAnnounced = false) => {
+  const { workspaceView } = useStore.getState()
+  // Guides made here are seen to change as well.
+  const isSeen =
+    isOnCanvas(next) ||
+    (next.project && workspaceView === 'editor' && !wasAnnounced)
   const glyphIdsOf = () =>
     Object.keys(useStore.getState().fontData?.glyphs ?? {}).join('\0')
   const before = glyphIdsOf()
-  useStore.temporal.getState()[step]()
+  announced = null
+  isStepping = true
+  try {
+    useStore.temporal.getState()[step]()
+  } finally {
+    isStepping = false
+  }
   dropVanishedSelection()
   if (workspaceView === 'overview' || glyphIdsOf() !== before) {
     useStore.getState().refreshFilteredGlyphList()
   }
-  if (!next || !fontData) return
-  const isOutOfSight = next.project
-    ? wasAnnounced || workspaceView === 'overview'
-    : next.glyphs.some(({ id }) => id !== glyphId)
-  if (isOutOfSight) {
+  const action = readWayBack()
+  if (!isSeen || action) {
     say({
       title: i18n.t(`history.${step}.done`, { what: nameStep(next) }),
-      type: 'info',
+      action,
     })
   } else {
     dropNote()
@@ -193,6 +309,8 @@ const takeStep = (step: Direction, next: NextStep | null) => {
 }
 
 export const stepHistory = (step: Direction) => {
+  const sinceLastPress = Date.now() - pressedAt
+  if (!isKeyHeld) pressedAt = Date.now()
   const { outlinePreview, setOutlinePreview } = useStore.getState()
   if (outlinePreview) {
     setOutlinePreview(null)
@@ -200,9 +318,14 @@ export const stepHistory = (step: Direction) => {
     if (step === 'undo') return
   }
   const next = readNextStep(useStore.temporal, step)
+  // The note of the last one can still be read.
+  if (!next) return
   const isAnnounced =
-    announced?.entry === next?.entry && announced?.place === keyOfPlace()
-  if (next && !isAnnounced && !isInSight(next)) {
+    announced?.entry === next.entry && announced.place === keyOfPlace()
+  if (isAnnounced) {
+    if (isKeyHeld || sinceLastPress < READ_MS) return
+    takeStep(step, next, true)
+  } else if (!isExpected(next)) {
     announce(step, next)
   } else {
     takeStep(step, next)

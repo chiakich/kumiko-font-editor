@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { toaster } from '@/components/ui/toaster'
 import type { FontData, GlyphData } from '@/domain'
-import { setHistoryView, stepHistory } from '@/features/common/stepHistory'
+import {
+  setHistoryView,
+  stepHistory as pressAtOnce,
+} from '@/features/common/stepHistory'
 import i18n from '@/i18n'
 import { setKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { useStore } from '@/store'
@@ -43,11 +46,18 @@ const nodesOf = (character: string, layerId = 'light') =>
 const xOf = (character: string, layerId = 'light') =>
   nodesOf(character, layerId)[0]!.x
 
+// Long enough after the last press to have read its note.
+const stepHistory = (step: 'undo' | 'redo') => {
+  vi.advanceTimersByTime(1000)
+  pressAtOnce(step)
+}
+
 let notes: Array<{ title: string; description?: string; action?: Action }>
 type Action = { label: string; onClick: () => void }
 const lastNote = () => notes.at(-1)
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
   await i18n.changeLanguage('zh-TW')
   setKeepsMastersAlike(true)
   notes = []
@@ -84,6 +94,7 @@ beforeEach(async () => {
 afterEach(() => {
   store().closeProjectState()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 it('opens the character of the last step before it undoes that', () => {
@@ -104,7 +115,10 @@ it('opens the character of the last step before it undoes that', () => {
 
   stepHistory('undo')
   expect(xOf('湘')).toBe(0)
-  expect(notes).toHaveLength(1)
+  expect(lastNote()).toMatchObject({
+    title: '已復原「湘」',
+    action: { label: '回到「矛」' },
+  })
 
   open('矛')
   stepHistory('redo')
@@ -205,17 +219,171 @@ it('names a step made in the editor before the overview undoes it', () => {
 })
 
 it('names changes of the whole font that were made elsewhere', () => {
+  edit('湘', 50)
   store().upsertKerningPair(
-    { type: 'glyph', glyph: 'g湘' },
-    { type: 'glyph', glyph: 'g矛' },
+    { kind: 'glyph', glyph: 'g湘' },
+    { kind: 'glyph', glyph: 'g矛' },
     -20
   )
   open('矛')
   stepHistory('undo')
   expect(store().fontData!.kerningPairs).toHaveLength(1)
-  expect(lastNote()!.title).toBe('上一步改的是整套字體的字距')
+  expect(lastNote()!.title).toBe('上一步改的是「湘」和「矛」的字距')
   stepHistory('undo')
   expect(store().fontData!.kerningPairs ?? []).toHaveLength(0)
+  expect(lastNote()!.title).toBe('已復原「湘」和「矛」的字距')
+
+  store().setWorkspaceView('overview')
+  stepHistory('redo')
+  stepHistory('redo')
+  stepHistory('undo')
+  // Another step is named in between.
+  stepHistory('undo')
+  expect(lastNote()!.title).toBe('上一步改的是「湘」')
+  stepHistory('redo')
+  expect(store().fontData!.kerningPairs).toHaveLength(1)
+  expect(lastNote()!.title).toBe('已重做「湘」和「矛」的字距')
+})
+
+it('takes a named step only after a pause, however often undo is pressed', () => {
+  edit('湘', 50)
+  edit('湘', 60)
+  open('矛')
+  stepHistory('undo')
+  for (let count = 0; count < 10; count += 1) {
+    vi.advanceTimersByTime(200)
+    pressAtOnce('undo')
+  }
+  expect(xOf('湘')).toBe(60)
+  expect(notes).toHaveLength(1)
+  stepHistory('undo')
+  expect(xOf('湘')).toBe(50)
+  const { length } = notes
+  // What is on the canvas goes back as fast as it is pressed.
+  pressAtOnce('undo')
+  expect(xOf('湘')).toBe(0)
+  expect(notes).toHaveLength(length)
+})
+
+it('leaves the note when there is nothing more to take', () => {
+  const dismiss = vi.spyOn(toaster, 'dismiss')
+  edit('湘', 50)
+  store().setWorkspaceView('overview')
+  stepHistory('undo')
+  dismiss.mockClear()
+  stepHistory('redo')
+  expect(dismiss).not.toHaveBeenCalled()
+  stepHistory('undo')
+  expect(xOf('湘')).toBe(0)
+})
+
+it('names each step in the overview, also of the character edited last', () => {
+  edit('湘', 50)
+  store().setWorkspaceView('overview')
+  expect(readHistoryPlace(store()).glyphId).toBe('g湘')
+  stepHistory('undo')
+  expect(xOf('湘')).toBe(50)
+  expect(lastNote()!.title).toBe('上一步改的是「湘」')
+  stepHistory('undo')
+  expect(xOf('湘')).toBe(0)
+  expect(lastNote()!.title).toBe('已復原「湘」')
+  // Undone here, so it is named only afterwards.
+  stepHistory('redo')
+  expect(xOf('湘')).toBe(50)
+  expect(lastNote()!.title).toBe('已重做「湘」')
+})
+
+it.each(['overview', 'editor'] as const)(
+  'does not take away the character on the canvas unasked, added in the %s',
+  (view) => {
+    if (view === 'editor') store().setEditorTextState('', [], 0, 0)
+    store().setWorkspaceView(view)
+    store().addGlyphs([{ id: 'g新', name: 'g新', unicode: '65B0' }])
+    store().setWorkspaceView('editor')
+    open('新')
+    stepHistory('undo')
+    expect(store().fontData!.glyphs['g新']).toBeDefined()
+    expect(lastNote()).toMatchObject({
+      title: '上一步新增了「新」',
+      description: '再按一次，才會復原。',
+    })
+    stepHistory('undo')
+    expect(store().fontData!.glyphs['g新']).toBeUndefined()
+    expect(lastNote()!.title).toBe('已復原「新」')
+  }
+)
+
+it('goes back to the line, the master and the layer that were open', () => {
+  edit('湘', 50)
+  store().setActiveMasterId('bold')
+  open('矛', '淋', '銘')
+  store().setEditorActiveGlyphIndex(1)
+  const readView = () => {
+    const { activeMasterId, selectedLayerId, editLocation } = store()
+    const { editorText, editorGlyphIds, selectedGlyphId } = store()
+    return [
+      { activeMasterId, selectedLayerId, editLocation },
+      { editorText, editorGlyphIds, selectedGlyphId },
+      store().fontData!.glyphs['g淋']!.activeLayerId,
+    ]
+  }
+  const before = readView()
+  stepHistory('undo')
+  expect(store().activeMasterId).toBe('light')
+  stepHistory('undo')
+  expect(xOf('湘')).toBe(0)
+  lastNote()!.action!.onClick()
+  expect(readView()).toEqual(before)
+})
+
+it('leads back to where undo began, until something else is done', () => {
+  edit('湘', 50)
+  open('淋')
+  edit('淋', 50)
+  edit('淋', 60)
+  open('矛', '銘')
+  for (let count = 0; count < 5; count += 1) {
+    stepHistory('undo')
+    expect(lastNote()!.action!.label).toBe('回到「矛」')
+  }
+  expect([xOf('湘'), xOf('淋')]).toEqual([0, 0])
+  lastNote()!.action!.onClick()
+  expect(store().editorGlyphIds).toEqual(['g矛', 'g銘'])
+
+  stepHistory('redo')
+  stepHistory('redo')
+  const { length } = notes
+  edit('湘', 70)
+  stepHistory('undo')
+  expect(notes).toHaveLength(length)
+})
+
+it('names how many pairs a step of the kerning changed', () => {
+  useStore.setState((state) => {
+    state.fontData!.kerningGroups = [
+      { id: 'k1', name: 'water', glyphs: ['g湘'] },
+    ] as never
+  })
+  store().upsertKerningPair(
+    { kind: 'class', classId: 'k1' },
+    { kind: 'glyph', glyph: 'g矛' },
+    -20
+  )
+  open('矛')
+  stepHistory('undo')
+  expect(lastNote()!.title).toBe('上一步改的是「@water」和「矛」的字距')
+  useStore.setState((state) => {
+    state.fontData!.kerningPairs!.push(
+      ...['g淋', 'g銘'].map((glyph) => ({
+        left: { kind: 'glyph' as const, glyph },
+        right: { kind: 'glyph' as const, glyph: 'g矛' },
+        value: 5,
+      }))
+    )
+  })
+  open('魅')
+  stepHistory('undo')
+  expect(lastNote()!.title).toBe('上一步改的是「淋」和「矛」等 2 組的字距')
 })
 
 it('keeps a renamed character open when the name is taken back', () => {
@@ -242,8 +410,8 @@ it('brings a deleted character back only after naming it', () => {
 
 it('forgets a named step when something else is done first', () => {
   store().upsertKerningPair(
-    { type: 'glyph', glyph: 'g湘' },
-    { type: 'glyph', glyph: 'g矛' },
+    { kind: 'glyph', glyph: 'g湘' },
+    { kind: 'glyph', glyph: 'g矛' },
     -20
   )
   open('矛')
@@ -321,8 +489,8 @@ it.each([1, 2, 3, 4, 5, 6])(
         ),
       () =>
         store().upsertKerningPair(
-          { type: 'glyph', glyph: 'a' },
-          { type: 'glyph', glyph: 'b' },
+          { kind: 'glyph', glyph: 'a' },
+          { kind: 'glyph', glyph: 'b' },
           Math.round(random() * 100) + 1
         ),
       () =>
@@ -362,7 +530,7 @@ it.each([1, 2, 3, 4, 5, 6])(
       states.push(readFont())
       at += 1
     }
-    const press = (step: 'undo' | 'redo') => {
+    const press = (step: 'undo' | 'redo', isQuick = false) => {
       const before = store()
       const entries = step === 'undo' ? 'pastStates' : 'futureStates'
       const entry = history()[entries].at(-1)
@@ -371,8 +539,10 @@ it.each([1, 2, 3, 4, 5, 6])(
       if (!told?.endsWith(placeBefore)) told = null
       const said = lastNote()
       const saidCount = notes.length
+      const wasNamed = told === step + placeBefore
       store().markDraftSaved()
-      stepHistory(step)
+      if (isQuick) pressAtOnce(step)
+      else stepHistory(step)
       const after = store().fontData!.glyphs
       const changed = [
         ...new Set([...Object.keys(before.fontData!.glyphs), ...ids()]),
@@ -391,16 +561,28 @@ it.each([1, 2, 3, 4, 5, 6])(
         // Only told, which must not go on for ever.
         expect(changed).toEqual([])
         expect(readFont() === states[at]).toBe(true)
+        if (isQuick && wasNamed) {
+          expect(notes.length).toBe(saidCount)
+          return
+        }
         expect(notes.length).toBe(saidCount + 1)
         expect(told).not.toBe(step + placeKey())
         told = step + placeKey()
         return
       }
-      const wasTold = told === step + placeBefore
+      const wasTold = wasNamed
+      expect(isQuick && wasNamed).toBe(false)
       told = null
       at += step === 'undo' ? -1 : 1
       expect(readFont() === states[at]).toBe(true)
-      const unseen = changed.filter((id) => id !== own)
+      const isEditor = before.workspaceView === 'editor'
+      const unseen = changed.filter(
+        (id) => !isEditor || id !== own || !before.fontData!.glyphs[id]
+      )
+      if (isEditor && before.fontData!.glyphs[own] && !after[own]) {
+        // A new name keeps it open.
+        expect(wasTold || shown() !== own).toBe(true)
+      }
       if (unseen.length > 0) {
         const names = wasTold ? [said!, lastNote()!] : [lastNote()!]
         expect(notes.length).toBe(saidCount + 1)
@@ -431,7 +613,7 @@ it.each([1, 2, 3, 4, 5, 6])(
       if (chance < 0.35) act(pick(actions))
       else if (chance < 0.55) {
         pick(visits)()
-      } else press(chance < 0.85 ? 'undo' : 'redo')
+      } else press(chance < 0.85 ? 'undo' : 'redo', random() < 0.3)
       expect(history().pastStates.length).toBeLessThanOrEqual(50)
     }
     const end = history().pastStates.length

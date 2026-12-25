@@ -1,6 +1,6 @@
 import type { StoreApi } from 'zustand'
 import type { TemporalState } from 'zundo'
-import type { FontData, GlyphData } from '@/domain'
+import type { FontData, GlyphData, KerningPair } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import {
   describeAxes,
@@ -370,6 +370,38 @@ const findKind = (changes: Array<Change<unknown>>) => {
   return first.before ? (first.after ? 'changed' : 'deleted') : 'added'
 }
 
+const KERNING_KEYS = ['kerningPairs', 'verticalKerningPairs'] as const
+
+const listChangedPairs = (project: HistoryStep['project']): KerningPair[] => {
+  // A group with a new name is also written into its pairs.
+  if (project.has('kerningGroups')) return []
+  const listsOf = (key: (typeof KERNING_KEYS)[number]) => {
+    const own = project.get(key) as
+      | Change<KerningPair[] | undefined>
+      | undefined
+    const { before, after } = (project.get(`${key}ByMaster`) ?? {}) as Partial<
+      Change<Record<string, KerningPair[]>>
+    >
+    const masterIds = Object.keys({ ...before, ...after })
+    return [
+      { before: own?.before, after: own?.after },
+      ...masterIds.map((id) => ({ before: before?.[id], after: after?.[id] })),
+    ]
+  }
+  const keyOf = ({ left, right }: KerningPair) => JSON.stringify([left, right])
+  const changed = new Map<string, KerningPair>()
+  for (const { before = [], after = [] } of KERNING_KEYS.flatMap(listsOf)) {
+    const [old, next] = [new Set(before), new Set(after)]
+    for (const pair of [
+      ...after.filter((one) => !old.has(one)),
+      ...before.filter((one) => !next.has(one)),
+    ]) {
+      changed.set(keyOf(pair), pair)
+    }
+  }
+  return [...changed.values()]
+}
+
 // What the next undo or redo would change.
 export const readNextStep = (
   history: Pick<HistoryApi, 'getState'>,
@@ -379,8 +411,18 @@ export const readNextStep = (
   const entry = (direction === 'undo' ? pastStates : futureStates).at(-1)
   if (!entry?.step) return null
   const { glyphs, project } = entry.step
+  const [from, to] =
+    direction === 'undo'
+      ? (['after', 'before'] as const)
+      : (['before', 'after'] as const)
+  const removed = [...glyphs].filter(([, change]) => !change[to])
+  const added = [...glyphs].filter(([, change]) => !change[from])
+  // Taking a name back is no removal.
+  const isRename = removed.length === 1 && added.length === 1
   return {
     entry,
+    removedIds: isRename ? [] : removed.map(([id]) => id),
+    pairs: glyphs.size === 0 ? listChangedPairs(project) : [],
     place: entry.place,
     glyphs: [...glyphs].map(([id, { before, after }]) => ({
       id,

@@ -110,6 +110,8 @@
     "separator": ", ",
     "manyGlyphs": "{{names}} and others, {{count}} glyphs in all",
     "back": "Back to {{name}}",
+    "kerning": "the kerning of {{left}} and {{right}}",
+    "kerningPairs": "the kerning of {{left}} and {{right}} and other pairs, {{count}} in all",
     "project": {
       "features": "the OpenType features of the font",
       "kerning": "the kerning of the font",

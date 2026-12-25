@@ -110,6 +110,8 @@
     "separator": "",
     "manyGlyphs": "{{names}}等 {{count}} 個字",
     "back": "回到{{name}}",
+    "kerning": "「{{left}}」和「{{right}}」的字距",
+    "kerningPairs": "「{{left}}」和「{{right}}」等 {{count}} 組的字距",
     "project": {
       "features": "整套字體的 OpenType 特性",
       "kerning": "整套字體的字距",
