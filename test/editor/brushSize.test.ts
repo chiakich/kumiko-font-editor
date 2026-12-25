@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import {
   BRUSH_SIZES,
+  findSizeStep,
+  moveBrushSize,
   readBrushSize,
   resizeBrush,
   stepBrushSize,
@@ -47,4 +49,20 @@ it('steps on from a size between two steps', () => {
   const usual = { x: 100, y: 100 }
   expect(stepBrushSize({ x: 97, y: 97 }, usual, 1)).toEqual(usual)
   expect(stepBrushSize({ x: 97, y: 97 }, usual, -1)).toEqual({ x: 90, y: 90 })
+})
+
+it('gets from one end of the slider to the other key by key', () => {
+  const usuals = Array.from({ length: 40 }, (_, at) => ({ x: at + 1, y: 15 }))
+  for (const usual of [MING, { x: 15, y: 15 }, { x: 19, y: 19 }, ...usuals]) {
+    for (const direction of [1, -1] as const) {
+      const end = direction > 0 ? BRUSH_SIZES.length - 1 : 0
+      let weight = usual
+      for (let key = 0; key < BRUSH_SIZES.length; key += 1) {
+        const step = findSizeStep(readBrushSize(weight, usual)) + direction
+        if (!BRUSH_SIZES[step]) break
+        weight = moveBrushSize(weight, usual, step)
+      }
+      expect(weight).toEqual(resizeBrush(usual, usual, BRUSH_SIZES[end]!))
+    }
+  }
 })
