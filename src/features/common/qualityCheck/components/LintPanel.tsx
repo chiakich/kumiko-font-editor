@@ -12,13 +12,10 @@ import type {
 // The most severe first, for groups and for what is in them.
 const severities: QualityIssueSeverity[] = ['blocking', 'warning', 'info']
 
-const severityMeta: Record<
-  QualityIssueSeverity,
-  { label: string; colorScheme: string }
-> = {
-  blocking: { label: '阻擋', colorScheme: 'red' },
-  warning: { label: '警告', colorScheme: 'orange' },
-  info: { label: '提示', colorScheme: 'cyan' },
+const severityMeta: Record<QualityIssueSeverity, { colorScheme: string }> = {
+  blocking: { colorScheme: 'red' },
+  warning: { colorScheme: 'orange' },
+  info: { colorScheme: 'cyan' },
 }
 
 // A whole font can have thousands of them.
@@ -54,7 +51,7 @@ export function LintPanel({
   }
 
   if (glyphCount === 0 && unreadCount === 0) {
-    return <EmptyPanel title="沒有可檢查的 glyph" />
+    return <EmptyPanel title={t('qualityCheck.nothingToCheck')} />
   }
 
   return (
@@ -65,13 +62,13 @@ export function LintPanel({
         </Text>
       ) : null}
       {issues.length === 0 && !faultHabits.isCounting ? (
-        <EmptyPanel title="目前沒有 lint 警告" />
+        <EmptyPanel title={t('qualityCheck.noProblems')} />
       ) : null}
       {[...groupedIssues].map(([group, groupIssues]) => (
         <Box key={group} borderWidth={1} borderColor="border" bg="card">
           <HStack justify="space-between" px={3} py={2} bg="muted">
             <Text fontSize="sm" fontWeight="900">
-              {group}
+              {t(`qualityCheck.issueGroup.${group}`)}
             </Text>
             <Tag.Root size="sm">{groupIssues.length}</Tag.Root>
           </HStack>
@@ -88,12 +85,17 @@ export function LintPanel({
                   gap={3}
                 >
                   <HStack gap={3} minW={0}>
-                    <Badge colorPalette={meta.colorScheme}>{meta.label}</Badge>
+                    <Badge colorPalette={meta.colorScheme}>
+                      {t(`qualityCheck.severity.${issue.severity}`)}
+                    </Badge>
                     <Text fontFamily="mono" fontSize="sm" fontWeight="900">
-                      {issue.glyphName}
+                      {issue.glyphLabel}
                     </Text>
                     <Text fontSize="sm" color="mutedForeground" lineClamp={1}>
-                      {issue.message}
+                      {t(
+                        `qualityCheck.issue.${issue.text.key}`,
+                        issue.text.values
+                      )}
                     </Text>
                   </HStack>
                   <Button

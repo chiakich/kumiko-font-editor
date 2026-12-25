@@ -20,6 +20,7 @@ import {
   listDirectSlots,
   type DirectSlot,
 } from '@/lib/components/missingParts'
+import { createInkTest } from '@/lib/components/partInk'
 import type { PartSlot } from '@/lib/components/radicalForms'
 import { masterIdOf } from '@/lib/components/unfinishedLayers'
 import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
@@ -74,6 +75,10 @@ export const useMissingParts = () => {
   const mayLackParts = slots.length > 0
   const habits = useFontHabits(glyphId, mayLackParts)
 
+  const begun = useUnfinishedStore((state) =>
+    glyphId ? state.glyphs[glyphId]?.begun : undefined
+  )
+
   const { need, missing } = useMemo((): {
     need: PartsNeed
     missing: PartSlot[]
@@ -91,19 +96,27 @@ export const useMissingParts = () => {
       return { need: 'loading', missing: NONE }
     }
     const layer = activeLayer(glyph)
+    const { paths } = layer
     const placed = getPlacedParts(projectId, glyph.id, layer.id)
+    const masterId = masterIdOf(layer)
+    const face = habits?.faces.get(masterId) ?? null
+    const inks = begun?.[layer.id] ? habits?.inks.get(masterId) : undefined
+    const frame = frameOf(
+      { unitsPerEm, lineMetricsHorizontalLayout },
+      layer.metrics.width
+    )
     const found =
       layer.componentRefs.length > 0
         ? null
         : findMissingParts(
-            layer.paths,
+            paths,
             slots,
-            frameOf(
-              { unitsPerEm, lineMetricsHorizontalLayout },
-              layer.metrics.width
-            ),
-            habits?.faces.get(masterIdOf(layer)) ?? null,
-            new Map([...placed].map(([box, { pathIds }]) => [box, pathIds]))
+            frame,
+            face,
+            new Map([...placed].map(([box, { pathIds }]) => [box, pathIds])),
+            face && inks && character
+              ? createInkTest({ character, paths, frame }, face, inks)
+              : undefined
           )
     if (!found) {
       const isMeasuring = mayLackParts && habits === undefined
@@ -111,6 +124,7 @@ export const useMissingParts = () => {
     }
     return { need: found.length > 0 ? 'missing' : 'complete', missing: found }
   }, [
+    begun,
     character,
     datasets,
     glyph,

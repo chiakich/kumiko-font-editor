@@ -119,6 +119,13 @@ export interface GlyphDraft {
   width: number
 }
 
+// Outlines for a master that has none of the glyph yet.
+export interface WholeLayer {
+  masterId: string
+  width: number
+  paths: PathData[]
+}
+
 export interface GlyphPathReplacement {
   glyphId: string
   layerId: string
@@ -199,6 +206,14 @@ export type GuidelineChanges = Partial<
   Pick<GlyphGuideline, 'x' | 'y' | 'angle' | 'name' | 'locked'>
 >
 
+export interface PartReplacementPreview {
+  added: PathData[]
+  removed: PathData[]
+  // Offered, and not picked by the user.
+  isSuggested?: boolean
+  isWhole?: boolean
+}
+
 export interface GlobalState {
   fontData: FontData | null
   projectId: string | null
@@ -234,7 +249,7 @@ export interface GlobalState {
   // Ghost outline previewed in the editor before inserting a component copy.
   componentGhostPaths: PathData[] | null
   // Outlines a part replacement would add and remove, shown before it applies.
-  partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
+  partReplacementPreview: PartReplacementPreview | null
   // Outlines shown on the canvas in place of those of the layer.
   outlinePreview: OutlinePreview | null
   // Destination region of the searched component, in glyph font units.
@@ -537,8 +552,18 @@ export interface GlobalState {
   replacePaths: (
     glyphId: string,
     removedPathIds: string[],
-    paths: PathData[]
+    paths: PathData[],
+    // Told before anyone hears of the change.
+    remember?: (pathIds: string[]) => void
   ) => string[]
+  // Fills an empty layer that is open.
+  putWhole: (
+    glyphId: string,
+    layerId: string,
+    open: { width: number; parts: PathData[][] },
+    others?: WholeLayer[],
+    remember?: (pathIds: string[][]) => void
+  ) => void
   appendNodesToPath: (
     glyphId: string,
     pathId: string,

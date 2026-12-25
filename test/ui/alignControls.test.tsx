@@ -422,6 +422,9 @@ describe('evening the space between strokes', () => {
     open(paths, paths.flatMap(keysOf))
     expect(button('editor.spaceEvenlyY').disabled).toBe(false)
     expect(button('editor.spaceEvenlyX').disabled).toBe(true)
+    // A tooltip would cover the reason below.
+    expect(button('editor.spaceEvenlyY').dataset.scope).toBe('tooltip')
+    expect(button('editor.spaceEvenlyX').dataset.scope).toBeUndefined()
     act(() =>
       useStore.getState().setSelectedNodeIds(paths.slice(1).flatMap(keysOf))
     )

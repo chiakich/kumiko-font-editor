@@ -93,7 +93,7 @@ export function PendingGitHubImportModal({
                     {t('home.ref')}
                   </Text>
                   <Text fontWeight="700" wordBreak="break-all">
-                    {importRequest?.ref || '預設 branch'}
+                    {importRequest?.ref || t('home.defaultBranch')}
                   </Text>
                 </Box>
               </VStack>
@@ -105,7 +105,7 @@ export function PendingGitHubImportModal({
               <Button
                 onClick={() => void onConfirm()}
                 loading={isLoading}
-                loadingText="下載與解析中..."
+                loadingText={t('home.downloading')}
               >
                 {t('home.loadProject')}
               </Button>

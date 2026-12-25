@@ -17,12 +17,6 @@ import type {
   GlyphwikiPartPlacement,
 } from '@/lib/glyph/glyphwikiComposition'
 
-export const isSameBox = (left: GlyphwikiPartBox, right: GlyphwikiPartBox) =>
-  left.x1 === right.x1 &&
-  left.y1 === right.y1 &&
-  left.x2 === right.x2 &&
-  left.y2 === right.y2
-
 export const keyOfBox = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) =>
   [x1, y1, x2, y2].join(',')
 
@@ -53,7 +47,7 @@ export interface PartFace {
   unsureForms: ReadonlySet<string>
 }
 
-const fitBox = (
+export const fitBox = (
   { x1, y1, x2, y2 }: GlyphwikiPartBox,
   { x, y }: PartFace
 ): GlyphwikiPartBox => ({
@@ -71,7 +65,7 @@ const fitSlot = ({ form, box, siblings }: PartSlot, face: PartFace) => ({
 
 // Of 200. A single stroke is often drawn as one with what it touches.
 const THINNEST_PART = 10
-const isStroke = ({ box }: PartSlot) =>
+export const isStroke = ({ box }: PartSlot) =>
   Math.min(box.x2 - box.x1, box.y2 - box.y1) < THINNEST_PART
 
 const MAX_INK_IN_PLACE = 0.25
@@ -99,6 +93,30 @@ const inkShareOf = (
   return hits / (GRID * GRID)
 }
 
+const listAbsent = (
+  slots: PartSlot[],
+  paths: PathData[],
+  frame: PartFrame,
+  face: PartFace
+): PartSlot[] | null => {
+  const missing: PartSlot[] = []
+  for (const slot of slots) {
+    const fitted = fitSlot(slot, face)
+    const part = findReplaceablePart(paths, fitted, frame)
+    if (!part) return null
+    if (part.length > 0) continue
+    if (
+      face.unsureForms.has(slot.form) ||
+      inkShareOf(fitted, paths, frame) > MAX_INK_IN_PLACE
+    ) {
+      return null
+    }
+    missing.push(slot)
+  }
+  const parts = missing.filter((slot) => !isStroke(slot))
+  return parts.length === 0 && missing.length > 0 ? null : parts
+}
+
 // Null when the parts of the drawing cannot be told apart.
 export const findMissingParts = (
   paths: PathData[],
@@ -107,7 +125,9 @@ export const findMissingParts = (
   // Null while it is not known how the font fills the em.
   face: PartFace | null,
   // Outlines known to stand for a slot, whether or not they fill it.
-  placed: ReadonlyMap<string, readonly string[]> = new Map()
+  placed: ReadonlyMap<string, readonly string[]> = new Map(),
+  // Given for a drawing that lacked parts before, which some ink does not end.
+  lacksInk?: (slot: PartSlot) => boolean
 ): PartSlot[] | null => {
   if (slots.length === 0) return null
   const ids = new Set(paths.map(({ id }) => id))
@@ -128,20 +148,16 @@ export const findMissingParts = (
   if (others.length === 0) return open
   if (!face) return null
 
-  const missing: PartSlot[] = []
-  for (const slot of open) {
-    const fitted = fitSlot(slot, face)
-    const part = findReplaceablePart(others, fitted, frame)
-    if (!part) return null
-    if (part.length > 0) continue
-    if (
-      face.unsureForms.has(slot.form) ||
-      inkShareOf(fitted, others, frame) > MAX_INK_IN_PLACE
-    ) {
-      return null
-    }
-    missing.push(slot)
-  }
-  const parts = missing.filter((slot) => !isStroke(slot))
-  return parts.length === 0 && missing.length > 0 ? null : parts
+  const begun = lacksInk
+    ? open.filter((slot) => !isStroke(slot) && lacksInk(slot))
+    : []
+  const absent = listAbsent(
+    open.filter((slot) => !begun.includes(slot)),
+    others,
+    frame,
+    face
+  )
+  return begun.length > 0
+    ? open.filter((slot) => begun.includes(slot) || absent?.includes(slot))
+    : absent
 }
