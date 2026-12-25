@@ -1,0 +1,27 @@
+{
+"about":"The minimum, default and maximum of an axis after its map, in this order (a backward map gives a larger minimum than maximum; our caller sorts them).",
+"cases":[
+{"name":"none","map":[],"user":[100,400,900],"design":[100,400,900]},
+{"name":"none","map":[],"user":[0,0,100],"design":[0,0,100]},
+{"name":"same","map":[[100,100],[900,900]],"user":[100,400,900],"design":[100,400,900]},
+{"name":"same","map":[[100,100],[900,900]],"user":[0,0,100],"design":[0,0,100]},
+{"name":"bent","map":[[100,20],[400,80],[700,150],[900,210]],"user":[100,400,900],"design":[20,80,210]},
+{"name":"bent","map":[[100,20],[400,80],[700,150],[900,210]],"user":[0,0,100],"design":[-80,-80,20]},
+{"name":"one entry","map":[[400,80]],"user":[100,400,900],"design":[-220,80,580]},
+{"name":"one entry","map":[[400,80]],"user":[0,0,100],"design":[-320,-320,-220]},
+{"name":"backwards","map":[[0,1000],[100,0]],"user":[100,400,900],"design":[0,300,800]},
+{"name":"backwards","map":[[0,1000],[100,0]],"user":[0,0,100],"design":[1000,1000,0]},
+{"name":"bent backwards","map":[[0,90],[10,60],[50,55],[100,0]],"user":[100,400,900],"design":[0,300,800]},
+{"name":"bent backwards","map":[[0,90],[10,60],[50,55],[100,0]],"user":[0,0,100],"design":[90,90,0]},
+{"name":"not in order","map":[[900,210],[100,20],[400,80]],"user":[100,400,900],"design":[20,80,210]},
+{"name":"not in order","map":[[900,210],[100,20],[400,80]],"user":[0,0,100],"design":[-80,-80,20]},
+{"name":"flat part","map":[[100,20],[400,80],[600,80],[900,210]],"user":[100,400,900],"design":[20,80,210]},
+{"name":"flat part","map":[[100,20],[400,80],[600,80],[900,210]],"user":[0,0,100],"design":[-80,-80,20]},
+{"name":"same start twice","map":[[100,20],[100,25],[900,210]],"user":[100,400,900],"design":[25,94.375,210]},
+{"name":"same start twice","map":[[100,20],[100,25],[900,210]],"user":[0,0,100],"design":[-75,-75,25]},
+{"name":"fractions","map":[[62.5,0.1],[100,0.35],[125.25,1]],"user":[100,400,900],"design":[0.35,275.75,775.75]},
+{"name":"fractions","map":[[62.5,0.1],[100,0.35],[125.25,1]],"user":[0,0,100],"design":[-62.4,-62.4,0.35]},
+{"name":"below zero","map":[[-10,-100],[0,0],[10,40]],"user":[100,400,900],"design":[130,430,930]},
+{"name":"below zero","map":[[-10,-100],[0,0],[10,40]],"user":[0,0,100],"design":[0,0,130]},
+{"name":"axis with a list of values","map":[[0,10],[1,30],[2,20]],"userValues":[0,1,2],"userDefault":1,"designValues":[10,30,20],"designDefault":30}
+]}

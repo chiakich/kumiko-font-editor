@@ -103,6 +103,11 @@
       "anchor-count": "{{layer}} has {{found}} anchor(s), {{base}} {{expected}}",
       "anchor-name": "{{layer}} has no anchor \"{{anchor}}\"",
       "anchor-duplicate-name": "{{layer}} has the anchor \"{{anchor}}\" more than once"
+    },
+    "problem": {
+      "no-source-at-place": "There is no master at {{wanted}}, so those at {{used}} are used. Add a master at {{wanted}}.",
+      "bad-master-set": "The nearest master is shown: two masters are at the same place, or this glyph has none at the default of the axes. Check the places of the masters.",
+      "values-do-not-match": "The nearest master is shown, because the masters are not built alike. Give them the same contours, points and components."
     }
   },
   "history": {

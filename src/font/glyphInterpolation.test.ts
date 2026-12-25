@@ -140,6 +140,19 @@ describe('interpolateGlyphLayer', () => {
     expect(result.layer?.guidelines[0].angle).toBeCloseTo(10)
   })
 
+  it('shows the nearest master when the glyph has none at the default', () => {
+    const { layers, ...rest } = glyph()
+    const result = interpolateGlyphLayer({
+      glyph: { ...rest, layers: { Bold: layers!.Bold } },
+      axes,
+      sources,
+      location: { Weight: 50 },
+    })
+
+    expect(result.layer?.metrics.width).toBe(700)
+    expect(result.modelErrors).toMatchObject([{ kind: 'bad-master-set' }])
+  })
+
   it('reports incompatible outlines instead of producing an instance', () => {
     const incompatibleBold = {
       ...layer('Bold', 700, 200, 700),

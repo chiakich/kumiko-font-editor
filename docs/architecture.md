@@ -12,19 +12,19 @@ The only server-side code is a thin set of Cloudflare Pages Functions that
 proxy GitHub (OAuth and archive downloads), so the editor itself runs entirely
 in the browser.
 
-| Concern              | Choice                                                                 |
-| -------------------- | ---------------------------------------------------------------------- |
-| UI framework         | **React 19** + **TypeScript**                                          |
-| Build tooling        | **Vite** (with `vite-plugin-svgr` for icon components)                 |
-| Component library    | **Chakra UI** + Emotion, **Framer Motion** for animation               |
-| Global state         | **Zustand** (with **zundo** for temporal undo/redo)                    |
-| Server state / cache | **TanStack Query** (GitHub API reads)                                  |
-| Geometry / curves    | **paper.js**, **bezier-js**, and ported algorithms in `fontra-ported/` |
-| Font I/O             | **opentype.js**, **fonteditor-core**, **harfbuzzjs** (shaping)         |
-| Font compilation     | **Pyodide** running fontTools for export                               |
-| Persistence          | Browser **IndexedDB** (drafts)                                         |
-| i18n                 | **i18next** / react-i18next                                            |
-| Long lists           | **react-virtuoso** virtualization                                      |
+| Concern              | Choice                                                         |
+| -------------------- | -------------------------------------------------------------- |
+| UI framework         | **React 19** + **TypeScript**                                  |
+| Build tooling        | **Vite** (with `vite-plugin-svgr` for icon components)         |
+| Component library    | **Chakra UI** + Emotion, **Framer Motion** for animation       |
+| Global state         | **Zustand** (with **zundo** for temporal undo/redo)            |
+| Server state / cache | **TanStack Query** (GitHub API reads)                          |
+| Geometry / curves    | **paper.js**, **bezier-js**                                    |
+| Font I/O             | **opentype.js**, **fonteditor-core**, **harfbuzzjs** (shaping) |
+| Font compilation     | **Pyodide** running fontTools for export                       |
+| Persistence          | Browser **IndexedDB** (drafts)                                 |
+| i18n                 | **i18next** / react-i18next                                    |
+| Long lists           | **react-virtuoso** virtualization                              |
 
 Server-side code lives in `functions/api/github/` and runs as Cloudflare Pages
 Functions: GitHub OAuth, viewer/repo metadata, the archive proxy, and
@@ -100,7 +100,7 @@ under `src/features/editor/tools/`.
 - `src/hooks/`: React hooks shared across features.
 - `src/assets/icons/`: shared project icon assets.
 - `src/font/`: glyph path data structures and font-specific helpers.
-  - `src/font/fontra-ported/`: pure algorithm modules ported file-by-file from Fontra, such as curve fitting and variable font interpolation. See that folder's README and [fontra-parity.md](fontra-parity.md).
+  - `src/font/interpolation/`: values between masters, by the method of fontTools.
 - `src/assets/`: frontend static assets.
 
 ### Backend and public assets
@@ -138,8 +138,7 @@ specific decisions and the "why" that code and git history don't show:
 - [Proof while drawing](live-proof.md) — how its neighbours are chosen and why they stay out of the store.
 - [Quality-check architecture](quality-check-architecture.md) — qualityCheck layering, ResolvedGlyph decoupling, the worker boundary, and editor-page insights.
 - [Glyph naming & name mapping](glyph-naming.md) — Glyphs nice name vs production name, the GlyphData.xml pipeline, and why AGL isn't enough.
-- [Fontra parity & tracking strategy](fontra-parity.md) — UFO interop, the ported algorithm layer, baseline SHA, and re-sync process.
-- [Variable font support](variable-fonts.md) — interpolation data flow, current status, phased plan, and corresponding Fontra files.
+- [Variable font support](variable-fonts.md) — interpolation data flow, current status, and phased plan.
 - [Kerning roadmap](kerning.md) — UFO kerning/group model, open-source UI references, and the proposed Kumiko implementation order.
 - [Multi-master](multi-master.md) — multi-master design notes.
 - [Kumiko project persistence](kumiko-project-persistence.md) — format-independent project/glyph IndexedDB records and the no-duplicated-vectors storage rule.
