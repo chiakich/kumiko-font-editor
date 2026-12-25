@@ -1,4 +1,5 @@
 import { getActiveLayer } from '@/domain/glyphLayer'
+import { listHintsOnNodes } from '@/lib/fontFormats/glyphsHints'
 import type {
   GlyphData,
   GlyphLayerData,
@@ -62,7 +63,7 @@ const readLook = (value: unknown): UndrawnKind[] => {
 const readLayer = (layer: GlyphLayerData): UndrawnKind[] => {
   const { shapeOrder } = readSource(layer)
   return [
-    ...(layer.hints ?? []).flatMap(
+    ...listHintsOnNodes(layer).flatMap(
       ({ type }) => HINT_KINDS[String(type).toLowerCase()] ?? []
     ),
     ...[...layer.paths, ...layer.componentRefs].flatMap((item) =>

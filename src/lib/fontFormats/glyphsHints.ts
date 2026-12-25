@@ -96,6 +96,23 @@ const makeFinder = (
   }
 }
 
+// Without those whose node was deleted.
+export const listHintsOnNodes = (layer: GlyphLayerData): GlyphHint[] => {
+  const hints = layer.hints ?? []
+  if (hints.length === 0) return hints
+  const hintNodes = readHintNodes(layer)
+  const find = makeFinder(
+    new Map(layer.paths.entries()),
+    hintNodes?.places ?? {}
+  )
+  return hints.filter((hint) => {
+    const nodes = listNodes(hint)
+    return hintNodes && nodes.length > 0
+      ? nodes.every((node) => find(toKey(hintNodes.layer, node)))
+      : layer.paths.length > 0
+  })
+}
+
 // What points at a node that was deleted goes with it, as in Glyphs.
 export const writeHints = (
   layer: GlyphLayerData,
