@@ -13,6 +13,8 @@ import {
   pickDefaultLayer,
 } from '@/lib/fontFormats/ufoFontData'
 import { buildMultiMasterFontData } from '@/lib/fontFormats/ufoMultiMaster'
+import { hideSkippedGlyphs } from '@/lib/fontFormats/skippedGlyphs'
+import { readOwnGlyphFields } from '@/lib/fontFormats/ufoOwnGlyphFields'
 import {
   basename,
   buildWorkspaceEntriesFromFiles,
@@ -350,6 +352,7 @@ export const importUfoWorkspaceEntries = async (
     ufo: {
       designspace,
       designspacePath: designspaceEntry?.relativePath ?? null,
+      areSkippedGlyphsRead: true,
       ufos: metadataRecords.map((record) => ({
         ufoId: record.ufoId,
         relativePath: record.relativePath,
@@ -371,6 +374,10 @@ export const importUfoWorkspaceEntries = async (
       })),
       lastSync: project.lastSync,
     },
+  }
+  hideSkippedGlyphs(fontData, projectSourceData.ufo)
+  for (const glyph of Object.values(fontData.glyphs)) {
+    Object.assign(glyph, readOwnGlyphFields(glyph))
   }
 
   return {

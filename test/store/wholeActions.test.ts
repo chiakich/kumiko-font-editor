@@ -123,3 +123,37 @@ it('tells the outlines before anyone hears of the change', () => {
   unsubscribe()
   expect(seen[0]).toEqual([[layers().regular!.paths[0]!.id]])
 })
+
+const putPart = (beside: PathData[]) =>
+  useStore
+    .getState()
+    .putPart('晴', [square('part', 300)], [{ ...other, beside }])
+
+it('puts a part beside what is drawn, in one undo step', () => {
+  const drawn = [square('mine', 0)]
+  const inBold = [square('bold', 0)]
+  load({ regular: layer('regular', drawn), bold: layer('bold', inBold) })
+  const added = putPart(layers().bold!.paths)
+
+  expect(layers().regular!.paths.map(({ id }) => id)).toEqual([
+    'mine',
+    ...added,
+  ])
+  expect(layers().regular!.metrics.rsb).toBe(600)
+  expect(layers().bold!.paths).toHaveLength(2)
+  expect(useStore.getState().masterEdit?.layers).toMatchObject([
+    { id: 'bold', before: inBold },
+  ])
+
+  useStore.temporal.getState().undo()
+  expect(layers().regular!.paths).toEqual(drawn)
+  expect(layers().bold!.paths).toEqual(inBold)
+})
+
+it('leaves a master alone that changed since the part was fitted', () => {
+  load({ regular: layer('regular'), bold: layer('bold', [square('mine', 0)]) })
+  putPart([])
+
+  expect(layers().regular!.paths).toHaveLength(1)
+  expect(layers().bold!.paths.map(({ id }) => id)).toEqual(['mine'])
+})

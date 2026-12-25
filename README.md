@@ -27,7 +27,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 - **Coverage lists**: see which characters of a set, such as JF7000, are missing and how many are still empty, and add the missing ones in one step.
 - **Unfinished characters**: empty and half-drawn characters are kept in one list that names the missing parts. The arrows in the editor go through it and come back to the ones you skipped.
 - **Put in the whole character**: open an empty character and Kumiko shows it built from parts of the same font, one click away, in every master. When it is not sure, it leaves you to put in the parts one by one.
-- **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
+- **Find parts to reuse**: search the font for characters that share a part and put it in, fitted to the size and weight of its place. Turn that off to copy it as it was drawn.
 - **Compare with another character**: show one from the same font behind your drawing, aligned as a whole or by the part they share, and step to the next with one key.
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
 - **Apply a part to many characters**: review each one before it is changed. The whole batch is one undo step.
@@ -55,6 +55,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Move whole strokes**: select a whole contour, then press anywhere inside it and drag. Hold Alt to drag a copy, which your other masters get too. Hold Alt with a marquee to take every contour it touches, or pick a part such as 氵 in the right-click menu. Turn it with the handle above the selection; turning again and again does not wear the shape down.
 - **Lengthen a curved stroke**: select the end of a 撇 or 捺 and drag it. Both sides stretch along and keep their curve, so there are no handles to repair. Hold Alt to move only what you selected.
 - **Edit only this**: lock the other contours, so you no longer catch or drag the part that is already right. One click unlocks them all.
+- **Reduce points**: redraws a traced or converted outline with as few points as it needs. Corners, extremes and straight lines stay, the old outline shows behind, and a slider goes from exact to simple. Works on selected contours, or on many characters at once.
 - **Round corners**: starts from the radius the rest of your font uses, previews on the canvas, and turns arcs back into sharp corners. Compatible masters change along.
 - **Even spacing**: select three or more strokes and make the white between them equal in one step. A dragged stroke also snaps to where the white on both sides is the same.
 - **Vertical text**: edit in a column with vertical metrics, kerning and vertical forms, and centre a character or drag its place in the column.

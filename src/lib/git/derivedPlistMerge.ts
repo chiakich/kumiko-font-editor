@@ -1,3 +1,4 @@
+import { changeSkipped, SKIP_EXPORT_KEY } from '@/lib/fontFormats/skippedGlyphs'
 import type { SyncConflictResolution } from '@/lib/github/sync/types'
 
 type PlistDict = Record<string, unknown>
@@ -10,6 +11,12 @@ export interface DerivedMergeResult<T> {
 
 const GLYPH_ORDER_KEY = 'public.glyphOrder'
 const POSTSCRIPT_NAMES_KEY = 'public.postscriptNames'
+// Bookkeeping of glyphs, which has nothing to do with settings of the font.
+const GLYPH_NAME_KEYS = new Set([
+  GLYPH_ORDER_KEY,
+  POSTSCRIPT_NAMES_KEY,
+  SKIP_EXPORT_KEY,
+])
 const MIN_SERIES_PREFIX = 3
 
 export const canonicalJson = (value: unknown): string =>
@@ -152,9 +159,7 @@ export const mergeGlyphOrder = (
 
 export const withoutGlyphNames = (lib: PlistDict): PlistDict =>
   Object.fromEntries(
-    Object.entries(lib).filter(
-      ([key]) => key !== GLYPH_ORDER_KEY && key !== POSTSCRIPT_NAMES_KEY
-    )
+    Object.entries(lib).filter(([key]) => !GLYPH_NAME_KEYS.has(key))
   )
 
 // Whoever dropped these since then did not drop them.
@@ -166,7 +171,7 @@ export const withoutNames = (
     ? lib
     : Object.fromEntries(
         Object.entries(lib).map(([key, value]) => {
-          if (key === GLYPH_ORDER_KEY) {
+          if (key === GLYPH_ORDER_KEY || key === SKIP_EXPORT_KEY) {
             return [key, asNames(value).filter((name) => !names.has(name))]
           }
           return key === POSTSCRIPT_NAMES_KEY
@@ -208,6 +213,14 @@ export const withProductionNamesOf = (
   return { ...base, [POSTSCRIPT_NAMES_KEY]: names }
 }
 
+const mergeSkipped = (base: string[], ours: string[], theirs: string[]) => {
+  const [baseSet, oursSet] = [new Set(base), new Set(ours)]
+  return changeSkipped(theirs, {
+    added: new Set(ours.filter((name) => !baseSet.has(name))),
+    removed: new Set(base.filter((name) => !oursSet.has(name))),
+  })
+}
+
 // lib.plist mixes glyph bookkeeping, which merges as a set, with settings that
 // need a decision when both sides changed them.
 export const mergeUfoLib = (
@@ -225,6 +238,11 @@ export const mergeUfoLib = (
     asPlistDict(ours[POSTSCRIPT_NAMES_KEY]),
     asPlistDict(theirs[POSTSCRIPT_NAMES_KEY])
   )
+  const skipped = mergeSkipped(
+    asNames(base[SKIP_EXPORT_KEY]),
+    asNames(ours[SKIP_EXPORT_KEY]),
+    asNames(theirs[SKIP_EXPORT_KEY])
+  )
   const rest = mergePlistDict(
     withoutGlyphNames(base),
     withoutGlyphNames(ours),
@@ -238,6 +256,8 @@ export const mergeUfoLib = (
       value[key] = order.value
     } else if (key === POSTSCRIPT_NAMES_KEY) {
       value[key] = postscriptNames.value
+    } else if (key === SKIP_EXPORT_KEY) {
+      value[key] = skipped
     } else if (key in rest.value) {
       value[key] = rest.value[key]
     }
@@ -250,6 +270,9 @@ export const mergeUfoLib = (
   }
   if (Object.keys(postscriptNames.value).length > 0) {
     value[POSTSCRIPT_NAMES_KEY] ??= postscriptNames.value
+  }
+  if (skipped.length > 0) {
+    value[SKIP_EXPORT_KEY] ??= skipped
   }
 
   return {
