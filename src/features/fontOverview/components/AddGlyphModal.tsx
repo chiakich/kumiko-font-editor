@@ -52,6 +52,7 @@ export function AddGlyphModal({
   const { t } = useTranslation()
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const headerRef = useRef<HTMLDivElement | null>(null)
   const [activeTabIndex, setActiveTabIndex] = useState(0)
   const [isPackageConfirmOpen, setIsPackageConfirmOpen] = useState(false)
   const [packageSelection, setPackageSelection] =
@@ -78,7 +79,14 @@ export function AddGlyphModal({
     <>
       <Dialog.Root
         open={isOpen}
-        initialFocusEl={() => inputRef.current}
+        // The text field is only there in its own tab.
+        initialFocusEl={() =>
+          inputRef.current ??
+          headerRef.current?.querySelector<HTMLElement>(
+            '[role=tab][aria-selected=true]'
+          ) ??
+          null
+        }
         size="xl"
         placement="center"
         scrollBehavior="inside"
@@ -105,6 +113,7 @@ export function AddGlyphModal({
                 }
               >
                 <HStack
+                  ref={headerRef}
                   align="center"
                   justify="space-between"
                   gap={4}

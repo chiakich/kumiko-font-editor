@@ -105,6 +105,36 @@
       "anchor-duplicate-name": "{{layer}} 有重複的錨點「{{anchor}}」"
     }
   },
+  "history": {
+    "quoted": "「{{name}}」",
+    "separator": "",
+    "manyGlyphs": "{{names}}等 {{count}} 個字",
+    "back": "回到{{name}}",
+    "kerning": "「{{left}}」和「{{right}}」的字距",
+    "kerningPairs": "「{{left}}」和「{{right}}」等 {{count}} 組的字距",
+    "project": {
+      "features": "整套字體的 OpenType 特性",
+      "kerning": "整套字體的字距",
+      "guidelines": "整套字體的參考線",
+      "settings": "整套字體的設定"
+    },
+    "undo": {
+      "changed": "上一步改的是{{what}}",
+      "added": "上一步新增了{{what}}",
+      "deleted": "上一步刪除了{{what}}",
+      "opened": "已經幫你打開。再按一次，才會復原。",
+      "again": "再按一次，才會復原。",
+      "done": "已復原{{what}}"
+    },
+    "redo": {
+      "changed": "要重做的是{{what}}的修改",
+      "added": "要重做的是新增{{what}}",
+      "deleted": "要重做的是刪除{{what}}",
+      "opened": "已經幫你打開。再按一次，才會重做。",
+      "again": "再按一次，才會重做。",
+      "done": "已重做{{what}}"
+    }
+  },
   "editor": {
     "proof": {
       "title": "試排",
@@ -128,7 +158,6 @@
     "measureThin": "{{size}} · 常見 {{usual}}，偏細",
     "addAnchor": "新增錨點",
     "addThisPairToEditor": "Add this pair to editor",
-    "addToEditor": "加入編輯器",
     "align": "對齊與等距",
     "alignLeft": "靠左對齊",
     "alignCenterX": "左右置中對齊",
@@ -165,7 +194,8 @@
     "brushEven": "均勻",
     "brushEvenHint": "整筆一樣粗，不理會筆壓",
     "componentPreview": "部件預覽",
-    "componentSearchHint": "滑過部件會高亮，點擊可直接複製進目前編輯字。",
+    "componentSearchHint": "點一下部件，就放進正在畫的字；拖曳可以框選幾個，再一起放。",
+    "insertFramed": "放進框選的",
     "convertToCurve": "改成曲線",
     "convertToCubicCurve": "轉換為三次曲線",
     "copy": "複製",

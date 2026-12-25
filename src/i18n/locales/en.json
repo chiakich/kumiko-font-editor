@@ -105,6 +105,36 @@
       "anchor-duplicate-name": "{{layer}} has the anchor \"{{anchor}}\" more than once"
     }
   },
+  "history": {
+    "quoted": "{{name}}",
+    "separator": ", ",
+    "manyGlyphs": "{{names}} and others, {{count}} glyphs in all",
+    "back": "Back to {{name}}",
+    "kerning": "the kerning of {{left}} and {{right}}",
+    "kerningPairs": "the kerning of {{left}} and {{right}} and other pairs, {{count}} in all",
+    "project": {
+      "features": "the OpenType features of the font",
+      "kerning": "the kerning of the font",
+      "guidelines": "the guidelines of the font",
+      "settings": "the settings of the font"
+    },
+    "undo": {
+      "changed": "The last step changed {{what}}",
+      "added": "The last step added {{what}}",
+      "deleted": "The last step deleted {{what}}",
+      "opened": "It is open now. Press undo again to take the step back.",
+      "again": "Press undo again to take it back.",
+      "done": "Undone: {{what}}"
+    },
+    "redo": {
+      "changed": "The next step changes {{what}}",
+      "added": "The next step adds {{what}}",
+      "deleted": "The next step deletes {{what}}",
+      "opened": "It is open now. Press redo again to repeat the step.",
+      "again": "Press redo again to repeat it.",
+      "done": "Redone: {{what}}"
+    }
+  },
   "editor": {
     "proof": {
       "title": "Proof",
@@ -128,7 +158,6 @@
     "measureThin": "{{size}} · usual {{usual}}, thin",
     "addAnchor": "Add anchor",
     "addThisPairToEditor": "Add this pair to editor",
-    "addToEditor": "Add to editor",
     "align": "Align and space",
     "alignLeft": "Align left",
     "alignCenterX": "Align horizontal centers",
@@ -165,7 +194,8 @@
     "brushEven": "Even",
     "brushEvenHint": "The same weight all along, whatever the pressure",
     "componentPreview": "Component preview",
-    "componentSearchHint": "Hover a component to highlight it. Click to copy it into the current glyph.",
+    "componentSearchHint": "Click a part to put it into the glyph you are drawing, or drag to frame several and put them in together.",
+    "insertFramed": "Put framed in",
     "convertToCurve": "Turn into a curve",
     "convertToCubicCurve": "Convert to cubic curve",
     "copy": "Copy",
