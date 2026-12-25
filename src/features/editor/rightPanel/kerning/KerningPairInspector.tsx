@@ -19,7 +19,6 @@ import {
   buildKerningGroupMaps,
   describeKerningSelector,
   resolveKerningPair,
-  type KerningPairPriority,
 } from '@/lib/kerning/resolveKerning'
 import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { buildPairSpacingLayout } from '@/features/editor/rightPanel/kerning/pairSpacingLayout'
@@ -33,14 +32,6 @@ import type { FontData } from '@/domain'
 import { useStore } from '@/store'
 
 const STEP_OPTIONS = [1, 5, 10]
-
-const PRIORITY_LABELS: Record<KerningPairPriority, string> = {
-  'glyph-glyph': 'glyph + glyph',
-  'glyph-group': 'glyph + group',
-  'group-glyph': 'group + glyph',
-  'group-group': 'group + group',
-  none: '—',
-}
 
 interface KerningPairInspectorProps {
   fontData: FontData
@@ -264,7 +255,7 @@ export function KerningPairInspector({ fontData }: KerningPairInspectorProps) {
 
         <HStack gap={2} flexWrap="wrap">
           <Badge colorPalette={resolved.priority === 'none' ? 'gray' : 'blue'}>
-            {PRIORITY_LABELS[resolved.priority]}
+            {t(`editor.kerningLevel.${resolved.priority}`)}
           </Badge>
           <Text fontSize="xs" fontFamily="mono" color="mutedForeground">
             {describeKerningSelector(targetLeft, maps)} +{' '}

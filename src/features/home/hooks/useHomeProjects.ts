@@ -27,6 +27,7 @@ export function useHomeProjects() {
   )
   const {
     projects,
+    hasReadProjects,
     upsertProjectSummary,
     openProject,
     renameProject,
@@ -94,7 +95,7 @@ export function useHomeProjects() {
       )
     } catch (err) {
       console.error(err)
-      alert(err instanceof Error ? err.message : '建立專案失敗')
+      alert(err instanceof Error ? err.message : t('home.createFailed'))
     } finally {
       setIsCreatingNewProject(false)
     }
@@ -110,7 +111,7 @@ export function useHomeProjects() {
       await loadImportedProject(loadedProject)
     } catch (err) {
       console.error(err)
-      alert(err instanceof Error ? err.message : '開啟專案失敗')
+      alert(err instanceof Error ? err.message : t('home.openFailed'))
     }
   }
 
@@ -123,18 +124,18 @@ export function useHomeProjects() {
       await renameProject(id, trimmed)
     } catch (err) {
       console.error(err)
-      alert('重新命名失敗')
+      alert(t('home.renameFailed'))
     }
   }
 
   const handleDeleteProject = async (id: string, event: React.MouseEvent) => {
     event.stopPropagation()
-    if (window.confirm('確定要永久刪除此字體專案草稿嗎？此動作無法復原。')) {
+    if (window.confirm(t('home.confirmDelete'))) {
       try {
         await deleteProject(id)
       } catch (err) {
         console.error(err)
-        alert('刪除失敗')
+        alert(t('home.deleteFailed'))
       }
     }
   }
@@ -144,6 +145,7 @@ export function useHomeProjects() {
     ...localImport,
     isCreatingNewProject,
     projects,
+    hasReadProjects,
     handleCreateNewProject,
     handleRenameProject,
     handleDeleteProject,

@@ -196,6 +196,16 @@ describe('a character that is drawn from nothing', () => {
     act(() => setPartReplacementPreview({ ...preview, isWhole: true }))
     expect(await readTemplate('矛')).toBe(FAINT)
     expect(isOn()).toBe(true)
+    // Whoever draws it by hand does not see the offer.
+    act(() =>
+      setPartReplacementPreview({
+        ...preview,
+        isWhole: true,
+        isSuggested: true,
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^筆刷/ }))
+    expect(await readTemplate('矛')).toBe(FULL)
     act(() => setPartReplacementPreview(null))
     expect(await readTemplate('矛')).toBe(FULL)
   })

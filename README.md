@@ -53,6 +53,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Measure strokes and gaps**: hold `M` and point at a stroke to see how thick it is and how thick strokes usually are in this font, or at white for the width of the gap. Compare the two numbers; only gross mistakes are marked, and not all of them.
 - **Trace a drawing**: drop, paste or photograph a sheet and tap a character on it. The paper is removed and the ink is placed where the glyph goes. Pictures stay in your browser.
 - **Move whole strokes**: select a whole contour, then press anywhere inside it and drag. Hold Alt to drag a copy, which your other masters get too. Hold Alt with a marquee to take every contour it touches, or pick a part such as 氵 in the right-click menu. Turn it with the handle above the selection; turning again and again does not wear the shape down.
+- **Lengthen a curved stroke**: select the end of a 撇 or 捺 and drag it. Both sides stretch along and keep their curve, so there are no handles to repair. Hold Alt to move only what you selected.
 - **Edit only this**: lock the other contours, so you no longer catch or drag the part that is already right. One click unlocks them all.
 - **Round corners**: starts from the radius the rest of your font uses, previews on the canvas, and turns arcs back into sharp corners. Compatible masters change along.
 - **Even spacing**: select three or more strokes and make the white between them equal in one step. A dragged stroke also snaps to where the white on both sides is the same.
@@ -100,7 +101,7 @@ See [docs/product-direction.md](docs/product-direction.md) for the full directio
 
 ### Relationship to Fontra
 
-Kumiko draws on many ideas from [Fontra](https://github.com/googlefonts/fontra), and ports select pure-algorithm modules file-by-file into `src/font/fontra-ported/`. But the stacks differ enough that Kumiko cannot be a direct fork: Fontra pairs a web UI with a Python WebSocket backend, while Kumiko stays as close as practical to a pure frontend. See [docs/fontra-parity.md](docs/fontra-parity.md) for the tracking strategy, the current Fontra baseline SHA, and the re-sync process.
+Kumiko draws on many ideas from [Fontra](https://github.com/googlefonts/fontra). The stacks differ too much for a direct fork: Fontra pairs a web UI with a Python WebSocket backend, while Kumiko stays as close as practical to a pure frontend. Parts of the canvas are still ported from Fontra; [CREDITS.md](CREDITS.md) lists them.
 
 ## License
 

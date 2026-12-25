@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildGlyphIdByCharacter,
-  buildTextInputCommitPlan,
-} from '@/features/editor/canvas/workspace/layout/textInput'
+import { buildGlyphIdByCharacter } from '@/lib/glyph/glyphIdByCharacter'
+import { buildTextInputCommitPlan } from '@/features/editor/canvas/workspace/layout/textInput'
 import type { FontData, GlyphData } from '@/domain'
 
 const makeGlyph = (id: string, unicodes: string[] = []): GlyphData => ({

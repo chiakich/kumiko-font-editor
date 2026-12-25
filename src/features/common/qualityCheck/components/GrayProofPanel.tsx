@@ -146,11 +146,15 @@ export function GrayProofPanel({
               variant={index === articleIndex ? 'solid' : 'outline'}
               onClick={() => setArticleIndex(index)}
             >
-              文章 {index + 1}
+              {t('qualityCheck.gray.article', { number: index + 1 })}
             </Button>
           ))}
-          <Tag.Root size="sm">{grayStats.sampleCount} 個漢字樣本</Tag.Root>
-          <Tag.Root size="sm">missing {proofRun.missingCount}</Tag.Root>
+          <Tag.Root size="sm">
+            {t('qualityCheck.samples', { count: grayStats.sampleCount })}
+          </Tag.Root>
+          <Tag.Root size="sm">
+            {t('qualityCheck.missing', { count: proofRun.missingCount })}
+          </Tag.Root>
         </HStack>
         {isFocusedScope ? (
           <HStack gap={2} ml="auto">
@@ -169,7 +173,7 @@ export function GrayProofPanel({
       <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
         <Box borderWidth={1} borderColor="border" bg="card" p={3}>
           <Text fontSize="xs" color="mutedForeground" fontWeight="800">
-            整段平均灰度
+            {t('qualityCheck.gray.average')}
           </Text>
           <Text fontSize="2xl" fontFamily="mono" fontWeight="900">
             {meanPercent === null ? 'N/A' : `${meanPercent}%`}
@@ -186,7 +190,7 @@ export function GrayProofPanel({
         </Box>
         <Box borderWidth={1} borderColor="border" bg="card" p={3}>
           <Text fontSize="xs" color="mutedForeground" fontWeight="800">
-            灰度標準差（越小越均勻）
+            {t('qualityCheck.gray.deviation')}
           </Text>
           <Text fontSize="2xl" fontFamily="mono" fontWeight="900">
             {stdPercent === null ? 'N/A' : `${stdPercent}%`}
@@ -194,7 +198,7 @@ export function GrayProofPanel({
         </Box>
         <Box borderWidth={1} borderColor="border" bg="card" p={3}>
           <Text fontSize="xs" color="mutedForeground" fontWeight="800">
-            灰度離群字
+            {t('qualityCheck.gray.outlierCount')}
           </Text>
           <Text fontSize="2xl" fontFamily="mono" fontWeight="900">
             {grayStats.outliers.length}
@@ -225,11 +229,11 @@ export function GrayProofPanel({
       {isFocusedScope ? (
         <Box borderWidth={1} borderColor="border" bg="card" p={4}>
           <Text fontSize="sm" fontWeight="900" mb={3}>
-            範圍內字 vs 文章平均灰度
+            {t('qualityCheck.gray.compared')}
           </Text>
           {selectedComparisons.length === 0 ? (
             <Text fontSize="sm" color="mutedForeground">
-              檢查範圍內沒有可估算灰度的輪廓，或不在文章中。
+              {t('qualityCheck.gray.nothingToCompare')}
             </Text>
           ) : (
             <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
@@ -275,11 +279,11 @@ export function GrayProofPanel({
                       }
                     >
                       {comparison.tone === 'ok'
-                        ? '灰度一致'
+                        ? t('qualityCheck.gray.even')
                         : comparison.tone === 'dark'
-                          ? '偏黑'
+                          ? t('qualityCheck.gray.dark')
                           : comparison.tone === 'light'
-                            ? '偏淡'
+                            ? t('qualityCheck.gray.light')
                             : 'N/A'}
                     </Badge>
                   </HStack>
@@ -291,11 +295,11 @@ export function GrayProofPanel({
       ) : (
         <Box borderWidth={1} borderColor="border" bg="card" p={4}>
           <Text fontSize="sm" fontWeight="900" mb={3}>
-            灰度離群字（與整段平均差異顯著）
+            {t('qualityCheck.gray.outliers')}
           </Text>
           {grayStats.outliers.length === 0 ? (
             <Text fontSize="sm" color="mutedForeground">
-              這段文章中沒有灰度明顯偏離的字。
+              {t('qualityCheck.gray.noOutliers')}
             </Text>
           ) : (
             <SimpleGrid columns={{ base: 1, md: 2 }} gap={3}>
@@ -326,7 +330,9 @@ export function GrayProofPanel({
                     <Badge
                       colorPalette={outlier.deviation > 0 ? 'red' : 'orange'}
                     >
-                      {outlier.deviation > 0 ? '偏黑' : '偏淡'}
+                      {outlier.deviation > 0
+                        ? t('qualityCheck.gray.dark')
+                        : t('qualityCheck.gray.light')}
                     </Badge>
                   </HStack>
                 </HStack>

@@ -122,7 +122,11 @@ const NEARBY = [-2, -1, 0, 1, 2]
 const UNITS_PER_DEGREE = 0.15
 
 // The whole units near a handle that keep the direction from its point best.
-export const roundHandle = (handle: Point, anchors: HandleAnchor[]): Point => {
+export const roundHandle = (
+  handle: Point,
+  anchors: HandleAnchor[],
+  unitsPerDegree = UNITS_PER_DEGREE
+): Point => {
   const levelOf = (axis: Axis) =>
     anchors.find(({ direction }) => Math.abs(direction[axis]) < LEVEL)?.point[
       axis
@@ -143,7 +147,7 @@ export const roundHandle = (handle: Point, anchors: HandleAnchor[]): Point => {
         const toPlace = directionOf(point, place)
         return sum + (toPlace ? turnBetween(direction, toPlace) : 180)
       }, 0)
-      const cost = distance(place, handle) + turn * UNITS_PER_DEGREE
+      const cost = distance(place, handle) + turn * unitsPerDegree
       if (cost < lowest) {
         lowest = cost
         best = place

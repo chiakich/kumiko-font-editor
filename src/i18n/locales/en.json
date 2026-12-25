@@ -103,6 +103,11 @@
       "anchor-count": "{{layer}} has {{found}} anchor(s), {{base}} {{expected}}",
       "anchor-name": "{{layer}} has no anchor \"{{anchor}}\"",
       "anchor-duplicate-name": "{{layer}} has the anchor \"{{anchor}}\" more than once"
+    },
+    "problem": {
+      "no-source-at-place": "There is no master at {{wanted}}, so those at {{used}} are used. Add a master at {{wanted}}.",
+      "bad-master-set": "The nearest master is shown: two masters are at the same place, or this glyph has none at the default of the axes. Check the places of the masters.",
+      "values-do-not-match": "The nearest master is shown, because the masters are not built alike. Give them the same contours, points and components."
     }
   },
   "history": {
@@ -149,7 +154,7 @@
       "missing": "Not in the font yet: {{characters}}",
       "noNeighbours": "No other glyph is finished yet. They show up here once they are."
     },
-    "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
+    "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. Curves stretch along when a whole end of a stroke is dragged, or for other points with Alt, which turns it off for an end. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping, or press Esc to cancel. Alt+Delete removes points without refitting the curve",
     "rulerHint": "Point at a stroke for its thickness, or at white for the gap. Drag to measure along a line. Hold M to use it for a moment and go back on release",
     "measureLevel": "H {{size}}",
     "measureUpright": "V {{size}}",
@@ -177,10 +182,10 @@
     "spacingIsEvenX": "The white between the columns is equal",
     "spacingIsSettledY": "The strokes in between are in place vertically. The outermost ones, frames, joined strokes and long ones beside dots stay, so not every gap is equal.",
     "spacingIsSettledX": "The strokes in between are in place horizontally. The outermost ones, frames, joined strokes and long ones beside dots stay, so not every gap is equal.",
-    "spacingJoined": "These strokes are joined and would come apart, so nothing moves",
+    "spacingJoined": "These strokes are joined and would come apart, so they cannot be spaced",
     "spacingNeedsThree": "Select three or more contours to even their spacing",
-    "spacingCrowded": "There is not enough white between the strokes to share, so nothing moves",
-    "spacingUnordered": "The order of these strokes is unclear, so nothing moves. Try selecting only the strokes to space.",
+    "spacingCrowded": "There is not enough white between the strokes to share",
+    "spacingUnordered": "The order of these strokes is unclear, so they cannot be spaced. Try selecting only the strokes to space.",
     "analyzing": "Analyzing",
     "anchorName": "Anchor name",
     "anchors": "Anchors",
@@ -188,11 +193,18 @@
     "anchorY": "Anchor Y",
     "brushOptions": "Brush",
     "brushPressure": "Pen pressure",
-    "brushPressureHint": "The stroke follows the pressure of the pen. With a mouse, a finger or a pen that has none, it is simulated from speed and from how the stroke starts and ends.",
-    "brushPressureSafari": "If a tablet is always simulated, try Chrome or Firefox: Safari on a Mac may not read its pressure.",
-    "brushSimulated": "Simulated",
+    "brushPressureHint": "The stroke follows the pressure of the pen: thin with a light touch, thick when pressed",
+    "brushPressureSafari": ". If a tablet never has pressure, try Chrome or Firefox: Safari on a Mac may not read it",
+    "brushSimulated": "Varied",
     "brushEven": "Even",
     "brushEvenHint": "The same weight all along, whatever the pressure",
+    "brushSimulatedHint": "Thin and thick from how the stroke starts, ends and speeds up, also with a mouse or a finger. A pen with pressure is followed by itself",
+    "brushPlainPenHint": "This pen sends no pressure, so the stroke gets thin and thick from how it starts, ends and speeds up",
+    "brushHint": "Press [ for a thinner and ] for a thicker brush, or hold Alt and drag sideways",
+    "brushSize": "Brush size",
+    "brushSizeHint": "Brush size, with the usual weight of this font in the middle. On the canvas, press [ for thinner and ] for thicker, or hold Alt and drag sideways",
+    "brushUsual": "Font weight",
+    "brushUsualHint": "As thick as the strokes of this font usually are",
     "componentPreview": "Component preview",
     "componentSearchHint": "Click a part to put it into the glyph you are drawing, or drag to frame several and put them in together.",
     "insertFramed": "Put framed in",
@@ -443,8 +455,8 @@
     "kerningNextPair": "Next pair",
     "kerningPairs": "Kerning pairs",
     "kerningGroups": "Kerning groups",
-    "kerningLeftGroups": "Left side (kern1)",
-    "kerningRightGroups": "Right side (kern2)",
+    "kerningLeftGroups": "Left side",
+    "kerningRightGroups": "Right side",
     "kerningAddPair": "Add kerning pair",
     "kerningDeletePair": "Delete pair",
     "kerningAddGroup": "Add group",
@@ -458,9 +470,9 @@
     "kerningGroupGlyphsPlaceholder": "Member glyphs, separated by spaces",
     "kerningDuplicateMembership": "Glyphs in multiple groups on the same side: {{glyphs}}",
     "kerningCreateException": "Create exception",
-    "kerningCreateExceptionHint": "Create a glyph pair that overrides the class value for this pair only",
-    "kerningRevertToClass": "Revert to class value",
-    "kerningRevertToClassHint": "Delete this exception and return to the class value ({{value}})",
+    "kerningCreateExceptionHint": "Create a glyph pair that overrides the group value for this pair only",
+    "kerningRevertToClass": "Revert to group value",
+    "kerningRevertToClassHint": "Delete this exception and return to the group value ({{value}})",
     "kerningOverridesClassPair": "Overrides {{pair}} = {{value}}",
     "kerningLeftSelectorPlaceholder": "Left glyph or @group",
     "kerningRightSelectorPlaceholder": "Right glyph or @group",
@@ -471,7 +483,7 @@
     "kerningValidationIssues": "Kerning warnings",
     "kerningIssueEmptyGroup": "Empty group",
     "kerningIssueMissingGlyph": "Missing glyph",
-    "kerningIssueDuplicateMembership": "Duplicate membership",
+    "kerningIssueDuplicateMembership": "In several groups",
     "kerningIssueMissingGroupReference": "Missing group reference",
     "openInFeatureWorkspace": "Open in feature workspace",
     "unusedGlyphDeleteSaveFailed": "The deletion was not completed",
@@ -621,7 +633,8 @@
     "insight": {
       "title": "Checks",
       "faults": "{{count}} to fix",
-      "suggestions": "{{count}} hints",
+      "suggestions_one": "{{count}} hint",
+      "suggestions_other": "{{count}} hints",
       "good": "No problems",
       "empty": "Empty",
       "analyzingShort": "Checking",
@@ -632,7 +645,8 @@
       "isPart": "A part leans to one side by nature, so it is not compared with whole characters.",
       "usual": "Edges, proportions, weight and balance are all usual for this font.",
       "mostlyUsual": "Overall usual for this font.",
-      "showMinor": "Show {{count}} minor differences",
+      "showMinor_one": "Show {{count}} minor difference",
+      "showMinor_other": "Show {{count}} minor differences",
       "minorNote": "Overall usual. These differences are minor and can be left.",
       "more": "{{count}} more are not shown.",
       "dismiss": "Not a problem",
@@ -652,8 +666,10 @@
       "corner": "Both handles move on their own."
     },
     "frame": "Position and size",
-    "selectedPoints": "{{count}} points",
-    "selectedContours": "{{count}} contours",
+    "selectedPoints_one": "{{count}} point",
+    "selectedPoints_other": "{{count}} points",
+    "selectedContours_one": "{{count}} contour",
+    "selectedContours_other": "{{count}} contours",
     "turn": "Turn, slant, mirror, scale",
     "combine": "Combine and cut",
     "combineNeedsTwo": "Pick 2 contours",
@@ -708,7 +724,8 @@
       "thenDone": "This closes by itself when the part is in.",
       "noSource": "No other character has a complete “{{part}}” as a part to take, so it has to be drawn.",
       "noWholeSource": "No other character has a complete “{{part}}” as a part to take. Put in {{smaller}} instead, or draw it.",
-      "quoted": "“{{part}}”"
+      "quoted": "“{{part}}”",
+      "keepsStrokes": "There are strokes drawn by hand here. Putting a part in leaves them where they are."
     },
     "steps": {
       "allDone": "All done",
@@ -738,7 +755,8 @@
       "hidden": "Hidden",
       "guidelines": "{{count}}",
       "openComments": "{{count}} open",
-      "features": "{{count}} features",
+      "features_one": "{{count}} feature",
+      "features_other": "{{count}} features",
       "featuresAndKerning": "Features and kerning",
       "featuresPage": "Features",
       "kerningPage": "Kerning",
@@ -774,13 +792,66 @@
       "hand": "Hand"
     },
     "showLayer": "Show the layer “{{name}}”",
-    "kerningValue": "Kerning"
+    "kerningValue": "Kerning",
+    "kerningLevel": {
+      "glyph-glyph": "Glyph and glyph",
+      "glyph-group": "Glyph and group",
+      "group-glyph": "Group and glyph",
+      "group-group": "Group and group",
+      "none": "—"
+    }
   },
   "fontExport": {
     "close": "Close",
     "export": "Export",
     "exportFont": "Export font",
-    "exportWithoutFeatures": "Export without features"
+    "exportWithoutFeatures": "Export without features",
+    "group": {
+      "source": "Source files",
+      "sourceDescription": "Files that can be edited again, for a backup or another font tool.",
+      "font": "Font files",
+      "fontDescription": "Fonts to install or to use on a website."
+    },
+    "format": {
+      "zip": "Can be imported again or opened in other font tools.",
+      "glyphs2": "For Glyphs 2.",
+      "glyphs3": "For Glyphs 3.",
+      "glyphspackage": "A .glyphspackage as it was imported, packed as a ZIP.",
+      "variable-otf": "A variable font with all weights in one file. Exporting it needs the network.",
+      "ttf": "TrueType font file.",
+      "otf": "OpenType font file.",
+      "woff": "Web font.",
+      "woff2": "Web font in a smaller file."
+    },
+    "transformTitle": "Slanted components",
+    "transformDescription": "Their slant is written as a matrix. Please check them in Glyphs.",
+    "moreComponents": "{{count}} more",
+    "staticFonts": "Static fonts",
+    "currentFont": "Current font",
+    "failed": "Export failed",
+    "errorSummary": "What went wrong",
+    "diagnostics": "Problems",
+    "copyDetails": "Copy details",
+    "detailsCopied": "Error details copied",
+    "detailsNotCopied": "Could not copy the error details",
+    "exporting": "Exporting…",
+    "exportingCount": "Exporting {{completed}}/{{total}}",
+    "exportingUfo": "Exporting UFO…",
+    "exportingVariable": "Building the variable font, which can take a while…",
+    "nothingChosen": "Choose at least one font file to export.",
+    "cannotExport": "The font cannot be exported right now.",
+    "transformCount_one": "The exported file has {{count}} slanted component. Please check it in Glyphs.",
+    "transformCount_other": "The exported file has {{count}} slanted components. Please check them in Glyphs.",
+    "notVariableTitle": "Some styles have no variable font",
+    "notVariableDescription": "{{names}} would need two or more masters, one of them at the default of the axis. The other styles were exported.",
+    "nameSeparator": ", ",
+    "defaultStyle": "The default style",
+    "exportedZip": "ZIP exported",
+    "exportedFormat": "{{format}} exported",
+    "exportedFiles_one": "{{count}} file exported.",
+    "exportedFiles_other": "{{count}} files exported.",
+    "exportedGlyphs_one": "{{count}} glyph exported, files: {{files}}.",
+    "exportedGlyphs_other": "{{count}} glyphs exported, files: {{files}}."
   },
   "qualityCheck": {
     "title": "Quality check",
@@ -797,23 +868,24 @@
       "font": "Full font"
     },
     "tabs": {
-      "lint": "Lint",
+      "lint": "Problems",
       "mixedProof": "Mixed proof",
       "grayProof": "Gray proof",
       "structure": "Structure"
     },
     "description": {
-      "font": "Lint, gray distribution, and structural outlier checks for the full font",
-      "focused": "Lint and proof comparison for {{scope}}. Full-font baselines are used for reference."
+      "font": "Checks the outlines, the grey and the structure of the whole font",
+      "focused": "Checks “{{scope}}” and compares with the whole font."
     },
     "summary": {
       "scope": "Scope",
       "glyphs": "Glyphs",
-      "glyphCount": "{{count}} glyphs",
       "blocking": "Blocking",
       "warning": "Warnings",
       "info": "Info",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "glyphCount_one": "{{count}} glyph",
+      "glyphCount_other": "{{count}} glyphs"
     },
     "mixedProof": {
       "description": "Mixed proof: inspect size, baseline, and rhythm when different scripts, languages, and numbers appear in the same line.",
@@ -826,7 +898,7 @@
     "commit": {
       "title": "Pre-commit quality check",
       "blockingToastTitle": "Blocking quality issues",
-      "blockingToastDescription": "Open quality check and fix blocking lint issues before committing."
+      "blockingToastDescription": "Open the quality check and fix what is marked “$t(qualityCheck.severity.blocking)” before committing."
     },
     "showPlace": "Show place",
     "openGlyph": "Open glyph",
@@ -837,7 +909,110 @@
     "habitCounting": "Counting how many glyphs of this font have the same. What many have is not marked…",
     "outlineDismissed_one": "{{count}} glyph has outline hints marked as not a problem.",
     "outlineDismissed_other": "{{count}} glyphs have outline hints marked as not a problem.",
-    "restoreAll": "Restore all"
+    "restoreAll": "Restore all",
+    "locate": "Go to it",
+    "gray": {
+      "article": "Text {{number}}",
+      "average": "Average grey of the text",
+      "deviation": "Differences in grey (the smaller, the more even)",
+      "outlierCount": "Too dark or too pale",
+      "compared": "Checked characters against the average",
+      "nothingToCompare": "None of the checked characters has an outline to measure and is in this text.",
+      "even": "Even",
+      "dark": "Dark",
+      "light": "Pale",
+      "outliers": "Too dark or too pale (far from the average)",
+      "noOutliers": "No character in this text stands out."
+    },
+    "samples_one": "{{count}} Chinese character",
+    "samples_other": "{{count}} Chinese characters",
+    "missing_one": "{{count}} character missing",
+    "missing_other": "{{count}} characters missing",
+    "severity": {
+      "blocking": "Blocking",
+      "warning": "Warning",
+      "info": "Note"
+    },
+    "nothingToCheck": "There are no glyphs to check",
+    "noProblems": "No problems found",
+    "noProofText": "There is no text to show.",
+    "capRatio": "Capitals / Chinese characters {{ratio}}",
+    "xRatio": "x-height / Chinese characters {{ratio}}",
+    "digitRatio": "Figures / Chinese characters {{ratio}}",
+    "structure": {
+      "analyzing": "Measuring the font in the background…",
+      "noOutlines": "The font has no Chinese characters to measure yet.",
+      "overall": "Overall",
+      "outliers_one": "{{count}} character stands out",
+      "outliers_other": "{{count}} characters stand out",
+      "tooFew": "Too few Chinese characters to compare. At least 20 are needed.",
+      "unreliable": "With fewer than {{count}} Chinese characters some measures are not reliable yet. A character that is not listed can still have problems.",
+      "scopeIntro": "These are compared with the {{count}} Chinese characters of the font.",
+      "intro": "After the 3type report 《中文字体解密组报告》: the outermost strokes of a character define its real face. <b>Framing strokes</b> (pink) define it with a line, <b>branching strokes</b> (blue) with a point. Measured in the {{count}} Chinese characters of the font, for each side: the most frequent space and the range that holds 80 % of them. New characters can be checked against them.",
+      "framing": "Framing",
+      "branching": "Branching",
+      "centerOffset": "Characters with framing strokes on both sides: left space minus right space is usually {{value}}",
+      "scopedSides": "Outermost strokes of the checked characters ({{count}})",
+      "nothingInScope": "There are no Chinese characters to measure among the checked ones.",
+      "scopedOutliers": "Checked characters that differ a lot",
+      "suspects": "Characters most worth a look",
+      "suspectCount": "{{count}} to look at",
+      "nothingToAnalyze": "There are no Chinese characters to measure among the checked ones.",
+      "noSuspects": "No character differs a lot from the others.",
+      "dismissed": "Marked as “$t(qualityCheck.structure.dismiss)”: {{count}}. They are listed again only when they stand out more.",
+      "dismiss": "Not a problem",
+      "restoreAll": "Restore all",
+      "distribution": "Most often {{mode}} · 80 % {{low}}–{{high}} · {{count}} characters",
+      "noSamples": "No samples",
+      "advice": "Suggestion: {{action}}",
+      "peers": "Others to compare",
+      "openPeer": "Open “{{character}}”",
+      "basis": {
+        "reference": "Reference",
+        "baseline": "Before editing",
+        "same-part": "Same part",
+        "peers": "Similar characters"
+      },
+      "risk": "Risk {{score}}",
+      "bearing": "Space {{value}}",
+      "dimension": {
+        "boundary": "Sides",
+        "proportion": "Proportions",
+        "ink": "Weight",
+        "balance": "Balance"
+      },
+      "outlierCount_one": "{{count}} stands out",
+      "outlierCount_other": "{{count}} stand out",
+      "moreSuspects_one": "{{count}} more is not shown.",
+      "moreSuspects_other": "{{count}} more are not shown."
+    },
+    "issueGroup": {
+      "outline": "Outlines",
+      "coordinates": "Coordinates",
+      "metrics": "Widths",
+      "export": "Export",
+      "component": "Components"
+    },
+    "issue": {
+      "emptyContour": "Contours with too few points: {{count}}",
+      "tinyContour": "Tiny contours, maybe scraps: {{count}}",
+      "duplicatePoints": "Neighbouring points at the same place: {{count}}",
+      "doubledContour": "Contours doubled at the same place: {{count}}",
+      "nestedContour": "Contours covered by an outer one with the same direction, so they cut no hole: {{count}}",
+      "spike": "Places where a line turns back on itself: {{count}}",
+      "nearlyLevel": "Edges that miss being level or upright by 1 unit: {{count}}",
+      "turnedElsewhere": "In the master “{{master}}” a contour has the other direction and cuts no hole",
+      "openPath": "Open contours: {{count}}",
+      "invalidCoordinates": "Points without a valid position: {{count}}",
+      "zeroAdvance": "It has outlines but its width is {{width}}",
+      "advanceWidth": "The width is {{width}}, not the full {{unitsPerEm}} of a Chinese character",
+      "coordinateRange": "The outlines reach very far: {{xMin}}, {{yMin}} to {{xMax}}, {{yMax}}",
+      "overWidth": "The outlines leave the width: x {{xMin}} to {{xMax}}, width {{width}}",
+      "overHeight": "The outlines reach too far up or down: y {{yMin}} to {{yMax}}",
+      "emptyExport": "It is empty and has no Unicode but is exported all the same",
+      "missingComponents": "Components whose glyph is missing: {{count}}",
+      "componentCycle": "Its components refer back to itself"
+    }
   },
   "fontOverview": {
     "add": "Add",
@@ -1324,7 +1499,25 @@
     "repository": "Repository",
     "uploadFile": "Upload file",
     "uploadFolder": "Upload folder",
-    "untitledNewProject": "Untitled Font"
+    "untitledNewProject": "Untitled Font",
+    "showRef": "Choose a branch, tag or commit",
+    "hideRef": "Hide branch, tag or commit",
+    "downloading": "Downloading and reading…",
+    "reading": "Reading…",
+    "defaultBranch": "Default branch",
+    "importedFrom": "Imported file: {{source}}",
+    "unknownError": "Unknown error",
+    "readGitHubFailed": "Could not read the GitHub project",
+    "readFileFailed": "Could not read the file",
+    "failedBecause": "{{title}}: {{reason}}",
+    "createFailed": "Could not create the project",
+    "openFailed": "Could not open the project",
+    "renameFailed": "Could not rename the project",
+    "deleteFailed": "Could not delete the project",
+    "confirmDelete": "Delete this font project draft for good? This cannot be undone.",
+    "createdNotFound": "The new project could not be read",
+    "importedNotFound": "The imported project could not be read",
+    "fontFileUnreadable": "This font file could not be read"
   },
   "projectControl": {
     "accept": "Add",
@@ -1401,6 +1594,8 @@
     "localSaveGlyphsFailed": "{{count}} glyph(s) were not saved: {{glyphs}} ({{reason}})",
     "localSaveRetryFailed": "Local save still failed",
     "localSaveRetrySucceeded": "Local save updated",
+    "localSaveNoSpace": "There is no storage space left. Free some space and try again, and keep this tab open until then",
+    "localSaveRefused": "The browser did not store the changes. They are still in this tab. Try again, and do not close or reload it until then",
     "localSaveNow": "Save locally now",
     "locationJson": "Location JSON",
     "lookup": "lookup",
@@ -1507,14 +1702,14 @@
     "shapingCompileFailed": "Preview font failed to compile",
     "shapingBefore": "Features off",
     "shapingAfter": "Features on",
-    "shapingGlyphCount": "{{count}} glyphs",
     "featureModeCode": "FEA code",
     "ruleTarget": "Target",
     "ruleReplacement": "Replace with",
     "ruleComponents": "Component glyphs",
     "ruleLeft": "Left",
     "ruleRight": "Right",
-    "ruleCount": "{{count}} rules",
+    "ruleCount_one": "{{count}} rule",
+    "ruleCount_other": "{{count}} rules",
     "shapingHorizontal": "Horizontal",
     "shapingVertical": "Vertical",
     "shapingUnknownGlyphs": "No such glyphs in this font: {{names}}",
@@ -1539,11 +1734,14 @@
     "fontSettingsTabOpenType": "OpenType",
     "fontSettingsTabOther": "Other",
     "fontSettingsTabSupplemental": "Supplemental",
-    "suggestionReason": "{{count}} rules found from glyph names.",
+    "suggestionReason_one": "{{count}} rule found from glyph names.",
+    "suggestionReason_other": "{{count}} rules found from glyph names.",
     "addRuleSinglePos": "+ Spacing rule",
     "addRuleContextual": "+ Contextual rule",
     "glyphPickerVariantFailed": "Unable to create this glyph",
-    "featureOverview": "Overview"
+    "featureOverview": "Overview",
+    "shapingGlyphCount_one": "{{count}} glyph",
+    "shapingGlyphCount_other": "{{count}} glyphs"
   },
   "assistant": {
     "title": "AI assistant (beta)",
@@ -1595,11 +1793,13 @@
     "editRule": "Edit rule →",
     "openGlyph": "Open in editor →",
     "missingVertTitle": "These glyphs have no .vert form yet",
-    "kernVerticalHint": "Vertical text does not apply horizontal kern; add vertical pairs in the kern workbench’s \"Vertical vkrn\" tab.",
+    "kernVerticalHint": "Vertical text does not use horizontal kerning. Add vertical pairs under “$t(projectControl.shapingVertical)” in $t(featureNames.tags.kern).",
     "indexEmpty": "This font has no OpenType features yet.",
-    "ruleCount": "{{count}} rules",
+    "ruleCount_one": "{{count}} rule",
+    "ruleCount_other": "{{count}} rules",
     "specimenNoChange": "sample unchanged",
-    "kernPairCount": "{{count}} pairs",
+    "kernPairCount_one": "{{count}} pair",
+    "kernPairCount_other": "{{count}} pairs",
     "kernSourceHint": "Export and preview both use this kerning table.",
     "kernIrNote": "This font also carries imported GPOS kern rules (applied separately; duplicate pairs are skipped automatically).",
     "kernIrOpen": "View imported rules",
@@ -1623,10 +1823,13 @@
     "classNewPlaceholder": "Class name (e.g. kana)",
     "classMembers": "Member glyphs",
     "classMembersPlaceholder": "Space-separated glyph names",
-    "classMemberCount": "{{count}} members",
-    "classReferenceCount": "referenced by {{count}} rules",
+    "classMemberCount_one": "{{count}} member",
+    "classMemberCount_other": "{{count}} members",
+    "classReferenceCount_one": "referenced by {{count}} rule",
+    "classReferenceCount_other": "referenced by {{count}} rules",
     "classUnused": "unreferenced",
-    "classMissingMembers": "{{count}} members missing",
+    "classMissingMembers_one": "{{count}} member missing",
+    "classMissingMembers_other": "{{count}} members missing",
     "classAddMember": "+ Add glyph",
     "classDelete": "Delete",
     "classDeleteBlocked": "Rules still reference this class; it cannot be deleted",
@@ -1638,8 +1841,8 @@
     "featureVariationsReadOnly": "read-only",
     "featureVariationsHint": "Feature changes along an axis of the imported font. Kumiko shows them but cannot edit them, and the exported font does not have them.",
     "featureVariationsAlways": "(unconditional)",
-    "kernMaster": "master: {{master}}",
-    "kernVerticalChipHint": "This project has vertical kerning. HarfBuzz does not apply vkrn on its own — enable the vkrn feature above to see it.",
+    "kernMaster": "Master: {{master}}",
+    "kernVerticalChipHint": "This project has vertical kerning. Turn on “$t(featureNames.tags.vkrn)” above to see it.",
     "allFeatures": "All features",
     "tryOut": "Try out",
     "paneFeatures": "Features",
@@ -1736,9 +1939,19 @@
     "overviewRight": "Project and info",
     "openEditor": "Edit {{glyph}}"
   },
+  "database": {
+    "blockedTitle": "Waiting for other Kumiko tabs",
+    "blockedDescription": "Other tabs have an older version open. Projects can only be read here once they are closed. Check them for unsaved changes first. If there are any, close this new tab, save there, and come back.",
+    "outdatedTitle": "Kumiko was updated in another tab",
+    "outdatedDescription": "This tab has an older version and can no longer save. Reload the page. All saved projects are still there.",
+    "outdatedUnsavedDescription": "This tab has an older version and can no longer save. The last changes were not saved and are gone after a reload. Everything saved before is still there.",
+    "unreadableTitle": "The projects in this browser cannot be read",
+    "upgradeFailedDescription": "Updating the way projects are stored failed, and nothing was changed. Reload the page. If that does not help, report the problem and do not clear the browser data.",
+    "reload": "Reload"
+  },
   "projectUpdates": {
     "conflictTitle": "Another window changed this project too",
-    "conflictDescription": "Autosave is paused. Retry saving to keep the version in this window, or reload the page to use the version from the other window."
+    "conflictDescription": "Autosave is paused. Press “$t(projectBar.saveFailed)” to keep the version in this window, or reload the page to use the version from the other window."
   },
   "partBatch": {
     "open": "Copy to other glyphs…",
@@ -1927,7 +2140,8 @@
     "saveFailed": "Not saved, retry",
     "send": "Send {{count}}",
     "sending": "Sending",
-    "sendConflicts": "{{count}} conflicts",
+    "sendConflicts_one": "{{count}} conflict",
+    "sendConflicts_other": "{{count}} conflicts",
     "sendFailed": "Not sent",
     "signIn": "Sign in to send",
     "comparing": "Comparing",
@@ -1940,5 +2154,207 @@
     "fontInfo": "Font info",
     "settings": "Settings",
     "settingsAssistant": "Assistant connected"
+  },
+  "radarAdvice": {
+    "basis": {
+      "reference": "the reference structure",
+      "samePart": "“{{part}}” in other characters",
+      "baseline": "the glyph before editing",
+      "peers": "characters of similar complexity"
+    },
+    "from": {
+      "reference": "Judged by the reference structure",
+      "samePart": "Judged by “{{part}}” in other characters",
+      "baseline": "Compared with the glyph before editing",
+      "peers": "Compared with characters of similar complexity"
+    },
+    "range": "Now {{value}}; {{low}}–{{high}} is usual for {{basis}}",
+    "side": {
+      "left": "left",
+      "right": "right",
+      "top": "top",
+      "bottom": "bottom"
+    },
+    "samePartStroke": {
+      "high": {
+        "title": "The strokes of “{{part}}” are heavier than in {{basis}}",
+        "action": "Make “{{part}}” about {{delta}} thinner"
+      },
+      "low": {
+        "title": "The strokes of “{{part}}” are lighter than in {{basis}}",
+        "action": "Make “{{part}}” about {{delta}} bolder",
+        "actionMuch": "Make “{{part}}” much bolder"
+      }
+    },
+    "samePartPlace": {
+      "right": {
+        "title": "“{{part}}” is further right than {{basis}}",
+        "action": "Move “{{part}}” left by about {{delta}}"
+      },
+      "left": {
+        "title": "“{{part}}” is further left than {{basis}}",
+        "action": "Move “{{part}}” right by about {{delta}}"
+      },
+      "up": {
+        "title": "“{{part}}” is higher than {{basis}}",
+        "action": "Move “{{part}}” down by about {{delta}}"
+      },
+      "down": {
+        "title": "“{{part}}” is lower than {{basis}}",
+        "action": "Move “{{part}}” up by about {{delta}}"
+      }
+    },
+    "symmetry": {
+      "high": {
+        "title": "Not centred: the whole character is too far right",
+        "action": "Move all of it left by about {{delta}}"
+      },
+      "low": {
+        "title": "Not centred: the whole character is too far left",
+        "action": "Move all of it right by about {{delta}}"
+      }
+    },
+    "bearing": {
+      "high": {
+        "title": "More space at the {{side}} than in {{basis}}",
+        "action": {
+          "left": "Extend the strokes on the left, or move all of it left, by about {{delta}}",
+          "right": "Extend the strokes on the right, or move all of it right, by about {{delta}}",
+          "top": "Extend the strokes at the top upwards by about {{delta}}",
+          "bottom": "Extend the strokes at the bottom downwards by about {{delta}}"
+        }
+      },
+      "low": {
+        "title": "Less space at the {{side}} than in {{basis}}",
+        "action": {
+          "left": "Pull the strokes on the left in, or move all of it right, by about {{delta}}",
+          "right": "Pull the strokes on the right in, or move all of it left, by about {{delta}}",
+          "top": "Pull the strokes at the top down by about {{delta}}",
+          "bottom": "Pull the strokes at the bottom up by about {{delta}}"
+        }
+      }
+    },
+    "width": {
+      "high": {
+        "title": "{{from}}, it is wide",
+        "action": "Make it narrower by about {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}, it is narrow",
+        "action": "Make it wider by about {{delta}}"
+      }
+    },
+    "height": {
+      "high": {
+        "title": "{{from}}, it is tall",
+        "action": "Make it lower by about {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}, it is short",
+        "action": "Make it taller by about {{delta}}"
+      }
+    },
+    "gapX": {
+      "high": {
+        "title": "{{from}}, the left and right parts are far apart",
+        "action": "Move the left and right parts closer, or check whether a part is misplaced"
+      },
+      "low": {
+        "title": "{{from}}, the left and right parts are tight",
+        "action": "Move the left and right parts a little apart"
+      }
+    },
+    "gapY": {
+      "high": {
+        "title": "{{from}}, the upper and lower parts are far apart",
+        "action": "Move the upper and lower parts closer, or check whether a part is misplaced"
+      },
+      "low": {
+        "title": "{{from}}, the upper and lower parts are tight",
+        "action": "Move the upper and lower parts a little apart"
+      }
+    },
+    "partGapX": {
+      "high": {
+        "title": "The left and right parts are far apart",
+        "action": "Move the left and right parts closer by about {{delta}}"
+      },
+      "low": {
+        "title": "The left and right parts are tight",
+        "action": "Move the left and right parts apart by about {{delta}}"
+      }
+    },
+    "partGapY": {
+      "high": {
+        "title": "The upper and lower parts are far apart",
+        "action": "Move the upper and lower parts closer by about {{delta}}"
+      },
+      "low": {
+        "title": "The upper and lower parts are tight",
+        "action": "Move the upper and lower parts apart by about {{delta}}"
+      }
+    },
+    "ink": {
+      "high": {
+        "title": "Heavy strokes: it looks darker than others in a text",
+        "action": "Make the strokes thinner, so that it is as grey as the others"
+      },
+      "low": {
+        "title": "Light strokes: it looks paler than others in a text",
+        "action": "Make the strokes bolder, so that it is as grey as the others"
+      }
+    },
+    "stroke": {
+      "high": {
+        "title": "The strokes are heavier than in {{basis}}",
+        "action": "Make the strokes about {{delta}} thinner"
+      },
+      "low": {
+        "title": "The strokes are lighter than in {{basis}}",
+        "action": "Make the strokes about {{delta}} bolder",
+        "actionMuch": "Make the strokes much bolder"
+      }
+    },
+    "partStrokeX": {
+      "high": {
+        "title": "The left part has heavier strokes than the right one",
+        "action": "Make the left part thinner or the right one bolder; they differ by about {{delta}}"
+      },
+      "low": {
+        "title": "The left part has lighter strokes than the right one",
+        "action": "Make the left part bolder or the right one thinner; they differ by about {{delta}}"
+      }
+    },
+    "partStrokeY": {
+      "high": {
+        "title": "The upper part has heavier strokes than the lower one",
+        "action": "Make the upper part thinner or the lower one bolder; they differ by about {{delta}}"
+      },
+      "low": {
+        "title": "The upper part has lighter strokes than the lower one",
+        "action": "Make the upper part bolder or the lower one thinner; they differ by about {{delta}}"
+      }
+    },
+    "centroidX": {
+      "high": {
+        "title": "Its weight is further right than in {{basis}}, so it seems to lean right",
+        "action": "Move all of it left, or make the left half heavier"
+      },
+      "low": {
+        "title": "Its weight is further left than in {{basis}}, so it seems to lean left",
+        "action": "Move all of it right, or make the right half heavier"
+      }
+    },
+    "centroidY": {
+      "high": {
+        "title": "Its weight is higher than in {{basis}}, so it looks top-heavy",
+        "action": "Bring some of the weight down"
+      },
+      "low": {
+        "title": "Its weight is lower than in {{basis}}, so it seems to sink",
+        "action": "Bring some of the weight up"
+      }
+    },
+    "other": "{{label}} is far from the others"
   }
 }

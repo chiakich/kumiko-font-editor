@@ -37,6 +37,7 @@ vi.mock(
 
 import { useGitHubSyncStatus } from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
 import { isGlobalShortcutBoundaryTarget } from '@/features/common/keyboardShortcutTargets'
+import i18n from '@/i18n'
 import { useStore } from '@/store'
 
 const renderStatus = async () => {
@@ -84,7 +85,7 @@ describe('applying remote changes with an unsaved draft', () => {
   it('refuses when the draft still cannot be saved', async () => {
     mocks.saveError = new Error('disk full')
     useStore.getState().setPersistenceStatus('error', 'disk full')
-    await expectRefusal('disk full')
+    await expectRefusal(i18n.t('projectControl.localSaveRefused'))
   })
 })
 

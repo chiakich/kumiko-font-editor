@@ -1,6 +1,6 @@
 # 多 Master 支援：Roadmap Spec
 
-本文件規畫 Kumiko 的多 master（多 source）支援，作為 [Variable Font 支援](variable-fonts.md) 的前置工程。產品脈絡見 [產品定位與開發路線](product-direction.md)，跟進 fontra 的策略見 [與 fontra 的相容與跟進策略](fontra-parity.md)。
+本文件規畫 Kumiko 的多 master（多 source）支援，作為 [Variable Font 支援](variable-fonts.md) 的前置工程。產品脈絡見 [產品定位與開發路線](product-direction.md)。
 
 variable-fonts.md 預設了 `FontData.sources` 已填妥多個 master；本文件補上「這些 master 從哪個檔案格式來、如何進入資料模型、如何在 UI 切換」這一段。
 

@@ -199,11 +199,12 @@ export class StrokeEditing {
       this.model.selectionTransformBounds = undefined
       preview.select([path.id])
     }
-    await this.follow(eventStream, show)
+    const isEscaped = await this.follow(eventStream, preview, show)
     this.model.alignmentGuides = []
     this.model.strokeLabel = undefined
     const isKept =
       stroke !== null &&
+      !isEscaped &&
       preview.isCurrent &&
       // It can have come back to where it was.
       JSON.stringify(stroke) !== JSON.stringify(shown.stroke)
@@ -216,14 +217,22 @@ export class StrokeEditing {
     this.canvas.requestUpdate()
   }
 
-  // Keys that are pressed on the way count at once.
+  // Keys that are pressed on the way count at once. True when Escape was one.
   private async follow(
     eventStream: EventStream,
+    preview: StrokePreview,
     show: (event: ToolEvent) => void
   ) {
     let last: ToolEvent | undefined
-    const handleKey = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
-      if (
+    let isEscaped = false
+    const handleKey = ({ key, altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
+      if (key === 'Escape') {
+        isEscaped = true
+        this.model.alignmentGuides = []
+        this.model.strokeLabel = undefined
+        preview.end({ isKept: false })
+      } else if (
+        !isEscaped &&
         last &&
         (altKey !== last.altKey ||
           ctrlKey !== last.ctrlKey ||
@@ -238,12 +247,13 @@ export class StrokeEditing {
     try {
       for await (const event of asyncEventIterator(eventStream)) {
         last = event
-        show(event)
+        if (!isEscaped) show(event)
       }
     } finally {
       window.removeEventListener('keydown', handleKey)
       window.removeEventListener('keyup', handleKey)
     }
+    return isEscaped
   }
 
   private change(
@@ -396,7 +406,7 @@ export class StrokeEditing {
       selected,
       useStore.getState().fontData
     )
-    await this.follow(eventStream, (event) => {
+    const isEscaped = await this.follow(eventStream, preview, (event) => {
       const currentPoint = this.localPoint(event)
       didMove ||= BaseTool.shouldInitiateDrag(start, currentPoint, threshold)
       if (!didMove) return
@@ -418,7 +428,8 @@ export class StrokeEditing {
       this.model.selectionTransformBounds = undefined
       preview.select([...scale.pathIds])
     })
-    const isKept = didMove && preview.isCurrent && updates.length > 0
+    const isKept =
+      didMove && !isEscaped && preview.isCurrent && updates.length > 0
     preview.end({ isKept })
     if (isKept) {
       this.controller.onCommitNodePositions?.(

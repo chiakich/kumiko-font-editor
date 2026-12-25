@@ -178,9 +178,10 @@ export const useWholeCharacter = (
       added: whole.layers[0]!.parts.flatMap(({ paths }) => paths),
       removed: [],
       isWhole: true,
+      isSuggested: choice === null,
     })
     return () => setPreview(null)
-  }, [isTaken, setPreview, whole])
+  }, [choice, isTaken, setPreview, whole])
 
   return {
     isSearching: empty !== null && found === null,

@@ -17,17 +17,22 @@ export interface HandwritingOptions {
 
 const spreadSamples = (
   samples: PenSample[],
-  { weight, isEven }: HandwritingOptions
+  { weight, isEven }: HandwritingOptions,
+  isLifted: boolean
 ) => {
   const isPressed = hasPressure(samples)
+  const spread = spreadEvenly(samples)
   const shares = listShares(
-    samples,
+    spread,
     isEven ? 'even' : isPressed ? 'pen' : 'simulated',
-    Math.max(weight.x, weight.y)
+    Math.max(weight.x, weight.y),
+    isLifted
   )
-  const points = spreadEvenly(
-    samples.map(({ x, y }, index) => ({ x, y, share: shares[index]! }))
-  )
+  const points = spread.map(({ x, y }, index) => ({
+    x,
+    y,
+    share: shares[index]!,
+  }))
   return { points, isPressed }
 }
 
@@ -37,7 +42,7 @@ export const readHandwriting = (
   options: HandwritingOptions
 ): Ink => {
   const { weight, shake, isFlat } = options
-  const { points } = spreadSamples(samples, options)
+  const { points } = spreadSamples(samples, options, false)
   return inkOfDrawing(points, weight, shake, isFlat)
 }
 
@@ -46,7 +51,7 @@ export const finishHandwriting = (
   options: HandwritingOptions
 ): { ink: Ink; hasPressure: boolean } => {
   const { weight, shake, isFlat } = options
-  const { points, isPressed } = spreadSamples(samples, options)
+  const { points, isPressed } = spreadSamples(samples, options, true)
   return {
     ink:
       points.length < 2
