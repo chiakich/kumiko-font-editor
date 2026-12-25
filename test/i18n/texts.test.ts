@@ -82,3 +82,21 @@ it.each([
     expect.arrayContaining([...new Set(groups)])
   )
 })
+
+it('counts one thing as one in English', () => {
+  const t = i18n.getFixedT('en')
+  const keys = [
+    'editor.insight.suggestions',
+    'editor.selectedPoints',
+    'featureWorkspace.kernPairCount',
+    'qualityCheck.summary.glyphCount',
+    'projectControl.shapingGlyphCount',
+  ]
+  expect(keys.map((key) => t(key, { count: 1 }))).toEqual([
+    '1 hint',
+    '1 point',
+    '1 pair',
+    '1 glyph',
+    '1 glyph',
+  ])
+})

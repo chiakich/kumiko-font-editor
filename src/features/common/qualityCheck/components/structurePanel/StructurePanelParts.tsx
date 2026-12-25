@@ -500,7 +500,7 @@ export function GlyphSideTable({ sample }: { sample: GlyphGeometrySample }) {
                 textTransform="capitalize"
                 fontSize="xs"
                 fontWeight="800"
-                w="34px"
+                minW="34px"
               >
                 {t(`radarAdvice.side.${side}`)}
               </Text>
