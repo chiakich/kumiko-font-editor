@@ -79,8 +79,8 @@ describe('glyphspackage materialization', () => {
 
     expect(files.map((file) => file.path).sort()).toEqual([
       'Family.glyphspackage/fontinfo.plist',
-      'Family.glyphspackage/glyphs/A.glyph',
-      'Family.glyphspackage/glyphs/B.glyph',
+      'Family.glyphspackage/glyphs/A_.glyph',
+      'Family.glyphspackage/glyphs/B_.glyph',
       'Family.glyphspackage/order.plist',
     ])
   })
@@ -91,7 +91,7 @@ describe('glyphspackage materialization', () => {
     const entityOf = (path: string) =>
       files.find((file) => file.path === path)?.entity
 
-    expect(entityOf('Family.glyphspackage/glyphs/A.glyph')).toEqual({
+    expect(entityOf('Family.glyphspackage/glyphs/A_.glyph')).toEqual({
       kind: 'glyph',
       name: 'A',
     })
@@ -104,7 +104,7 @@ describe('glyphspackage materialization', () => {
   it('writes one file per glyph carrying its masters', async () => {
     await saveProject('gp-content', ['A'])
     const files = await collect('gp-content')
-    const glyphFile = files.find((file) => file.path.endsWith('A.glyph'))
+    const glyphFile = files.find((file) => file.path.endsWith('A_.glyph'))
 
     expect(glyphFile?.text).toContain('glyphname')
     expect(glyphFile?.countsTowardTotal).toBe(true)
@@ -134,7 +134,7 @@ describe('glyphspackage materialization', () => {
       .map((file) => file.path)
       .filter((path) => path.includes('/glyphs/'))
 
-    expect(glyphPaths).toEqual(['Family.glyphspackage/glyphs/A.glyph'])
+    expect(glyphPaths).toEqual(['Family.glyphspackage/glyphs/A_.glyph'])
   })
 
   it('still lists every glyph in order.plist after a partial rebuild', async () => {

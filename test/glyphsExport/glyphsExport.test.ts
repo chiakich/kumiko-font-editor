@@ -628,15 +628,15 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
     expect(packageData.packageName).toBe('Canon.glyphspackage')
     expect(Object.keys(packageData.files).sort()).toEqual([
       'fontinfo.plist',
-      'glyphs/A.glyph',
+      'glyphs/A_.glyph',
       'order.plist',
     ])
     expect(packageData.files['fontinfo.plist']).toContain('.formatVersion = 3')
     expect(packageData.files['fontinfo.plist']).toContain('familyName = Canon')
     expect(packageData.files['fontinfo.plist']).not.toContain('glyphs =')
-    expect(packageData.files['glyphs/A.glyph']).toContain('glyphname = A')
-    expect(packageData.files['glyphs/A.glyph']).toContain('shapes')
-    expect(packageData.files['glyphs/A.glyph']).toContain('(0,0,l)')
+    expect(packageData.files['glyphs/A_.glyph']).toContain('glyphname = A')
+    expect(packageData.files['glyphs/A_.glyph']).toContain('shapes')
+    expect(packageData.files['glyphs/A_.glyph']).toContain('(0,0,l)')
     expect(packageData.files['order.plist']).toContain('A')
   })
 
@@ -713,8 +713,8 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
     expect(packageData.files['fontinfo.plist']).toContain(
       'familyName = "Canonical Glyphs Package"'
     )
-    expect(packageData.files['glyphs/B.glyph']).toContain('glyphname = B')
-    expect(packageData.files['glyphs/A.glyph']).toContain('glyphname = A')
+    expect(packageData.files['glyphs/B_.glyph']).toContain('glyphname = B')
+    expect(packageData.files['glyphs/A_.glyph']).toContain('glyphname = A')
     expect(packageData.files['order.plist'].indexOf('B')).toBeLessThan(
       packageData.files['order.plist'].indexOf('A')
     )

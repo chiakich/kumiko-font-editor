@@ -5,7 +5,8 @@ import {
   serializeOpenStepValue,
 } from '@/lib/fontFormats/glyphsExport'
 import { getGlyphsSourceDocument } from '@/lib/fontFormats/canonicalGlyphsExport'
-import { sanitizeGlyphsPackageFileName } from '@/lib/fontFormats/glyphsPackage'
+import { makeGlyphFileNamer } from '@/lib/fontFormats/glyphsFileNames'
+import type { GlyphsPackageData } from '@/lib/fontFormats/glyphsPackage'
 import {
   listKumikoGlyphMetadataForProject,
   listSyncDirtyKumikoGlyphIds,
@@ -14,7 +15,10 @@ import {
   loadKumikoUiValue,
   makeKumikoGlyphKey,
 } from '@/lib/project/kumikoProjectPersistence'
-import { PROJECT_METADATA_UI_KEY } from '@/lib/project/projectRepository'
+import {
+  GLYPHS_PACKAGE_UI_KEY,
+  PROJECT_METADATA_UI_KEY,
+} from '@/lib/project/projectRepository'
 import {
   kumikoGlyphRecordToGlyphData,
   kumikoRecordsToFontData,
@@ -42,13 +46,12 @@ const packageRootFor = (title: string, projectId: string) => {
 
 // glyphName → file name, decided once so materialize and listPaths agree and a
 // partial rebuild writes the same path a full one would.
-const buildPackageFileNames = (glyphIds: readonly string[]) => {
-  const used = new Set<string>()
-  const byGlyphId = new Map<string, string>()
-  for (const glyphId of glyphIds) {
-    byGlyphId.set(glyphId, sanitizeGlyphsPackageFileName(glyphId, used))
-  }
-  return byGlyphId
+const buildPackageFileNames = (
+  glyphIds: readonly string[],
+  packageData: GlyphsPackageData | null
+) => {
+  const nameFile = makeGlyphFileNamer(packageData?.glyphFiles)
+  return new Map(glyphIds.map((glyphId) => [glyphId, nameFile(glyphId)]))
 }
 
 const loadPackageContext = async (projectId: string) => {
@@ -66,11 +69,15 @@ const loadPackageContext = async (projectId: string) => {
       .map((glyph) => glyph.glyphId)
       .filter((glyphId) => !ordered.has(glyphId)),
   ]
+  const packageData = await loadKumikoUiValue<GlyphsPackageData>(
+    projectId,
+    GLYPHS_PACKAGE_UI_KEY
+  )
   return {
     project,
     glyphIds,
     root: packageRootFor(project.title, project.projectId),
-    fileNames: buildPackageFileNames(glyphIds),
+    fileNames: buildPackageFileNames(glyphIds, packageData),
   }
 }
 

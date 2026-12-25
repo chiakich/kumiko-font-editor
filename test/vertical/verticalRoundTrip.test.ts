@@ -172,7 +172,7 @@ it.each([
 
   const written = []
   for await (const file of materializeGlyphsPackage({ projectId: id })) {
-    if (file.path.endsWith('/A.glyph')) written.push(file.text)
+    if (file.path.endsWith('/A_.glyph')) written.push(file.text)
   }
   expect(written).toHaveLength(1)
   expect(written[0]).toMatch(/vertOrigin = "?100\.1"?;/)

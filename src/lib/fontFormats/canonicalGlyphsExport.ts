@@ -6,6 +6,7 @@ import {
 import type { GlyphsSourceDocument } from '@/lib/fontFormats/glyphsMasters'
 import {
   createGlyphsPackageDataFromGlyphBatches,
+  type GlyphsPackageData,
   type GlyphsPackageBatchResult,
 } from '@/lib/fontFormats/glyphsPackage'
 import {
@@ -176,7 +177,7 @@ export const createCanonicalGlyphsPackageData = async (input: {
 }): Promise<GlyphsPackageBatchResult> => {
   const { baseFontData, projectMetadata, glyphIds, intermediates, source } =
     await loadCanonicalGlyphsExportState(input.projectId)
-  const packageData = await loadKumikoUiValue<{ packageName?: string | null }>(
+  const packageData = await loadKumikoUiValue<GlyphsPackageData>(
     input.projectId,
     GLYPHS_PACKAGE_UI_KEY
   )
@@ -188,7 +189,7 @@ export const createCanonicalGlyphsPackageData = async (input: {
       createGlyphBatchLoader(input.projectId, glyphIds, input.batchSize),
       intermediates
     ),
-    packageName: packageData?.packageName,
+    packageData,
     source,
   })
 }
