@@ -1,5 +1,5 @@
-import { DiscreteVariationModel } from '@/font/fontra-ported/discrete-variation-model'
 import { locationsMatch, toDesignAxes } from '@/font/designspaceLocation'
+import { interpolateMasters } from '@/font/interpolation/interpolateMasters'
 import { listSourcesWithKerning } from '@/font/layerSources'
 import {
   buildKerningGroupMaps,
@@ -138,6 +138,7 @@ export const createKerningInterpolation = (
   const withValues = (values: number[]) =>
     templates.map((pair, index) => ({ ...pair, value: values[index] }))
 
+  let interpolate: ReturnType<typeof interpolateMasters<number[]>> | undefined
   return (location) => {
     if (templates.length === 0) return []
     const exactIndex = sources.findIndex((source) =>
@@ -147,16 +148,12 @@ export const createKerningInterpolation = (
       return withValues(valuesBySource[exactIndex])
     }
     try {
-      const model = new DiscreteVariationModel(
-        sources.map((source) => source.location),
-        toDesignAxes(axes)
-      )
-      const { subModel, subValues } = model.getSubModel(valuesBySource)
-      const result = subModel.interpolateFromDeltas(
-        location,
-        subModel.getDeltas(subValues)
-      )
-      return withValues(result.instance as number[])
+      interpolate ??= interpolateMasters({
+        axes: toDesignAxes(axes),
+        locations: sources.map((source) => source.location),
+        values: valuesBySource,
+      })
+      return withValues(interpolate(location).value)
     } catch {
       // A degenerate designspace must not fail the whole export over kerning.
       return withValues(

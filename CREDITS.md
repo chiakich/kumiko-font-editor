@@ -40,3 +40,39 @@ Licensed under the SIL Open Font License 1.1 (see `test/fixtures/ufo/OFL.txt`).
 contains geometric residual data derived from Noto Sans CJK TC Regular by
 `scripts/build-quality-reference-data.mjs`. The Noto Sans CJK fonts are
 licensed under the SIL Open Font License 1.1.
+
+7. [fontTools](https://github.com/fonttools/fonttools)
+
+`src/font/interpolation/masterShares.ts` and `src/font/axisMapping.ts` are
+written for Kumiko and follow the method of `varLib/models.py`.
+
+MIT License
+
+Copyright (c) 2017 Just van Rossum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+8. [Fontra](https://github.com/fontra/fontra)
+
+Parts of the canvas are ported from Fontra, which is licensed under the GPL v3:
+`src/font/VarPackedPath.ts`, `src/sceneView/CanvasController.ts`,
+`src/sceneView/SceneView.ts`, `src/sceneView/layers/grid.ts`, parts of
+`src/sceneView/layers/metrics.ts` and `src/sceneView/layers/path.ts`, and
+`src/features/editor/tools/BaseTool.ts`. They are being replaced by code
+written for Kumiko.
