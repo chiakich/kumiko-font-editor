@@ -155,6 +155,17 @@ it('only moves the part while the switch is off, and shows that at once', async 
   expect(getPathsBounds(added()!)!.xMax).toBeLessThan(980)
 })
 
+it('says when a part goes in as it was drawn', async () => {
+  const [first, ...others] = ladder('yue', [470, -60, 930, 800])
+  const open = [{ ...first!, closed: false }, ...others]
+  load([glyph('明', { m: sun() }), glyph('朋', { m: [...sun(), ...open] })])
+  renderWithProviders(<Section />)
+  await waitFor(() => expect(added()).toHaveLength(4))
+
+  expect(screen.getByText(/不適合調整/)).toBeVisible()
+  expect(getPathsBounds(added()!)).toEqual(getPathsBounds(open))
+})
+
 it('follows the drawing after an edit', async () => {
   load([
     glyph('明', { m: sun() }),
