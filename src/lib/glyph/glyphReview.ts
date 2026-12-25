@@ -1,7 +1,7 @@
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { hashString } from '@/lib/hash'
 
-const REVIEW_KEY = 'com.kumiko.needsReview'
+export const REVIEW_KEY = 'com.kumiko.needsReview'
 
 // The outlines that the assistant saved, by layer, to notice later changes.
 const reviewedLayersOf = ({

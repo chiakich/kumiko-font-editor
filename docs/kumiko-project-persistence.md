@@ -428,9 +428,16 @@ Examples that belong in source data:
 - Glyphs custom parameters, classes, feature prefixes, unknown font/glyph/layer
   scalar fields, package name, and format version.
 - UFO `metainfo.plist`, extra `fontinfo.plist` keys, extra `lib.plist` keys,
-  layer directory names, `contents.plist` file names, source hashes, and remote
-  blob SHAs.
+  the designspace `<lib>`, layer directory names, `contents.plist` file names,
+  source hashes, and remote blob SHAs.
 - Binary source format hint.
+
+Category, subcategory, metrics keys and the export flag of a UFO glyph are
+canonical fields, although UFO has no place of its own for most of them. They
+are read from the names glyphsLib uses in the glyph lib
+(`ufoOwnGlyphFields.ts`) and from `public.skipExportGlyphs`
+(`skippedGlyphs.ts`). The original lib stays beside them, and only a value that
+differs from it is written, so an unedited glyph keeps its file.
 
 Examples that must not be stored in source data:
 
