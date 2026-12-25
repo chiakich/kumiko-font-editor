@@ -137,6 +137,7 @@ specific decisions and the "why" that code and git history don't show:
 - [Brush with pen pressure](pressure-brush.md) — telling real pressure from none, pen versus fingers, simulated pressure, and how the outline gets few points.
 - [Proof while drawing](live-proof.md) — how its neighbours are chosen and why they stay out of the store.
 - [Quality-check architecture](quality-check-architecture.md) — qualityCheck layering, ResolvedGlyph decoupling, the worker boundary, and editor-page insights.
+- [Glyphs files as they are](glyphs-files.md) — how a Glyphs file is written back unchanged where nothing was edited, and how what cannot be drawn is recognised.
 - [Glyph naming & name mapping](glyph-naming.md) — Glyphs nice name vs production name, the GlyphData.xml pipeline, and why AGL isn't enough.
 - [Fontra parity & tracking strategy](fontra-parity.md) — UFO interop, the ported algorithm layer, baseline SHA, and re-sync process.
 - [Variable font support](variable-fonts.md) — interpolation data flow, current status, phased plan, and corresponding Fontra files.
