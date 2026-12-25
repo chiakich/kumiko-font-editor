@@ -9,12 +9,19 @@ import {
   designspaceToFontAxes,
   parseDesignspace,
   serializeDesignspace,
+  type Designspace,
 } from '@/lib/fontFormats/designspace'
 import {
   buildMultiMasterFontData,
   buildUfoFontLevelFontData,
   parseUfoMetadataFiles,
 } from '@/lib/fontFormats/ufoFormat'
+import {
+  listSkipped,
+  pickSkippedChanges,
+  readSkippedGlyphs,
+  SKIP_EXPORT_KEY,
+} from '@/lib/fontFormats/skippedGlyphs'
 import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
 import { buildUfoLibFromFontData } from '@/lib/fontFormats/fontInfoSettings'
 import { parseXmlPlist, serializeXmlPlist } from '@/lib/fontFormats/ufoPlist'
@@ -148,7 +155,9 @@ const asKumikoWritesIt = (text: string, path: string) => {
       designspaceToFontAxes(parsed),
       parsed.sources,
       parsed.rules,
-      designspaceToExportInstances(parsed)
+      designspaceToExportInstances(parsed),
+      undefined,
+      parsed.lib
     ),
     path
   )
@@ -276,6 +285,38 @@ const withDiscreteAxes = async <T extends KumikoProjectRecord | undefined>(
   }
 }
 
+const withDesignspaceLib = async <T extends KumikoProjectRecord | undefined>(
+  worktree: GitWorktree,
+  project: T,
+  headOids: ReadonlyMap<string, string>
+): Promise<T> => {
+  const ufo = project?.sourceData?.ufo
+  const path = ufo?.designspacePath
+  const oid = path && headOids.get(path)
+  if (!project || !ufo?.designspace || ufo.designspace.lib || !oid) {
+    return project
+  }
+  const { lib } = parseDesignspace(await readText(worktree, oid), path)
+  if (!lib) return project
+  const completed = { ...ufo, designspace: { ...ufo.designspace, lib } }
+  return {
+    ...project,
+    sourceData: {
+      ...project.sourceData,
+      ufo: {
+        ...completed,
+        // The glyphs were told apart by another list.
+        areSkippedGlyphsRead:
+          ufo.areSkippedGlyphsRead &&
+          isSamePlistValue(
+            readSkippedGlyphs(ufo).sort(),
+            readSkippedGlyphs(completed).sort()
+          ),
+      },
+    },
+  }
+}
+
 // What older versions did not store.
 export const completeFromHead = async <
   T extends KumikoProjectRecord | undefined,
@@ -284,9 +325,13 @@ export const completeFromHead = async <
   project: T,
   headOids: ReadonlyMap<string, string>
 ): Promise<T> =>
-  withDiscreteAxes(
+  withDesignspaceLib(
     worktree,
-    await withBackgroundNames(worktree, project, headOids),
+    await withDiscreteAxes(
+      worktree,
+      await withBackgroundNames(worktree, project, headOids),
+      headOids
+    ),
     headOids
   )
 
@@ -390,6 +435,19 @@ export const refreshSubstitutes = async (
   })
 }
 
+// Older versions wrote one of their own without the glyphs left out.
+const isSameDesignspace = (
+  { project }: KumikoUfoExportManifest,
+  ours: Designspace,
+  theirs: Designspace
+) =>
+  isSamePlistValue(
+    project.sourceData?.ufo?.designspace || theirs.lib
+      ? ours
+      : { ...ours, lib: undefined },
+    theirs
+  )
+
 // One that others added is unknown here, and writing ours would undo it.
 const assertDesignspaceIsOurs = async (
   worktree: GitWorktree,
@@ -405,9 +463,10 @@ const assertDesignspaceIsOurs = async (
     const theirs = parseDesignspace(await readText(worktree, oid), path)
     if (
       matchDesignspaceSources(theirs, ufos, path).length > 0 &&
-      !isSamePlistValue(
-        theirs,
-        parseDesignspace(manifest.designspace.text, path)
+      !isSameDesignspace(
+        manifest,
+        parseDesignspace(manifest.designspace.text, path),
+        theirs
       )
     ) {
       throw new Error(
@@ -462,22 +521,37 @@ export const collectLocalChanges = async (input: {
     })
   let manifest = await buildManifest()
   // Rules and the files they need are only sent together.
-  const splitGlyphIds = [...manifest.substitutes.changedGlyphIds].filter(
-    (glyphId) =>
-      excluded.has(manifest.designspace?.relativePath ?? '') ||
-      manifest.ufos.some(({ metadata, defaultLayer, contents, extraGlyphs }) =>
-        [
-          contents[glyphId],
-          ...(extraGlyphs ?? []).flatMap((extra) =>
-            extra.glyphId === glyphId ? [extra.fileName] : []
-          ),
-        ].some((fileName) =>
-          excluded.has(
-            `${metadata.relativePath}/${defaultLayer.glyphDir}/${fileName}`
-          )
+  const hasExcludedFile = (glyphId: string) =>
+    manifest.ufos.some(({ metadata, defaultLayer, contents, extraGlyphs }) =>
+      [
+        contents[glyphId],
+        ...(extraGlyphs ?? []).flatMap((extra) =>
+          extra.glyphId === glyphId ? [extra.fileName] : []
+        ),
+      ].some((fileName) =>
+        excluded.has(
+          `${metadata.relativePath}/${defaultLayer.glyphDir}/${fileName}`
         )
       )
-  )
+    )
+  const { changedGlyphIds } = manifest.substitutes
+  const splitGlyphIds = [
+    ...[...changedGlyphIds].filter(
+      (glyphId) =>
+        excluded.has(manifest.designspace?.relativePath ?? '') ||
+        hasExcludedFile(glyphId)
+    ),
+    // The designspace also lists the glyphs that are not exported.
+    ...[...manifest.skipped.added, ...manifest.skipped.removed].filter(
+      (name) =>
+        hasExcludedFile(name) ||
+        manifest.ufos.some(({ source, metadata, defaultLayer }) =>
+          excluded.has(
+            `${metadata.relativePath}/${defaultLayer.glyphDir}/${source.contents[name]}`
+          )
+        )
+    ),
+  ]
   if (splitGlyphIds.length > 0) {
     splitGlyphIds.forEach((glyphId) => excludedGlyphIds.add(glyphId))
     manifest = await buildManifest()
@@ -551,7 +625,8 @@ export const collectLocalChanges = async (input: {
     if (path === manifest.designspace?.relativePath) {
       return (
         headOid !== undefined &&
-        isSamePlistValue(
+        isSameDesignspace(
+          manifest,
           parseDesignspace(text, path),
           asKumikoWritesIt(await readText(worktree, headOid), path)
         )
@@ -868,6 +943,27 @@ export const collectLocalChanges = async (input: {
         glyphIdsChangedElsewhere.add(name)
       }
     }
+
+    const picked = pickSkippedChanges({
+      inHead: listSkipped(before),
+      here: listSkipped(local),
+      skipped: manifest.skipped,
+      touchedNames: input.head.isTrusted
+        ? touchedNames
+        : [
+            ...touchedNames,
+            ...(listSkipped(local) ?? []),
+            ...manifest.skipped.removed,
+          ],
+      ownerByName,
+      isHeldBack: (glyphId) => heldBackNames.has(glyphId),
+      isNewFile: !isUfoInHead(ufo),
+    })
+    isNameHeldBack ||= picked.hasHeldBack
+    picked.changedGlyphIds
+      .filter((id) => dirtyGlyphIds.has(id))
+      .forEach((id) => glyphIdsChangedElsewhere.add(id))
+    local[SKIP_EXPORT_KEY] = picked.names
 
     const { value } = mergeUfoLib(
       { ...before, 'public.glyphOrder': baseOrder },
