@@ -30,7 +30,10 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
 
 import type { GlyphData, PathData } from '@/domain'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
-import { rememberPlacedPart } from '@/features/editor/leftPanel/utils/placedParts'
+import {
+  getPlacedParts,
+  rememberPlacedPart,
+} from '@/features/editor/leftPanel/utils/placedParts'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -136,6 +139,22 @@ it('suggests the form for the position, previews a swap, then applies it', async
 
   act(() => useStore.temporal.getState().undo())
   expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
+})
+
+it('knows the part before anyone hears that it was put in', async () => {
+  const user = userEvent.setup()
+  renderWithProviders(<Section />)
+  await user.click(await screen.findByRole('button', { name: '人' }))
+  await user.click(await screen.findByRole('button', { name: '从' }))
+  const known: number[] = []
+  const unsubscribe = useStore.subscribe(({ fontData }, before) => {
+    if (fontData !== before.fontData) {
+      known.push(getPlacedParts('p', '休', 'm').size)
+    }
+  })
+  await user.click(screen.getByRole('button', { name: '取代原本的部件' }))
+  unsubscribe()
+  expect(known[0]).toBe(1)
 })
 
 it('swaps out exactly the outlines an earlier swap put in', async () => {

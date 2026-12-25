@@ -8,7 +8,11 @@ import {
 } from '@/features/common/drawnCharacters'
 import { rememberPlacedWhole } from '@/features/editor/leftPanel/utils/placedParts'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
-import { listOtherMasters, listSourcesTogether } from '@/font/fittingLayers'
+import {
+  listMastersTogether,
+  listOtherMasters,
+  listSourcesTogether,
+} from '@/font/fittingLayers'
 import { getFontVerticalBox } from '@/lib/components/componentAssembly'
 import type {
   WholeCharacter,
@@ -38,10 +42,12 @@ const listMasters = (
     advanceWidth: layer.metrics.width || (fontData.unitsPerEm ?? 1000),
     drawn: layer.paths,
   }
-  const drawn = listOtherMasters(fontData, glyph, layer)
-  if (drawn.some(({ componentRefs }) => componentRefs.length > 0)) {
+  // What is made of components cannot be matched.
+  const together = listMastersTogether(fontData, glyph, layer)
+  if (together.some(({ componentRefs }) => componentRefs.length > 0)) {
     return null
   }
+  const drawn = listOtherMasters(fontData, glyph, layer)
   const drawnMasters = drawn.map(({ id, metrics, paths }) => ({
     id,
     advanceWidth: metrics.width,
@@ -186,19 +192,25 @@ export const useWholeCharacter = (
       const [open, ...others] = whole?.layers ?? []
       if (!empty || !open) return
       const layerId = activeLayer(empty).id
-      const pathIds = putWhole(
+      putWhole(
         empty.id,
         layerId,
-        open.parts.map(({ paths }) => paths),
+        {
+          width: open.advanceWidth,
+          parts: open.parts.map(({ paths }) => paths),
+        },
         others.map(({ masterId, advanceWidth, parts }) => ({
           masterId,
           width: advanceWidth,
           paths: parts.flatMap(({ paths }) => paths),
-        }))
+        })),
+        (pathIds) =>
+          rememberPlacedWhole(
+            [projectId, empty.id, layerId],
+            open.parts,
+            pathIds
+          )
       )
-      if (pathIds) {
-        rememberPlacedWhole([projectId, empty.id, layerId], open.parts, pathIds)
-      }
     },
   }
 }

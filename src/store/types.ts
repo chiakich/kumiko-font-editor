@@ -544,15 +544,18 @@ export interface GlobalState {
   replacePaths: (
     glyphId: string,
     removedPathIds: string[],
-    paths: PathData[]
+    paths: PathData[],
+    // Told before anyone hears of the change.
+    remember?: (pathIds: string[]) => void
   ) => string[]
-  // Fills an empty layer; null when it is not empty or not open any more.
+  // Fills an empty layer that is open.
   putWhole: (
     glyphId: string,
     layerId: string,
-    parts: PathData[][],
-    others?: WholeLayer[]
-  ) => string[][] | null
+    open: { width: number; parts: PathData[][] },
+    others?: WholeLayer[],
+    remember?: (pathIds: string[][]) => void
+  ) => void
   appendNodesToPath: (
     glyphId: string,
     pathId: string,

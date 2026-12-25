@@ -186,6 +186,20 @@ it('never offers it for a character that has something drawn', async () => {
   expect(requestWhole).not.toHaveBeenCalled()
 })
 
+it('never offers it beside a master that is made of components', async () => {
+  requestWhole.mockResolvedValue(whole('明'))
+  const ref = { id: 'r', glyphId: '明', x: 0, y: 0, scaleX: 1, scaleY: 1 }
+  const composed = {
+    ...layer('bold'),
+    componentRefs: [{ ...ref, rotation: 0 }],
+  }
+  load(glyph('晴', [layer('light'), composed]))
+  renderWithProviders(section())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  expect(screen.getByText('one by one')).toBeVisible()
+  expect(requestWhole).not.toHaveBeenCalled()
+})
+
 it('drops the result of the character before', async () => {
   let finish: (found: WholeCharacter) => void = () => undefined
   let signal: AbortSignal | undefined

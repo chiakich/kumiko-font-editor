@@ -14,10 +14,11 @@ export const buildWholeActions = (set: ImmerSet) => ({
     glyphId: string,
     layerId: string,
     // By part, in the layer that is open.
-    parts: PathData[][],
-    others: WholeLayer[] = []
-  ): string[][] | null => {
-    let added: string[][] | null = null
+    { width, parts }: { width: number; parts: PathData[][] },
+    others: WholeLayer[] = [],
+    remember?: (pathIds: string[][]) => void
+  ) => {
+    const placed = parts.map(withNewIds)
     set((state) => {
       const open = readOpenLayer(state, glyphId)
       if (
@@ -28,32 +29,37 @@ export const buildWholeActions = (set: ImmerSet) => ({
         return
       }
       const glyph = state.fontData!.glyphs[glyphId]!
-      const followed = others.flatMap(({ masterId, width, paths }) => {
-        let layer = getActiveLayer(glyph, masterId)
-        if (
-          layer &&
-          (layer.paths.length > 0 || layer.componentRefs.length > 0)
-        ) {
-          return []
+      // Those who hear of the change look up which parts these are.
+      remember?.(placed.map((paths) => paths.map(({ id }) => id)))
+      const followed = others.flatMap(
+        ({ masterId, width: otherWidth, paths }) => {
+          let layer = getActiveLayer(glyph, masterId)
+          if (
+            layer &&
+            (layer.paths.length > 0 || layer.componentRefs.length > 0)
+          ) {
+            return []
+          }
+          if (!layer) {
+            const name = open.fontData.sources?.[masterId]?.name ?? masterId
+            glyph.layers![masterId] = createEmptyMasterLayer(
+              masterId,
+              name,
+              otherWidth
+            )
+            glyph.layerOrder = [...(glyph.layerOrder ?? [layerId]), masterId]
+            layer = glyph.layers![masterId]!
+          }
+          const after = withNewIds(paths)
+          layer.paths = after
+          layer.metrics.width ||= otherWidth
+          recomputeGlyphSidebearings(layer)
+          return [{ id: layer.id, before: [], after }]
         }
-        if (!layer) {
-          const name = open.fontData.sources?.[masterId]?.name ?? masterId
-          glyph.layers![masterId] = createEmptyMasterLayer(
-            masterId,
-            name,
-            width
-          )
-          glyph.layerOrder = [...(glyph.layerOrder ?? [layerId]), masterId]
-          layer = glyph.layers![masterId]!
-        }
-        const after = withNewIds(paths)
-        layer.paths = after
-        recomputeGlyphSidebearings(layer)
-        return [{ id: layer.id, before: [], after }]
-      })
-      const placed = parts.map(withNewIds)
+      )
       const layer = glyph.layers![layerId]!
       layer.paths = placed.flat()
+      layer.metrics.width ||= width
       recomputeGlyphSidebearings(layer)
       state.selectedNodeIds = []
       state.selectedSegment = null
@@ -64,8 +70,6 @@ export const buildWholeActions = (set: ImmerSet) => ({
         followed
       )
       markGlyphDirty(state, glyphId)
-      added = placed.map((paths) => paths.map(({ id }) => id))
     })
-    return added
   },
 })

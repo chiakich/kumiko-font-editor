@@ -451,12 +451,13 @@ export function usePartForms(
         const pathIds = replacePaths(
           glyphId,
           removed.map((path) => path.id),
-          selectedSource.paths
+          selectedSource.paths,
+          (pathIds) =>
+            rememberPlacedPart([projectId, glyphId, layerId], slot.box, {
+              form,
+              pathIds,
+            })
         )
-        rememberPlacedPart([projectId, glyphId, layerId], slot.box, {
-          form,
-          pathIds,
-        })
         selectPaths(glyphId, pathIds)
         // The same part can be missing in a second place.
         const isLast = missing.every(
