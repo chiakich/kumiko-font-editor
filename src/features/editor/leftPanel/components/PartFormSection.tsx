@@ -12,7 +12,10 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, PathData } from '@/domain'
-import { FitPartsSwitch } from '@/features/editor/leftPanel/components/FitPartsSwitch'
+import {
+  FitPartsNotes,
+  FitPartsSwitch,
+} from '@/features/editor/leftPanel/components/FitPartsSwitch'
 import { PartBatchDialog } from '@/features/editor/leftPanel/components/PartBatchDialog'
 import {
   usePartForms,
@@ -197,33 +200,42 @@ export function PartFormSection({
             })}
           </Grid>
           {part.isPutIn ? (
-            <FitPartsSwitch
+            <FitPartsNotes
               isPlain={!part.isFar && Boolean(part.fitted?.isPlain)}
               others={part.fitted?.others}
             />
           ) : null}
-          <Button
-            size="md"
-            h={{ base: 11, lg: 9 }}
-            flexShrink={0}
+          <VStack
+            align="stretch"
+            gap={2}
             // In sight below a list that is longer than the window.
             position="sticky"
-            bottom={2}
+            bottom={0}
             zIndex={1}
-            bg="foreground"
-            color="background"
-            _hover={{ bg: 'foreground', color: 'background', opacity: 0.88 }}
-            _active={{ bg: 'foreground', color: 'background' }}
-            disabled={!part.selectedSource}
-            onClick={part.apply}
+            bg="card"
+            pb={2}
+            mb={-2}
           >
-            <Check width={16} height={16} aria-hidden="true" />
-            {t(
-              part.removed.length > 0
-                ? 'editor.partReplace'
-                : 'editor.partInsert'
-            )}
-          </Button>
+            {part.isPutIn ? <FitPartsSwitch /> : null}
+            <Button
+              size="md"
+              h={{ base: 11, lg: 9 }}
+              flexShrink={0}
+              bg="foreground"
+              color="background"
+              _hover={{ bg: 'foreground', color: 'background', opacity: 0.88 }}
+              _active={{ bg: 'foreground', color: 'background' }}
+              disabled={!part.selectedSource}
+              onClick={part.apply}
+            >
+              <Check width={16} height={16} aria-hidden="true" />
+              {t(
+                part.removed.length > 0
+                  ? 'editor.partReplace'
+                  : 'editor.partInsert'
+              )}
+            </Button>
+          </VStack>
           {part.selectedSource && part.removed.length > 0 ? (
             <Text fontSize="xs" color="mutedForeground">
               {t('editor.partPreviewHint')}

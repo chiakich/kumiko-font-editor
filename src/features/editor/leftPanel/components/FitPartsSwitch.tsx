@@ -11,7 +11,33 @@ import type { MasterFill } from '@/store/types'
 
 const NONE: MasterFill[] = []
 
-export function FitPartsSwitch({
+export function FitPartsSwitch() {
+  const { t } = useTranslation()
+  const isOn = useFitsParts()
+  const label = t('editor.parts.fit')
+
+  return (
+    <Tooltip content={t('editor.parts.fitHint')}>
+      <HStack
+        as="label"
+        justify="space-between"
+        gap={3}
+        minH={{ base: 11, lg: 6 }}
+        cursor="pointer"
+      >
+        <Text fontSize="xs">{label}</Text>
+        <Switch
+          size="sm"
+          checked={isOn}
+          onCheckedChange={({ checked }) => setFitsParts(checked)}
+          aria-label={label}
+        />
+      </HStack>
+    </Tooltip>
+  )
+}
+
+export function FitPartsNotes({
   isPlain,
   others = NONE,
 }: {
@@ -20,29 +46,10 @@ export function FitPartsSwitch({
   others?: MasterFill[]
 }) {
   const { t } = useTranslation()
-  const isOn = useFitsParts()
   const sources = useStore((state) => state.fontData?.sources)
-  const label = t('editor.parts.fit')
 
   return (
     <>
-      <Tooltip content={t('editor.parts.fitHint')}>
-        <HStack
-          as="label"
-          justify="space-between"
-          gap={3}
-          minH={{ base: 11, lg: 6 }}
-          cursor="pointer"
-        >
-          <Text fontSize="xs">{label}</Text>
-          <Switch
-            size="sm"
-            checked={isOn}
-            onCheckedChange={({ checked }) => setFitsParts(checked)}
-            aria-label={label}
-          />
-        </HStack>
-      </Tooltip>
       {isPlain ? (
         <Text fontSize="xs" color="mutedForeground" role="status">
           {t('editor.parts.fitPlain')}
