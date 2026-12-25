@@ -24,6 +24,11 @@ import {
   getKeepsMastersAlike,
   setKeepsMastersAlike,
 } from '@/lib/preferences/mastersAlikePreference'
+import {
+  addPointAt,
+  removePointAt,
+  type LineEdit,
+} from '@/lib/strokes/lineEdits'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -134,6 +139,38 @@ it('tells of the other master, and takes it back there on request', async () => 
   fireEvent.click(button('只改這裡'))
   expect(pathsOf('bold')[0]!.nodes).toHaveLength(4)
   expect(pathsOf('light')[0]!.nodes).toHaveLength(3)
+  await waitFor(() =>
+    expect(screen.queryByText('Bold 也一起改了')).not.toBeInTheDocument()
+  )
+})
+
+it('keeps a note that is up when a point is added to a stroke', async () => {
+  load([], [])
+  const node = (x: number, y: number) => ({ x, y, kind: 'oncurve' as const })
+  const id = useStore.getState().addStroke('A', {
+    line: [node(100, 100), node(500, 600), node(800, 100)],
+    weight: { x: 40, y: 40 },
+    cut: 'square',
+    startWeight: 100,
+    endWeight: 100,
+  })!
+  const ratios = { bold: { x: 2, y: 2 } }
+  useStore.getState().copyStrokes('A', 'light', [id], ratios)
+  const before = pathsOf('bold')
+  renderNote()
+  const edit = (change: LineEdit) =>
+    act(() => useStore.getState().editStrokeLine('A', id, change))
+  edit(addPointAt({ segment: 0, t: 0.5 }))
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  const added = pathsOf('bold')
+  expect(added).not.toEqual(before)
+  edit(removePointAt(2))
+  await screen.findByText('Bold 也一起改了')
+  edit(addPointAt({ segment: 0, t: 0.5 }))
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  expect(screen.getByText('Bold 也一起改了')).toBeInTheDocument()
+  fireEvent.click(button('只改這裡'))
+  expect(pathsOf('bold')).toEqual(added)
   await waitFor(() =>
     expect(screen.queryByText('Bold 也一起改了')).not.toBeInTheDocument()
   )

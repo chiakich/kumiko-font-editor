@@ -511,6 +511,54 @@ it('adds a point to a centre line with a button', async () => {
   expect(places()[1]).toEqual([200, 300])
 })
 
+it('keeps the focus on the button that adds points', async () => {
+  await show('A')
+  const { lineNow } = await addCorner()
+  const addPoint = () => inDetails('加一個點')!
+  addPoint().focus()
+  fireEvent.click(addPoint())
+  expect(addPoint()).toHaveFocus()
+  const short = lineNow().map(({ x, y, ...node }) => ({
+    ...node,
+    x: 100 + x / 40,
+    y: 300 + y / 40,
+  }))
+  const { id, stroke } = pathsOf('A')[1]!
+  act(() =>
+    store().updateStrokes('A', [
+      { pathId: id, stroke: { ...stroke!, line: short } },
+    ])
+  )
+  await wait(400)
+  expect(addPoint()).toHaveFocus()
+  expect(addPoint()).toHaveAttribute('aria-disabled', 'true')
+  const steps = useStore.temporal.getState().pastStates.length
+  fireEvent.click(addPoint())
+  expect(useStore.temporal.getState().pastStates).toHaveLength(steps)
+  expect(addPoint()).toHaveFocus()
+})
+
+it('keeps the focus on that button when it moves up in a sheet', async () => {
+  width = 375
+  await show('A')
+  await addCorner()
+  press(/^調整/)
+  const addPoint = () => inDetails('加一個點')!
+  addPoint().focus()
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  fireEvent.click(addPoint())
+  expect(scroll.mock.contexts).toEqual([
+    addPoint().parentElement!.parentElement,
+  ])
+  scroll.mockRestore()
+  expect(
+    addPoint().compareDocumentPosition(
+      within(details()!).getByText('位置與大小')
+    ) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  expect(addPoint()).toHaveFocus()
+})
+
 it('has the buttons of a point on top on a phone', async () => {
   width = 375
   await show('A')
