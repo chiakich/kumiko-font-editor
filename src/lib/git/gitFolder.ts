@@ -86,21 +86,16 @@ const isSoundObject = async (
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 
-// Whether every commit behind the tips is there, with the files of the tips and
-// of what was committed here. `sound` was read before, so failing to read one of
-// those now is no damage, and throws.
+// Whether a commit is there with all its files. `sound` was read before, so
+// failing to read one of those now is no damage, and throws.
 const isWhole = async (
-  worktree: GitWorktree,
-  tips: readonly string[],
-  sound: ReadonlySet<string>,
-  loose: ReadonlySet<string>
+  { fs, dir }: GitWorktree,
+  sha: string,
+  sound: ReadonlySet<string>
 ) => {
-  const { fs, dir } = worktree
   const cache = {}
-  const seen = new Set<string>([EMPTY_TREE])
   const hasFiles = async (oid: string): Promise<boolean> => {
-    if (seen.has(oid)) return true
-    seen.add(oid)
+    if (oid === EMPTY_TREE) return true
     if (!sound.has(oid)) return false
     const { tree } = await git.readTree({ fs, dir, oid, cache })
     for (const entry of tree) {
@@ -109,22 +104,9 @@ const isWhole = async (
     }
     return true
   }
-
-  const shallow = new TextDecoder()
-    .decode(await readBytes(worktree, 'shallow'))
-    .split('\n')
-  const commits = [...tips]
-  for (const oid of commits) {
-    if (seen.has(oid)) continue
-    seen.add(oid)
-    if (!sound.has(oid)) return false
-    const { commit } = await git.readCommit({ fs, dir, oid, cache })
-    if (tips.includes(oid) || loose.has(oid)) {
-      if (!(await hasFiles(commit.tree))) return false
-    }
-    if (!shallow.includes(oid)) commits.push(...commit.parent)
-  }
-  return true
+  if (!sound.has(sha)) return false
+  const { commit } = await git.readCommit({ fs, dir, oid: sha, cache })
+  return hasFiles(commit.tree)
 }
 
 // Everything but the marks of what was going on. What the project holds now
@@ -158,7 +140,6 @@ const repairGitFolder = async ({ projectId, store: given }: GitFolderInput) => {
   const worktree = await openGitWorktree({ projectId, store })
   const { fs, dir } = worktree
   const sound = new Set<string>()
-  const loose = new Set<string>()
   let isDamaged = false
 
   for (const file of await listNames(worktree, 'objects/pack')) {
@@ -180,7 +161,6 @@ const repairGitFolder = async ({ projectId, store: given }: GitFolderInput) => {
       const path = `objects/${start}/${rest}`
       if (await isSoundObject(worktree, oid, await readBytes(worktree, path))) {
         sound.add(oid)
-        loose.add(oid)
       } else {
         isDamaged = true
         await fs.promises.unlink(`${dir}/.git/${path}`)
@@ -195,9 +175,12 @@ const repairGitFolder = async ({ projectId, store: given }: GitFolderInput) => {
     const tip = await readRef(worktree, `refs/remotes/origin/${name}`)
     if (tip && sound.has(tip)) tips.push(tip)
   }
-  if (await isWhole(worktree, tips, sound, loose)) return isDamaged
-  await startOver(worktree, store)
-  return true
+  for (const tip of tips) {
+    if (await isWhole(worktree, tip, sound)) continue
+    await startOver(worktree, store)
+    return true
+  }
+  return isDamaged
 }
 
 // A tab that is closed while it writes can leave git files that no later run

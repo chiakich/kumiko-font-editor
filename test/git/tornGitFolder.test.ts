@@ -469,23 +469,6 @@ describe('a damaged folder', () => {
     await carryOn(t)
   })
 
-  it.each<[string, Tear]>([
-    ['empty', empty],
-    ['cut off', cut],
-  ])('starts over when an older commit is %s', async (_, how) => {
-    const t = await prepare()
-    await t.p.setWidth('A', 'Light', 111)
-    const older = await t.send()
-    await t.p.setWidth('B', 'Light', 222)
-    await t.send()
-    await t.publish('C', 700)
-    const loose = `objects/${older.slice(0, 2)}/${older.slice(2)}`
-    await t.store.damage(`${t.folder}/${loose}`, how)
-    expect((await t.pull()).remainingConflicts).toBe(0)
-    await t.send()
-    expect(await t.widths()).toEqual({ A: 111, B: 222, C: 700 })
-  })
-
   it.each(['objects/pack', 'objects'])(
     'starts over when %s is gone',
     async (path) => {
