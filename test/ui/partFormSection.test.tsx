@@ -26,8 +26,10 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
 })
 
 import type { GlyphData, PathData } from '@/domain'
+import { getShownPartPreview } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
 import { rememberPlacedPart } from '@/features/editor/leftPanel/utils/placedParts'
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -133,6 +135,55 @@ it('suggests the form for the position, previews a swap, then applies it', async
 
   act(() => useStore.temporal.getState().undo())
   expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
+})
+
+it('offers a missing part on the canvas, but not to whoever draws it', async () => {
+  const user = userEvent.setup()
+  setGlyphs([glyph('休', [rect('mu', 290, -40, 910, 805)])])
+  renderWithProviders(<Section />)
+  const preview = () => useStore.getState().partReplacementPreview
+  await waitFor(() => expect(preview()?.added).toHaveLength(1))
+  expect(getShownPartPreview(preview(), 'pointer')).toBe(preview())
+  expect(getShownPartPreview(preview(), 'stroke')).toBeNull()
+  expect(getShownPartPreview(preview(), 'pen')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: '人' }))
+  await waitFor(() => expect(preview()?.isSuggested).toBe(false))
+  expect(getShownPartPreview(preview(), 'pen')).toBe(preview())
+})
+
+it('chooses nothing in advance over strokes that are there', async () => {
+  const user = userEvent.setup()
+  const stroke = drawStroke(
+    { id: 'hand', closed: true, nodes: [] },
+    {
+      line: [
+        { kind: 'oncurve', x: 200, y: 800 },
+        { kind: 'oncurve', x: 200, y: -60 },
+      ],
+      weight: { x: 60, y: 60 },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+    },
+    'cubic'
+  )!
+  setGlyphs([glyph('休', [stroke, rect('mu', 290, -40, 910, 805)])])
+  renderWithProviders(<Section />)
+  const source = await screen.findByRole('button', { name: '仕' })
+  expect(source).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('button', { name: '放進來' })).toBeDisabled()
+  expect(screen.getByText(/^這裡已經有手畫的筆畫/)).toBeVisible()
+  expect(useStore.getState().partReplacementPreview).toBeNull()
+
+  await user.click(source)
+  await user.click(screen.getByRole('button', { name: '放進來' }))
+  expect(
+    pathsOfTarget()
+      .map(({ id }) => id)
+      .slice(0, 2)
+  ).toEqual(['hand', 'mu'])
+  expect(pathsOfTarget()).toHaveLength(3)
 })
 
 it('swaps out exactly the outlines an earlier swap put in', async () => {

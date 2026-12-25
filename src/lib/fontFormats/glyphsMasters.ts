@@ -10,12 +10,12 @@ import {
   getGlyphsMasterId,
   type GlyphsDocument,
 } from '@/lib/fontFormats/glyphsDocument'
-import { locationsMatch } from '@/font/designspaceLocation'
 import {
-  mapAxesFromUserSpaceToSourceSpace,
-  mapBackward,
-  piecewiseLinearMap,
-} from '@/font/fontra-ported/var-model'
+  mapThroughPairs,
+  toUserLocation,
+  type AxisPair,
+} from '@/font/axisMapping'
+import { locationsMatch, toDesignAxes } from '@/font/designspaceLocation'
 import { getMasterName } from '@/lib/fontFormats/glyphsImport'
 import {
   findAxesOfFile,
@@ -115,7 +115,7 @@ const omit = (record: Raw, keys: readonly string[]) =>
 
 export const listGlyphsAxes = (fontData: FontData) => {
   const userAxes = fontData.axes?.axes ?? []
-  const axes = mapAxesFromUserSpaceToSourceSpace(userAxes) as FontAxis[]
+  const axes = toDesignAxes(userAxes)
   const defaults = Object.fromEntries(
     axes.map((axis) => [axis.name, axis.defaultValue])
   )
@@ -329,7 +329,7 @@ const buildInstances = (
       ...placeAt(location),
       ...(hasMapping && {
         customParameters: [
-          toAxisLocation(axes, mapBackward(location, userAxes)),
+          toAxisLocation(axes, toUserLocation(location, userAxes)),
         ],
       }),
       exports: instance.export ? undefined : 0,
@@ -366,16 +366,14 @@ const readAxisLocations = (raws: Raw[], info: GlyphsAxesInfo) =>
   Object.fromEntries(
     info.axes.map(({ name }) => [
       name,
-      Object.fromEntries(
-        raws.flatMap((raw) => {
-          const list = findCustomParameter(raw, 'Axis Location')?.value
-          const place = asArray(list).find(({ Axis }) => Axis === name)
-          const value = readRawLocation(raw, info)[name]
-          return place && value !== undefined
-            ? [[value, Number(place.Location)]]
-            : []
-        })
-      ),
+      raws.flatMap((raw): AxisPair[] => {
+        const list = findCustomParameter(raw, 'Axis Location')?.value
+        const place = asArray(list).find(({ Axis }) => Axis === name)
+        const value = readRawLocation(raw, info)[name]
+        return place && value !== undefined
+          ? [[value, Number(place.Location)]]
+          : []
+      }),
     ])
   )
 
@@ -501,11 +499,11 @@ export const buildGlyphsMasterFields = (
     )
     if (!hasMapping && !isRawMapped) return null
     const user = hasMapping
-      ? mapBackward(location, userAxes)
+      ? toUserLocation(location, userAxes)
       : Object.fromEntries(
           axes.map(({ name }) => [
             name,
-            piecewiseLinearMap(location[name], rawLocations[name]),
+            mapThroughPairs(location[name], rawLocations[name]),
           ])
         )
     return toAxisLocation(axes, user)

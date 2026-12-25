@@ -7,6 +7,7 @@ import {
   type DirectSlot,
   type PartFace,
 } from '@/lib/components/missingParts'
+import { createInkTest, type InkHabits } from '@/lib/components/partInk'
 import type { PartFrame } from '@/lib/components/partReplacement'
 import { hasDrawableGlyphContent } from '@/lib/glyph/glyphBlankness'
 import { isMasterLayer } from '@/lib/glyph/masterLayers'
@@ -36,6 +37,7 @@ type Font = Pick<
 // What the finished characters of the font tell, by master.
 export interface FontHabits {
   faces: ReadonlyMap<string, PartFace>
+  inks: ReadonlyMap<string, InkHabits>
   // Which of them are drawn in nearly every character.
   usualMasters: ReadonlySet<string>
 }
@@ -45,6 +47,7 @@ interface Input {
   before: GlyphData | undefined
   glyph: GlyphData
   font: Font
+  character: string
   slots: DirectSlot[]
   // Null while nothing is known about the font.
   habits: FontHabits | null
@@ -64,6 +67,28 @@ export const listMasters = (glyph: GlyphData, { sources }: Font) => {
   return isMasterLayer(layer) ? [layer] : []
 }
 
+// A character that was added has a layer only for the master that was shown.
+const listAbsentMasters = (
+  glyph: GlyphData,
+  { sources }: Font
+): GlyphLayerData[] => {
+  const layers = Object.values(glyph.layers ?? {}).filter(isMasterLayer)
+  const present = new Set(layers.map(masterIdOf))
+  return layers.some((layer) => sources?.[masterIdOf(layer)])
+    ? Object.keys(sources ?? {}).flatMap((id) =>
+        present.has(id)
+          ? []
+          : {
+              ...layers[0]!,
+              id,
+              associatedMasterId: id,
+              paths: [],
+              componentRefs: [],
+            }
+      )
+    : []
+}
+
 export const isBlankLayer = ({ paths, componentRefs }: GlyphLayerData) =>
   paths.length === 0 && componentRefs.length === 0
 
@@ -78,17 +103,25 @@ export const frameOfLayer = (
 // Null when it cannot be told.
 const listMissing = (
   layer: GlyphLayerData,
-  { font, slots, habits, placed }: Omit<Input, 'before' | 'glyph'>
-) =>
-  layer.componentRefs.length > 0
-    ? null
-    : findMissingParts(
-        layer.paths,
-        slots,
-        frameOfLayer(layer, font),
-        habits?.faces.get(masterIdOf(layer)) ?? null,
-        placed?.(layer.id)
-      )
+  { font, character, slots, habits, placed }: Omit<Input, 'before' | 'glyph'>
+) => {
+  if (layer.componentRefs.length > 0) return null
+  const { id, paths } = layer
+  const frame = frameOfLayer(layer, font)
+  const masterId = masterIdOf(layer)
+  const face = habits?.faces.get(masterId) ?? null
+  const inks = habits?.inks.get(masterId)
+  return findMissingParts(
+    paths,
+    slots,
+    frame,
+    face,
+    placed?.(id),
+    face && inks && slots.length > 0
+      ? createInkTest({ character, paths, frame }, face, inks)
+      : undefined
+  )
+}
 
 // Moving or resizing what is there takes nothing away.
 const hasLostOutlines = (before: GlyphLayerData, layer: GlyphLayerData) => {
@@ -137,7 +170,10 @@ export const judgeGlyph = (
   completeLayerIds: string[]
 } => {
   const { glyph, font, habits } = input
-  const layers = listMasters(glyph, font)
+  const layers = [
+    ...listMasters(glyph, font),
+    ...listAbsentMasters(glyph, font),
+  ]
   const isDrawn = layers.some((layer) => !isBlankLayer(layer))
   const hasMasters = Object.keys(font.sources ?? {}).length > 1
   const begun: Beginnings = {}

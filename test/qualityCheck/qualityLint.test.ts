@@ -62,6 +62,19 @@ const issueKeys = (fontData: FontData) =>
   reportOf(fontData).issues.map((issue) => issue.id)
 
 describe('quality lint report', () => {
+  it('names a problem by the character rather than by its code', () => {
+    const problem = { metrics: { lsb: 0, rsb: 0, width: 500 } }
+    const fontData = makeFontData([
+      makeGlyph('uni571D', { unicodes: ['571D'], ...problem }),
+      makeGlyph('uni3000', {
+        unicodes: ['3000'],
+        paths: [makePath('a', [], false)],
+      }),
+    ])
+    const labels = reportOf(fontData).issues.map((issue) => issue.glyphLabel)
+    expect(new Set(labels)).toEqual(new Set(['圝', 'uni3000']))
+  })
+
   it('reports blocking path and coordinate issues', () => {
     const fontData = makeFontData([
       makeGlyph('broken', {

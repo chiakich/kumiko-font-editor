@@ -108,6 +108,20 @@ it('follows a character from its first part to its last, and back', async () => 
   await expectShown({})
 })
 
+it('keeps asking for a part while it is drawn stroke by stroke', async () => {
+  const id = await open(blank())
+  const stroke = rect('stroke', 340, 600, 920, 830)
+  draw([water, stroke])
+  await expectShown({ 湖: [' 胡'] })
+  const begun = store().fontData!
+  draw([water, stroke, rect('rest', 340, 0, 920, 590)])
+  await expectShown({})
+  useStore.temporal.getState().undo()
+  await expectShown({ 湖: [' 胡'] })
+  await open(begun, id)
+  await expectShown({ 湖: [' 胡'] })
+})
+
 it('says nothing about a character that was not begun here', async () => {
   const font = fontWith(glyphOf('湖', { light: [water] }))
   await open(font)
@@ -198,6 +212,17 @@ it('names the master that lacks it', async () => {
   draw([hu], 'bold')
   await pause()
   await expectShown({ 湖: ['bold 氵'] })
+})
+
+it('asks for the other master of a character that was added', async () => {
+  const finished = listFinished({ light: whole, bold: whole })
+  await open(fontOf(finished.slice(0, 12), ['light', 'bold']))
+  store().addGlyphs([{ id: '湖', name: '湖', unicode: '6E56' }])
+  await pause()
+  draw(whole)
+  await expectShown({ 湖: ['bold'] })
+  store().createGlyphMasterLayer('湖', 'bold')
+  await expectShown({})
 })
 
 it('says nothing about finished characters that are renamed or copied', async () => {

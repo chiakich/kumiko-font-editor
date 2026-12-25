@@ -7,6 +7,7 @@
 - [產品定位與開發路線](product-direction.md) — Kumiko 是協作補字平台而非通用編輯器，已議定的同步／kerning／IDS 路線
 - [CJK 組字策略與資料管線](cjk-component-strategy.md) — 為何複製輪廓而非 component 引用，BabelStone／GlyphWiki 管線與座標約定
 - [直接搬動筆畫和部件](moving-shapes.md) — 哪裡算「裡面」、哪些輪廓會一起動，以及為何沒選取的輪廓拖不動
+- [曲線整理、圓角與筆畫等距](curve-editing.md) — 加極值點、清理與刪除節點、做圓角和還原直角、讓筆畫等距的算法與限制
 - [鎖定輪廓](contour-locks.md) — 為何以「只編輯這裡」為主、鎖定存在哪裡、哪些工具會略過鎖定的輪廓
 - [量粗細和間隔](measure-strokes.md) — 指著筆畫或空白就看到數字，常見粗細怎麼取，何時才說偏粗或偏細
 - [可調粗細的筆畫](live-strokes.md) — 中心線如何綁在一般輪廓上、存在哪裡、什麼時候不算數，以及預設粗細
@@ -17,8 +18,7 @@
 - [品質檢查模組架構](quality-check-architecture.md) — qualityCheck 分層、ResolvedGlyph 解耦、worker 邊界、編輯頁 insight
 - [Glyph 命名與名稱對應](glyph-naming.md) — Glyphs nice name vs production name、GlyphData.xml 管線、為何 AGL 不夠用
 - [Glyphs 檔原樣保留](glyphs-files.md) — 沒改的地方怎麼一字不變地存回去、角怎麼跟著節點、畫不出來的東西怎麼認，以及套件檔名
-- [與 fontra 的相容與跟進策略](fontra-parity.md) — UFO 互通、演算法層移植、baseline SHA 與 re-sync 流程
-- [Variable Font 支援：設計與實作計畫](variable-fonts.md) — 插值資料流、現況盤點、分階段計畫與 fontra 對應檔案
+- [Variable Font 支援：設計與實作計畫](variable-fonts.md) — 插值資料流、現況盤點、分階段計畫
 - [OpenType feature 工作流](opentype-feature-workflow.md) — `.fea`、反組譯 GDEF/GPOS/GSUB、`openTypeFeatures` 單一資料模型與後續 UI/解析路線
 - [OpenType feature：現況盤點與目標架構](opentype-feature-roadmap.md) — 2026-07 全面盤點、缺口清單、feature workspace 目標架構與施工順序
 - [Kerning Roadmap](kerning.md) — UFO kerning/group model、開源 UI 參考與 Kumiko 導入順序

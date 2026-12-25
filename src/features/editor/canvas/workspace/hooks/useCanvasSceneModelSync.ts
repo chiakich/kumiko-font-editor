@@ -7,6 +7,8 @@ import type { CanvasController, PositionedGlyph } from '@/sceneView'
 import { SceneController } from '@/features/editor/tools'
 import { useGlyphInsight } from '@/features/editor/insight/glyphInsight'
 import { buildStructureGuideModel } from '@/features/editor/insight/structureGuideModel'
+import { isDrawingTool } from '@/features/editor/tools/penInput'
+import type { PartReplacementPreview } from '@/store/types'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { buildReferenceCharPath } from '@/lib/referenceFont/referenceFontStore'
@@ -29,13 +31,19 @@ const hexColorToRgba = (hexColor: string, opacity: number) => {
 const buildPath2DFromPaths = (paths: PathData[]) =>
   new Path2D(packPaths(paths).toSVGPath())
 
+// Whoever draws the next part by hand needs no other drawing of it below.
+export const getShownPartPreview = (
+  preview: PartReplacementPreview | null,
+  toolId: ToolId
+) => (preview?.isSuggested && isDrawingTool(toolId) ? null : preview)
+
 interface CanvasSceneModelSyncOptions {
   activeEditorGlyphId: string | null
   activeToolId: ToolId
   canvasControllerRef: RefObject<CanvasController | null>
   canEdit: boolean
   componentGhostPaths: PathData[] | null
-  partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
+  partReplacementPreview: PartReplacementPreview | null
   componentTargetRect: {
     xMin: number
     yMin: number
@@ -81,6 +89,7 @@ export function useCanvasSceneModelSync({
   selectedNodeIds,
   visibleBackdropLayerIds,
 }: CanvasSceneModelSyncOptions) {
+  const partPreview = getShownPartPreview(partReplacementPreview, activeToolId)
   useEffect(() => {
     const sceneController = sceneControllerRef.current
     const controller = canvasControllerRef.current
@@ -88,10 +97,8 @@ export function useCanvasSceneModelSync({
       return
     }
 
-    const ghostPaths = componentGhostPaths ?? partReplacementPreview?.added
-    const removedPaths = componentGhostPaths
-      ? null
-      : partReplacementPreview?.removed
+    const ghostPaths = componentGhostPaths ?? partPreview?.added
+    const removedPaths = componentGhostPaths ? null : partPreview?.removed
     sceneController.sceneModel.componentGhostPath = ghostPaths?.length
       ? buildPath2DFromPaths(ghostPaths)
       : undefined
@@ -105,7 +112,7 @@ export function useCanvasSceneModelSync({
     canvasControllerRef,
     componentGhostPaths,
     componentTargetRect,
-    partReplacementPreview,
+    partPreview,
     sceneControllerRef,
   ])
 

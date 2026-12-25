@@ -5,6 +5,7 @@ import {
   shouldIgnoreGlobalShortcut,
 } from '@/features/common/keyboardShortcutTargets'
 import { stepComparison } from '@/features/editor/compare/compareStore'
+import { handleBrushKey } from '@/features/editor/strokes/brushNib'
 import { getNextPenTool } from '@/features/editor/strokes/penMode'
 import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
 import { getLockedPathIds } from '@/features/editor/locks/contourLocks'
@@ -372,7 +373,8 @@ export function useCanvasKeyboardShortcuts({
       if (
         canEdit &&
         !temporaryToolRef.current &&
-        handleStrokeKey(event, activeEditorGlyphId, activeToolId)
+        (handleStrokeKey(event, activeEditorGlyphId, activeToolId) ||
+          handleBrushKey(event, activeEditorGlyphId, activeToolId))
       ) {
         event.preventDefault()
         event.stopPropagation()

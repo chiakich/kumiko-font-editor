@@ -5,6 +5,7 @@ import {
 } from '@/lib/github/sync/kumikoUfoSync'
 import { materializeUfoTree } from '@/lib/fontFormats/ufoMaterialize'
 import { zipTextFiles } from '@/lib/fontFormats/zipFiles'
+import { withDatabaseHeld } from '@/lib/project/persistence'
 
 export interface ZipExportRequest {
   projectId: string
@@ -67,7 +68,7 @@ const exportZip = async ({ projectId, markClean = true }: ZipExportRequest) => {
 self.onmessage = async (event: MessageEvent<ZipExportRequest>) => {
   await removeFormerStaging().catch(() => {})
   try {
-    await exportZip(event.data)
+    await withDatabaseHeld(() => exportZip(event.data))
   } catch (error) {
     respond({
       type: 'zip-error',
