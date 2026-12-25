@@ -65,3 +65,20 @@ it.each(['common/fontExport', 'home/components'])(
     expect(written).toEqual([])
   }
 )
+
+it.each([
+  ['zh-TW', zh],
+  ['en', en],
+])('has a text for everything the outline check can say in %s', (_, texts) => {
+  const code = sources['/src/lib/qualityCheck/qualityLint.ts']!
+  const keys = [...code.matchAll(/text(?:Key:|: \{\s*key:)\s*'(\w+)'/g)].map(
+    ([, key]) => key!
+  )
+  expect(keys.length).toBeGreaterThan(15)
+  const { issue, issueGroup } = texts.qualityCheck
+  expect(Object.keys(issue).sort()).toEqual([...new Set(keys)].sort())
+  const groups = [...code.matchAll(/group: '(\w+)'/g)].map(([, name]) => name!)
+  expect(Object.keys(issueGroup)).toEqual(
+    expect.arrayContaining([...new Set(groups)])
+  )
+})

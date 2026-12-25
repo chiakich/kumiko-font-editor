@@ -8,7 +8,10 @@ import {
   withoutDismissedFaults,
   withoutHabits,
 } from '@/lib/qualityCheck/glyphFaults'
-import { isHanGlyph } from '@/lib/qualityCheck/hanClassification'
+import {
+  getGlyphCharacter,
+  isHanGlyph,
+} from '@/lib/qualityCheck/hanClassification'
 import type {
   OutlineFault,
   OutlineFaultKind,
@@ -21,14 +24,26 @@ import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 
 export type QualityScope = 'changed' | 'current' | 'selected' | 'font'
 export type QualityIssueSeverity = 'blocking' | 'warning' | 'info'
+export type QualityIssueGroup =
+  | 'outline'
+  | 'coordinates'
+  | 'metrics'
+  | 'export'
+  | 'component'
+
+export interface QualityIssueText {
+  key: string
+  values?: Record<string, string | number>
+}
 
 export interface QualityIssue {
   id: string
   severity: QualityIssueSeverity
-  group: string
+  group: QualityIssueGroup
   glyphId: string
-  glyphName: string
-  message: string
+  glyphLabel: string
+  // Named by key, since an inspection outlives a change of the language.
+  text: QualityIssueText
   // Where to look, for what is wrong at one place of the outline.
   faultId?: string
   // The one that was checked, which can be another than is shown.
@@ -55,7 +70,7 @@ export interface QualityReport {
 // All that is kept of a glyph, whose outlines may be let go again.
 export interface GlyphInspection {
   glyphId: string
-  glyphName: string
+  glyphLabel: string
   layerId: string
   masterId: string | null
   issues: QualityIssue[]
@@ -110,13 +125,21 @@ export const listScopeGlyphIds = ({
   return ids.filter((id) => fontData.glyphs[id])
 }
 
+// A name like uni571D says nothing to who looks for the character.
+const getGlyphLabel = (glyph: GlyphData) => {
+  const character = getGlyphCharacter(glyph)
+  return character && /^[\p{L}\p{N}\p{P}\p{S}]$/u.test(character)
+    ? character
+    : glyph.name
+}
+
 const makeIssue = (
-  glyph: { id: string; name: string },
+  glyph: { id: string; label: string },
   input: {
     key: string
     severity: QualityIssueSeverity
-    group: string
-    message: string
+    group: QualityIssueGroup
+    text: QualityIssueText
     faultId?: string
   }
 ): QualityIssue => ({
@@ -124,8 +147,8 @@ const makeIssue = (
   severity: input.severity,
   group: input.group,
   glyphId: glyph.id,
-  glyphName: glyph.name,
-  message: input.message,
+  glyphLabel: glyph.label,
+  text: input.text,
   ...(input.faultId === undefined ? {} : { faultId: input.faultId }),
 })
 
@@ -147,49 +170,49 @@ const FAULT_RULES: Array<{
   kind: OutlineFaultKind
   isBlocking?: boolean
   key: string
-  describe: (count: number) => string
+  textKey: string
 }> = [
   {
     kind: 'scrap',
     isBlocking: true,
     key: 'empty-contour',
-    describe: (count) => `${count} 條路徑節點不足`,
+    textKey: 'emptyContour',
   },
   {
     kind: 'scrap',
     isBlocking: false,
     key: 'tiny-contour',
-    describe: (count) => `${count} 個極小輪廓，可能是碎片`,
+    textKey: 'tinyContour',
   },
   {
     kind: 'doubledPoint',
     key: 'duplicate-points',
-    describe: (count) => `${count} 組相鄰重複點`,
+    textKey: 'duplicatePoints',
   },
   {
     kind: 'doubledContour',
     key: 'doubled-contour',
-    describe: (count) => `${count} 個輪廓在同一位置重複`,
+    textKey: 'doubledContour',
   },
   {
     kind: 'covered',
     key: 'nested-contour-direction',
-    describe: (count) => `${count} 個輪廓被外圈蓋住，方向相同所以沒有挖空`,
+    textKey: 'nestedContour',
   },
   {
     kind: 'spike',
     key: 'spike',
-    describe: (count) => `${count} 處線條原路折返`,
+    textKey: 'spike',
   },
   {
     kind: 'nearLevel',
     key: 'nearly-level',
-    describe: (count) => `${count} 條邊差 1 單位沒有水平或垂直`,
+    textKey: 'nearlyLevel',
   },
 ]
 
 const buildFaultIssues = (
-  glyph: { id: string; name: string },
+  glyph: { id: string; label: string },
   allFaults: OutlineFault[]
 ) => {
   const faults = allFaults.filter(({ elsewhere }) => !elsewhere)
@@ -198,14 +221,17 @@ const buildFaultIssues = (
       ? makeIssue(glyph, {
           key: `turned-elsewhere:${id}`,
           severity: 'warning',
-          group: '路徑',
-          message: `主板「${elsewhere.masterName}」有個輪廓方向相反，沒有挖空`,
+          group: 'outline',
+          text: {
+            key: 'turnedElsewhere',
+            values: { master: elsewhere.masterName },
+          },
           faultId: id,
         })
       : []
   )
   const found = FAULT_RULES.flatMap(
-    ({ kind, isBlocking = false, key, describe }) => {
+    ({ kind, isBlocking = false, key, textKey }) => {
       const found = faults.filter(
         (fault) => fault.kind === kind && fault.isBlocking === isBlocking
       )
@@ -213,8 +239,8 @@ const buildFaultIssues = (
         ? makeIssue(glyph, {
             key,
             severity: isBlocking ? 'blocking' : 'warning',
-            group: '路徑',
-            message: describe(found.length),
+            group: 'outline',
+            text: { key: textKey, values: { count: found.length } },
             faultId: found[0]!.id,
           })
         : []
@@ -228,6 +254,7 @@ export const inspectGlyph = (
   fontData: FontData
 ): GlyphInspection => {
   const issues: QualityIssue[] = []
+  const labelled = { id: glyph.id, label: getGlyphLabel(glyph) }
   const unitsPerEm = fontData.unitsPerEm ?? DEFAULT_UNITS_PER_EM
   const activeLayer = getActiveLayer(glyph)
   const coordinateLimit = unitsPerEm * 1.4
@@ -237,11 +264,14 @@ export const inspectGlyph = (
     .filter((node) => !isFiniteNumber(node.x) || !isFiniteNumber(node.y)).length
   if (invalidNodeCount > 0) {
     issues.push(
-      makeIssue(glyph, {
+      makeIssue(labelled, {
         key: 'invalid-coordinates',
         severity: 'blocking',
-        group: '座標',
-        message: `${invalidNodeCount} 個節點座標不是有效數字`,
+        group: 'coordinates',
+        text: {
+          key: 'invalidCoordinates',
+          values: { count: invalidNodeCount },
+        },
       })
     )
   }
@@ -251,11 +281,14 @@ export const inspectGlyph = (
     (activeLayer.paths.length > 0 || activeLayer.componentRefs.length > 0)
   ) {
     issues.push(
-      makeIssue(glyph, {
+      makeIssue(labelled, {
         key: 'zero-advance',
         severity: 'warning',
-        group: '度量',
-        message: `有輪廓但 advance width 為 ${round(activeLayer.metrics.width)}`,
+        group: 'metrics',
+        text: {
+          key: 'zeroAdvance',
+          values: { width: round(activeLayer.metrics.width) },
+        },
       })
     )
   }
@@ -266,17 +299,26 @@ export const inspectGlyph = (
     Math.round(activeLayer.metrics.width) !== Math.round(unitsPerEm)
   ) {
     issues.push(
-      makeIssue(glyph, {
+      makeIssue(labelled, {
         key: 'advance-width',
         severity: 'warning',
-        group: '度量',
-        message: `漢字 advance width ${round(activeLayer.metrics.width)} 不是全形（UPM ${unitsPerEm}）`,
+        group: 'metrics',
+        text: {
+          key: 'advanceWidth',
+          values: { width: round(activeLayer.metrics.width), unitsPerEm },
+        },
       })
     )
   }
 
   const bounds = getGlyphBounds({ paths: activeLayer.paths })
   if (bounds) {
+    const roundedBounds = {
+      xMin: round(bounds.xMin),
+      xMax: round(bounds.xMax),
+      yMin: round(bounds.yMin),
+      yMax: round(bounds.yMax),
+    }
     if (
       bounds.xMin < -coordinateLimit ||
       bounds.xMax > coordinateLimit ||
@@ -284,33 +326,39 @@ export const inspectGlyph = (
       bounds.yMax > coordinateLimit
     ) {
       issues.push(
-        makeIssue(glyph, {
+        makeIssue(labelled, {
           key: 'coordinate-range',
           severity: 'warning',
-          group: '座標',
-          message: `bbox ${round(bounds.xMin)}, ${round(bounds.yMin)} / ${round(bounds.xMax)}, ${round(bounds.yMax)}`,
+          group: 'coordinates',
+          text: { key: 'coordinateRange', values: roundedBounds },
         })
       )
     }
 
     if (bounds.xMin < 0 || bounds.xMax > activeLayer.metrics.width) {
       issues.push(
-        makeIssue(glyph, {
+        makeIssue(labelled, {
           key: 'bbox-advance-overflow',
           severity: 'warning',
-          group: '度量',
-          message: `bbox 超出 advance：x ${round(bounds.xMin)} 到 ${round(bounds.xMax)}，advance ${round(activeLayer.metrics.width)}`,
+          group: 'metrics',
+          text: {
+            key: 'overWidth',
+            values: {
+              ...roundedBounds,
+              width: round(activeLayer.metrics.width),
+            },
+          },
         })
       )
     }
 
     if (bounds.yMin < -unitsPerEm * 0.25 || bounds.yMax > unitsPerEm) {
       issues.push(
-        makeIssue(glyph, {
+        makeIssue(labelled, {
           key: 'bbox-em-overflow',
           severity: 'warning',
-          group: '座標',
-          message: `垂直 bbox 超出 em 參考：y ${round(bounds.yMin)} 到 ${round(bounds.yMax)}`,
+          group: 'coordinates',
+          text: { key: 'overHeight', values: roundedBounds },
         })
       )
     }
@@ -323,18 +371,18 @@ export const inspectGlyph = (
     !getPrimaryGlyphUnicode(glyph)
   ) {
     issues.push(
-      makeIssue(glyph, {
+      makeIssue(labelled, {
         key: 'empty-export-glyph',
         severity: 'info',
-        group: 'Export',
-        message: '空 glyph 仍會被匯出，且沒有 unicode',
+        group: 'export',
+        text: { key: 'emptyExport' },
       })
     )
   }
 
   return {
     glyphId: glyph.id,
-    glyphName: glyph.name,
+    glyphLabel: labelled.label,
     layerId: activeLayer.id,
     masterId:
       (activeLayer.type ?? 'master') === 'master'
@@ -351,12 +399,12 @@ export const inspectGlyph = (
 }
 
 const listChosenIssues = (
-  { glyphId, glyphName, faults: allFaults, openPathIds }: GlyphInspection,
+  { glyphId, glyphLabel, faults: allFaults, openPathIds }: GlyphInspection,
   dismissed: GlyphDismissals | undefined,
   quietKinds: OutlineFaultKind[]
 ) => {
   if (allFaults.length === 0 && openPathIds.length === 0) return []
-  const glyph = { id: glyphId, name: glyphName }
+  const glyph = { id: glyphId, label: glyphLabel }
   const faults = withoutHabits(
     withoutDismissedFaults(allFaults, dismissed),
     quietKinds
@@ -371,8 +419,8 @@ const listChosenIssues = (
         makeIssue(glyph, {
           key: 'open-path',
           severity: 'blocking',
-          group: '路徑',
-          message: `${openPathIds.length} 條開放路徑`,
+          group: 'outline',
+          text: { key: 'openPath', values: { count: openPathIds.length } },
           faultId: faults.find(isOpen)?.id,
         }),
         ...issues,
@@ -396,12 +444,12 @@ const createCycleFinder = (listComponentIds: (id: string) => string[]) => {
 }
 
 const listComponentIssues = (
-  { glyphId, glyphName, componentIds }: GlyphInspection,
+  { glyphId, glyphLabel, componentIds }: GlyphInspection,
   { glyphs }: FontData,
   isCyclic: (id: string) => boolean
 ) => {
   if (componentIds.length === 0) return []
-  const glyph = { id: glyphId, name: glyphName }
+  const glyph = { id: glyphId, label: glyphLabel }
   const missingCount = componentIds.filter((id) => !glyphs[id]).length
   return [
     ...(missingCount > 0
@@ -409,8 +457,8 @@ const listComponentIssues = (
           makeIssue(glyph, {
             key: 'missing-components',
             severity: 'blocking',
-            group: 'Component',
-            message: `${missingCount} 個 component 找不到來源 glyph`,
+            group: 'component',
+            text: { key: 'missingComponents', values: { count: missingCount } },
           }),
         ]
       : []),
@@ -419,8 +467,8 @@ const listComponentIssues = (
           makeIssue(glyph, {
             key: 'component-cycle',
             severity: 'blocking',
-            group: 'Component',
-            message: 'component reference 形成循環',
+            group: 'component',
+            text: { key: 'componentCycle' },
           }),
         ]
       : []),

@@ -11,10 +11,10 @@ import {
   Text,
 } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import type { FontData, GlyphData } from '@/domain'
 import { useStore } from '@/store'
 import type { QualityScope } from '@/lib/qualityCheck/qualityLint'
-import { sideLabels } from '@/lib/qualityCheck/structureMetrics'
 import {
   getGlyphCharacter,
   isHanGlyph,
@@ -36,7 +36,6 @@ import { usePreviewGlyphMap } from '@/features/common/qualityCheck/hooks/usePrev
 import {
   RADAR_RELIABLE_SAMPLES,
   RADAR_SUSPECT_SCORE,
-  radarDimensionLabels,
   type RadarGlyphEvaluation,
 } from '@/lib/qualityCheck/qualityRadar'
 import {
@@ -61,6 +60,7 @@ export function StructurePanel({
   scope,
   onLocateGlyph,
 }: StructurePanelProps) {
+  const { t } = useTranslation()
   const referenceData = useStore((state) =>
     state.referenceFontResidualEnabled &&
     state.referenceFontResidualStatus === 'ready'
@@ -166,12 +166,12 @@ export function StructurePanel({
           <HStack gap={3}>
             <Spinner size="sm" color="primary" />
             <Text fontSize="sm" color="mutedForeground" fontWeight="800">
-              正在背景分析字體幾何…
+              {t('qualityCheck.structure.analyzing')}
             </Text>
           </HStack>
         ) : (
           <Text fontSize="sm" color="mutedForeground" fontWeight="800">
-            字體中還沒有可分析的漢字輪廓，無法推導結構基準值。
+            {t('qualityCheck.structure.noOutlines')}
           </Text>
         )}
       </Box>
@@ -183,45 +183,49 @@ export function StructurePanel({
       {!isFocusedScope && radar ? (
         <SimpleGrid columns={{ base: 2, md: 5 }} gap={3}>
           <RadarScoreTile
-            label="整體健康度"
+            label={t('qualityCheck.structure.overall')}
             score={radar.overallScore}
-            detail={`${radar.sampleCount} 個漢字樣本`}
+            detail={t('qualityCheck.samples', { count: radar.sampleCount })}
             emphasized
           />
           {radar.dimensionScores.map((entry) => (
             <RadarScoreTile
               key={entry.dimension}
-              label={radarDimensionLabels[entry.dimension]}
+              label={t(`qualityCheck.structure.dimension.${entry.dimension}`)}
               score={entry.score}
-              detail={`${entry.outlierCount} 個離群字`}
+              detail={t('qualityCheck.structure.outliers', {
+                count: entry.outlierCount,
+              })}
             />
           ))}
         </SimpleGrid>
       ) : !radar ? (
         <Box borderWidth={1} borderColor="border" bg="card" p={4}>
           <Text fontSize="sm" color="mutedForeground">
-            漢字樣本不足（需 20 個以上），尚無法建立統計基準。
+            {t('qualityCheck.structure.tooFew')}
           </Text>
         </Box>
       ) : null}
       {radar && radar.sampleCount < RADAR_RELIABLE_SAMPLES ? (
         <Text fontSize="sm" color="mutedForeground">
-          漢字未滿 {RADAR_RELIABLE_SAMPLES}{' '}
-          個，部分項目還量不準；沒有列出的字不代表沒有問題。
+          {t('qualityCheck.structure.unreliable', {
+            count: RADAR_RELIABLE_SAMPLES,
+          })}
         </Text>
       ) : null}
       {isFocusedScope ? (
         <Text fontSize="sm" color="mutedForeground">
-          以整套字體現有 {baseline.sampleCount}{' '}
-          個漢字推導結構基準，再檢查範圍內的字是否偏離群體統計。
+          {t('qualityCheck.structure.scopeIntro', {
+            count: baseline.sampleCount,
+          })}
         </Text>
       ) : (
         <Text fontSize="sm" color="mutedForeground">
-          依
-          3type《中文字体解密组报告》：每個漢字的真實字面框由最外側的「邊界筆畫」定義，
-          以線定義的是<b>框架筆畫</b>（粉紅），以點定義的是<b>樹枝筆畫</b>
-          （藍）。 以下基準值由字體現有 {baseline.sampleCount} 個漢字推導：
-          各邊兩類筆畫邊距的眾數與 80% 集中區間，可用來檢查新做或新產生的字。
+          <Trans
+            i18nKey="qualityCheck.structure.intro"
+            values={{ count: baseline.sampleCount }}
+            components={{ b: <b /> }}
+          />
         </Text>
       )}
       <HStack align="flex-start" gap={6} flexWrap="wrap">
@@ -236,16 +240,16 @@ export function StructurePanel({
               p={3}
             >
               <Text fontSize="xs" fontWeight="900" mb={2}>
-                {sideLabels[side]}
+                {t(`radarAdvice.side.${side}`)}
               </Text>
               <Stack gap={1}>
                 <DistributionRow
-                  label="框架"
+                  label={t('qualityCheck.structure.framing')}
                   colorScheme="pink"
                   distribution={baseline.sides[side].framing}
                 />
                 <DistributionRow
-                  label="樹枝"
+                  label={t('qualityCheck.structure.branching')}
                   colorScheme="blue"
                   distribution={baseline.sides[side].branching}
                 />
@@ -254,7 +258,9 @@ export function StructurePanel({
           ))}
           {baseline.centerOffsetMedian !== null ? (
             <Tag.Root size="sm" w="fit-content">
-              左右框架字 lsb−rsb 基準 {baseline.centerOffsetMedian}
+              {t('qualityCheck.structure.centerOffset', {
+                value: baseline.centerOffsetMedian,
+              })}
             </Tag.Root>
           ) : null}
         </Stack>
@@ -262,12 +268,14 @@ export function StructurePanel({
       {isFocusedScope ? (
         <Stack gap={3}>
           <Text fontSize="sm" fontWeight="900">
-            範圍內字的邊界筆畫分析（{scopedSamples.length} 個漢字）
+            {t('qualityCheck.structure.scopedSides', {
+              count: scopedSamples.length,
+            })}
           </Text>
           {scopedSamples.length === 0 ? (
             <Box borderWidth={1} borderColor="border" bg="card" p={4}>
               <Text fontSize="sm" color="mutedForeground">
-                檢查範圍內沒有可分析的漢字輪廓。
+                {t('qualityCheck.structure.nothingInScope')}
               </Text>
             </Box>
           ) : (
@@ -297,7 +305,7 @@ export function StructurePanel({
                     variant="outline"
                     onClick={() => onLocateGlyph(sample.glyphId)}
                   >
-                    定位
+                    {t('qualityCheck.locate')}
                   </Button>
                 </HStack>
                 <GlyphSideTable sample={sample} />
@@ -311,8 +319,8 @@ export function StructurePanel({
           <HStack justify="space-between" px={3} py={2} bg="muted">
             <Text fontSize="sm" fontWeight="900">
               {isFocusedScope
-                ? '範圍內字的離群分析'
-                : '最值得人工檢查的字（風險排名）'}
+                ? t('qualityCheck.structure.scopedOutliers')
+                : t('qualityCheck.structure.suspects')}
             </Text>
             <HStack gap={2}>
               <Tag.Root
@@ -320,8 +328,12 @@ export function StructurePanel({
                 colorPalette={suspects.length > 0 ? 'orange' : 'green'}
               >
                 {isFocusedScope
-                  ? `${suspects.length} 個離群`
-                  : `${suspects.length} 個可疑字`}
+                  ? t('qualityCheck.structure.outlierCount', {
+                      count: suspects.length,
+                    })
+                  : t('qualityCheck.structure.suspectCount', {
+                      count: suspects.length,
+                    })}
               </Tag.Root>
             </HStack>
           </HStack>
@@ -329,8 +341,8 @@ export function StructurePanel({
             <Box p={4}>
               <Text fontSize="sm" color="mutedForeground">
                 {isFocusedScope
-                  ? '檢查範圍內沒有可分析的漢字。'
-                  : '沒有偏離群體統計基準的字。'}
+                  ? t('qualityCheck.structure.nothingToAnalyze')
+                  : t('qualityCheck.structure.noSuspects')}
               </Text>
             </Box>
           ) : (
@@ -356,8 +368,9 @@ export function StructurePanel({
               {!isFocusedScope &&
               suspects.length > visibleEvaluations.length ? (
                 <Text fontSize="xs" color="mutedForeground" px={3} py={2}>
-                  其餘 {suspects.length - visibleEvaluations.length}{' '}
-                  個可疑字已省略。
+                  {t('qualityCheck.structure.moreSuspects', {
+                    count: suspects.length - visibleEvaluations.length,
+                  })}
                 </Text>
               ) : null}
             </Stack>
@@ -365,8 +378,9 @@ export function StructurePanel({
           {!isFocusedScope && dismissedGlyphIds.length > 0 ? (
             <HStack justify="space-between" px={3} py={2}>
               <Text fontSize="xs" color="mutedForeground">
-                {dismissedGlyphIds.length}{' '}
-                個字標記過「不是問題」，偏得更多時才會再列出。
+                {t('qualityCheck.structure.dismissed', {
+                  count: dismissedGlyphIds.length,
+                })}
               </Text>
               <Button
                 size="xs"
@@ -375,7 +389,7 @@ export function StructurePanel({
                   restoreDismissed(dismissedGlyphIds, 'comparison')
                 }
               >
-                全部還原
+                {t('qualityCheck.structure.restoreAll')}
               </Button>
             </HStack>
           ) : null}

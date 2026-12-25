@@ -822,19 +822,19 @@
       "font": "整套字體"
     },
     "tabs": {
-      "lint": "Lint",
+      "lint": "問題",
       "mixedProof": "混排",
       "grayProof": "灰度",
       "structure": "結構"
     },
     "description": {
-      "font": "整套字體的 Lint、灰度分布與結構離群檢查",
-      "focused": "{{scope}}的 Lint 與 proof 比對，全域基準僅作參考"
+      "font": "檢查整套字體的輪廓、灰度與結構",
+      "focused": "檢查{{scope}}，並和整套字體比較。"
     },
     "summary": {
       "scope": "檢查範圍",
-      "glyphs": "Glyphs",
-      "glyphCount": "{{count}} glyphs",
+      "glyphs": "字符",
+      "glyphCount": "{{count}} 個字符",
       "blocking": "阻擋",
       "warning": "警告",
       "info": "提示",
@@ -851,7 +851,7 @@
     "commit": {
       "title": "提交前品質檢查",
       "blockingToastTitle": "有阻擋品質問題",
-      "blockingToastDescription": "請先打開品質檢查，修正 blocking lint 後再提交。"
+      "blockingToastDescription": "請先打開品質檢查，修好標為「$t(qualityCheck.severity.blocking)」的問題再提交。"
     },
     "showPlace": "看位置",
     "openGlyph": "打開字形",
@@ -861,7 +861,105 @@
     "habitHide": "不用標了",
     "habitCounting": "正在數這套字型有多少字也是這樣，太多的就不標…",
     "outlineDismissed": "{{count}} 個字有輪廓提示標記過「不是問題」。",
-    "restoreAll": "全部還原"
+    "restoreAll": "全部還原",
+    "locate": "定位",
+    "gray": {
+      "article": "文章 {{number}}",
+      "average": "整段平均灰度",
+      "deviation": "灰度標準差（越小越均勻）",
+      "outlierCount": "灰度離群字",
+      "compared": "範圍內字 vs 文章平均灰度",
+      "nothingToCompare": "檢查範圍內沒有可估算灰度的輪廓，或不在文章中。",
+      "even": "灰度一致",
+      "dark": "偏黑",
+      "light": "偏淡",
+      "outliers": "灰度離群字（與整段平均差異顯著）",
+      "noOutliers": "這段文章中沒有灰度明顯偏離的字。"
+    },
+    "samples": "{{count}} 個漢字樣本",
+    "missing": "缺 {{count}} 個字",
+    "severity": {
+      "blocking": "阻擋",
+      "warning": "警告",
+      "info": "提示"
+    },
+    "nothingToCheck": "沒有可以檢查的字符",
+    "noProblems": "目前沒有找到問題",
+    "noProofText": "沒有可以顯示的文字。",
+    "capRatio": "大寫高/漢字字面 {{ratio}}",
+    "xRatio": "x字高/漢字字面 {{ratio}}",
+    "digitRatio": "數字高/漢字字面 {{ratio}}",
+    "structure": {
+      "analyzing": "正在背景分析字體幾何…",
+      "noOutlines": "字體中還沒有可分析的漢字輪廓，無法推導結構基準值。",
+      "overall": "整體健康度",
+      "outliers": "{{count}} 個離群字",
+      "tooFew": "漢字樣本不足（需 20 個以上），尚無法建立統計基準。",
+      "unreliable": "漢字未滿 {{count}} 個，部分項目還量不準；沒有列出的字不代表沒有問題。",
+      "scopeIntro": "以整套字體現有 {{count}} 個漢字推導結構基準，再檢查範圍內的字是否偏離群體統計。",
+      "intro": "依 3type《中文字体解密组报告》：每個漢字的真實字面框由最外側的「邊界筆畫」定義，以線定義的是<b>框架筆畫</b>（粉紅），以點定義的是<b>樹枝筆畫</b>（藍）。以下基準值由字體現有 {{count}} 個漢字推導：各邊兩類筆畫邊距的眾數與 80% 集中區間，可用來檢查新做或新產生的字。",
+      "framing": "框架",
+      "branching": "樹枝",
+      "centerOffset": "左右框架字 lsb−rsb 基準 {{value}}",
+      "scopedSides": "範圍內字的邊界筆畫分析（{{count}} 個漢字）",
+      "nothingInScope": "檢查範圍內沒有可分析的漢字輪廓。",
+      "scopedOutliers": "範圍內字的離群分析",
+      "suspects": "最值得人工檢查的字（風險排名）",
+      "outlierCount": "{{count}} 個離群",
+      "suspectCount": "{{count}} 個可疑字",
+      "nothingToAnalyze": "檢查範圍內沒有可分析的漢字。",
+      "noSuspects": "沒有偏離群體統計基準的字。",
+      "moreSuspects": "其餘 {{count}} 個可疑字已省略。",
+      "dismissed": "{{count}} 個字標記過「$t(qualityCheck.structure.dismiss)」，偏得更多時才會再列出。",
+      "dismiss": "不是問題",
+      "restoreAll": "全部還原",
+      "distribution": "眾數 {{mode}}・80% {{low}}–{{high}}・{{count}} 字",
+      "noSamples": "無樣本",
+      "advice": "建議：{{action}}",
+      "peers": "同組參照",
+      "openPeer": "開啟「{{character}}」",
+      "basis": {
+        "reference": "參考結構",
+        "baseline": "編輯前字形",
+        "same-part": "相同部件",
+        "peers": "同儕統計"
+      },
+      "risk": "風險 {{score}}",
+      "bearing": "邊距 {{value}}",
+      "dimension": {
+        "boundary": "邊界一致性",
+        "proportion": "字面比例",
+        "ink": "墨量穩定",
+        "balance": "視覺重心"
+      }
+    },
+    "issueGroup": {
+      "outline": "路徑",
+      "coordinates": "座標",
+      "metrics": "度量",
+      "export": "匯出",
+      "component": "元件"
+    },
+    "issue": {
+      "emptyContour": "{{count}} 條路徑節點不足",
+      "tinyContour": "{{count}} 個極小輪廓，可能是碎片",
+      "duplicatePoints": "{{count}} 組相鄰重複點",
+      "doubledContour": "{{count}} 個輪廓在同一位置重複",
+      "nestedContour": "{{count}} 個輪廓被外圈蓋住，方向相同所以沒有挖空",
+      "spike": "{{count}} 處線條原路折返",
+      "nearlyLevel": "{{count}} 條邊差 1 單位沒有水平或垂直",
+      "turnedElsewhere": "主板「{{master}}」有個輪廓方向相反，沒有挖空",
+      "openPath": "{{count}} 條開放路徑",
+      "invalidCoordinates": "{{count}} 個節點座標不是有效數字",
+      "zeroAdvance": "有輪廓但字寬是 {{width}}",
+      "advanceWidth": "漢字字寬 {{width}} 不是全形（{{unitsPerEm}}）",
+      "coordinateRange": "輪廓離得很遠：{{xMin}}, {{yMin}} 到 {{xMax}}, {{yMax}}",
+      "overWidth": "輪廓超出字寬：x {{xMin}} 到 {{xMax}}，字寬 {{width}}",
+      "overHeight": "輪廓上下超出太多：y {{yMin}} 到 {{yMax}}",
+      "emptyExport": "沒有內容也沒有 Unicode，仍會被匯出",
+      "missingComponents": "{{count}} 個元件找不到來源字符",
+      "componentCycle": "元件互相引用，形成循環"
+    }
   },
   "fontOverview": {
     "add": "新增",
