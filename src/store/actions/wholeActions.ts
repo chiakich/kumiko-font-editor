@@ -91,10 +91,10 @@ export const buildWholeActions = (set: ImmerSet) => ({
   ) => {
     const added = withNewIds(paths)
     const pathIds = added.map(({ id }) => id)
-    remember?.(pathIds)
     set((state) => {
       const open = readOpenLayer(state, glyphId)
       if (!open) return
+      remember?.(pathIds)
       const { layer } = open
       const followed = fillMasters(state, open, others)
       const layers = state.fontData!.glyphs[glyphId]!.layers!
