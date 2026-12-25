@@ -1,26 +1,24 @@
 import { distance, mix, type Point } from '@/lib/curves/bezier'
+import type { PenSample } from '@/lib/writing/samples'
 
 // How far apart the points of a drawn line are kept, in units.
 export const STEP = 3
 const SAME_PLACE = 0.5
 
-export interface DrawnPoint extends Point {
-  // How wide the stroke is there, of its weight.
-  share: number
-}
-
-const mixDrawn = (from: DrawnPoint, to: DrawnPoint, t: number): DrawnPoint => ({
+const mixSamples = (from: PenSample, to: PenSample, t: number): PenSample => ({
   ...mix(from, to, t),
-  share: from.share + (to.share - from.share) * t,
+  pressure: from.pressure + (to.pressure - from.pressure) * t,
+  time: from.time + (to.time - from.time) * t,
 })
 
-// A pen that rests leaves the widest of what it pressed.
-const joinRests = (points: DrawnPoint[]) => {
-  const joined: DrawnPoint[] = []
+// A pen that rests leaves the hardest that it pressed.
+const joinRests = (points: PenSample[]) => {
+  const joined: PenSample[] = []
   for (const point of points) {
     const last = joined.at(-1)
     if (last && distance(last, point) < SAME_PLACE) {
-      last.share = Math.max(last.share, point.share)
+      last.pressure = Math.max(last.pressure, point.pressure)
+      last.time = point.time
     } else {
       joined.push({ ...point })
     }
@@ -28,7 +26,7 @@ const joinRests = (points: DrawnPoint[]) => {
   return joined
 }
 
-export const spreadEvenly = (drawn: DrawnPoint[]): DrawnPoint[] => {
+export const spreadEvenly = (drawn: PenSample[]): PenSample[] => {
   const points = joinRests(drawn)
   const spread = [points[0]!]
   let left = STEP
@@ -37,7 +35,7 @@ export const spreadEvenly = (drawn: DrawnPoint[]): DrawnPoint[] => {
     const to = points[index]!
     let length = distance(from, to)
     while (length >= left) {
-      from = mixDrawn(from, to, left / length)
+      from = mixSamples(from, to, left / length)
       spread.push(from)
       length = distance(from, to)
       left = STEP
@@ -83,9 +81,3 @@ export const smoothPoints = (points: Point[], reach: number): Point[] => {
   )
   return xs.map((x, index) => ({ x, y: ys[index]! }))
 }
-
-export const smoothShares = (points: DrawnPoint[], reach: number) =>
-  smoothValues(
-    points.map(({ share }) => share),
-    reach
-  )
