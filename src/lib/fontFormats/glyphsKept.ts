@@ -42,15 +42,18 @@ export const keepValue = (was: unknown, written: unknown): KeptValue => ({
   written: markWritten(written),
 })
 
+// `exact` has the values before they are rounded, so that even a small edit
+// counts as one.
 export const listKept = (
   raw: Raw,
   written: Raw,
+  exact: Raw = written,
   except: ReadonlySet<string> = new Set()
 ): Kept | undefined => {
   const kept: Kept = {}
   for (const key of new Set([...Object.keys(raw), ...Object.keys(written)])) {
     if (except.has(key) || isSameValue(raw[key], written[key])) continue
-    kept[key] = keepValue(raw[key], written[key])
+    kept[key] = keepValue(raw[key], exact[key])
   }
   return Object.keys(kept).length > 0 ? kept : undefined
 }
@@ -58,9 +61,13 @@ export const listKept = (
 export const isUnedited = (kept: KeptValue, written: unknown) =>
   kept.written === markWritten(written)
 
-export const restoreKept = (written: Raw, kept: Kept | undefined) => {
+export const restoreKept = (
+  written: Raw,
+  kept: Kept | undefined,
+  exact: Raw = written
+) => {
   for (const [key, value] of Object.entries(kept ?? {})) {
-    if (!isUnedited(value, written[key])) continue
+    if (!isUnedited(value, exact[key])) continue
     if (value.was === undefined) delete written[key]
     else written[key] = value.was
   }

@@ -4,6 +4,7 @@ import {
   type OpenStepValue,
 } from '@/lib/fontFormats/glyphsDocument'
 import {
+  serializeOpenStepValue,
   writeOpenStepKey,
   writeOpenStepValue,
 } from '@/lib/fontFormats/openstepWriter'
@@ -58,6 +59,7 @@ import { writeHints } from '@/lib/fontFormats/glyphsHints'
 import { placeNode, serializeG3Node } from '@/lib/fontFormats/glyphsNodes'
 import { writeComponentPlace } from '@/lib/fontFormats/glyphsComponentPlace'
 import {
+  parsePoint,
   readGlyphsComponentMatrix,
   readGlyphsPath,
 } from '@/lib/fontFormats/glyphsImport'
@@ -192,7 +194,7 @@ const serializeComponentG2 = (component: GlyphComponentRef): Raw => {
   }
 }
 
-const serializeLayerAnchors = (layer: GlyphLayerData) =>
+const serializeLayerAnchors = (layer: GlyphLayerContent) =>
   layer.anchors.map((anchor) => ({
     ...sourceGlyphsFields(anchor.sourceData),
     name: anchor.name,
@@ -252,6 +254,32 @@ const serializeComponentG3 = (component: GlyphComponentRef): Raw => {
   }
 }
 
+// The values before they are rounded, by which edits are told.
+export const listExactOfPath = (path: PathData, written: Raw): Raw => ({
+  ...written,
+  nodes: [written.nodes, path.nodes.map(({ x, y }) => [x, y])],
+})
+
+export const listExactOfComponent = (
+  component: GlyphComponentRef,
+  written: Raw
+): Raw => {
+  const { e, f } = getComponentMatrix(component)
+  return { ...written, place: [e, f] }
+}
+
+export const listExactOfContent = (
+  { anchors, metrics }: GlyphLayerContent,
+  written: Raw
+): Raw => ({
+  ...written,
+  width: metrics.width,
+  anchors: written.anchors && [
+    written.anchors,
+    anchors.map(({ x, y }) => [x, y]),
+  ],
+})
+
 const readLayerSource = (
   layer: Pick<GlyphLayerData, 'sourceData'>
 ): GlyphsLayerSource =>
@@ -270,14 +298,15 @@ const nodesAsWritten = (path: PathData, raw: Raw): PathData =>
 // Everything that is drawn in a layer. What was not edited is written as it
 // stood in the file.
 const serializeLayerShapes = (
-  layer: GlyphLayerData,
+  layer: GlyphLayerContent,
   formatVersion: GlyphsFormatVersion,
   isSameVersion: boolean
 ) => {
   const isG3 = formatVersion >= 3
   const writePath = (path: PathData) => {
     const raw = serializePath(path, isG3 ? serializeG3Node : serializeGlyphNode)
-    if (isSameVersion) restoreKept(raw, readKept(path))
+    const kept = isSameVersion && readKept(path)
+    if (kept) restoreKept(raw, kept, listExactOfPath(path, raw))
     return raw
   }
   const writeComponent = (component: GlyphComponentRef) => {
@@ -287,14 +316,23 @@ const serializeLayerShapes = (
     const whole = readKept(component)?.whole
     if (!isSameVersion || !whole) return raw
     const was = whole.was as Raw
-    if (isUnedited(whole, raw)) return was
-    // One that was only moved is still turned in the words of the file.
+    if (isUnedited(whole, listExactOfComponent(component, raw))) return was
+    // What was only moved or renamed is still turned in the words of the file.
+    const matrix = getComponentMatrix(component)
+    const wasMatrix = readGlyphsComponentMatrix(was)
+    const isInPlace = wasMatrix.e === matrix.e && wasMatrix.f === matrix.f
+    const isTurned = !isSameTurn(wasMatrix, matrix)
+    if (was.transform || !isG3) {
+      return isInPlace && !isTurned && !isG3
+        ? { ...raw, transform: was.transform }
+        : raw
+    }
     const { scale, angle, slant } = was
-    return isG3 &&
-      !was.transform &&
-      isSameTurn(readGlyphsComponentMatrix(was), getComponentMatrix(component))
-      ? { ...raw, scale, angle, slant }
-      : raw
+    return {
+      ...raw,
+      ...(isInPlace && { pos: was.pos }),
+      ...(!isTurned && { scale, angle, slant }),
+    }
   }
   if (!isG3) {
     const paths = layer.paths.map(writePath)
@@ -328,7 +366,7 @@ const serializeLayerShapes = (
   }
 }
 
-const serializeLayerAnchorsG3 = (layer: GlyphLayerData) =>
+const serializeLayerAnchorsG3 = (layer: GlyphLayerContent) =>
   layer.anchors.map((anchor) => ({
     ...sourceGlyphsFields(anchor.sourceData),
     name: anchor.name,
@@ -358,43 +396,68 @@ const isEmptyLayerContent = (content: GlyphLayerContent) =>
   content.anchors.length === 0 &&
   content.guidelines.length === 0
 
-const layerContentAsGlyphLayer = (
-  content: GlyphLayerContent
-): GlyphLayerData => ({
-  id: 'background',
-  name: 'background',
-  paths: content.paths,
-  componentRefs: content.componentRefs,
-  anchors: content.anchors,
-  guidelines: content.guidelines,
-  metrics: content.metrics,
-})
+// One that did not change is written with the place that it had in the file.
+const restoreAnchors = (
+  target: Raw,
+  { anchors, sourceData }: GlyphLayerContent
+) => {
+  const was = readKept({ sourceData })?.anchors?.was
+  if (!Array.isArray(was) || !Array.isArray(target.anchors)) return
+  target.anchors = target.anchors.map((written: Raw, index) => {
+    const { name, x, y } = anchors[index]
+    const old = was.map(asRecord).find((item) => {
+      const place = parsePoint(item.pos ?? item.position)
+      return item.name === name && place?.x === x && place.y === y
+    })
+    if (!old) return written
+    return 'pos' in written
+      ? { ...written, pos: old.pos }
+      : { ...written, position: old.position }
+  })
+}
+
+const restoreContent = (target: Raw, content: GlyphLayerContent) => {
+  const { kept } = readLayerSource(content)
+  if (!kept) return
+  const exact = listExactOfContent(content, target)
+  restoreAnchors(target, content)
+  restoreKept(target, kept, exact)
+}
 
 const serializeGlyphsBackground = (
   content: GlyphLayerContent,
-  ownWidth: number,
-  formatVersion: GlyphsFormatVersion
+  formatVersion: GlyphsFormatVersion,
+  isSameVersion: boolean
 ): Record<string, unknown> => {
-  const layer = layerContentAsGlyphLayer(content)
-  const { width } = content.metrics
+  const { shapes, paths, components, hints }: Raw = serializeLayerShapes(
+    content,
+    formatVersion,
+    isSameVersion
+  )
   const fields = {
-    width: width === ownWidth ? undefined : Math.round(width),
-    ...serializeLayerShapes(layer, formatVersion, false),
+    ...sourceGlyphsFields(content.sourceData),
+    width: Math.round(content.metrics.width),
+    shapes,
+    paths,
+    components,
+    hints,
     ...(formatVersion >= 3
       ? {
-          anchors: serializeLayerAnchorsG3(layer),
-          guides: serializeGuidesG3(layer.guidelines),
+          anchors: serializeLayerAnchorsG3(content),
+          guides: serializeGuidesG3(content.guidelines),
         }
       : {
-          anchors: serializeLayerAnchors(layer),
-          guideLines: serializeGuides(layer.guidelines),
+          anchors: serializeLayerAnchors(content),
+          guideLines: serializeGuides(content.guidelines),
         }),
   }
-  return Object.fromEntries(
+  const background: Raw = Object.fromEntries(
     Object.entries(fields).filter(
       ([, value]) => value && !(Array.isArray(value) && value.length === 0)
     )
   )
+  if (isSameVersion) restoreContent(background, content)
+  return background
 }
 
 export const applyLayerEdits = (
@@ -451,8 +514,8 @@ export const applyLayerEdits = (
   if (layer.background && !isEmptyLayerContent(layer.background)) {
     targetLayer.background = serializeGlyphsBackground(
       layer.background,
-      layer.metrics.width,
-      formatVersion
+      formatVersion,
+      context?.isSameVersion ?? false
     )
   } else {
     delete targetLayer.background
@@ -491,7 +554,7 @@ export const applyLayerEdits = (
   )
   setOrDelete('guides', isG3 && serializeGuidesG3(layer.guidelines))
   setOrDelete('guideLines', !isG3 && serializeGuides(layer.guidelines))
-  if (isSameVersion) restoreKept(targetLayer, readLayerSource(layer).kept)
+  if (isSameVersion) restoreContent(targetLayer, layer)
 }
 
 // Keys a raw .glyphs record can be matched by, most-unique first. glyphname is
@@ -881,6 +944,11 @@ export const createGlyphsDocumentFromFontData = (
   return document
 }
 
+// One text for each glyph: a Blob of millions of pieces takes gigabytes.
+const pushGlyph = (record: Raw, chunks: string[], fileVersion: number) => {
+  chunks.push(serializeOpenStepValue(record, fileVersion), ',\n')
+}
+
 // Glyphs 4 leaves the comma after the last entry.
 const endList = (chunks: string[], fileVersion: number) => {
   if (fileVersion < 4 && chunks[chunks.length - 1] === ',\n') {
@@ -935,8 +1003,7 @@ const serializeGlyphsArrayToChunks = (
         )
       : rawGlyph
 
-    writeOpenStepValue(valueToWrite, chunks, fileVersion)
-    chunks.push(',\n')
+    pushGlyph(valueToWrite, chunks, fileVersion)
     if (matchedId) {
       seenGlyphIds.add(matchedId)
     }
@@ -947,7 +1014,7 @@ const serializeGlyphsArrayToChunks = (
       continue
     }
 
-    writeOpenStepValue(
+    pushGlyph(
       createGlyphsRecordFromFontDataGlyph(
         undefined,
         glyph,
@@ -957,7 +1024,6 @@ const serializeGlyphsArrayToChunks = (
       chunks,
       fileVersion
     )
-    chunks.push(',\n')
   }
 
   endList(chunks, fileVersion)
@@ -1043,7 +1109,7 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
       chunks.push('(\n')
       for await (const glyphBatch of input.glyphBatches) {
         for (const glyph of glyphBatch) {
-          writeOpenStepValue(
+          pushGlyph(
             createGlyphsRecordFromFontDataGlyph(
               undefined,
               glyph,
@@ -1053,7 +1119,6 @@ export const serializeGlyphsFileFromGlyphBatchesToBlob = async (input: {
             chunks,
             fileVersion
           )
-          chunks.push(',\n')
           totalGlyphs += 1
         }
       }

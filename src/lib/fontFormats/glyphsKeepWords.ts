@@ -1,7 +1,15 @@
-import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
+import type {
+  FontData,
+  GlyphComponentRef,
+  GlyphData,
+  GlyphLayerContent,
+} from '@/domain'
 import {
   createBaseGlyphsDocument,
   createGlyphsRecordFromFontDataGlyph,
+  listExactOfComponent,
+  listExactOfContent,
+  listExactOfPath,
   makeGlyphsRecordContext,
   type GlyphsDocumentOptions,
 } from '@/lib/fontFormats/glyphsExport'
@@ -18,6 +26,7 @@ type Raw = Record<string, unknown>
 type WithSource = Pick<GlyphData, 'sourceData'>
 
 const SHAPE_KEYS = new Set(['shapes', 'paths', 'components'])
+const WITHOUT_BACKGROUND = new Set([...SHAPE_KEYS, 'background'])
 const LAYERS_KEY = new Set(['layers'])
 
 const asList = (value: unknown) =>
@@ -43,13 +52,15 @@ const setKept = (item: WithSource, kept: Kept | undefined) => {
   }
 }
 
-const keepComponent = (item: WithSource, raw: Raw, written: Raw) => {
+const keepComponent = (item: GlyphComponentRef, raw: Raw, written: Raw) => {
   if (!isSameValue(raw, written)) {
-    setKept(item, { whole: keepValue(raw, written) })
+    setKept(item, {
+      whole: keepValue(raw, listExactOfComponent(item, written)),
+    })
   }
 }
 
-const keepShapes = (layer: GlyphLayerData, raw: Raw, written: Raw) => {
+const keepShapes = (layer: GlyphLayerContent, raw: Raw, written: Raw) => {
   const { paths, componentRefs } = layer
   const lists = [
     ...(raw.shapes
@@ -66,12 +77,27 @@ const keepShapes = (layer: GlyphLayerData, raw: Raw, written: Raw) => {
   for (const [was, now] of lists) {
     was.forEach((shape, index) => {
       if (shape.nodes) {
-        setKept(paths[pathCount++], listKept(shape, now[index]))
+        const path = paths[pathCount++]
+        setKept(
+          path,
+          listKept(shape, now[index], listExactOfPath(path, now[index]))
+        )
       } else if (shape.ref || shape.name) {
         keepComponent(componentRefs[componentCount++], shape, now[index])
       }
     })
   }
+}
+
+const keepContent = (
+  content: GlyphLayerContent,
+  raw: Raw,
+  written: Raw,
+  except = SHAPE_KEYS
+) => {
+  keepShapes(content, raw, written)
+  const exact = listExactOfContent(content, written)
+  setKept(content, listKept(raw, written, exact, except))
 }
 
 // Marks in a font that was just read all that would not be written back as it
@@ -99,10 +125,22 @@ export const keepWordsOfFile = (
       const layer = glyph.layers?.[String(rawLayer.layerId)]
       const writtenLayer = layerById.get(rawLayer.layerId)
       if (!layer || !writtenLayer) continue
-      keepShapes(layer, rawLayer, writtenLayer)
-      setKept(layer, listKept(rawLayer, writtenLayer, SHAPE_KEYS))
+      const { background } = layer
+      if (background && writtenLayer.background) {
+        keepContent(
+          background,
+          rawLayer.background as Raw,
+          writtenLayer.background as Raw
+        )
+      }
+      keepContent(
+        layer,
+        rawLayer,
+        writtenLayer,
+        background ? WITHOUT_BACKGROUND : SHAPE_KEYS
+      )
     }
-    setKept(glyph, listKept(raw, written, LAYERS_KEY))
+    setKept(glyph, listKept(raw, written, written, LAYERS_KEY))
   }
 
   const base: Raw = createBaseGlyphsDocument(fontData, metadata, options)

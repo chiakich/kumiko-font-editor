@@ -496,7 +496,7 @@ const parseTransformString = (value: string): number[] | null => {
 
 // Read an (x, y) point from either a Glyphs 3 tuple `(x, y)` or a Glyphs 2
 // quoted string `"{x, y}"`.
-const parsePoint = (value: unknown): { x: number; y: number } | null => {
+export const parsePoint = (value: unknown): { x: number; y: number } | null => {
   if (Array.isArray(value)) {
     return { x: asNumber(value[0]), y: asNumber(value[1]) }
   }
@@ -563,6 +563,17 @@ const GLYPHS_LAYER_CANONICAL_KEYS = new Set([
   'locked',
   'visible',
   'userData',
+])
+
+const GLYPHS_BACKGROUND_CANONICAL_KEYS = new Set([
+  'width',
+  'paths',
+  'components',
+  'shapes',
+  'anchors',
+  'guides',
+  'guideLines',
+  'hints',
 ])
 
 const GLYPHS_PATH_CANONICAL_KEYS = new Set([
@@ -684,12 +695,27 @@ const isNonEmptyLayerContent = (content: GlyphLayerContent) =>
   content.anchors.length > 0 ||
   content.guidelines.length > 0
 
-const parseGlyphsBackground = (layer: Raw): GlyphLayerContent | null => {
+const parseGlyphsBackground = (
+  layer: Raw,
+  layerName: string
+): GlyphLayerContent | null => {
   const backgroundRecord = asRecord(layer.background)
   if (Object.keys(backgroundRecord).length === 0) {
     return null
   }
-  const content = parseLayerContent(backgroundRecord)
+  const { shapeOrder, hintNodes, ...content } = parseLayerContent(
+    backgroundRecord,
+    `${layerName}/background`
+  )
+  const hints = parseGlyphsHints(backgroundRecord.hints)
+  const sourceData = glyphsLayerSourceData({
+    fields: extractGlyphsSourceFields(
+      backgroundRecord,
+      GLYPHS_BACKGROUND_CANONICAL_KEYS
+    ),
+    shapeOrder,
+    hintNodes,
+  })
   const background: GlyphLayerContent = {
     paths: content.paths,
     componentRefs: content.componentRefs,
@@ -700,6 +726,8 @@ const parseGlyphsBackground = (layer: Raw): GlyphLayerContent | null => {
       lsb: 0,
       rsb: content.width || asNumber(layer.width, 0),
     },
+    ...(hints && { hints }),
+    ...(sourceData && { sourceData }),
   }
   return isNonEmptyLayerContent(background) ? background : null
 }
@@ -847,7 +875,7 @@ const readComponent = (
 // `layerName` tells the nodes of this layer from those of all others.
 const parseLayerContent = (
   layer: Raw,
-  layerName = 'background'
+  layerName: string
 ): ParsedLayerContent => {
   const componentRefs: GlyphComponentRef[] = []
   const shapeOrder: ShapeOrder = []
@@ -1247,7 +1275,7 @@ export const buildFontDataFromGlyphsDocument = (
         bracketAxisRules,
         locked: parseOptionalBoolean(rawLayer.locked),
         visible: parseOptionalBoolean(rawLayer.visible),
-        background: parseGlyphsBackground(rawLayer),
+        background: parseGlyphsBackground(rawLayer, `${glyphName}/${layerId}`),
         image: parseGlyphsImage(rawLayer),
         hints: parseGlyphsHints(rawLayer.hints),
         color: parseGlyphsLabelColor(rawLayer.color),

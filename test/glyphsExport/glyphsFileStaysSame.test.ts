@@ -566,6 +566,200 @@ it('does the same in a file of Glyphs 2', async () => {
   expect(saved).toContain('origin = "{0, 1}";')
 })
 
+it('takes any edit, also one that rounding hides', async () => {
+  const text = FILE_3.replace('width = 500', 'width = 660.73')
+  expect(await rewrite(text)).toBe(text)
+  const saved = await rewrite(text, (fontData) => {
+    layerOf(fontData).metrics.width = 661
+  })
+  expect(saved).toBe(text.replace('660.73', '661'))
+})
+
+const GLYPHS_START = `{
+.formatVersion = 3;
+familyName = Test;
+fontMaster = (
+{
+id = m1;
+name = Regular;
+}
+);
+glyphs = (
+`
+const BACKGROUND = `background = {
+hints = (
+{
+name = _corner.x;
+origin = (1,1);
+type = Corner;
+}
+);
+shapes = (
+{
+pos = (12.5,3);
+ref = part;
+},
+{
+closed = 1;
+nodes = (
+(0.5,0,l),
+(80,0,l),
+(80,70.25,l)
+);
+}
+);
+};
+`
+const withBackground = (layerText: string) =>
+  `${GLYPHS_START}{
+glyphname = a;
+layers = (
+{
+${BACKGROUND}layerId = m1;
+${layerText}
+}
+);
+},
+{
+glyphname = part;
+layers = (
+{
+layerId = m1;
+width = 100;
+}
+);
+}
+);
+unitsPerEm = 1000;
+}
+`
+
+it('leaves the background as it is when its layer or a part changes', async () => {
+  const text = withBackground('width = 500;')
+  expect(await rewrite(text)).toBe(text)
+  const wider = await rewrite(text, (fontData) => {
+    layerOf(fontData).metrics.width = 510
+  })
+  expect(wider).toBe(text.replace('width = 500', 'width = 510'))
+  const renamed = await rewrite(text, (fontData) => {
+    layerOf(fontData).background!.componentRefs[0].glyphId = 'other'
+  })
+  expect(renamed).toBe(text.replace('ref = part', 'ref = other'))
+})
+
+// As they were stored before Kumiko kept the words of a file.
+const forgetWords = (fontData: FontData) => {
+  const forget = (value: unknown) => {
+    if (!value || typeof value !== 'object') return
+    for (const [key, child] of Object.entries(value)) {
+      const isNew = ['kept', 'hintNodes', 'shapeOrder', 'key'].includes(key)
+      if (isNew) delete (value as Record<string, unknown>)[key]
+      else forget(child)
+    }
+  }
+  for (const { layers } of Object.values(fontData.glyphs)) {
+    for (const layer of Object.values(layers ?? {})) {
+      forget(layer)
+      if (layer.type === 'master') continue
+      Object.assign(layer, {
+        type: 'backup',
+        braceLocation: null,
+        bracketAxisRules: null,
+      })
+    }
+  }
+}
+
+it('loses no place on the axes of a project from before they were read', async () => {
+  const place = 'attr = {\ncoordinates = (\n150\n);\n};\n'
+  const rules = 'attr = {\naxisRules = (\n{\nmin = 160;\n}\n);\n};\n'
+  const layer = (id: string, attr: string) =>
+    `{\nassociatedMasterId = m1;\n${attr}layerId = ${id};\nname = ${id}x;\nwidth = 500;\n}`
+  const text = `{
+.formatVersion = 3;
+axes = (
+{
+name = Weight;
+tag = wght;
+}
+);
+familyName = Test;
+fontMaster = (
+{
+axesValues = (
+100
+);
+id = m1;
+name = Light;
+},
+{
+axesValues = (
+200
+);
+id = m2;
+name = Bold;
+}
+);
+glyphs = (
+{
+glyphname = a;
+layers = (
+{
+layerId = m1;
+width = 500;
+},
+${layer('s1', place)},
+${layer('s2', rules)}
+);
+}
+);
+unitsPerEm = 1000;
+}
+`
+  const saved = await rewrite(text, forgetWords)
+  const { glyphs } = parseOpenStep(saved) as {
+    glyphs: { layers: { attr?: unknown }[] }[]
+  }
+  expect(glyphs[0].layers.map(({ attr }) => attr)).toEqual([
+    undefined,
+    { coordinates: [150] },
+    { axisRules: [{ min: 160 }] },
+  ])
+})
+
+it('keeps the place of anchors beside one that was moved', async () => {
+  const text = withBackground(
+    'anchors = (\n{\nname = top;\npos = (250.5,700);\n},\n{\nname = bottom;\npos = (250.5,0);\n}\n);\nwidth = 500;'
+  ).replace(`${BACKGROUND}layerId = m1;\nanchors`, 'anchors')
+  const ordered = text.replace(
+    ');\nwidth = 500',
+    ');\nlayerId = m1;\nwidth = 500'
+  )
+  expect(await rewrite(ordered)).toBe(ordered)
+  const saved = await rewrite(ordered, (fontData) => {
+    layerOf(fontData).anchors[0].y = 710
+  })
+  expect(saved).toBe(ordered.replace('(250.5,700)', '(251,710)'))
+})
+
+it('puts its own code of a feature in place of a file left in the package', async () => {
+  const project = await importGlyphsPackage(
+    Object.entries({
+      ...PACKAGE_4,
+      'features/Calt.fea': 'old code',
+      'features/liga.fea': 'left over',
+    }).map(([path, text]) =>
+      Object.defineProperty(new File([text], 'f'), 'webkitRelativePath', {
+        value: `Test.glyphspackage/${path}`,
+      })
+    )
+  )
+  const { files } = await createCanonicalGlyphsPackageData({
+    projectId: await save(project),
+  })
+  expect(files).toEqual({ ...PACKAGE_4, 'features/liga.fea': 'left over' })
+})
+
 it('tells what is not drawn, and nothing where all is', async () => {
   const kindsIn = async (text: string) => {
     const { glyphs } = (await importGlyphsFile(new File([text], 'T.glyphs')))
@@ -587,4 +781,21 @@ it('tells what is not drawn, and nothing where all is', async () => {
   expect(await kindsIn(FILE_4)).toEqual({
     a: ['corner', 'stroke', 'mask', 'hidden', 'picture', 'curve'],
   })
+  // Not a corner whose node was deleted.
+  const { glyphs } = (await importGlyphsFile(new File([FILE_3], 'T.glyphs')))
+    .fontData
+  const layer = layerOf({ glyphs } as FontData)
+  const redrawn: PathNode[] = [300, 400].map((x) => ({
+    id: `${x}`,
+    x,
+    y: 5,
+    kind: 'oncurve',
+  }))
+  for (const nodes of [[], redrawn]) {
+    const paths = [{ id: 'new', closed: true, nodes }]
+    const edited = { ...layer, paths, componentRefs: [] }
+    expect(
+      listUndrawnShapes({ ...glyphs.a, layers: { m1: edited } }, glyphs)
+    ).toEqual([])
+  }
 })

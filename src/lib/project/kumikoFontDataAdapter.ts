@@ -240,6 +240,8 @@ const toKumikoLayerContentRecord = (
     anchors: content.anchors,
     guidelines: content.guidelines,
     metrics: content.metrics,
+    ...(content.hints && { hints: content.hints }),
+    ...(content.sourceData && { sourceData: content.sourceData }),
   }
 }
 
@@ -269,6 +271,8 @@ const toGlyphLayerContent = (
   anchors: content.anchors,
   guidelines: content.guidelines,
   metrics: content.metrics,
+  ...(content.hints && { hints: content.hints }),
+  ...(content.sourceData && { sourceData: content.sourceData }),
 })
 
 const toKumikoLayerRecord = (
