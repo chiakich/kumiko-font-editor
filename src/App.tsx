@@ -5,6 +5,7 @@ import { preloadFontOverview } from '@/features/common/viewTransition/preloadFon
 import { OverviewReturnHeroOverlay } from '@/features/common/viewTransition/OverviewReturnHeroOverlay'
 import { useAssistantConnection } from '@/features/common/assistant/useAssistantConnection'
 import { useAutoDraftSave } from '@/hooks/useAutoDraftSave'
+import { useBrowserBack } from '@/hooks/useBrowserBack'
 import { useWatchUnfinished } from '@/features/common/unfinished/useWatchUnfinished'
 import { useProjectBroadcastSync } from '@/features/common/projectUpdates/useProjectBroadcastSync'
 import { useApplyColorMode } from '@/lib/preferences/colorMode'
@@ -39,6 +40,7 @@ function Screen({ name, children }: { name: string; children: ReactNode }) {
 function BackgroundTasks() {
   useApplyColorMode()
   useAutoDraftSave()
+  useBrowserBack()
   useProjectBroadcastSync()
   useWatchUnfinished()
   useAssistantConnection()
