@@ -8,7 +8,11 @@ import {
   readBlobAtCommit,
   trackingRefFor,
 } from '@/lib/git/remote'
-import { RemoteUnreachableError } from '@/lib/git/remoteErrors'
+import {
+  RemoteBranchMissingError,
+  RemoteRefusedError,
+  RemoteUnreachableError,
+} from '@/lib/git/remoteErrors'
 import { createMemoryFileStore } from './memoryFileStore'
 
 // the proxy url reads self.location so it works in a worker too
@@ -194,14 +198,44 @@ describe('pushing a new branch', () => {
   })
 })
 
-describe('a connection that is lost', () => {
-  const fetchMain = async () =>
-    fetchRemoteBranch({
-      worktree: await makeWorktree(),
-      repo: 'owner/repo',
-      branch: 'main',
-    })
+const fetchMain = async () =>
+  fetchRemoteBranch({
+    worktree: await makeWorktree(),
+    repo: 'owner/repo',
+    branch: 'main',
+  })
 
+describe('a branch that cannot be fetched', () => {
+  const pktLine = (text: string) =>
+    `${(text.length + 4).toString(16).padStart(4, '0')}${text}`
+  const list = (refs: string) =>
+    new Response(`${pktLine('# service=git-upload-pack\n')}0000${refs}0000`, {
+      headers: {
+        'content-type': 'application/x-git-upload-pack-advertisement',
+      },
+    })
+  const other = pktLine(`${'a'.repeat(40)} refs/heads/other\0side-band-64k\n`)
+
+  it.each<[string, () => Response, new (...input: never[]) => Error]>([
+    ['is not in the list', () => list(other), RemoteBranchMissingError],
+    [
+      'is in a deleted repository',
+      () => new Response('', { status: 404 }),
+      RemoteBranchMissingError,
+    ],
+    ['is refused', () => new Response('', { status: 403 }), RemoteRefusedError],
+    [
+      'meets a broken server',
+      () => new Response('', { status: 502 }),
+      git.Errors.HttpError,
+    ],
+  ])('says so when it %s', async (_, answer, expected) => {
+    vi.stubGlobal('fetch', () => Promise.resolve(answer()))
+    await expect(fetchMain()).rejects.toBeInstanceOf(expected)
+  })
+})
+
+describe('a connection that is lost', () => {
   it.each([
     ['before', () => Promise.reject(new TypeError('Failed to fetch'))],
     [

@@ -32,6 +32,7 @@ import {
 import type { FontAxis } from '@/domain'
 import { writeTextBlob } from '@/lib/git/commitTree'
 import { hasOpenPull, type ContentHead } from '@/lib/git/contentHead'
+import { ExpectedSyncError } from '@/lib/git/remoteErrors'
 import {
   asPlistDict,
   canonicalJson,
@@ -469,7 +470,7 @@ const assertDesignspaceIsOurs = async (
         theirs
       )
     ) {
-      throw new Error(
+      throw new ExpectedSyncError(
         `儲存庫裡已經有「${path}」，但這個專案還沒有它的內容，現在送出新增的 master 會蓋掉它。請重新匯入這個專案；還沒送出的修改請先匯出備份。`
       )
     }
@@ -558,7 +559,7 @@ export const collectLocalChanges = async (input: {
   }
   const { ownerByName, usedNames } = manifest.substitutes
   if (manifest.hasMisplacedOutlines) {
-    throw new Error(
+    throw new ExpectedSyncError(
       '舊版 Kumiko 更新這個專案時，把部分外框放錯了 master，現在送出會蓋掉儲存庫裡的內容。請重新匯入這個專案；還沒送出的修改請先匯出備份。'
     )
   }

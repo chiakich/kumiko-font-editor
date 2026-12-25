@@ -2,6 +2,7 @@ import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
 import http from 'isomorphic-git/http/web'
 import {
+  RemoteBranchMissingError,
   RemoteRefusedError,
   RemoteUnreachableError,
 } from '@/lib/git/remoteErrors'
@@ -91,6 +92,11 @@ const withRemoteErrorContext = async <T>(
   }
 }
 
+// A deleted fork answers 404, a deleted branch is not in what a fork lists.
+const isBranchMissing = (error: unknown, branch: string) =>
+  (error instanceof git.Errors.HttpError && error.data.statusCode === 404) ||
+  (error instanceof git.Errors.NotFoundError && error.data.what === branch)
+
 const resolveOrNull = async (worktree: GitWorktree, ref: string) => {
   try {
     return await git.resolveRef({
@@ -138,14 +144,18 @@ export const fetchRemoteBranch = async (input: {
       headers: {},
       ...(input.depth ? { depth: input.depth } : {}),
     })
-  )
+  ).catch((error: unknown) => {
+    throw isBranchMissing(error, input.branch)
+      ? new RemoteBranchMissingError(input.repo, input.branch)
+      : error
+  })
 
   const remoteHeadSha = await resolveOrNull(
     worktree,
     trackingRefFor(input.branch)
   )
   if (!remoteHeadSha) {
-    throw new Error(`抓取後找不到遠端分支：${input.branch}`)
+    throw new RemoteBranchMissingError(input.repo, input.branch)
   }
 
   const localHeadSha = await resolveOrNull(worktree, 'HEAD')
