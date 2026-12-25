@@ -1,6 +1,6 @@
 import type { PathData } from '@/domain'
 import { makeInkTest, type HasInk } from '@/lib/corners/ink'
-import type { Point } from '@/lib/curves/bezier'
+import { roundPoint, subtract, type Point } from '@/lib/curves/bezier'
 import {
   findFollowingCurves,
   followMove,
@@ -30,7 +30,6 @@ export interface MovedOutline {
 
 interface Origin {
   source: OutlinePoint[]
-  by: Point
   curves: FollowingCurve[]
   isStrokeEnd: boolean
 }
@@ -78,6 +77,11 @@ const add = (point: Point, by: Point): Point => ({
   y: point.y + by.y,
 })
 
+// Points are saved in whole units, and on an almost straight side a small part
+// of one already sends the handle far along it.
+const totalOf = (from: Point, at: Point, by: Point) =>
+  subtract(roundPoint(add(at, by)), roundPoint(from))
+
 const makeInkReader = (listPaths: () => PathData[]) => {
   let paths: PathData[] | undefined
   const readPaths = () =>
@@ -112,7 +116,6 @@ const readParts = ({
         isMoved
       ),
       source: points,
-      by: { x: 0, y: 0 },
     }
     // A handle that was selected goes where it is put.
     const curves = origin.curves.filter(
@@ -149,7 +152,11 @@ export const startShapeKeeping = (
     const isFollowing = isKept(part, isSwitched)
     const placed = curves.flatMap((curve) =>
       isFollowing
-        ? followMove(origin.source, curve, add(origin.by, by))
+        ? followMove(
+            origin.source,
+            curve,
+            totalOf(origin.source[curve.moves]!, points[curve.moves]!, by)
+          )
         : [...curve.handles, curve.behind ?? []].flat().map((index) => ({
             index,
             ...(isMoving(first + index)
@@ -178,18 +185,8 @@ export const startShapeKeeping = (
             (isMoving(first + index) ? add(point, by) : point)
           return { ...point, x: Math.round(place.x), y: Math.round(place.y) }
         })
-        const { moves } = origin.curves[0]!
-        const from = origin.source[moves]!
         // Moved without its curves, it starts anew but is an end as before.
-        const next = isFollowing
-          ? {
-              ...origin,
-              by: {
-                x: result[moves]!.x - from.x,
-                y: result[moves]!.y - from.y,
-              },
-            }
-          : { ...origin, source: result, by: { x: 0, y: 0 } }
+        const next = isFollowing ? origin : { ...origin, source: result }
         rememberOrigin(keyOf(key, moved, points), origin)
         rememberOrigin(keyOf(key, moved, result), next)
       }

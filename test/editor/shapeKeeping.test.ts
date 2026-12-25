@@ -245,6 +245,42 @@ it('goes on taking an end for one after it was moved', async () => {
   expect(pointsOf(findPath('stroke'))).toEqual(pointsOf(dot))
 })
 
+it('brings an almost straight end back after moves by parts of a unit', () => {
+  const round = makePath([
+    on(440, 900),
+    on(400, 800),
+    off(301, 550),
+    quad(200, 305),
+    off(190, 281),
+    quad(215, 270),
+    off(240, 259),
+    quad(250, 284),
+    off(351, 530),
+    quad(450, 780),
+    on(490, 880),
+  ])
+  const keyOf = (index: number) => `${round.id}:${round.nodes[index]!.id}`
+  const move = (path: PathData, x: number, y: number): PathData => {
+    const updates = nudgeNodes({
+      layerKey: 'parts',
+      paths: [path],
+      movedKeys: [2, 3, 4, 5, 6, 7, 8].map(keyOf),
+      selectedKeys: [3, 5, 7].map(keyOf),
+      by: { x, y },
+    })
+    const nodes = path.nodes.map((node) => {
+      const { newPos } = updates.find(({ nodeId }) => nodeId === node.id) ?? {}
+      return newPos
+        ? { ...node, x: Math.round(newPos.x), y: Math.round(newPos.y) }
+        : node
+    })
+    return { ...path, nodes }
+  }
+  const away = move(move(round, -60.3, -29.8), 25.2, 70.1)
+  expect(pointsOf(away)).not.toEqual(pointsOf(round))
+  expect(pointsOf(move(away, 35.02, -40.03))).toEqual(pointsOf(round))
+})
+
 it('moves an end beside locked contours and strokes with a centre line', async () => {
   const live = drawStroke(
     { id: 'live', closed: true, nodes: [] },
