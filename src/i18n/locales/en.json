@@ -699,7 +699,7 @@
       "isMissing": "missing",
       "withPart": "With {{part}}",
       "pickSource": "Take {{part}} from which character? Click to see it on the canvas first.",
-      "fit": "Fit the size and weight of this character",
+      "fit": "Match size and weight",
       "fitHint": "When this is off, parts go in at the size they were drawn.",
       "fitPlain": "This part cannot be fitted well, so it goes in at the size it was drawn.",
       "otherMasters": "The same part goes into {{names}} as well.",
