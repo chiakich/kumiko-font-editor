@@ -8,7 +8,7 @@ import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import { emboldenPaths } from '@/lib/strokes/emboldenPaths'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { rememberMasterEdit } from '@/store/masterEdits'
-import { drawAlike } from '@/lib/strokes/alikeStrokes'
+import { drawAlike, looksOther } from '@/lib/strokes/alikeStrokes'
 import {
   findCovered,
   findTwins,
@@ -138,6 +138,7 @@ const readTwin = ({ layer, id }: Twin) =>
   current(layer).paths.find((path) => path.id === id)!
 
 // A bold master can need points that a light one does not, so both get them.
+// Tells in which of the other layers that can be seen.
 export const matchTwins = (
   state: GlobalState,
   layer: GlyphLayerData,
@@ -145,6 +146,7 @@ export const matchTwins = (
   pathIds: string[]
 ) => {
   const kind = getOutlineKind(state, layer)
+  const movedIds = new Set<string>()
   for (const id of pathIds) {
     const path = current(layer).paths.find((one) => one.id === id)
     const twins = twinsOf.get(id)
@@ -159,10 +161,12 @@ export const matchTwins = (
     twins.forEach((twin, index) => {
       const next = changes.get(paths[index]!)
       if (!next) return
+      if (looksOther(paths[index]!, next)) movedIds.add(twin.layer.id)
       replacePath(twin.layer, next)
       recomputeGlyphSidebearings(twin.layer)
     })
   }
+  return movedIds
 }
 
 // Ends of another shape have other points, so masters share them.
@@ -193,11 +197,12 @@ const matchCuts = (
   return layerIds
 }
 
-const tellCuts = (
+const tellFollowed = (
   state: GlobalState,
   glyph: GlyphData,
   layer: GlyphLayerData,
-  layerIds: Set<string>
+  layerIds: Set<string>,
+  mayMiss: boolean
 ) => {
   const old = original(state)!.fontData!
   const others = listOtherMasters(
@@ -214,7 +219,9 @@ const tellCuts = (
     return [{ id, before: paths, after }]
   })
   const missedIds = others.flatMap(({ id, paths }) =>
-    !layerIds.has(id) && paths.length === layer.paths.length ? [id] : []
+    mayMiss && !layerIds.has(id) && paths.length === layer.paths.length
+      ? [id]
+      : []
   )
   rememberMasterEdit(state, glyph.id, others, followed, missedIds)
 }
@@ -234,13 +241,16 @@ export const placeStrokes = (
     reselectPath(state, stroke)
   }
   const cutIds = matchCuts(state, before.paths, strokes, twinsOf)
-  matchTwins(
+  const movedIds = matchTwins(
     state,
     layer,
     twinsOf,
     strokes.map(({ id }) => id)
   )
-  if (cutIds) tellCuts(state, glyph, layer, cutIds)
+  if (cutIds || movedIds.size > 0) {
+    const layerIds = new Set([...(cutIds ?? []), ...movedIds])
+    tellFollowed(state, glyph, layer, layerIds, cutIds !== null)
+  }
 }
 
 // Another path can have its id already.
