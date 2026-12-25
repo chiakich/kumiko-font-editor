@@ -59,6 +59,11 @@ import {
   toTrueTypeFont,
 } from '@/lib/fontFormats/trueTypeOutlines'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
+import {
+  toCffCommands,
+  unpackOutline,
+  type PackedOutline,
+} from '@/lib/overlaps/outlineBatch'
 
 export type BinaryFontExportFormat = 'ttf' | 'otf' | 'woff' | 'woff2'
 
@@ -887,11 +892,36 @@ export const toPostScriptFontName = (familyName: string, styleName: string) => {
   return (name || 'KumikoExport').slice(0, 63)
 }
 
+// As a font file holds it: a single outline without components.
+export const drawExportOutline = (
+  glyph: GlyphData,
+  glyphsById: Map<string, GlyphData>
+) => {
+  const path = new opentype.Path()
+  collectExportShapes(
+    glyph,
+    glyphsById,
+    IDENTITY_MATRIX,
+    new Set([glyph.id])
+  ).forEach((shape) => {
+    appendShapeToPath(path, shape)
+  })
+  return path
+}
+
+export interface UnitedOutlines {
+  // Only of glyphs that had overlaps, by glyph id.
+  united: Map<string, PackedOutline>
+  // Glyphs that keep their overlaps.
+  overlappingIds: Set<string>
+}
+
 interface ExportGlyphListInput extends ExportStyle {
   postScriptStyleName?: string
   // Masters that will be merged need the same tables.
   isSetVertically?: boolean
   hasTrueTypeOutlines?: boolean
+  outlines?: UnitedOutlines
   fontData: Pick<
     FontData,
     | 'fontInfo'
@@ -1000,15 +1030,14 @@ export const buildExportSfntBuffer = (
   }
   const glyphsById = new Map(input.glyphs.map((glyph) => [glyph.id, glyph]))
   const glyphs = input.glyphs.map((glyph) => {
-    const path = new opentype.Path()
-    collectExportShapes(
-      glyph,
-      glyphsById,
-      IDENTITY_MATRIX,
-      new Set([glyph.id])
-    ).forEach((shape) => {
-      appendShapeToPath(path, shape)
-    })
+    const united = input.outlines?.united.get(glyph.id)
+    const path = united
+      ? new opentype.Path()
+      : drawExportOutline(glyph, glyphsById)
+    if (united) path.commands = unpackOutline(united)
+    if (!input.hasTrueTypeOutlines) {
+      path.commands = toCffCommands(path.commands)
+    }
     return new opentype.Glyph({
       // Glyph identity must match the working name the FEA pipeline references;
       // production names reach the post table via UFO public.postscriptNames.
@@ -1064,7 +1093,13 @@ export const buildExportSfntBuffer = (
   font.ascender = ascender?.value ?? font.ascender
   font.descender = -Math.abs(descender?.value ?? font.descender)
   const outlines = input.hasTrueTypeOutlines
-    ? glyphs.map((glyph) => makeTrueTypeOutline(glyph, font.unitsPerEm))
+    ? glyphs.map((glyph) =>
+        makeTrueTypeOutline(
+          glyph,
+          font.unitsPerEm,
+          input.outlines?.overlappingIds.has(glyph.name ?? '')
+        )
+      )
     : null
   const plain = font.toArrayBuffer()
   const buffer = replaceFontTables(plain, {

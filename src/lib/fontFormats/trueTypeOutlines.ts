@@ -1,14 +1,12 @@
 import type opentype from 'opentype.js'
 import { readFontTables, withFontTables } from '@/lib/fontFormats/cmapTable'
+import type { Point } from '@/lib/fontFormats/cubicToQuadratic'
 import {
-  getQuadraticControls,
-  type Point,
-} from '@/lib/fontFormats/cubicToQuadratic'
+  listContours,
+  MAX_DISTANCE,
+  type OutlinePoint,
+} from '@/lib/fontFormats/quadraticContours'
 import { GLYPH_NAMES_TABLE } from '@/lib/openTypeFeatures/glyphNamesTable'
-
-interface OutlinePoint extends Point {
-  onCurve: boolean
-}
 
 export interface TrueTypeOutline {
   advance: number
@@ -17,67 +15,18 @@ export interface TrueTypeOutline {
   yMin: number
   xMax: number
   yMax: number
+  // Some systems draw overlaps unevenly unless they are told.
+  hasOverlaps: boolean
 }
 
-// The part of an em that curves may move, as in fontmake.
-const MAX_DISTANCE = 0.001
-
-const FLAG = { onCurve: 1, xShort: 2, yShort: 4, repeat: 8, x: 16, y: 32 }
-
-const round = ({ x, y, onCurve }: OutlinePoint): OutlinePoint => ({
-  x: Math.round(x),
-  y: Math.round(y),
-  onCurve,
-})
-
-const isImplied = (points: OutlinePoint[], index: number) => {
-  const point = points[index]
-  const before = points[(index || points.length) - 1]
-  const after = points[(index + 1) % points.length]
-  if (!point.onCurve || before.onCurve || after.onCurve) return false
-  const [from, to] = [round(before), round(after)]
-  return point.x * 2 === from.x + to.x && point.y * 2 === from.y + to.y
-}
-
-const listContours = (
-  commands: opentype.PathCommand[],
-  distance: number
-): OutlinePoint[][] => {
-  const contours: OutlinePoint[][] = []
-  let points: OutlinePoint[] = []
-  for (const command of commands) {
-    if (command.type === 'Z') continue
-    const end = { x: command.x, y: command.y, onCurve: true }
-    if (command.type === 'M') {
-      points = [end]
-      contours.push(points)
-      continue
-    }
-    if (command.type === 'Q') {
-      points.push({ x: command.x1, y: command.y1, onCurve: false })
-    } else if (command.type === 'C') {
-      getQuadraticControls(
-        [
-          points[points.length - 1],
-          { x: command.x1, y: command.y1 },
-          { x: command.x2, y: command.y2 },
-          end,
-        ],
-        distance
-      ).forEach((control) => points.push({ ...control, onCurve: false }))
-    }
-    points.push(end)
-  }
-  return contours.flatMap((contour) => {
-    const [first] = contour
-    const last = contour[contour.length - 1]
-    const open =
-      contour.length > 1 && first.x === last.x && first.y === last.y
-        ? contour.slice(0, -1)
-        : contour
-    const kept = open.filter((_, index) => !isImplied(open, index)).map(round)
-    return kept.length > 2 ? [kept] : []
-  })
+const FLAG = {
+  onCurve: 1,
+  xShort: 2,
+  yShort: 4,
+  repeat: 8,
+  x: 16,
+  y: 32,
+  overlaps: 64,
 }
 
 const getArea = (points: Point[]) =>
@@ -93,7 +42,8 @@ const most = (values: number[]) =>
 
 export const makeTrueTypeOutline = (
   glyph: opentype.Glyph,
-  unitsPerEm: number
+  unitsPerEm: number,
+  hasOverlaps = false
 ): TrueTypeOutline => {
   const drawn = listContours(
     (glyph.path as opentype.Path).commands,
@@ -115,6 +65,7 @@ export const makeTrueTypeOutline = (
     yMin: least(ys),
     xMax: most(xs),
     yMax: most(ys),
+    hasOverlaps,
   }
 }
 
@@ -149,6 +100,7 @@ const encodeGlyph = (outline: TrueTypeOutline): number[] => {
     )
     previous = point
   }
+  if (outline.hasOverlaps) flags[0] |= FLAG.overlaps
   const packed: number[] = []
   for (let index = 0; index < flags.length; ) {
     let count = 1

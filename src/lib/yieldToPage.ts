@@ -1,9 +1,9 @@
 const MAX_FRAME_WAIT_MS = 100
 
-// Lets a frame be drawn first. A hidden page draws none and slows its timers.
+// Lets a frame be drawn first. A hidden page or worker draws none.
 export const yieldToPage = () =>
   new Promise<void>((resolve) => {
-    if (document.hidden) {
+    if (typeof document === 'undefined' || document.hidden) {
       const { port1, port2 } = new MessageChannel()
       port1.onmessage = () => {
         port1.close()

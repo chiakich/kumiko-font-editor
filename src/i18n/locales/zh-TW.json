@@ -762,7 +762,11 @@
     "close": "關閉",
     "export": "匯出",
     "exportFont": "匯出字型",
-    "exportWithoutFeatures": "匯出（字型不含特性）"
+    "exportWithoutFeatures": "匯出（字型不含特性）",
+    "nameSeparator": "、",
+    "overlapsKept": "「{{names}}」的筆畫沒能合成一個外框",
+    "overlapsKeptMany": "「{{names}}」等 {{count}} 個字的筆畫沒能合成一個外框",
+    "overlapsKeptHint": "字的樣子不變，只有加外框的效果會露出裡面的線。"
   },
   "qualityCheck": {
     "title": "品質檢查",

@@ -70,6 +70,9 @@ import {
   compileManagedFontFeatures,
   needsOpenTypeFeatureCompilationForBinaryExport,
 } from '@/lib/openTypeFeatures'
+import { yieldToPage } from '@/lib/yieldToPage'
+import { uniteGlyphs } from '@/lib/overlaps/uniteGlyphs'
+import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import { activeLayer } from '@/domain/glyphLayer'
 import type {
@@ -136,6 +139,39 @@ const loadCanonicalGlyphs = async (
 interface FeatureExportOptions {
   // For features that do not compile. Kerning of the project is kept.
   withoutFeatures?: boolean
+}
+
+export interface StaticExportOptions extends FeatureExportOptions {
+  // Null while the file is written, which cannot be counted.
+  onProgress?: (progress: { completed: number; total: number } | null) => void
+  // Names of glyphs whose overlaps had to stay.
+  onOverlapsKept?: (names: string[]) => void
+}
+
+// Overlaps stay in the masters of a variable font: they move with the axes, and
+// its CFF2 outlines have no mark for them.
+const exportStaticFont = async (
+  input: Parameters<typeof exportGlyphListAsBinary>[0],
+  { onProgress, onOverlapsKept }: StaticExportOptions
+) => {
+  const outlines = await uniteGlyphs(
+    input.glyphs,
+    {
+      unitsPerEm: input.fontData.unitsPerEm ?? 1000,
+      hasTrueTypeOutlines: input.format === 'ttf',
+    },
+    onProgress
+  )
+  onProgress?.(null)
+  await yieldToPage()
+  if (outlines.overlappingIds.size > 0) {
+    onOverlapsKept?.(
+      input.glyphs
+        .filter(({ id }) => outlines.overlappingIds.has(id))
+        .map((glyph) => getGlyphUnicodeChar(glyph) || glyph.name || glyph.id)
+    )
+  }
+  return exportGlyphListAsBinary({ ...input, outlines })
 }
 
 const loadExportFontData = (
@@ -234,7 +270,7 @@ export const exportCanonicalProjectAsBinary = async (
     projectId: string
     format: BinaryFontExportFormat
     batchSize?: number
-  } & FeatureExportOptions
+  } & StaticExportOptions
 ) => {
   const project = await loadKumikoProjectRecord(input.projectId)
   if (!project) {
@@ -254,22 +290,25 @@ export const exportCanonicalProjectAsBinary = async (
   const fontData = loadExportFontData(project, input)
   const defaultMasterId = getDefaultMasterId(fontData, glyphs)
 
-  return exportGlyphListAsBinary({
-    ...getDefaultStyle(fontData),
-    fontData: {
-      ...fontData,
-      kerningPairs: getMasterKerningPairs(fontData, defaultMasterId),
-      verticalKerningPairs: getMasterKerningPairs(
-        fontData,
-        defaultMasterId,
-        'vertical'
+  return exportStaticFont(
+    {
+      ...getDefaultStyle(fontData),
+      fontData: {
+        ...fontData,
+        kerningPairs: getMasterKerningPairs(fontData, defaultMasterId),
+        verticalKerningPairs: getMasterKerningPairs(
+          fontData,
+          defaultMasterId,
+          'vertical'
+        ),
+      },
+      glyphs: glyphs.map((glyph) =>
+        withFirstMasterLayer(glyph, [defaultMasterId])
       ),
+      format: input.format,
     },
-    glyphs: glyphs.map((glyph) =>
-      withFirstMasterLayer(glyph, [defaultMasterId])
-    ),
-    format: input.format,
-  })
+    input
+  )
 }
 
 export const exportCanonicalProjectInstanceAsBinary = async (
@@ -278,7 +317,7 @@ export const exportCanonicalProjectInstanceAsBinary = async (
     format: BinaryFontExportFormat
     instanceId: string
     batchSize?: number
-  } & FeatureExportOptions
+  } & StaticExportOptions
 ) => {
   const project = await loadKumikoProjectRecord(input.projectId)
   if (!project) {
@@ -312,28 +351,31 @@ export const exportCanonicalProjectInstanceAsBinary = async (
     throw new Error(formatStaticInstanceBakeError(instance, baked.errors))
   }
 
-  return exportGlyphListAsBinary({
-    fontData: {
-      ...fontData,
-      // Static instances kern with values interpolated at their location, not
-      // the default master's canonical pairs. Vertical kerning interpolates
-      // through the same model, and only when the project has any.
-      kerningPairs: interpolateKerningPairsAtLocation(
-        fontData,
-        instance.location
-      ),
-      verticalKerningPairs: hasKerningForOrientation(fontData, 'vertical')
-        ? interpolateKerningPairsAtLocation(
-            fontData,
-            instance.location,
-            'vertical'
-          )
-        : undefined,
+  return exportStaticFont(
+    {
+      fontData: {
+        ...fontData,
+        // Static instances kern with values interpolated at their location, not
+        // the default master's canonical pairs. Vertical kerning interpolates
+        // through the same model, and only when the project has any.
+        kerningPairs: interpolateKerningPairsAtLocation(
+          fontData,
+          instance.location
+        ),
+        verticalKerningPairs: hasKerningForOrientation(fontData, 'vertical')
+          ? interpolateKerningPairsAtLocation(
+              fontData,
+              instance.location,
+              'vertical'
+            )
+          : undefined,
+      },
+      glyphs: baked.glyphs,
+      format: input.format,
+      ...getInstanceStyle(fontData, instance),
     },
-    glyphs: baked.glyphs,
-    format: input.format,
-    ...getInstanceStyle(fontData, instance),
-  })
+    input
+  )
 }
 
 const blobToArrayBuffer = (blob: Blob) => blob.arrayBuffer()
