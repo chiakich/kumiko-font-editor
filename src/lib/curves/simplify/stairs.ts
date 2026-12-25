@@ -17,6 +17,9 @@ const LEAST_POINTS = 12
 const DENSE = 3
 const STAIR_SHARE = 0.7
 const MAX_STAIR = 4
+const LEAST_COARSE_TURNS = 40
+const COARSE_SHARE = 0.9
+const MAX_COARSE_STAIR = 40
 // Of a stair, for an edge that is more than one.
 const LONG = 3
 const INSET = 1.5
@@ -153,6 +156,8 @@ const fromPoints = ({ path }: Contour, points: Point[]): Contour => ({
 interface Picture {
   contour: Contour
   noise: number
+  // How far levelling its stairs has moved the outline.
+  moved: number
 }
 
 // An edge that goes round the dots of a picture runs through the middle of its
@@ -204,7 +209,31 @@ const levelStairs = (contour: Contour): Picture | null => {
     if (!isLong(index + 1)) points.push(between(1 - inset))
   })
   const noise = Math.max(LEAST_NOISE, stair * NOISE)
-  return { contour: fromPoints(contour, sharpen(points, noise)), noise }
+  return {
+    contour: fromPoints(contour, sharpen(points, noise)),
+    noise,
+    moved: stair * NOISE,
+  }
+}
+
+// Goes round dots so large that levelling them would change the shape.
+export const isCoarsePicture = ({ path, knots, segments }: Contour) => {
+  if (!path.closed || segments.some(({ kind }) => kind !== 'line')) return false
+  const turns = withoutStraightOnes(knots)
+  if (turns.length < LEAST_COARSE_TURNS) return false
+  const lengths = turns.flatMap((point, index) => {
+    const next = turns[(index + 1) % turns.length]!
+    return point.x === next.x || point.y === next.y
+      ? [distance(point, next)]
+      : []
+  })
+  const middle = lengths.sort((one, other) => one - other)[turns.length >> 1]
+  return (
+    lengths.length > turns.length * COARSE_SHARE &&
+    middle !== undefined &&
+    middle > MAX_STAIR &&
+    middle < MAX_COARSE_STAIR
+  )
 }
 
 // Null for an outline that somebody has drawn.
@@ -226,6 +255,6 @@ export const readPicture = (contour: Contour): Picture | null => {
     )
   )
   return noise > 0
-    ? { contour: fromPoints(contour, sharpen(knots, noise)), noise }
+    ? { contour: fromPoints(contour, sharpen(knots, noise)), noise, moved: 0 }
     : null
 }

@@ -126,6 +126,23 @@ export const tracePicture = (path: PathData): PathData => {
   return makePath(withoutDoubles(nodes))
 }
 
+// The edge of a disc in a grey picture, where it crosses the rows and columns.
+export const traceDisc = (radius: number, size: number): PathData => {
+  const angles: number[] = []
+  for (let place = size / 2 - radius; place < radius; place += size) {
+    const angle = Math.acos(place / radius)
+    angles.push(angle, -angle, Math.PI / 2 - angle, Math.PI / 2 + angle)
+  }
+  const points = angles
+    .map((angle) => (angle + 2 * Math.PI) % (2 * Math.PI))
+    .sort((one, other) => one - other)
+    .map((angle) => ({
+      x: 300 + radius * Math.cos(angle),
+      y: 300 + radius * Math.sin(angle),
+    }))
+  return makePath(withoutDoubles(points.map((point) => at(on, point))))
+}
+
 export const listCorners = (path: PathData): Point[] => {
   const curves = curvesOf(path).filter(
     (piece) => distance(piece[0]!, piece.at(-1)!) > 0
@@ -141,4 +158,69 @@ export const measureGap = (one: PathData, other: PathData) => {
     return path.closed ? [...line, line[0]!] : line
   })
   return deviationBetween(first!, second!)
+}
+
+const listJoins = (path: PathData) => {
+  const curves = curvesOf(path)
+  return curves.map((piece, index) => ({
+    place: piece[0]!,
+    turn: turnAt(curves.at(index - 1)!, piece),
+  }))
+}
+
+// How much more the outline turns at a point than it did there.
+export const worstNewTurn = (before: PathData, after: PathData) => {
+  const old = listJoins(before)
+  return Math.max(
+    ...listJoins(after).map(
+      ({ place, turn }) =>
+        turn -
+        Math.max(
+          0,
+          ...old.flatMap((one) =>
+            distance(one.place, place) < 1.1 ? [one.turn] : []
+          )
+        )
+    )
+  )
+}
+
+// A round outline of smooth points, on whole units.
+export const drawBlob = (kind: 'quadratic' | 'cubic', seed: number) => {
+  let state = seed * 7919
+  const random = () =>
+    (state = (state * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
+  const count = 6 + Math.floor(random() * 9)
+  const size = 30 + random() * 250
+  const corners = Array.from({ length: count }, (_, index): Point => {
+    const angle = (2 * Math.PI * (index + (random() - 0.5) / 2)) / count
+    const reach = size * (0.8 + random() * 0.4)
+    return {
+      x: 400 + reach * Math.cos(angle),
+      y: 400 + reach * Math.sin(angle) * 0.8,
+    }
+  })
+  const between = (from: Point, to: Point, share: number) => ({
+    x: from.x + (to.x - from.x) * share,
+    y: from.y + (to.y - from.y) * share,
+  })
+  const nodes = corners.flatMap((corner, index): PathNode[] => {
+    const next = corners[(index + 1) % count]!
+    const middle = {
+      ...at(on, between(corner, next, 0.5)),
+      segmentType: kind,
+      smooth: true,
+    } as PathNode
+    if (kind === 'quadratic') {
+      return [at(off, corner), ...(random() < 0.6 ? [middle] : [])]
+    }
+    const last = between(corners.at(index - 1)!, corner, 0.5)
+    return [
+      at(off, between(last, corner, 0.6)),
+      at(off, between(middle as Point, corner, 0.6)),
+      middle,
+    ]
+  })
+  const first = nodes.findIndex((node) => node.kind === 'oncurve')
+  return makePath([...nodes.slice(first), ...nodes.slice(0, first)])
 }

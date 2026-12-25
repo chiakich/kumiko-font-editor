@@ -21,7 +21,7 @@ const RADIANS = Math.PI / 180
 // Points as close as this come from a picture, and none of them means much.
 const TRACED_SPACING = 3.5
 const TRACED_POINTS = 12
-const TRACED_NOISE = 0.6
+const TRACED_NOISE = 1.05
 const MAX_CHAMFER = 3
 // How far a chord may leave the curve that it stands for.
 const FACET = 0.6

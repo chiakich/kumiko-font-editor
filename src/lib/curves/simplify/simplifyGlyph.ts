@@ -1,5 +1,5 @@
 import type { GlyphData, GlyphLayerData, PathData } from '@/domain'
-import { readContour, writeContour } from '@/lib/curves/contour'
+import { readContour, writeContour, type Contour } from '@/lib/curves/contour'
 import {
   hasCurveSelection,
   isPathSelected,
@@ -15,6 +15,7 @@ import {
   prepareSimplify,
   type Simplify,
 } from '@/lib/curves/simplify/simplifyContours'
+import { isCoarsePicture } from '@/lib/curves/simplify/stairs'
 import { getStroke } from '@/lib/strokes/stroke'
 
 // Units off in an em of 1000, from exact to simple.
@@ -32,7 +33,7 @@ export interface GlyphSimplifyOptions {
 export interface SimplifiedGlyph {
   // By layer.
   paths: Record<string, PathData[]>
-  // Points and handles of the outlines that it is about.
+  // Points and handles of the parts that it is about.
   before: number
   after: number
   contours: number
@@ -43,6 +44,8 @@ export interface SimplifiedGlyph {
 export interface GlyphSimplifier {
   layers: GlyphLayerData[]
   before: number
+  // Whether some outline goes round large dots, which none of this can help.
+  hasStairs: () => boolean
   // Null when nothing can be gained.
   simplify: (tolerance: number) => SimplifiedGlyph | null
 }
@@ -54,6 +57,21 @@ const readKind = (paths: PathData[]): CurveKind | null => {
     if (segments.some(({ kind }) => kind === 'cubic')) return 'cubic'
   }
   return null
+}
+
+// Points and handles of a part, with its ends.
+const countSelected = (
+  { path, knots, segments }: Contour,
+  picked: ReadonlySet<number>
+) => {
+  const ends = new Set<number>()
+  let handles = 0
+  for (const index of picked) {
+    ends.add(index)
+    ends.add(path.closed ? (index + 1) % knots.length : index + 1)
+    handles += segments[index]!.handles.length
+  }
+  return ends.size + handles
 }
 
 // Reads the outlines once, so that one tolerance after the other is quick. The
@@ -81,15 +99,16 @@ export const readGlyphSimplifier = (
     if (scope && !isPathSelected(path, scope)) return []
     // The centre line is what one edits there.
     if (layers.some(({ paths }) => getStroke(paths[index]!))) return []
-    before += path.nodes.length
     const same = layers.flatMap(({ paths }) => readContour(paths[index]!) ?? [])
-    if (same.length < layers.length) return []
-    const picked = scope && listSelectedSegments(same[0]!, scope)
+    const picked =
+      scope && same[0] ? listSelectedSegments(same[0], scope) : null
     // A point or two stand for their contour.
     const isPart =
       picked !== null &&
       picked.size > 2 &&
       picked.size < same[0]!.segments.length
+    before += isPart ? countSelected(same[0]!, picked) : path.nodes.length
+    if (same.length < layers.length) return []
     let simplify: Simplify | null | undefined
     const run: Simplify = (tolerance) => {
       simplify ??= prepareSimplify(same, {
@@ -99,11 +118,12 @@ export const readGlyphSimplifier = (
       })
       return simplify?.(tolerance) ?? null
     }
-    return [{ index, size: countNodes(same[0]!), run }]
+    return [{ index, contour: same[0]!, size: countNodes(same[0]!), run }]
   })
   return {
     layers,
     before,
+    hasStairs: () => contours.some(({ contour }) => isCoarsePicture(contour)),
     simplify: (tolerance) => {
       const paths = layers.map((one) => one.paths)
       let after = before

@@ -5,7 +5,9 @@ import {
   directionOf,
   distance,
   dot,
+  endDirection,
   subtract,
+  startDirection,
   turnBetween,
   type Point,
 } from '@/lib/curves/bezier'
@@ -53,6 +55,13 @@ const ROUNDED = 0.7
 const MOST_WORTH = 1.5
 const OWN_WAY_REACH = 7
 const MAX_KINK = 2
+// In degrees; as much more than before may a smooth place turn.
+const MAX_NEW_TURN = 2.5
+// Between two lines, which had no smooth place there to lose.
+const MAX_LINE_TURN = 7.5
+const LEAST_CORNER = 20
+const MAX_TRIES = 3
+const MOST_SMOOTH = 10
 // Sine of the angle.
 const NEARLY_LEVEL = 0.17
 // Of the tolerance, for a curve that also takes in a straight part.
@@ -78,6 +87,28 @@ interface Piece {
   handles: Point[][]
   error: number
 }
+
+// Ways that a neighbour sets, by master.
+interface Pins {
+  out: Point[] | null
+  into: Point[] | null
+}
+
+// A section, or a few in one go, with what was found for it.
+interface Unit {
+  section: Section
+  // Null leaves the outline as it is.
+  pieces: Piece[] | null
+  nodes: number
+  share: number
+  pins: Pins
+  tries: number
+  isSettled?: boolean
+  // What to fall back on.
+  parts: Unit[] | null
+}
+
+const NO_PINS: Pins = { out: null, into: null }
 
 interface Fit {
   // By master.
@@ -113,6 +144,12 @@ const pickKind = (contours: Contour[], fallback: CurveKind): CurveKind => {
     : kinds.includes('cubic')
       ? 'cubic'
       : fallback
+}
+
+// In the direction of travel.
+const arrivalOf = (curve: Point[]): Point | null => {
+  const back = endDirection(curve)
+  return back && { x: -back.x, y: -back.y }
 }
 
 const thin = (points: Point[]) => {
@@ -341,7 +378,7 @@ export const prepareSimplify = (
     const key = `${master},${place}`
     const known = waysCache.get(key)
     if (known) return known
-    const { places, steps } = trails[master]!
+    const { steps } = trails[master]!
     const own = (isInto: boolean) => {
       const at = isInto ? place - 1 : place
       if (!closed && (at < 0 || at >= stepCount)) return null
@@ -361,8 +398,8 @@ export const prepareSimplify = (
       const level = levels[master]!.get(place) ?? readLevel(place, guess)
       if (straight) {
         const way = directionOf(
-          places[wrap(straight.from, count)]!,
-          places[wrap(straight.to, count)]!
+          endAt(master, straight.from),
+          endAt(master, straight.to)
         )
         ways = { into: way, out: way }
       } else if (level && guess) {
@@ -380,23 +417,69 @@ export const prepareSimplify = (
     return ways
   }
 
+  // How far the outline may turn at a place; no limit at a corner.
+  const mostTurnAt = (master: number, placeAt: number) => {
+    const place = wrap(placeAt, count)
+    if (!closed && (place === 0 || place === count - 1)) return Infinity
+    const { steps } = trails[master]!
+    const [before, after] = [steps[wrap(place - 1, stepCount)]!, steps[place]!]
+    const turn = turnBetween(
+      wayInto(before)?.direction ?? null,
+      wayOut(after)?.direction ?? null
+    )
+    const isCorner = corners.includes(place)
+    if (before.isLine && after.isLine) {
+      return isCorner ? Infinity : MAX_LINE_TURN
+    }
+    const knot = trail.knots[place]!
+    const isSmooth =
+      knot === null || contours[master]!.knots[knot]!.smooth === true
+    return isCorner && !isSmooth && turn > LEAST_CORNER
+      ? Infinity
+      : MAX_NEW_TURN + turn
+  }
+  const isWayKept = (
+    master: number,
+    place: number,
+    wanted: Point | null,
+    found: Point | null
+  ) => {
+    if (!wanted) return true
+    const { into, out } = waysAt(master, place)
+    const spare = mostTurnAt(master, place) - turnBetween(into, out)
+    return turnBetween(wanted, found) <= Math.max(0.5, spare / 2)
+  }
+
   const fits = new Map<string, Fit | null>()
-  const fitBetween = (from: number, to: number, handleCount: number) => {
-    const key = `${from},${to},${handleCount}`
+  const fitBetween = (
+    from: number,
+    to: number,
+    handleCount: number,
+    pins: Pins
+  ) => {
+    const pinned = [pins.out, pins.into]
+      .map((ways) => ways?.map(({ x, y }) => `${x} ${y}`).join() ?? '')
+      .join('|')
+    const key = `${from},${to},${handleCount},${pinned}`
     const known = fits.get(key)
     if (known !== undefined) return known
     let fit: Fit | null = { handles: [], errors: [] }
     for (let master = 0; master < trails.length; master += 1) {
       const all = pointsBetween(master, from, to)
-      const { out } = waysAt(master, from)
-      const into = waysAt(master, to).into
+      const out = pins.out?.[master] ?? waysAt(master, from).out
+      const into = pins.into?.[master] ?? waysAt(master, to).into
       const points = thin(all)
       const found = fitPoints(kind, handleCount, {
         points,
         out,
         into: into && { x: -into.x, y: -into.y },
       })
-      if (!found) {
+      const drawn = found && [all[0]!, ...found.handles, all.at(-1)!]
+      if (
+        !drawn ||
+        !isWayKept(master, from, out, startDirection(drawn)) ||
+        !isWayKept(master, to, into, arrivalOf(drawn))
+      ) {
         fit = null
         break
       }
@@ -476,13 +559,14 @@ export const prepareSimplify = (
     from: number,
     to: number,
     limitsOf: (newNodes: number) => number[],
-    most: number
+    most: number,
+    pins: Pins
   ): { pieces: Piece[]; nodes: number } | null => {
     const isWithin = (fit: Fit | null, limits: number[]): fit is Fit =>
       fit !== null && fit.errors.every((error, m) => error <= limits[m]!)
     for (const handleCount of handleCounts) {
       if (handleCount >= most) return null
-      const fit = fitBetween(from, to, handleCount)
+      const fit = fitBetween(from, to, handleCount, pins)
       if (isWithin(fit, limitsOf(handleCount))) {
         return {
           pieces: [{ from, to, ...toPiece(fit) }],
@@ -506,7 +590,10 @@ export const prepareSimplify = (
           if (misses > 1) break
           let isFound = false
           for (const handleCount of handleCounts) {
-            const fit = fitBetween(places[start]!, places[end]!, handleCount)
+            const fit = fitBetween(places[start]!, places[end]!, handleCount, {
+              out: start === 0 ? pins.out : null,
+              into: end === places.length - 1 ? pins.into : null,
+            })
             if (!isWithin(fit, limits)) continue
             isFound = true
             const strain = Math.max(
@@ -551,7 +638,12 @@ export const prepareSimplify = (
     nodes: number
   }
 
-  const solveLine = (from: number, to: number, limits: number[]) => {
+  const solveLine = (
+    from: number,
+    to: number,
+    limits: number[],
+    pins: Pins
+  ) => {
     let error = 0
     const isFit = trails.every((_, master) => {
       const points = pointsBetween(master, from, to)
@@ -559,10 +651,13 @@ export const prepareSimplify = (
       if (most > limits[master]!) return false
       error = Math.max(error, most)
       const way = directionOf(points[0]!, points.at(-1)!)
-      const isFlat = (place: number, side: keyof Ways) =>
+      const isFlat = (place: number, side: keyof Ways, pin?: Point) =>
         corners.includes(wrap(place, count)) ||
-        turnBetween(way, waysAt(master, place)[side]) <= MAX_KINK
-      return isFlat(from, 'into') && isFlat(to, 'out')
+        turnBetween(way, pin ?? waysAt(master, place)[side]) <= MAX_KINK
+      return (
+        isFlat(from, 'into', pins.out?.[master]) &&
+        isFlat(to, 'out', pins.into?.[master])
+      )
     })
     return isFit ? [{ from, to, handles: trails.map(() => []), error }] : null
   }
@@ -570,7 +665,8 @@ export const prepareSimplify = (
   const solveSection = (
     section: Section,
     tolerance: number,
-    share = 1
+    share = 1,
+    pins: Pins = NO_PINS
   ): Result => {
     const { from, to } = section
     const { nodes, isAllLines } = describe(section)
@@ -595,7 +691,8 @@ export const prepareSimplify = (
                   : noise * DOTS)
             )
           : Math.min(CURVE_AS_LINE, tolerance)
-      )
+      ),
+      pins
     )
     if (line) return { pieces: line, nodes: 0 }
     if (section.isStraight && noise === 0) return kept
@@ -613,7 +710,8 @@ export const prepareSimplify = (
           tolerance * share * (isAllLines ? Math.max(1, worth) : worth)
         )
       },
-      isAllLines && to - from > 2 ? nodes + 1 : nodes
+      isAllLines && to - from > 2 ? nodes + 1 : nodes,
+      pins
     )
     return curves ?? kept
   }
@@ -659,33 +757,141 @@ export const prepareSimplify = (
     return closed ? [{ from: stop, to: hardStops[0]! + count }] : []
   })
 
-  return (tolerance) => {
-    const pieces: Array<Piece | Section> = []
-    let isChanged = false
-    for (const { from, to } of stretches) {
-      const sections = listSections(from, to)
-      const results = sections.map((one) => solveSection(one, tolerance))
-      const nodes = results.reduce(
-        (sum, result) => sum + result.nodes,
-        sections.length - 1
+  const toUnit = (section: Section, tolerance: number, share = 1): Unit => ({
+    section,
+    ...solveSection(section, tolerance, share),
+    share,
+    pins: NO_PINS,
+    tries: 0,
+    parts: null,
+  })
+
+  // The ways of the outline as it will be drawn, on whole units.
+  const wayAtEnd = (
+    { section, pieces }: Unit,
+    master: number,
+    isEnd: boolean
+  ): Point | null => {
+    const piece = isEnd ? pieces?.at(-1) : pieces?.[0]
+    if (piece) {
+      const curve = [
+        endAt(master, piece.from),
+        ...piece.handles[master]!,
+        endAt(master, piece.to),
+      ]
+      return isEnd ? arrivalOf(curve) : startDirection(curve)
+    }
+    const { steps } = trails[master]!
+    const { from, to } = section
+    const { curve } = steps[wrap(isEnd ? to - 1 : from, stepCount)]!
+    return isEnd
+      ? arrivalOf([...curve.slice(0, -1), endAt(master, to)])
+      : startDirection([endAt(master, from), ...curve.slice(1)])
+  }
+
+  // Where a part that is drawn anew meets one that is not, or a line, it has to
+  // take over the way of that one. Otherwise it stays as it is.
+  const joinUnits = (found: Unit[], tolerance: number): Unit[] => {
+    const units = [...found]
+    const isBad = (index: number) => {
+      const [left, right] = [units.at(index - 1)!, units[index]!]
+      if (!closed && index === 0) return false
+      if (!left.pieces && !right.pieces) return false
+      if (left.isSettled || right.isSettled) return false
+      return trails.some((_, master) => {
+        const turn = turnBetween(
+          wayAtEnd(left, master, true),
+          wayAtEnd(right, master, false)
+        )
+        return turn > mostTurnAt(master, right.section.from)
+      })
+    }
+    const isLine = ({ pieces }: Unit, isEnd: boolean) =>
+      (isEnd ? pieces?.at(-1) : pieces?.[0])?.handles[0]!.length === 0
+    const drop = (index: number) => {
+      const { parts, section } = units[index]!
+      // Lines and dots had no smooth place there to lose.
+      if (!parts && describe(section).isAllLines) {
+        units[index] = { ...units[index]!, isSettled: true }
+        return
+      }
+      units.splice(
+        index,
+        1,
+        ...(parts ?? [
+          { ...units[index]!, pieces: null, nodes: describe(section).nodes },
+        ])
       )
-      if (sections.length > 1 && !sections.some((one) => one.isHeld)) {
-        const whole = solveSection(
+    }
+    for (;;) {
+      const index = units.findIndex((_, at) => isBad(at))
+      if (index < 0) return units
+      const before = wrap(index - 1, units.length)
+      const [left, right] = [units[before]!, units[index]!]
+      const isLeft =
+        left.pieces !== null &&
+        !isLine(left, true) &&
+        (right.pieces === null || isLine(right, false))
+      const at = isLeft || right.pieces === null ? before : index
+      const unit = units[at]!
+      const isCorner = corners.includes(wrap(right.section.from, count))
+      if (isCorner || left === right || unit.tries >= MAX_TRIES) {
+        drop(at)
+        continue
+      }
+      const ways = trails.map((_, master) =>
+        at === before
+          ? wayAtEnd(right, master, false)
+          : wayAtEnd(left, master, true)
+      )
+      if (ways.some((way) => way === null)) {
+        drop(at)
+        continue
+      }
+      const pins = {
+        ...unit.pins,
+        [at === before ? 'into' : 'out']: ways as Point[],
+      }
+      const { section, share, tries } = unit
+      units[at] = {
+        ...unit,
+        ...solveSection(section, tolerance, share, pins),
+        pins,
+        tries: tries + 1,
+      }
+      if (!units[at]!.pieces) {
+        units[at] = unit
+        drop(at)
+      }
+    }
+  }
+
+  return (tolerance) => {
+    const units: Unit[] = []
+    for (const { from, to } of stretches) {
+      const parts = listSections(from, to).map((one) => toUnit(one, tolerance))
+      const nodes = parts.reduce(
+        (sum, part) => sum + part.nodes,
+        parts.length - 1
+      )
+      if (parts.length > 1 && !parts.some(({ section }) => section.isHeld)) {
+        const whole = toUnit(
           { from, to, isStraight: false, isHeld: false },
           tolerance,
-          sections.some(isSureLine) ? OVER_LINE_SHARE : 1
+          parts.some(({ section }) => isSureLine(section)) ? OVER_LINE_SHARE : 1
         )
         if (whole.pieces && whole.nodes < nodes) {
-          pieces.push(...whole.pieces)
-          isChanged = true
+          units.push({ ...whole, parts })
           continue
         }
       }
-      results.forEach((result, index) => {
-        if (result.pieces) isChanged = true
-        pieces.push(...(result.pieces ?? [sections[index]!]))
-      })
+      units.push(...parts)
     }
+    const joined = joinUnits(units, tolerance)
+    const isChanged = joined.some((unit) => unit.pieces !== null)
+    const pieces: Array<Piece | Section> = joined.flatMap(
+      (unit): Array<Piece | Section> => unit.pieces ?? [unit.section]
+    )
     if (!isChanged) return null
     // Best begun where a point is, not halfway between two handles.
     const start = Math.max(
@@ -707,13 +913,14 @@ export const prepareSimplify = (
     const error = Math.max(
       ...pieces.map((piece) => ('error' in piece ? piece.error : 0))
     )
-    return { contours: results, error }
+    return { contours: results, error: error + (levelled?.moved ?? 0) }
   }
 
   function build(master: number, pieces: Array<Piece | Section>): Contour {
     const { path, knots, segments } = contours[master]!
     const { places } = trails[master]!
     const newIds = new Map<number, OnCurvePathNode>()
+    const smoothed = new Set<string>()
     const isNew = (piece: Piece | Section | undefined): piece is Piece =>
       piece !== undefined && 'handles' in piece
     const knotAt = (place: number, isSmooth: boolean): OnCurvePathNode => {
@@ -736,7 +943,9 @@ export const prepareSimplify = (
         levelled || !own
           ? { ...knot, x: Math.round(x), y: Math.round(y) }
           : knot
-      return isSmooth && !knot.smooth ? { ...whole, smooth: true } : whole
+      if (!isSmooth || knot.smooth) return whole
+      smoothed.add(knot.id)
+      return { ...whole, smooth: true }
     }
     const items: Array<{
       place: number
@@ -809,10 +1018,24 @@ export const prepareSimplify = (
       0
     )
     const ordered = [...items.slice(start), ...items.slice(0, start)]
+    const curveAt = (index: number) => {
+      const { knot, segment } = ordered[wrap(index, ordered.length)]!
+      const next =
+        ordered[index + 1]?.knot ?? (closed ? ordered[0]!.knot : null)
+      return [knot, ...segment.handles, next ?? contours[master]!.knots.at(-1)!]
+    }
     return {
       path,
       knots: [
-        ...ordered.map(({ knot }) => knot),
+        ...ordered.map(({ knot }, index) =>
+          smoothed.has(knot.id) &&
+          turnBetween(
+            arrivalOf(curveAt(index - 1)),
+            startDirection(curveAt(index))
+          ) > MOST_SMOOTH
+            ? { ...knot, smooth: false }
+            : knot
+        ),
         ...(closed ? [] : [contours[master]!.knots.at(-1)!]),
       ],
       segments: ordered.map(({ segment }) => segment),

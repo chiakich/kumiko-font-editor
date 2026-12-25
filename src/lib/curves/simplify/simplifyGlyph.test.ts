@@ -10,11 +10,14 @@ import {
   USUAL_TOLERANCE,
 } from '@/lib/curves/simplify/simplifyGlyph'
 import {
+  drawBlob,
   flatten,
   listCorners,
   measureGap,
   split,
+  traceDisc,
   tracePicture,
+  worstNewTurn,
 } from '@/lib/curves/simplify/testBlowUps'
 import { curve, makePath, off, on, quad } from '@/lib/curves/testOutlines'
 import { describeOutline } from '@/lib/strokes/stroke'
@@ -218,6 +221,44 @@ describe('reducing the points of an outline', () => {
     expect(paths.m![0]!.nodes.length).toBeLessThanOrEqual(10)
   })
 
+  it('bends no smooth point beside a part that stays', () => {
+    const nodes = [
+      ...[on(284, 340), off(268, 336), on(257, 322), off(246, 308)],
+      ...[off(254, 276), off(278, 260), on(301, 260), off(324, 260)],
+      ...[on(337, 270), off(350, 280), off(356, 300), off(336, 334)],
+      ...[on(318, 339), off(300, 344)],
+    ].map((node) =>
+      node.kind === 'oncurve'
+        ? { ...node, segmentType: 'quadratic' as const, smooth: true }
+        : node
+    )
+    const path = makePath(nodes)
+    expect(
+      worstNewTurn(path, reduce([path])?.paths.m![0] ?? path)
+    ).toBeLessThan(2.6)
+  })
+
+  it.each(['quadratic', 'cubic'] as const)(
+    'keeps the joins of random %s outlines smooth',
+    (kind) => {
+      let changed = 0
+      for (let seed = 1; seed <= 60; seed += 1) {
+        const path = drawBlob(kind, seed)
+        const result = reduce([path], { fallbackKind: kind })
+        if (!result) continue
+        changed += 1
+        expect(worstNewTurn(path, result.paths.m![0]!)).toBeLessThan(2.6)
+      }
+      expect(changed).toBeGreaterThan(5)
+    }
+  )
+
+  it.each([2, 2.5, 3])('redraws a round trace of dots of %s units', (size) => {
+    const trace = traceDisc(150, size)
+    const { paths } = reduce([trace], { fallbackKind: 'cubic' })!
+    expect(paths.m![0]!.nodes.length).toBeLessThanOrEqual(14)
+  })
+
   it('counts points and handles before and after', () => {
     const many = split(ring(), 4)
     const result = reduce([many])!
@@ -350,6 +391,15 @@ describe('what is reduced', () => {
     expect(below.length).toBeGreaterThan(5)
     expect(below.every(({ id }) => kept.has(id))).toBe(true)
     expect(few.nodes.length).toBeLessThan(path.nodes.length)
+  })
+
+  it('counts only the part that is selected', () => {
+    const path = split(sweep(), 4)
+    const part = path.nodes.filter(({ y }) => y >= 300)
+    const { before, after } = reduce([path], { selection: pick(path, part) })!
+    // The curves at both ends reach a little further.
+    expect(before).toBeLessThanOrEqual(part.length + 4)
+    expect(after).toBeLessThan(before / 2)
   })
 
   it('leaves locked contours and live strokes alone', () => {
