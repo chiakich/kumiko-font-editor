@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import type { PathNode, StrokeCut, StrokeNode } from '@/domain'
-import { pointAt, type Curve, type Point } from '@/lib/curves/bezier'
+import {
+  deviationBetween,
+  pointAt,
+  type Curve,
+  type Point,
+} from '@/lib/curves/bezier'
+import { flattenContour } from '@/lib/qualityCheck/polygonGeometry'
 import type { Stroke } from '@/lib/strokes/stroke'
 import { outlineStroke, outlineStrokes } from '@/lib/strokes/strokeOutline'
 
@@ -167,3 +173,85 @@ it.each(Object.entries(SHAPES))(
     }
   }
 )
+
+const gapBetween = (one: PathNode[], other: PathNode[]) => {
+  const [from, to] = [one, other].map((nodes) => {
+    const points = flattenContour(nodes)
+    return [...points, points[0]!]
+  })
+  return deviationBetween(from!, to!)
+}
+
+const WITH_CORNER = {
+  S: [
+    '*250,750 420,900 500,600 *550,420 640,330 680,60 *820,160',
+    '*250,750 420,900 500,600 s550,420 600,240 680,60 *820,160',
+  ],
+  豎撇: [
+    '*600,800 *600,400 640,250 500,100 *350,0',
+    '*600,800 s600,400 600,250 500,100 *350,0',
+  ],
+  折: ['*200,700 *500,700 *800,620', '*200,700 *500,700 *800,700'],
+} as const
+
+it.each(Object.entries(WITH_CORNER))(
+  'gives %s the same points where only one master has a corner',
+  (name, texts) => {
+    for (const cut of CUTS) {
+      for (const [light, bold] of WEIGHTS) {
+        const strokes = [light, bold].map((weight, index) => ({
+          ...makeStroke(lineOf(texts[index]!), weight, cut),
+          // Its two parts still get thinner as one.
+          endWeight: 40,
+        }))
+        const nodes = outlineStrokes(strokes, { kind: 'cubic' })!
+        const label = `${name} ${cut} ${bold}`
+        expect(kindsOf(nodes[0]!), label).toEqual(kindsOf(nodes[1]!))
+        strokes.forEach((stroke, index) => {
+          const alone = outlineStroke(stroke, { kind: 'cubic' })!
+          expect(gapBetween(nodes[index]!, alone), label).toBeLessThan(3.5)
+        })
+      }
+    }
+  }
+)
+
+it.each([
+  ['*540,290 *500,650 *800,300', '*420,300 *500,650 *800,300'],
+  ['*470,300 *500,700 *530,300', '*300,300 *500,700 *700,300'],
+  [
+    '*480,250 500,400 490,500 *500,700 510,500 500,400 *525,250',
+    '*300,250 400,400 450,500 *500,700 550,500 600,400 *700,250',
+  ],
+])(
+  'keeps the point of a corner that is too sharp in %s only',
+  (sharp, wide) => {
+    for (const cut of CUTS) {
+      for (const kind of ['cubic', 'quadratic'] as const) {
+        const strokes = [sharp, wide].map((text) =>
+          makeStroke(lineOf(text), [60, 60], cut)
+        )
+        const nodes = outlineStrokes(strokes, { kind })!
+        expect(kindsOf(nodes[0]!), cut).toEqual(kindsOf(nodes[1]!))
+        strokes.forEach((stroke, index) => {
+          const alone = outlineStroke(stroke, { kind })!
+          expect(gapBetween(nodes[index]!, alone), cut).toBeLessThan(1.5)
+        })
+      }
+    }
+  }
+)
+
+it('fits masters where a corner turns the other way in one', () => {
+  for (const cut of ['square', 'level'] as const) {
+    const nodes = outlineStrokes(
+      [
+        makeStroke(lineOf('*500,800 *295,39 *380,150'), [110, 88], cut),
+        makeStroke(lineOf('*500,800 *500,60 *380,150'), [40, 32], cut),
+      ],
+      { kind: 'cubic' }
+    )
+    expect(nodes, cut).not.toBeNull()
+    expect(kindsOf(nodes![0]!), cut).toEqual(kindsOf(nodes![1]!))
+  }
+})

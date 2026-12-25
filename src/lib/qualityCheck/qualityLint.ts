@@ -1,6 +1,7 @@
 import type { FontData, GlyphData, GlyphLayerData } from '@/domain'
 // Leaf modules rather than the src/store barrel: see the note in ufoFormat.
 import { getGlyphLayer } from '@/domain/glyphLayer'
+import { getGlyphComponentGlyphIds } from '@/domain/glyphGeometryState'
 import { canBeHabit, HABIT_KINDS } from '@/lib/qualityCheck/faultHabits'
 import {
   listGlyphFaults,
@@ -30,6 +31,8 @@ export interface QualityIssue {
   message: string
   // Where to look, for what is wrong at one place of the outline.
   faultId?: string
+  // The one that was checked, which can be another than is shown.
+  masterId?: string | null
 }
 
 export interface QualitySummary {
@@ -42,22 +45,24 @@ export interface QualitySummary {
 }
 
 export interface QualityReport {
-  glyphs: GlyphData[]
+  glyphIds: string[]
   issues: QualityIssue[]
   // What these glyphs have that a font can have as a habit.
   habitKinds: OutlineFaultKind[]
   summary: QualitySummary
 }
 
-export interface BuildQualityReportInput {
-  fontData: FontData | null | undefined
-  scope: QualityScope
-  selectedGlyphId?: string | null
-  selectedGlyphIds?: string[]
-  dirtyGlyphIds: string[]
-  deletedGlyphIds: string[]
-  dismissals?: QualityDismissals
-  quietKinds?: OutlineFaultKind[]
+// All that is kept of a glyph, whose outlines may be let go again.
+export interface GlyphInspection {
+  glyphId: string
+  glyphName: string
+  layerId: string
+  masterId: string | null
+  issues: QualityIssue[]
+  faults: OutlineFault[]
+  openPathIds: string[]
+  componentIds: string[]
+  hasOutlines: boolean
 }
 
 const DEFAULT_UNITS_PER_EM = 1000
@@ -79,51 +84,34 @@ const EMPTY_LAYER: GlyphLayerData = {
 const getActiveLayer = (glyph: GlyphData): GlyphLayerData =>
   getGlyphLayer(glyph, glyph.activeLayerId) ?? EMPTY_LAYER
 
-const hasLoadedQualityLayer = (glyph: GlyphData) =>
-  Boolean(getGlyphLayer(glyph, glyph.activeLayerId))
+interface ScopeInput {
+  fontData: FontData | null | undefined
+  scope: QualityScope
+  selectedGlyphId?: string | null
+  selectedGlyphIds?: string[]
+  dirtyGlyphIds?: string[]
+}
 
-export const getQualityScopeGlyphs = ({
+export const listScopeGlyphIds = ({
   fontData,
   scope,
   selectedGlyphId = null,
   selectedGlyphIds = [],
-  dirtyGlyphIds,
-}: Omit<BuildQualityReportInput, 'deletedGlyphIds'>) => {
-  if (!fontData) {
-    return []
-  }
-
-  if (scope === 'selected') {
-    return selectedGlyphIds
-      .map((glyphId) => fontData.glyphs[glyphId])
-      .filter(
-        (glyph): glyph is GlyphData =>
-          Boolean(glyph) && hasLoadedQualityLayer(glyph)
-      )
-  }
-
-  if (scope === 'current') {
-    return selectedGlyphId &&
-      fontData.glyphs[selectedGlyphId] &&
-      hasLoadedQualityLayer(fontData.glyphs[selectedGlyphId])
-      ? [fontData.glyphs[selectedGlyphId]]
-      : []
-  }
-
-  if (scope === 'changed') {
-    return dirtyGlyphIds
-      .map((glyphId) => fontData.glyphs[glyphId])
-      .filter(
-        (glyph): glyph is GlyphData =>
-          Boolean(glyph) && hasLoadedQualityLayer(glyph)
-      )
-  }
-
-  return Object.values(fontData.glyphs).filter(hasLoadedQualityLayer)
+  dirtyGlyphIds = [],
+}: ScopeInput) => {
+  if (!fontData) return []
+  if (scope === 'font') return Object.keys(fontData.glyphs)
+  const ids =
+    scope === 'selected'
+      ? selectedGlyphIds
+      : scope === 'changed'
+        ? dirtyGlyphIds
+        : [selectedGlyphId ?? '']
+  return ids.filter((id) => fontData.glyphs[id])
 }
 
 const makeIssue = (
-  glyph: GlyphData,
+  glyph: { id: string; name: string },
   input: {
     key: string
     severity: QualityIssueSeverity
@@ -200,7 +188,10 @@ const FAULT_RULES: Array<{
   },
 ]
 
-const buildFaultIssues = (glyph: GlyphData, allFaults: OutlineFault[]) => {
+const buildFaultIssues = (
+  glyph: { id: string; name: string },
+  allFaults: OutlineFault[]
+) => {
   const faults = allFaults.filter(({ elsewhere }) => !elsewhere)
   const turnedElsewhere = allFaults.flatMap(({ elsewhere, id }) =>
     elsewhere
@@ -232,35 +223,12 @@ const buildFaultIssues = (glyph: GlyphData, allFaults: OutlineFault[]) => {
   return [...found, ...turnedElsewhere]
 }
 
-const hasComponentCycle = (
-  fontData: FontData,
-  glyphId: string,
-  stack: string[] = []
-): boolean => {
-  if (stack.includes(glyphId)) {
-    return true
-  }
-
-  const glyph = fontData.glyphs[glyphId]
-  if (!glyph) {
-    return false
-  }
-
-  const activeLayer = getActiveLayer(glyph)
-  const nextStack = [...stack, glyphId]
-  return activeLayer.componentRefs.some((componentRef) =>
-    hasComponentCycle(fontData, componentRef.glyphId, nextStack)
-  )
-}
-
-const buildGlyphIssues = (
+export const inspectGlyph = (
   glyph: GlyphData,
-  fontData: FontData,
-  unitsPerEm: number,
-  dismissed: GlyphDismissals | undefined,
-  quietKinds: OutlineFaultKind[]
-) => {
+  fontData: FontData
+): GlyphInspection => {
   const issues: QualityIssue[] = []
+  const unitsPerEm = fontData.unitsPerEm ?? DEFAULT_UNITS_PER_EM
   const activeLayer = getActiveLayer(glyph)
   const coordinateLimit = unitsPerEm * 1.4
 
@@ -277,31 +245,6 @@ const buildGlyphIssues = (
       })
     )
   }
-
-  const faults = withoutHabits(
-    withoutDismissedFaults(listGlyphFaults(fontData, glyph), dismissed),
-    quietKinds
-  )
-  const openPathIds = new Set(
-    activeLayer.paths.flatMap(({ id, closed }) => (closed ? [] : [id]))
-  )
-  if (openPathIds.size > 0) {
-    issues.push(
-      makeIssue(glyph, {
-        key: 'open-path',
-        severity: 'blocking',
-        group: '路徑',
-        message: `${openPathIds.size} 條開放路徑`,
-        faultId: faults.find(({ pathId }) => openPathIds.has(pathId))?.id,
-      })
-    )
-  }
-  issues.push(
-    ...buildFaultIssues(
-      glyph,
-      faults.filter(({ pathId }) => !openPathIds.has(pathId))
-    )
-  )
 
   if (
     activeLayer.metrics.width <= 0 &&
@@ -373,31 +316,6 @@ const buildGlyphIssues = (
     }
   }
 
-  const missingComponents = activeLayer.componentRefs.filter(
-    (componentRef) => !fontData.glyphs[componentRef.glyphId]
-  )
-  if (missingComponents.length > 0) {
-    issues.push(
-      makeIssue(glyph, {
-        key: 'missing-components',
-        severity: 'blocking',
-        group: 'Component',
-        message: `${missingComponents.length} 個 component 找不到來源 glyph`,
-      })
-    )
-  }
-
-  if (hasComponentCycle(fontData, glyph.id)) {
-    issues.push(
-      makeIssue(glyph, {
-        key: 'component-cycle',
-        severity: 'blocking',
-        group: 'Component',
-        message: 'component reference 形成循環',
-      })
-    )
-  }
-
   if (
     glyph.export !== false &&
     activeLayer.paths.length === 0 &&
@@ -414,7 +332,99 @@ const buildGlyphIssues = (
     )
   }
 
-  return issues
+  return {
+    glyphId: glyph.id,
+    glyphName: glyph.name,
+    layerId: activeLayer.id,
+    masterId:
+      (activeLayer.type ?? 'master') === 'master'
+        ? (activeLayer.associatedMasterId ?? activeLayer.id)
+        : null,
+    issues,
+    faults: listGlyphFaults(fontData, glyph),
+    openPathIds: activeLayer.paths.flatMap(({ id, closed }) =>
+      closed ? [] : [id]
+    ),
+    componentIds: activeLayer.componentRefs.map(({ glyphId }) => glyphId),
+    hasOutlines: activeLayer.paths.length > 0,
+  }
+}
+
+const listChosenIssues = (
+  { glyphId, glyphName, faults: allFaults, openPathIds }: GlyphInspection,
+  dismissed: GlyphDismissals | undefined,
+  quietKinds: OutlineFaultKind[]
+) => {
+  if (allFaults.length === 0 && openPathIds.length === 0) return []
+  const glyph = { id: glyphId, name: glyphName }
+  const faults = withoutHabits(
+    withoutDismissedFaults(allFaults, dismissed),
+    quietKinds
+  )
+  const isOpen = ({ pathId }: OutlineFault) => openPathIds.includes(pathId)
+  const issues = buildFaultIssues(
+    glyph,
+    faults.filter((fault) => !isOpen(fault))
+  )
+  return openPathIds.length > 0
+    ? [
+        makeIssue(glyph, {
+          key: 'open-path',
+          severity: 'blocking',
+          group: '路徑',
+          message: `${openPathIds.length} 條開放路徑`,
+          faultId: faults.find(isOpen)?.id,
+        }),
+        ...issues,
+      ]
+    : issues
+}
+
+// Whether following the components of a glyph ever comes back around.
+const createCycleFinder = (listComponentIds: (id: string) => string[]) => {
+  const known = new Map<string, boolean>()
+  const isCyclic = (id: string): boolean => {
+    const before = known.get(id)
+    if (before !== undefined) return before
+    // Coming back here before it is settled is the cycle.
+    known.set(id, true)
+    const found = listComponentIds(id).filter(isCyclic).length > 0
+    known.set(id, found)
+    return found
+  }
+  return isCyclic
+}
+
+const listComponentIssues = (
+  { glyphId, glyphName, componentIds }: GlyphInspection,
+  { glyphs }: FontData,
+  isCyclic: (id: string) => boolean
+) => {
+  if (componentIds.length === 0) return []
+  const glyph = { id: glyphId, name: glyphName }
+  const missingCount = componentIds.filter((id) => !glyphs[id]).length
+  return [
+    ...(missingCount > 0
+      ? [
+          makeIssue(glyph, {
+            key: 'missing-components',
+            severity: 'blocking',
+            group: 'Component',
+            message: `${missingCount} 個 component 找不到來源 glyph`,
+          }),
+        ]
+      : []),
+    ...(isCyclic(glyphId)
+      ? [
+          makeIssue(glyph, {
+            key: 'component-cycle',
+            severity: 'blocking',
+            group: 'Component',
+            message: 'component reference 形成循環',
+          }),
+        ]
+      : []),
+  ]
 }
 
 export const summarizeQualityIssues = (
@@ -440,52 +450,47 @@ export const summarizeQualityIssues = (
   }
 }
 
-export const buildQualityReport = ({
-  fontData,
-  scope,
-  selectedGlyphId = null,
-  selectedGlyphIds = [],
-  dirtyGlyphIds,
-  deletedGlyphIds,
-  dismissals = {},
-  quietKinds = [],
-}: BuildQualityReportInput): QualityReport => {
-  const glyphs = getQualityScopeGlyphs({
-    fontData,
-    scope,
-    selectedGlyphId,
-    selectedGlyphIds,
-    dirtyGlyphIds,
-  })
-  const unitsPerEm = fontData?.unitsPerEm ?? DEFAULT_UNITS_PER_EM
-  const issues = fontData
-    ? glyphs.flatMap((glyph) =>
-        buildGlyphIssues(
-          glyph,
-          fontData,
-          unitsPerEm,
-          dismissals[glyph.id],
-          quietKinds
-        )
-      )
-    : []
-
-  const habitKinds = HABIT_KINDS.filter((kind) =>
-    glyphs.some((glyph) =>
-      listGlyphFaults(fontData, glyph).some(
-        (fault) => fault.kind === kind && canBeHabit(fault)
-      )
-    )
+export const listHabitKinds = ({ faults }: GlyphInspection) =>
+  HABIT_KINDS.filter((kind) =>
+    faults.some((fault) => fault.kind === kind && canBeHabit(fault))
   )
 
+export const buildQualityReport = ({
+  fontData,
+  inspections,
+  deletedCount = null,
+  dismissals = {},
+  quietKinds = [],
+}: {
+  fontData: FontData | null | undefined
+  inspections: GlyphInspection[]
+  deletedCount?: number | null
+  dismissals?: QualityDismissals
+  quietKinds?: OutlineFaultKind[]
+}): QualityReport => {
+  const byId = new Map(inspections.map((found) => [found.glyphId, found]))
+  const isCyclic = createCycleFinder((id) => {
+    const glyph = fontData?.glyphs[id]
+    return (
+      byId.get(id)?.componentIds ??
+      (glyph ? getGlyphComponentGlyphIds(glyph) : [])
+    )
+  })
+  const issues = fontData
+    ? inspections.flatMap((found) =>
+        [
+          ...listChosenIssues(found, dismissals[found.glyphId], quietKinds),
+          ...found.issues,
+          ...listComponentIssues(found, fontData, isCyclic),
+        ].map((issue) => ({ ...issue, masterId: found.masterId }))
+      )
+    : []
+  const habitKinds = new Set(inspections.flatMap(listHabitKinds))
+
   return {
-    glyphs,
+    glyphIds: inspections.map(({ glyphId }) => glyphId),
     issues,
-    habitKinds,
-    summary: summarizeQualityIssues(
-      glyphs.length,
-      issues,
-      scope === 'changed' ? deletedGlyphIds.length : null
-    ),
+    habitKinds: HABIT_KINDS.filter((kind) => habitKinds.has(kind)),
+    summary: summarizeQualityIssues(inspections.length, issues, deletedCount),
   }
 }

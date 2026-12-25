@@ -5,6 +5,7 @@ import { preloadFontOverview } from '@/features/common/viewTransition/preloadFon
 import { OverviewReturnHeroOverlay } from '@/features/common/viewTransition/OverviewReturnHeroOverlay'
 import { useAssistantConnection } from '@/features/common/assistant/useAssistantConnection'
 import { useAutoDraftSave } from '@/hooks/useAutoDraftSave'
+import { useWatchUnfinished } from '@/features/common/unfinished/useWatchUnfinished'
 import { useProjectBroadcastSync } from '@/features/common/projectUpdates/useProjectBroadcastSync'
 import { useApplyColorMode } from '@/lib/preferences/colorMode'
 import { useStore } from '@/store'
@@ -39,6 +40,7 @@ function BackgroundTasks() {
   useApplyColorMode()
   useAutoDraftSave()
   useProjectBroadcastSync()
+  useWatchUnfinished()
   useAssistantConnection()
   return null
 }

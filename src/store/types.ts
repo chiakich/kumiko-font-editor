@@ -7,6 +7,7 @@ import type {
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 import type { PersistenceStatus } from '@/lib/project/persistenceStatus'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
+import type { LineEdit } from '@/lib/strokes/lineEdits'
 import type { Stroke } from '@/lib/strokes/stroke'
 import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import type {
@@ -146,6 +147,8 @@ export interface MasterEdit {
   layers: Array<{ id: string; before: PathData[]; after: PathData[] }>
   // Those the latest edit did not reach.
   missedIds: string[]
+  // After a change that was not told, while the note was up.
+  isCarried?: boolean
 }
 
 export interface CurveEditResult extends CurveCounts {
@@ -511,6 +514,8 @@ export interface GlobalState {
     glyphId: string,
     updates: Array<{ pathId: string; stroke: Stroke }>
   ) => void
+  // For the points of a centre line, which other masters change as well.
+  editStrokeLine: (glyphId: string, pathId: string, edit: LineEdit) => void
   copyStrokes: (
     glyphId: string,
     layerId: string,

@@ -512,11 +512,16 @@ export const outlineStrokes = (
   strokes: Stroke[],
   { kind }: OutlineOptions
 ): PathNode[][] | null => {
-  const masters = traceSections(strokes)
-  if (!masters?.[0]?.length) return null
   const { cut, isClockwise } = strokes[0]!
-  const outline = makeOutline(masters, cut === 'round')
-  if (!outline || outline.length < 3) return null
+  const draw = (keepsPoints: boolean) => {
+    const masters = traceSections(strokes, keepsPoints)
+    const outline =
+      masters?.[0]?.length && makeOutline(masters, cut === 'round')
+    return outline && outline.length >= 3 ? outline : null
+  }
+  // Masters that fit are worth more than the point of a corner.
+  const outline = draw(true) ?? (strokes.length > 1 ? draw(false) : null)
+  if (!outline) return null
   return makeNodes(isClockwise ? reversePieces(outline) : outline, kind)
 }
 

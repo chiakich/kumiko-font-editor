@@ -1,31 +1,24 @@
 import { getGlyphLayer, type FontData, type GlyphData } from '@/domain'
+import { inspectGlyphs } from '@/features/common/qualityCheck/inspectGlyphs'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
-import { canBeHabit } from '@/lib/qualityCheck/faultHabits'
-import { listGlyphFaults } from '@/lib/qualityCheck/glyphFaults'
-import type { OutlineFaultKind } from '@/lib/qualityCheck/outlineFaults'
+import { listHabitKinds } from '@/lib/qualityCheck/qualityLint'
 import {
   resolveFontGlyphs,
   resolveGlyph,
   type ResolvedFont,
   type ResolvedGlyph,
 } from '@/lib/qualityCheck/resolvedGlyph'
-import { yieldToPage } from '@/lib/yieldToPage'
+import { createPacer, yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 
 const GLYPHS_PER_LOAD = 500
-
-const MAX_BUSY_MS = 8
 
 // Glyphs the store has not loaded, or has let go again. Edited ones are told by
 // the time of the edit.
 let cacheKey = ''
 const loadedCache = new Map<
   string,
-  {
-    resolved: ResolvedGlyph
-    habitKinds: OutlineFaultKind[] | null
-    editTime: number | undefined
-  }
+  { resolved: ResolvedGlyph; editTime: number | undefined }
 >()
 
 const readProject = (fontData: FontData) => {
@@ -42,29 +35,8 @@ const readProject = (fontData: FontData) => {
   }
 }
 
-const createPacer = () => {
-  let startedAt = performance.now()
-  return async () => {
-    if (performance.now() - startedAt < MAX_BUSY_MS) return
-    await yieldToPage()
-    startedAt = performance.now()
-  }
-}
-
 const isLoaded = (glyph: GlyphData) =>
   getGlyphLayer(glyph, glyph.activeLayerId) !== null
-
-// Null for a glyph without an outline.
-const listHabitKinds = (fontData: FontData, glyph: GlyphData) =>
-  getGlyphLayer(glyph, null)?.paths.length
-    ? [
-        ...new Set(
-          listGlyphFaults(fontData, glyph)
-            .filter(canBeHabit)
-            .map(({ kind }) => kind)
-        ),
-      ]
-    : null
 
 const load = async (
   fontData: FontData,
@@ -99,7 +71,6 @@ const load = async (
       if (!isLoaded(glyph)) continue
       const entry = {
         resolved: resolveGlyph(glyph),
-        habitKinds: listHabitKinds(fontData, glyph),
         editTime: glyphEditTimes[glyph.id],
       }
       resolved.glyphs[glyph.id] = entry.resolved
@@ -126,17 +97,12 @@ export const listHabitKindsOfFont = async (
   fontData: FontData,
   changedIds: readonly string[]
 ) => {
-  await loadWholeFont(fontData)
   const changed = new Set(changedIds)
-  const kindsOfGlyphs: OutlineFaultKind[][] = []
-  const pace = createPacer()
-  for (const glyph of Object.values(fontData.glyphs)) {
-    if (changed.has(glyph.id)) continue
-    const kinds = isLoaded(glyph)
-      ? listHabitKinds(fontData, glyph)
-      : loadedCache.get(glyph.id)?.habitKinds
-    if (kinds) kindsOfGlyphs.push(kinds)
-    await pace()
-  }
-  return kindsOfGlyphs
+  const inspections = await inspectGlyphs(
+    fontData,
+    Object.keys(fontData.glyphs).filter((id) => !changed.has(id))
+  )
+  return (inspections ?? [])
+    .filter(({ hasOutlines }) => hasOutlines)
+    .map(listHabitKinds)
 }

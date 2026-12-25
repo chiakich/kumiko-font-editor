@@ -498,6 +498,23 @@ describe('files of substitutes', () => {
     expect(expectComplete(sent)).toEqual([])
   })
 
+  it('are asked about when upstream drops those of a glyph edited here', async () => {
+    const project = await setup('dropped', {}, ONE)
+    // Written by Kumiko once, the files of the alternates stay the same.
+    await project.setWidth('A', 'Light', 509)
+    const merged = await project.send()
+    heads.set('owner/repo:main', merged)
+    await project.pull({})
+    await project.setWidth('A', 'Light', 510)
+    const gone = MASTERS.map((ufo) => [`${ufo}/${SUBSTITUTE}`, null])
+    heads.set(
+      'owner/repo:main',
+      await project.commit({ ...BASE, ...Object.fromEntries(gone) }, merged)
+    )
+    expect((await project.pull({})).remainingConflicts).toBeGreaterThan(0)
+    expect(await bracketsOf(project)).toHaveLength(2)
+  })
+
   it('stay as they are for another glyph when one replaces them again', async () => {
     const files = makeRepo(
       { 's.alt': ['s.alt.glif', 111, 211], 'A.z': ['A_.z.glif', 311, 411] },

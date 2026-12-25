@@ -1,13 +1,16 @@
 import { Box, HStack, Stack, Text } from '@chakra-ui/react'
 import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
+import { useLackLabel } from '@/features/common/unfinished/useLackLabel'
+import { useUnfinishedByName } from '@/features/common/unfinished/useUnfinishedByName'
 import {
   barcodeForHash,
   type ChangeReceipt as ChangeReceiptModel,
   type ChangeReceiptLine,
 } from '@/features/common/glyphInspector/utils/changeReceipt'
+import type { Lack } from '@/lib/components/unfinishedLayers'
 
-export type ReceiptFilter = 'all' | 'conflict'
+export type ReceiptFilter = 'all' | 'conflict' | 'unfinished'
 
 export interface ReceiptStamp {
   label: string
@@ -32,6 +35,8 @@ interface ChangeReceiptProps {
   stamp: ReceiptStamp | null
 }
 
+const NONE: Lack[] = []
+
 // Paper and ink are one-off shades: the receipt is a physical object, not a
 // surface in the app's elevation ladder.
 const paper = { bg: '#FFFEFA', _dark: { bg: '#26262A' } }
@@ -55,18 +60,24 @@ const zigzag = (flipped: boolean) => ({
 
 function ReceiptRow({
   line,
+  lacks,
   isVoided,
   onToggleVoid,
 }: {
   line: ChangeReceiptLine
+  lacks: Lack[]
   isVoided: boolean
   onToggleVoid?: (key: string) => void
 }) {
   const { t } = useTranslation()
+  const describe = useLackLabel()
   const isConflict = line.status === 'conflict'
+  const isUnfinished = lacks.length > 0 && !isVoided && !isConflict
   const statusLabel = isVoided
     ? t('gitFlow.receipt.status.voided')
-    : t(`gitFlow.receipt.status.${line.status}`)
+    : isUnfinished
+      ? describe(lacks)
+      : t(`gitFlow.receipt.status.${line.status}`)
   // A font-level file reads as what it means; the raw path stays underneath so
   // several masters' same-named plists stay distinguishable.
   const label = line.fontFileKind
@@ -166,9 +177,16 @@ function ReceiptRow({
         fontSize="10px"
         fontWeight={600}
         letterSpacing="0.04em"
-        flexShrink={0}
-        opacity={isVoided ? 0.45 : isConflict ? 1 : 0.62}
-        color={isConflict && !isVoided ? 'dangerText' : undefined}
+        flexShrink={isUnfinished ? 1 : 0}
+        textAlign="right"
+        opacity={isVoided ? 0.45 : isConflict || isUnfinished ? 1 : 0.62}
+        color={
+          isUnfinished
+            ? 'warningText'
+            : isConflict && !isVoided
+              ? 'dangerText'
+              : undefined
+        }
       >
         {statusLabel}
       </Text>
@@ -180,7 +198,7 @@ export function ChangeReceipt({
   receipt,
   voidedKeys,
   onToggleVoid,
-  filter,
+  filter: chosenFilter,
   onFilterChange,
   routeLabel,
   draftLabel,
@@ -190,10 +208,22 @@ export function ChangeReceipt({
   stamp,
 }: ChangeReceiptProps) {
   const { t } = useTranslation()
+  const unfinished = useUnfinishedByName()
+  const lacksOf = (line: ChangeReceiptLine) =>
+    (line.status !== 'deleted' && unfinished.get(line.glyphId ?? '')) || NONE
+  const unfinishedCount = receipt.glyphLines.filter(
+    (line) => lacksOf(line).length > 0
+  ).length
+  const filter =
+    chosenFilter === 'unfinished' && unfinishedCount === 0
+      ? 'all'
+      : chosenFilter
   const visible = (lines: ChangeReceiptLine[]) =>
     filter === 'conflict'
       ? lines.filter((line) => line.status === 'conflict')
-      : lines
+      : filter === 'unfinished'
+        ? lines.filter((line) => lacksOf(line).length > 0)
+        : lines
   const voidedCount = [...receipt.glyphLines, ...receipt.fontLines].filter(
     (line) => voidedKeys.has(line.key)
   ).length
@@ -241,6 +271,14 @@ export function ChangeReceipt({
       key: 'conflict',
       label: `${t('gitFlow.receipt.filterConflict')} ${receipt.conflictCount}`,
     },
+    ...(unfinishedCount > 0
+      ? [
+          {
+            key: 'unfinished' as const,
+            label: `${t('gitFlow.receipt.filterUnfinished')} ${unfinishedCount}`,
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -369,6 +407,7 @@ export function ChangeReceipt({
                   <ReceiptRow
                     key={line.key}
                     line={line}
+                    lacks={lacksOf(line)}
                     isVoided={voidedKeys.has(line.key)}
                     onToggleVoid={onToggleVoid}
                   />

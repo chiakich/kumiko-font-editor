@@ -19,6 +19,8 @@ export interface ActiveStrokePoint {
   pathId: string
   index: number
   count: number
+  // Put there by the button, and not clicked since.
+  isNew?: boolean
 }
 
 interface StrokeState {
