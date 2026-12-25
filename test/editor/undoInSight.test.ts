@@ -245,24 +245,59 @@ it('names changes of the whole font that were made elsewhere', () => {
   expect(lastNote()!.title).toBe('已重做「湘」和「矛」的字距')
 })
 
-it('takes a named step only after a pause, however often undo is pressed', () => {
+it('ignores quick taps after naming a step, but not steady ones', () => {
   edit('湘', 50)
   edit('湘', 60)
   open('矛')
   stepHistory('undo')
-  for (let count = 0; count < 10; count += 1) {
-    vi.advanceTimersByTime(200)
+  for (let count = 0; count < 4; count += 1) {
+    vi.advanceTimersByTime(150)
     pressAtOnce('undo')
   }
   expect(xOf('湘')).toBe(60)
   expect(notes).toHaveLength(1)
-  stepHistory('undo')
+  vi.advanceTimersByTime(150)
+  pressAtOnce('undo')
   expect(xOf('湘')).toBe(50)
   const { length } = notes
   // What is on the canvas goes back as fast as it is pressed.
   pressAtOnce('undo')
   expect(xOf('湘')).toBe(0)
   expect(notes).toHaveLength(length)
+})
+
+it('takes the way back off the screen when somebody goes on', () => {
+  const dismiss = vi.spyOn(toaster, 'dismiss')
+  const takeOne = () => {
+    edit('湘', 50)
+    open('矛')
+    stepHistory('undo')
+    stepHistory('undo')
+    expect(lastNote()!.action!.label).toBe('回到「矛」')
+    dismiss.mockClear()
+  }
+  takeOne()
+  open('淋')
+  expect(dismiss).toHaveBeenCalledWith(String(notes.length))
+  takeOne()
+  edit('湘', 70)
+  expect(dismiss).toHaveBeenCalledWith(String(notes.length))
+})
+
+it('does not offer the way back to a character that is gone', () => {
+  store().setWorkspaceView('overview')
+  store().addGlyphs([{ id: 'g新', name: 'g新', unicode: '65B0' }])
+  store().setWorkspaceView('editor')
+  edit('湘', 50)
+  open('新')
+  stepHistory('undo')
+  stepHistory('undo')
+  expect(lastNote()!.action!.label).toBe('回到「新」')
+  stepHistory('undo')
+  expect(store().fontData!.glyphs['g新']).toBeDefined()
+  stepHistory('undo')
+  expect(store().fontData!.glyphs['g新']).toBeUndefined()
+  expect(lastNote()).toMatchObject({ title: '已復原「新」', action: undefined })
 })
 
 it('leaves the note when there is nothing more to take', () => {

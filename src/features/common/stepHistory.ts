@@ -26,8 +26,8 @@ interface HistoryView {
 const NAMED_GLYPHS = 3
 const NOTE_MS = 6000
 const SAME_NOTE_MS = 1000
-// Presses closer together than this were not made after reading a note.
-const READ_MS = 500
+// Quick taps go on for a moment after the note has come up.
+const READ_MS = 700
 
 const NO_VIEW: HistoryView = { toaster: mainToaster, onOpenGlyph: () => {} }
 let view = NO_VIEW
@@ -39,10 +39,9 @@ let note: {
   saidAt: number
 } | null = null
 // The step that was named, and where it was: there, the next press takes it.
-let announced: { entry: object; place: string } | null = null
+let announced: { entry: object; place: string; at: number } | null = null
 // From where the glyph of a named step was opened.
-let wayBack: { place: string; action: Action } | null = null
-let pressedAt = -Infinity
+let wayBack: { place: string; glyphIds: string[]; action: Action } | null = null
 let isStepping = false
 
 let isKeyHeld = false
@@ -87,6 +86,11 @@ const say = (toast: {
   note = { source, id, title, action, saidAt: Date.now() }
 }
 
+const dropWayBack = () => {
+  if (wayBack && note?.action === wayBack.action) dropNote()
+  wayBack = null
+}
+
 // The editor tells where its notes go and how it brings a glyph into sight.
 export const setHistoryView = (next: HistoryView) => {
   view = next
@@ -98,7 +102,7 @@ export const setHistoryView = (next: HistoryView) => {
 
 useStore.temporal.subscribe(({ pastStates }, previous) => {
   if (isStepping || pastStates === previous.pastStates) return
-  wayBack = null
+  dropWayBack()
   // The named step is not the next one any more.
   if (announced) dropNote()
   announced = null
@@ -109,7 +113,7 @@ const keyOfPlace = () =>
 
 // Somewhere else, or back again on one's own, there is no way back to offer.
 useStore.subscribe(() => {
-  if (wayBack && !isStepping && wayBack.place !== keyOfPlace()) wayBack = null
+  if (wayBack && !isStepping && wayBack.place !== keyOfPlace()) dropWayBack()
 })
 
 const nameOf = (glyph: GlyphData) =>
@@ -203,7 +207,12 @@ const openGlyph = (glyph: GlyphData) => {
   view.onOpenGlyph(index >= 0)
 }
 
-const offerWayBack = (): Action | undefined => {
+const hasGlyphs = (ids: string[]) => {
+  const { fontData } = useStore.getState()
+  return ids.every((id) => fontData?.glyphs[id])
+}
+
+const offerWayBack = () => {
   const {
     fontData,
     editorText,
@@ -216,12 +225,12 @@ const offerWayBack = (): Action | undefined => {
   } = useStore.getState()
   const from = fontData?.glyphs[editorGlyphIds[editorActiveGlyphIndex] ?? '']
   if (!from) return undefined
-  return {
+  const action = {
     label: i18n.t('history.back', { name: nameOf(from) }),
     onClick: () => {
-      wayBack = null
+      dropWayBack()
       const state = useStore.getState()
-      if (!editorGlyphIds.every((id) => state.fontData?.glyphs[id])) return
+      if (!hasGlyphs(editorGlyphIds)) return
       const isInLine = editorGlyphIds.join() === state.editorGlyphIds.join()
       // Its axes may have other names since.
       const isMasterKept =
@@ -239,27 +248,28 @@ const offerWayBack = (): Action | undefined => {
       view.onOpenGlyph(isInLine)
     },
   }
+  return { glyphIds: editorGlyphIds, action }
 }
 
 const readWayBack = () =>
-  wayBack?.place === keyOfPlace() ? wayBack.action : undefined
+  wayBack?.place === keyOfPlace() && hasGlyphs(wayBack.glyphIds)
+    ? wayBack
+    : undefined
 
 const announce = (step: Direction, next: NextStep) => {
   const glyph = findGlyphToOpen(next)
   if (glyph) {
     // Through several glyphs it still leads to where the first press was made.
-    const action = readWayBack() ?? offerWayBack()
+    const from = readWayBack() ?? offerWayBack()
     openGlyph(glyph)
     useStore.setState((state) => showStepLayer(state, next.entry))
-    wayBack = action ? { place: keyOfPlace(), action } : null
+    wayBack = from ? { ...from, place: keyOfPlace() } : null
   }
-  announced = { entry: next.entry, place: keyOfPlace() }
-  // A held key can come to a step long after it went down.
-  pressedAt = Date.now()
+  announced = { entry: next.entry, place: keyOfPlace(), at: Date.now() }
   say({
     title: i18n.t(`history.${step}.${next.kind}`, { what: nameStep(next) }),
     description: i18n.t(`history.${step}.${glyph ? 'opened' : 'again'}`),
-    action: readWayBack(),
+    action: readWayBack()?.action,
   })
 }
 
@@ -297,7 +307,7 @@ const takeStep = (step: Direction, next: NextStep, wasAnnounced = false) => {
   if (workspaceView === 'overview' || glyphIdsOf() !== before) {
     useStore.getState().refreshFilteredGlyphList()
   }
-  const action = readWayBack()
+  const action = readWayBack()?.action
   if (!isSeen || action) {
     say({
       title: i18n.t(`history.${step}.done`, { what: nameStep(next) }),
@@ -309,8 +319,6 @@ const takeStep = (step: Direction, next: NextStep, wasAnnounced = false) => {
 }
 
 export const stepHistory = (step: Direction) => {
-  const sinceLastPress = Date.now() - pressedAt
-  if (!isKeyHeld) pressedAt = Date.now()
   const { outlinePreview, setOutlinePreview } = useStore.getState()
   if (outlinePreview) {
     setOutlinePreview(null)
@@ -320,10 +328,8 @@ export const stepHistory = (step: Direction) => {
   const next = readNextStep(useStore.temporal, step)
   // The note of the last one can still be read.
   if (!next) return
-  const isAnnounced =
-    announced?.entry === next.entry && announced.place === keyOfPlace()
-  if (isAnnounced) {
-    if (isKeyHeld || sinceLastPress < READ_MS) return
+  if (announced?.entry === next.entry && announced.place === keyOfPlace()) {
+    if (isKeyHeld || Date.now() - announced.at < READ_MS) return
     takeStep(step, next, true)
   } else if (!isExpected(next)) {
     announce(step, next)

@@ -661,7 +661,7 @@ it('undoes a change of another character only after opening that', async () => {
   // Right after it, nobody has read what it says.
   press('復原')
   expect(pathsOf('沐')[0]!.nodes[0]).toBe(first)
-  await wait(600)
+  await wait(700)
   press('復原')
   expect(pathsOf('沐')[0]!.nodes[0]).not.toEqual(first)
 
