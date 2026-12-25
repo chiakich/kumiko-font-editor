@@ -138,6 +138,21 @@ it('shows the guide where it is dragged', async () => {
   await settle()
 })
 
+it('takes a guide back with Escape', async () => {
+  open([guide('h', { y: 500 })])
+  send('pointerdown', 50, 500)
+  await settle()
+  send('pointermove', 50, 520)
+  await settle()
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  send('pointermove', 50, 560)
+  await settle()
+  expect(model.draggedGuideline).toBeUndefined()
+  send('pointerup', 50, 560)
+  await settle()
+  expect(onMoveGuideline).not.toHaveBeenCalled()
+})
+
 it('counts from the glyph, not from the start of the line', async () => {
   open([guide('v', { x: 700, angle: 90 })], true, 1000)
   await drag([1700, 800], [1720, 800])
