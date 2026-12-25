@@ -4,6 +4,10 @@ import {
   parseXmlTree,
   type XmlNode,
 } from '@/lib/fontFormats/xmlTree'
+import {
+  parsePlistElement,
+  serializePlistValue,
+} from '@/lib/fontFormats/ufoPlist'
 import type { FontAxes, FontExportInstance } from '@/domain'
 import { locationsMatch } from '@/font/designspaceLocation'
 
@@ -54,6 +58,8 @@ export interface Designspace {
   sources: DesignspaceSource[]
   instances?: DesignspaceInstance[]
   rules?: DesignspaceRule[]
+  // Older projects were read without it.
+  lib?: Record<string, unknown>
 }
 
 export interface DesignspaceRule {
@@ -214,11 +220,15 @@ export const parseDesignspace = (
     }
   })
 
+  const [libDict] = listed('lib', 'dict')
+  const lib = libDict && (parsePlistElement(libDict) as Record<string, unknown>)
+
   return {
     axes,
     sources,
     ...(instances.length > 0 ? { instances } : {}),
     ...(rules.length > 0 ? { rules } : {}),
+    ...(lib && Object.keys(lib).length > 0 ? { lib } : {}),
   }
 }
 
@@ -318,7 +328,8 @@ export const serializeDesignspace = (
   instances: FontExportInstance[] = [],
   // STAT axis value labels keyed by axis name (designspaceLib format 5). When
   // present the document is emitted as format 5.0 so varLib builds a STAT table.
-  axisLabels: Record<string, DesignspaceAxisLabelOut[]> = {}
+  axisLabels: Record<string, DesignspaceAxisLabelOut[]> = {},
+  lib: Record<string, unknown> | null = null
 ): string => {
   const axisEntries = axes?.axes ?? []
   // Older formats have neither labels nor discrete axes.
@@ -468,6 +479,11 @@ export const serializeDesignspace = (
     })
     .join('\n')
 
+  const libXml =
+    lib && Object.keys(lib).length > 0
+      ? `  <lib>\n${serializePlistValue(lib, 2)}\n  </lib>\n`
+      : ''
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <designspace format="${isFormat5 ? '5.0' : '4.1'}">
   <axes>
@@ -477,6 +493,6 @@ ${axesXml}
 ${sourcesXml}
   </sources>
 ${instancesXml ? `  <instances>\n${instancesXml}\n  </instances>\n` : ''}
-${rulesXml ? `  <rules processing="last">\n${rulesXml}\n  </rules>\n` : ''}</designspace>
+${rulesXml ? `  <rules processing="last">\n${rulesXml}\n  </rules>\n` : ''}${libXml}</designspace>
 `
 }

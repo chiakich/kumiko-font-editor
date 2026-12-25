@@ -20,6 +20,7 @@ import {
 } from '@/lib/project/kumikoFontDataAdapter'
 import { setSetInColumns } from '@/lib/preferences/writingDirection'
 import { withDatabaseHeld } from '@/lib/project/persistence'
+import { readStoredSkippedGlyphs } from '@/lib/project/readStoredSkippedGlyphs'
 import { repairStoredFirstMaster } from '@/lib/project/repairStoredFirstMaster'
 import {
   PROJECT_UI_STATE_KEY,
@@ -146,17 +147,19 @@ export const listProjectSummaries = async () => {
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+const bringUpToDate = async (
+  record: NonNullable<Awaited<ReturnType<typeof loadKumikoProjectRecord>>>
+) => readStoredSkippedGlyphs(await repairStoredFirstMaster(record))
+
 export const loadProjectDraft = async (projectId: string) => {
   const record = await loadKumikoProjectRecord(projectId)
-  return record
-    ? projectRecordToDraft(await repairStoredFirstMaster(record))
-    : null
+  return record ? projectRecordToDraft(await bringUpToDate(record)) : null
 }
 
 export const loadProjectDraftMetadata = async (projectId: string) => {
   const record = await loadKumikoProjectRecord(projectId)
   return record
-    ? projectRecordToDraft(await repairStoredFirstMaster(record), {
+    ? projectRecordToDraft(await bringUpToDate(record), {
         metadataOnly: true,
       })
     : null

@@ -47,6 +47,8 @@ export interface KumikoProjectSourceData {
   ufo?: {
     designspace?: Designspace | null
     designspacePath?: string | null
+    // Older projects took glyphs that are not exported for exported ones.
+    areSkippedGlyphsRead?: boolean
     ufos?: Array<{
       ufoId: string
       relativePath: string

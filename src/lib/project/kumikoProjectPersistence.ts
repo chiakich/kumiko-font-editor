@@ -7,6 +7,7 @@ import {
 import { readStoredGuidelines } from '@/lib/project/storedGuidelines'
 import { readStoredVerticalMetrics } from '@/lib/project/storedVerticalMetrics'
 import { normalizeUnicodeHex } from '@/lib/project/unicode'
+import { fillOwnGlyphFields } from '@/lib/fontFormats/ufoOwnGlyphFields'
 import {
   createKumikoGlyphDigest,
   createKumikoProjectDigest,
@@ -487,14 +488,10 @@ const toGlyphMetadataRecord = (
   unicodes: record.unicodes,
   production: record.production,
   export: record.export,
-  category: record.category,
-  subCategory: record.subCategory,
   status: record.status,
   color: record.color,
   note: record.note,
-  leftMetricsKey: record.leftMetricsKey,
-  rightMetricsKey: record.rightMetricsKey,
-  widthMetricsKey: record.widthMetricsKey,
+  ...fillOwnGlyphFields(record),
   layerOrder: record.layerOrder,
   componentGlyphIds: record.componentGlyphIds,
   hasDrawableContent: record.hasDrawableContent,

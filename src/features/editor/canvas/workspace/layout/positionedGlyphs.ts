@@ -437,6 +437,10 @@ export const buildPositionedGlyphs = ({
           activeLayer.paths.length === 0 &&
           activeLayer.componentRefs.length === 0,
         ...(place && { vertical: place.vertical }),
+        ...(isPreviewed &&
+          outlinePreview.isBeforeShown && {
+            before: packPaths(resolvedLayer.layer.paths),
+          }),
       }
       previousGlyphId = run.kernedGlyphId ?? glyph.id
       previousAdvanceEndX = cursorX + activeLayer.metrics.width

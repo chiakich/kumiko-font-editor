@@ -35,6 +35,7 @@ import {
   getPlacedParts,
   rememberPlacedPart,
 } from '@/features/editor/leftPanel/utils/placedParts'
+import { setFitsParts } from '@/lib/preferences/fitPartsPreference'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -109,7 +110,10 @@ beforeEach(() => {
   })
   useStore.temporal.getState().clear()
 })
-afterEach(() => useStore.getState().closeProjectState())
+afterEach(() => {
+  setFitsParts(true)
+  useStore.getState().closeProjectState()
+})
 
 it('suggests the form for the position, previews a swap, then applies it', async () => {
   const user = userEvent.setup()
@@ -406,6 +410,7 @@ it('takes no part from a character that is not all shown, nor changes it', async
 })
 
 it('offers a part of another size when there is no better one', async () => {
+  setFitsParts(false)
   const user = userEvent.setup()
   setGlyphs([
     glyph('銘', [rect('jin', 50, -50, 440, 805)]),
