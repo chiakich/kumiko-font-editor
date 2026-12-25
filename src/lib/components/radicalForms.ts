@@ -45,6 +45,12 @@ export const getRadicalForms = (character: string) => {
   return forms.length > 0 ? [...new Set(forms.flat())] : [character]
 }
 
+export const isSameBox = (left: GlyphwikiPartBox, right: GlyphwikiPartBox) =>
+  left.x1 === right.x1 &&
+  left.y1 === right.y1 &&
+  left.x2 === right.x2 &&
+  left.y2 === right.y2
+
 // Where a part sits in a character, and what else fills the character.
 export interface PartSlot {
   form: string
@@ -94,6 +100,37 @@ export const findPartSlots = (
 
   walk(character, (box) => box, [], 1)
   return slots
+}
+
+// What stands beside the part in a slot, up to the whole character, and the
+// smallest character that it is a part of there.
+export const findNeighbours = (
+  compositionMap: ReadonlyMap<string, GlyphwikiPartPlacement[]>,
+  character: string,
+  { box }: PartSlot
+): { parent: string; beside: PartSlot[] } | null => {
+  const walk = (
+    parent: string,
+    slots: PartSlot[],
+    outside: PartSlot[],
+    depth: number
+  ): ReturnType<typeof findNeighbours> => {
+    const besideOf = (slot: PartSlot) => [
+      ...outside,
+      ...slots.filter((other) => other !== slot),
+    ]
+    const found = slots.find((slot) => isSameBox(slot.box, box))
+    if (found) return { parent, beside: besideOf(found) }
+    if (depth >= 2) return null
+    for (const slot of slots) {
+      const inner = findInnerSlots(compositionMap, slot)
+      const result = walk(slot.form, inner, besideOf(slot), depth + 1)
+      if (result) return result
+    }
+    return null
+  }
+  const slots = findPartSlots(compositionMap, character, (part) => part, 1)
+  return walk(character, slots, [], 1)
 }
 
 // The parts of the part in a slot, at the same places as above.

@@ -21,11 +21,12 @@ import {
   findInnerSlots,
   findPartSlots,
   getRadicalForms,
+  isSameBox,
   type PartSlot,
 } from '@/lib/components/radicalForms'
 import { unionBoxes } from '@/lib/glyph/glyphwikiComposition'
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
-import { isSameBox, keyOfBox } from '@/lib/components/missingParts'
+import { keyOfBox } from '@/lib/components/missingParts'
 import { canonicalizeComponent } from '@/lib/glyph/glyphwikiVariants'
 import {
   usePartDatasets,

@@ -100,14 +100,15 @@ const CLOSE_SHARE = 0.6
 // Of a character that is not known to have the part.
 const UNRELATED_COST = 10
 
-interface Source {
+export interface Source {
   character: string
   slot: PartSlot
   cost: number
 }
 
-interface Cut {
+export interface Cut {
   character: string
+  slot: PartSlot
   cost: number
   host: PathData[]
   paths: PathData[]
@@ -121,7 +122,7 @@ const sizeOf = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) => ({
 })
 
 // Low when the part has nearly the size and the place that it needs.
-const costOf = (from: GlyphwikiPartBox, to: GlyphwikiPartBox) => {
+export const costOf = (from: GlyphwikiPartBox, to: GlyphwikiPartBox) => {
   const source = sizeOf(from)
   const target = sizeOf(to)
   const shift =
@@ -134,8 +135,8 @@ const costOf = (from: GlyphwikiPartBox, to: GlyphwikiPartBox) => {
   )
 }
 
-const listSources = (
-  input: AssemblyInput,
+export const listSources = (
+  input: Pick<AssemblyInput, 'toForm' | 'compositionMap'>,
   drawn: string[],
   forms: ReadonlySet<string>
 ) => {
@@ -184,7 +185,7 @@ const pickOutlines = (paths: PathData[], outlines: number[]) =>
     ? outlines.map((outline) => paths[outline]!)
     : null
 
-const cutSource = (
+export const cutSource = (
   { character, slot, cost }: Source,
   drawn: DrawnCharacter | undefined,
   verticalBox: FontVerticalBox,
@@ -212,6 +213,7 @@ const cutSource = (
   return bounds
     ? {
         character,
+        slot,
         cost,
         host: drawn.paths,
         paths,
@@ -325,7 +327,7 @@ const sampleInk = (paths: PathData[], box: Rect, count: number) => {
 }
 
 // How much ink each cell of a grid over the part holds.
-const describeShape = (paths: PathData[], bounds: Rect) => {
+export const describeShape = (paths: PathData[], bounds: Rect) => {
   const cells = new Array<number>(GRID * GRID).fill(0)
   const count = GRID * SAMPLES
   sampleInk(paths, bounds, count).forEach((ink, index) => {
@@ -415,7 +417,7 @@ const measureOverlap = (parts: AssembledPart[], box: Rect) => {
   return overlap
 }
 
-const differenceOf = (left: number[], right: number[]) => {
+export const differenceOf = (left: number[], right: number[]) => {
   let difference = 0
   let total = 1
   left.forEach((value, index) => {
@@ -460,10 +462,12 @@ const measureUsualGap = (cuts: Cut[]) => {
   return gaps.length > 0 ? medianOf(gaps) : 0
 }
 
-interface PlacedPart {
+export interface PlacedPart {
   layout: LayoutPart
   cuts: Cut[]
   isChosen: boolean
+  // As the font has it by itself.
+  alone?: DrawnCharacter
   certaintyOf: (cut: Cut) => number
 }
 
@@ -547,6 +551,7 @@ export const findParts = async (input: AssemblyInput): Promise<FoundParts> => {
           layout: planned,
           cuts,
           isChosen: Boolean(chosen),
+          alone: loaded.get(part),
           certaintyOf: (cut) =>
             holdsAllPieces(cut, compositionMap.get(part)) &&
             fillsPlace(cut, verticalBox.top - verticalBox.bottom) &&

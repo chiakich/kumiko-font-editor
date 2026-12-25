@@ -47,8 +47,13 @@ const compositionMap = new Map([
   ['諸', split('言', '青')],
 ])
 type Font = Record<string, DrawnCharacter>
+const alone = (stem = 60): Font => ({
+  日: drawn(...ladder(60, 940, 3, stem)),
+  青: drawn(...ladder(60, 940, 2, stem)),
+})
 // A second character for each part, which confirms how it is cut.
 const withSecond = (font: Font): Font => ({
+  ...alone(font === bold ? 90 : 60),
   ...font,
   ...(font.明 && { 胡: font.明 }),
   ...(font.請 && { 諸: font.請 }),
@@ -128,6 +133,14 @@ describe('suggestWhole', () => {
         drawnCharacters: ['明', '請', '諸'],
       })
     ).toBeNull()
+  })
+
+  it('stops when the answer is not needed any more', async () => {
+    await expect(
+      suggest([regular], undefined, {
+        pause: () => Promise.reject(new Error('stop')),
+      })
+    ).rejects.toThrow('stop')
   })
 
   it('says nothing about a character whose parts are not known', async () => {

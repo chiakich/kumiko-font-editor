@@ -17,12 +17,6 @@ import type {
   GlyphwikiPartPlacement,
 } from '@/lib/glyph/glyphwikiComposition'
 
-export const isSameBox = (left: GlyphwikiPartBox, right: GlyphwikiPartBox) =>
-  left.x1 === right.x1 &&
-  left.y1 === right.y1 &&
-  left.x2 === right.x2 &&
-  left.y2 === right.y2
-
 export const keyOfBox = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) =>
   [x1, y1, x2, y2].join(',')
 

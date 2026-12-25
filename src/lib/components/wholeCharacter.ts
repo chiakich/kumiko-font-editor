@@ -13,6 +13,7 @@ import {
   type LayoutPart,
 } from '@/lib/components/glyphAssembly'
 import type { GlyphwikiPartBox } from '@/lib/glyph/glyphwikiComposition'
+import { proveCuts } from '@/lib/components/partProof'
 import { measureGap } from '@/lib/components/partSpacing'
 
 export interface WholeMaster {
@@ -43,6 +44,8 @@ export interface WholeRequest extends Pick<
   loadCharacters: (
     characters: string[]
   ) => Promise<Array<ReadonlyMap<string, DrawnCharacter>>>
+  // Called between the tries, and fails when the answer is not needed any more.
+  pause?: () => Promise<void>
 }
 
 const MAX_TRIES = 8
@@ -82,15 +85,20 @@ const hasStructure = (paths: PathData[], structure: string[]) =>
   paths.every((path, index) => structureOf(path) === structure[index])
 
 // The sources that fit the outlines of another master, part by part.
-const pickLike = ({ placed }: FoundParts, drawn: PathData[]) => {
+const pickLike = (
+  { placed }: FoundParts,
+  trusted: number[][],
+  drawn: PathData[]
+) => {
   const structure = drawn.map(structureOf)
   let next = 0
-  const picks: Array<number | undefined> = []
-  for (const { cuts } of placed) {
-    const pick = cuts.findIndex(({ paths }) =>
-      hasStructure(paths, structure.slice(next, next + paths.length))
-    )
-    if (pick < 0) return null
+  const picks: number[] = []
+  for (const [part, { cuts }] of placed.entries()) {
+    const pick = trusted[part]!.find((index) => {
+      const { paths } = cuts[index]!
+      return hasStructure(paths, structure.slice(next, next + paths.length))
+    })
+    if (pick === undefined) return null
     picks.push(pick)
     next += cuts[pick]!.paths.length
   }
@@ -98,14 +106,14 @@ const pickLike = ({ placed }: FoundParts, drawn: PathData[]) => {
 }
 
 // The best sources first, then the next one for each of the parts.
-const listPicks = ({ placed }: FoundParts) => {
-  const best = placed.map((): number | undefined => undefined)
-  const depth = Math.max(0, ...placed.map(({ cuts }) => cuts.length))
+const listPicks = (trusted: number[][]) => {
+  const best = trusted.map(([first]) => first!)
+  const depth = Math.max(0, ...trusted.map(({ length }) => length))
   return [
     best,
     ...Array.from({ length: Math.max(0, depth - 1) }, (_, step) =>
-      placed.flatMap(({ cuts }, index) =>
-        step + 1 < cuts.length ? [best.with(index, step + 1)] : []
+      trusted.flatMap((indices, part) =>
+        step + 1 < indices.length ? [best.with(part, indices[step + 1]!)] : []
       )
     ).flat(),
   ]
@@ -165,15 +173,15 @@ export const suggestWhole = async (
 
   const input = inputFor(0, layout)
   const found = await findParts(input)
-  if (
-    found.missing.length > 0 ||
-    found.placed.some(
-      ({ cuts, certaintyOf }) =>
-        !cuts.some((cut) => certaintyOf(cut) >= MIN_CERTAINTY)
+  if (found.missing.length > 0) return null
+  const proven = await proveCuts(input, found.placed)
+  // The sources of each part that can be trusted, the best first.
+  const trusted = found.placed.map(({ cuts, certaintyOf }) =>
+    cuts.flatMap((cut, index) =>
+      proven.has(cut) && certaintyOf(cut) >= MIN_CERTAINTY ? [index] : []
     )
-  ) {
-    return null
-  }
+  )
+  if (trusted.some((indices) => indices.length === 0)) return null
 
   // The same outlines of the same characters in another master. Null when they
   // do not go together there.
@@ -203,10 +211,11 @@ export const suggestWhole = async (
   }
 
   const drawnMaster = others.find(({ drawn }) => drawn.length > 0)
-  const like = drawnMaster && pickLike(found, drawnMaster.drawn)
+  const like = drawnMaster && pickLike(found, trusted, drawnMaster.drawn)
   if (drawnMaster && !like) return null
 
-  for (const picks of like ? [like] : listPicks(found).slice(0, MAX_TRIES)) {
+  for (const picks of like ? [like] : listPicks(trusted).slice(0, MAX_TRIES)) {
+    await request.pause?.()
     const assembly = composeParts(input, found, picks)
     if (!isDrawnWell(assembly, emSize)) continue
     const followed = await Promise.all(
