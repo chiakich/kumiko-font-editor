@@ -18,5 +18,6 @@ export type {
   GlyphSyncStatus,
   ProjectSyncReport,
   RemoteTreeSnapshot,
+  SyncConflict,
   SyncConflictResolution,
 } from '@/lib/github/sync/types'

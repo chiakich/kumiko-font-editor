@@ -33,6 +33,7 @@ export const markProjectDirty = (state: GlobalState) => {
   state.hasLocalChanges = true
   state.persistenceQueue.projectQueued = true
   state.persistenceQueue.projectRevision = revision
+  if (state.projectId) state.projectEditTimes[state.projectId] = Date.now()
 }
 
 export const markUiStateDirty = (state: GlobalState) => {

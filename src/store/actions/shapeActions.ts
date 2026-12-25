@@ -150,7 +150,7 @@ export const buildShapeActions = (set: ImmerSet) => ({
       own.results.forEach((path) => {
         if (path.stroke) reselectPath(state, path)
       })
-      matchTwins(state, layers[layer.id]!, twinsOf, pathIds)
+      matchTwins(state, glyphId, layers[layer.id]!, twinsOf, pathIds)
       const followed = followers.map((other) => {
         const draft = layers[other.id]!
         // The very list that is in the layer afterwards.

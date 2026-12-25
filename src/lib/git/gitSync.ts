@@ -35,14 +35,19 @@ import {
   completeFromHead,
   readText,
 } from '@/lib/git/localChanges'
-import { isSameGlyphFile, pickDrawing } from '@/lib/git/glyphFileMerge'
+import { describeConflicts, settleResolutions } from '@/lib/git/conflictGroups'
+import { addConflictHints } from '@/lib/git/conflictHints'
+import { settleNames, type SettledNames } from '@/lib/git/contestedGlyphs'
+import {
+  isSameBackgroundFile,
+  isSameGlyphFile,
+  pickDrawing,
+} from '@/lib/git/glyphFileMerge'
 import {
   commentDirsOf,
   compareWithRemote,
   createIncorporatedCommit,
   holdsComments,
-  listGlyphsTakenBack,
-  nameGoneHere,
   mergeGlyphBlobs,
   findMergeBaseSha,
   mergeLibBlobs,
@@ -64,6 +69,7 @@ import {
 } from '@/lib/github/sync/kumikoUfoSync'
 import {
   findAddedMaster,
+  getUfoSource,
   isBraceUfo,
   listNewMasterUfos,
   withAddedMastersRecorded,
@@ -73,6 +79,7 @@ import { UFO_FONT_LEVEL_FILE_NAMES } from '@/lib/fontFormats/ufoFileNames'
 import type { ParsedUfoFolder } from '@/lib/fontFormats/ufoFormat'
 import type {
   ProjectSyncReport,
+  SyncConflict,
   SyncConflictResolution,
 } from '@/lib/github/sync/types'
 import {
@@ -108,6 +115,7 @@ export interface GitSyncReport extends EntitySyncReport {
   localHeadSha: string | null
   comparedWith: { repo: string; branch: string }
   unsentGlyphIds: string[]
+  conflictGroups: SyncConflict[]
 }
 
 const DEFAULT_COMMIT_AUTHOR: GitCommitAuthor = {
@@ -147,6 +155,16 @@ export const buildGitSyncReport = async (input: {
     localHeadSha: comparison.head.sha,
     comparedWith,
     unsentGlyphIds: [...comparison.local.glyphRevisions.keys()],
+    conflictGroups: await addConflictHints({
+      worktree,
+      conflicts: describeConflicts({
+        project: comparison.project,
+        entries: comparison.entries,
+        hasCommonBase: comparison.mergeBaseSha !== null,
+      }),
+      entries: comparison.entries,
+      masterDirs: commentDirsOf(comparison.project),
+    }),
   }
 }
 
@@ -540,23 +558,25 @@ export const applyGitRemoteChanges = async (input: {
   store?: FileStore
 }) => {
   const { projectId, remoteHeadSha } = input
-  const resolutions = { ...input.resolutions }
   const worktree = await openGitWorktree({ projectId, store: input.store })
   const comparison = await compareWithRemote({
     worktree,
     projectId,
     remoteHeadSha,
   })
-  // With all its files, not only those that upstream changed.
-  const glyphsBack = listGlyphsTakenBack(comparison.entries, resolutions)
+  const resolutions = settleResolutions(
+    toSyncReportEntries(comparison),
+    input.resolutions
+  )
+  const settledNames = settleNames(comparison.entries, resolutions)
   const displacedNames = new Set<string>()
   for (const entry of comparison.entries) {
-    if (glyphsBack.has(nameGoneHere(entry) ?? '')) {
+    if (settledNames.returned.has(entry.returningName ?? '')) {
+      // With all its files, not only those that upstream changed.
       entry.status = 'conflict'
-      delete entry.keptDrawing
       resolutions[entry.path] = 'takeRemote'
     } else if (
-      glyphsBack.size > 0 &&
+      settledNames.returned.size > 0 &&
       entry.path.endsWith('/lib.plist') &&
       entry.status !== 'conflict' &&
       entry.remoteOid !== null &&
@@ -641,11 +661,19 @@ export const applyGitRemoteChanges = async (input: {
         theirs: entry.remoteOid,
       },
       resolutions[path],
-      glyphsBack
+      settledNames
     )
     ufo.files['lib.plist'] = serializeXmlPlist(merged.value)
   }
 
+  const takenConflicts = entries.filter(
+    ({ path, status }) =>
+      status === 'conflict' && resolutions[path] === 'takeRemote'
+  )
+  const takenGlyphIds = takenConflicts.flatMap(
+    ({ glyphName, renamedFrom, upstreamName }) =>
+      [glyphName, renamedFrom, upstreamName].filter((name) => !!name)
+  ) as string[]
   // Also those that are back to what upstream has, but not to what was sent.
   const unsentGlyphIds = new Set([
     ...comparison.local.glyphIdsChangedElsewhere,
@@ -706,7 +734,9 @@ export const applyGitRemoteChanges = async (input: {
     ),
     keepActiveDraft: true,
     mergedComments,
-    unsentGlyphIds,
+    // Should this stop halfway, nothing else tells that HEAD lacks these.
+    unsentGlyphIds: new Set([...unsentGlyphIds, ...takenGlyphIds]),
+    listedUntilHeadMoves: new Set(takenGlyphIds),
     // From HEAD, not the remote: that one may file backgrounds under names this
     // project is keeping out.
     completeProject: (project) =>
@@ -730,22 +760,20 @@ export const applyGitRemoteChanges = async (input: {
     1
   )
 
-  // Kept in place while upstream moved another glyph there, so once HEAD is the
-  // remote commit this glyph differs from it without having been edited.
+  // A glyph kept here can differ from HEAD now, even if it was not edited.
+  const keptNames = entries.flatMap(({ glyphName, path, status }) =>
+    glyphName && status === 'conflict' && resolutions[path] === 'keepLocal'
+      ? [glyphName]
+      : []
+  )
+  await updateKumikoGlyphSyncDirtyState(
+    [...new Set(keptNames)].map((glyphId) =>
+      makeKumikoGlyphKey(projectId, glyphId)
+    ),
+    1
+  )
   if (comparison.mergeBaseSha === comparison.head.sha) {
-    const keptNames = entries.flatMap((entry) =>
-      entry.followsPath &&
-      entry.glyphName &&
-      resolutions[entry.followsPath] === 'keepLocal'
-        ? [entry.glyphName]
-        : []
-    )
-    await updateKumikoGlyphSyncDirtyState(
-      [...new Set(keptNames)].map((glyphId) =>
-        makeKumikoGlyphKey(projectId, glyphId)
-      ),
-      1
-    )
+    await flagSettledNames(projectId, entries, settledNames)
   }
 
   // With a conflict still open the project does not hold this commit yet;
@@ -767,12 +795,19 @@ export const applyGitRemoteChanges = async (input: {
       await clearOpenPull(worktree)
     }
     // The pull is done by now, and a flag too many only gets sent for nothing.
+    await unlistRemovedGlyphs(projectId, takenConflicts).catch(() => undefined)
     await unflagSettledGlyphs(
       worktree,
       projectId,
       commitSha,
+      new Set(
+        takenGlyphIds.filter(
+          (id) => !unsentGlyphIds.has(id) && !displacedNames.has(id)
+        )
+      ),
       new Set([
         ...unsentGlyphIds,
+        ...takenGlyphIds,
         ...entries.flatMap(({ glyphName, status }) =>
           glyphName && (status === 'conflict' || status.startsWith('remote'))
             ? [glyphName]
@@ -780,8 +815,77 @@ export const applyGitRemoteChanges = async (input: {
         ),
       ])
     ).catch(() => undefined)
+  } else {
+    await flagTakenConflicts(projectId, takenConflicts, takenGlyphIds)
   }
   return result
+}
+
+// HEAD lists glyphs that are not here, and the other way round.
+const flagSettledNames = async (
+  projectId: string,
+  entries: ProjectSyncReport['entries'],
+  { kept, refused, others }: SettledNames
+) => {
+  if (kept.size + refused.size + others.size === 0) return
+  const project = await loadKumikoProjectRecord(projectId)
+  const ufo = project?.sourceData?.ufo
+  if (!project || !ufo) return
+  const ufos = ufo.ufos?.map((source) => {
+    const contents = { ...source.contents }
+    const nameByFile = new Map(
+      Object.entries(contents).map(([name, fileName]) => [fileName, name])
+    )
+    const dir = `${source.relativePath}/${getUfoSource(project, source.ufoId, source).defaultLayer.glyphDir}/`
+    const files = entries.flatMap(
+      ({ path, fileName, glyphName, upstreamName, renamedFrom, remoteSha }) =>
+        path === `${dir}${fileName}` && remoteSha !== null
+          ? [{ fileName, name: upstreamName ?? renamedFrom ?? glyphName ?? '' }]
+          : []
+    )
+    for (const { fileName, name } of files) {
+      if (!refused.has(name)) continue
+      const holder = nameByFile.get(fileName)
+      const moved = holder && files.find((file) => file.name === holder)
+      if (holder && (!moved || nameByFile.has(moved.fileName))) continue
+      // Only the listing tells the next send that the file is not wanted.
+      contents[name] ??= fileName
+    }
+    return { ...source, contents }
+  })
+  await saveKumikoProjectRecord({
+    ...project,
+    sourceData: { ...project.sourceData, ufo: { ...ufo, ufos } },
+    syncDirty: 1,
+  })
+}
+
+const unlistRemovedGlyphs = async (
+  projectId: string,
+  taken: ProjectSyncReport['entries']
+) => {
+  const removed = taken.filter(({ remoteSha }) => remoteSha === null)
+  const project =
+    removed.length > 0 ? await loadKumikoProjectRecord(projectId) : undefined
+  const ufo = project?.sourceData?.ufo
+  if (!project || !ufo?.ufos) return
+  const liveIds = await listKumikoGlyphIds(projectId)
+  const goneIds = new Set(
+    removed.flatMap(({ glyphName }) =>
+      glyphName && !liveIds.has(glyphName) ? [glyphName] : []
+    )
+  )
+  if (goneIds.size === 0) return
+  const ufos = ufo.ufos.map((source) => ({
+    ...source,
+    contents: Object.fromEntries(
+      Object.entries(source.contents).filter(([name]) => !goneIds.has(name))
+    ),
+  }))
+  await saveKumikoProjectRecord({
+    ...project,
+    sourceData: { ...project.sourceData, ufo: { ...ufo, ufos } },
+  })
 }
 
 // A pull flags what may differ from the commit it makes. Whatever turned out the
@@ -790,6 +894,8 @@ const unflagSettledGlyphs = async (
   worktree: GitWorktree,
   projectId: string,
   headSha: string,
+  // Theirs as a whole, also where a master lacks them.
+  takenGlyphIds: ReadonlySet<string>,
   pulledGlyphIds: ReadonlySet<string>
 ) => {
   const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(projectId)
@@ -803,6 +909,7 @@ const unflagSettledGlyphs = async (
     head: { sha: headSha, isTrusted: true },
     headOids,
   })
+  const commentDirs = commentDirsOf(await loadKumikoProjectRecord(projectId))
   const cache = {}
   const isSame = async (path: string, oid: string | null) => {
     const headOid = headOids.get(path)
@@ -811,7 +918,9 @@ const unflagSettledGlyphs = async (
       readText(worktree, oid, cache),
       readText(worktree, headOid, cache),
     ])
-    return isSameGlyphFile(ours, committed)
+    return commentDirs.has(path.slice(0, path.lastIndexOf('/') + 1))
+      ? isSameGlyphFile(ours, committed)
+      : isSameBackgroundFile(ours, committed)
   }
   const changedGlyphIds = new Set(changes.glyphIdsChangedElsewhere)
   for (const [path, oid] of changes.oids) {
@@ -828,7 +937,7 @@ const unflagSettledGlyphs = async (
     dirtyGlyphIds.map((id) => makeKumikoGlyphKey(projectId, id)),
     ({ glyphId, updatedAt }) =>
       pulledGlyphIds.has(glyphId) &&
-      !changedGlyphIds.has(glyphId) &&
+      (takenGlyphIds.has(glyphId) || !changedGlyphIds.has(glyphId)) &&
       changes.glyphRevisions.get(glyphId) === updatedAt
   )
 }
@@ -906,6 +1015,26 @@ const flagLocalDifferences = async (
   }
 }
 
+// HEAD stays behind for now, so without a flag these would be asked again.
+const flagTakenConflicts = async (
+  projectId: string,
+  taken: ProjectSyncReport['entries'],
+  glyphIds: readonly string[]
+) => {
+  await updateKumikoGlyphSyncDirtyState(
+    [...new Set(glyphIds)].map((id) => makeKumikoGlyphKey(projectId, id)),
+    1
+  )
+  const isProjectChanged = taken.some(
+    ({ glyphName, remoteSha, renamedFrom, upstreamName }) =>
+      !glyphName || remoteSha === null || renamedFrom || upstreamName
+  )
+  const project = isProjectChanged && (await loadKumikoProjectRecord(projectId))
+  if (project) {
+    await saveKumikoProjectRecord({ ...project, syncDirty: 1 })
+  }
+}
+
 const isPulledStatus = (
   status: ProjectSyncReport['entries'][number]['status']
 ) =>
@@ -924,10 +1053,12 @@ const toSyncReportEntries = (
     status: entry.status,
     baselineSha: entry.baseOid,
     remoteSha: entry.remoteOid,
-    ...(entry.followsPath ? { followsPath: entry.followsPath } : {}),
     ...(entry.keptDrawing ? { keptDrawing: entry.keptDrawing } : {}),
     ...(entry.substitute ? { substitute: entry.substitute } : {}),
     ...(entry.renamedFrom ? { renamedFrom: entry.renamedFrom } : {}),
+    ...(entry.upstreamName ? { upstreamName: entry.upstreamName } : {}),
+    ...(entry.formerName ? { formerName: entry.formerName } : {}),
+    ...(entry.movedTo ? { movedTo: entry.movedTo } : {}),
   }))
 
 // Brings an already submitted draft up to date with its merge target. GitHub's

@@ -2,7 +2,7 @@ import { Button, Stack, Text } from '@chakra-ui/react'
 import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Refresh } from 'iconoir-react'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
 import { Section } from '@/features/common/section/Section'
@@ -351,9 +351,12 @@ export function TransformCard({
   ).size
   const canApplyPathOps = selectedClosedPathIds.length >= 2
 
+  // The same one in both places, or it would lose the focus when it moves up.
+  const about = <Fragment key="about">{children}</Fragment>
+
   return (
     <>
-      {isPointFirst ? children : null}
+      {isPointFirst ? about : null}
       {/* In sight above the keyboard of a phone. */}
       {isWide ? null : <PartWeightSection />}
       {isDisabled ? null : (
@@ -388,7 +391,7 @@ export function TransformCard({
           />
         </Section>
       )}
-      {isPointFirst ? null : children}
+      {isPointFirst ? null : about}
       {isWide ? <PartWeightSection /> : null}
       {isDisabled ? null : (
         <AlignControls

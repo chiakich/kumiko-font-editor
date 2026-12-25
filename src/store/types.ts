@@ -147,6 +147,8 @@ export interface MasterEdit {
   layers: Array<{ id: string; before: PathData[]; after: PathData[] }>
   // Those the latest edit did not reach.
   missedIds: string[]
+  // After a change that was not told, while the note was up.
+  isCarried?: boolean
 }
 
 export interface CurveEditResult extends CurveCounts {
@@ -214,6 +216,8 @@ export interface GlobalState {
   localDirtyGlyphIds: string[]
   localDeletedGlyphIds: string[]
   glyphEditTimes: GlyphEditTimes
+  // Last change here to anything but a glyph, by project.
+  projectEditTimes: Record<string, number>
   glyphGeometryAccess: Record<string, number>
   glyphGeometryAccessCounter: number
   editorGlyphIds: string[]

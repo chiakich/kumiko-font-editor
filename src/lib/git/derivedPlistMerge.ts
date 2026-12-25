@@ -1,3 +1,5 @@
+import type { SyncConflictResolution } from '@/lib/github/sync/types'
+
 type PlistDict = Record<string, unknown>
 
 export interface DerivedMergeResult<T> {
@@ -162,17 +164,49 @@ export const withoutNames = (
 ): PlistDict =>
   names.size === 0
     ? lib
-    : {
-        ...lib,
-        [GLYPH_ORDER_KEY]: asNames(lib[GLYPH_ORDER_KEY]).filter(
-          (name) => !names.has(name)
-        ),
-        [POSTSCRIPT_NAMES_KEY]: Object.fromEntries(
-          Object.entries(asPlistDict(lib[POSTSCRIPT_NAMES_KEY])).filter(
-            ([name]) => !names.has(name)
-          )
-        ),
-      }
+    : Object.fromEntries(
+        Object.entries(lib).map(([key, value]) => {
+          if (key === GLYPH_ORDER_KEY) {
+            return [key, asNames(value).filter((name) => !names.has(name))]
+          }
+          return key === POSTSCRIPT_NAMES_KEY
+            ? [
+                key,
+                Object.fromEntries(
+                  Object.entries(asPlistDict(value)).filter(
+                    ([name]) => !names.has(name)
+                  )
+                ),
+              ]
+            : [key, value]
+        })
+      )
+
+// A base that lets the chosen side win where both named the glyph anew.
+export const withProductionNamesOf = (
+  base: PlistDict,
+  ours: PlistDict,
+  theirs: PlistDict,
+  choices: ReadonlyMap<string, SyncConflictResolution>,
+  // Here it also wins where only one side has a name.
+  others: ReadonlySet<string>
+): PlistDict => {
+  if (choices.size === 0) return base
+  const [baseNames, ourNames, theirNames] = [base, ours, theirs].map((lib) =>
+    asPlistDict(lib[POSTSCRIPT_NAMES_KEY])
+  ) as [PlistDict, PlistDict, PlistDict]
+  const names = { ...baseNames }
+  for (const [name, choice] of choices) {
+    const [was, mine, other] = [baseNames, ourNames, theirNames].map(
+      (item) => item[name]
+    )
+    if (!others.has(name) && (was === mine || was === other)) continue
+    if (mine === other) continue
+    names[name] = choice === 'keepLocal' ? other : mine
+    if (names[name] === undefined) delete names[name]
+  }
+  return { ...base, [POSTSCRIPT_NAMES_KEY]: names }
+}
 
 // lib.plist mixes glyph bookkeeping, which merges as a set, with settings that
 // need a decision when both sides changed them.

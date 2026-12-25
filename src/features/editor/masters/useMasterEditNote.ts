@@ -8,6 +8,7 @@ import type { GlobalState, MasterEdit } from '@/store/types'
 
 // A toast on its way out cannot be shown again, so each note has a new id.
 let noteId = ''
+let count = 0
 let isUp = false
 let duration = 4000
 
@@ -48,6 +49,11 @@ const showNote = (source: typeof toaster, state: GlobalState) => {
   knownMissed = missed
   // Only another duration starts the time of a visible toast anew.
   duration = duration === 4000 ? 4001 : 4000
+  if (!isUp) {
+    count += 1
+    noteId = `master-edit-${count}`
+  }
+  const id = noteId
   const toast = {
     title: describe(state),
     type: 'info' as const,
@@ -67,15 +73,16 @@ const showNote = (source: typeof toaster, state: GlobalState) => {
           }
         : undefined,
     onStatusChange: ({ status }: { status: string }) => {
-      const { masterEdit, forgetMasterEdit } = useStore.getState()
-      if (status !== 'visible' && masterEdit === edit) forgetMasterEdit()
+      if (status !== 'visible' && id === noteId) {
+        useStore.getState().forgetMasterEdit()
+      }
     },
   }
   // One toast for all, as points come one after the other.
   if (isUp) {
-    source.update(noteId, toast)
+    source.update(id, toast)
   } else {
-    noteId = source.create(toast)
+    source.create({ ...toast, id })
     isUp = true
   }
 }
@@ -99,7 +106,7 @@ export const useMasterEditNote = (source: typeof toaster) =>
       if (!masterEdit) {
         dropNote(source)
       } else if (masterEdit !== previous.masterEdit) {
-        showNote(source, state)
+        if (!masterEdit.isCarried) showNote(source, state)
       } else if (
         isElsewhere(state, previous) ||
         // Not after an undo.

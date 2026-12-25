@@ -1,7 +1,10 @@
 import { createToaster, useBreakpointValue } from '@chakra-ui/react'
+import { useEffect } from 'react'
 import { Toaster, toaster } from '@/components/ui/toaster'
+import { setHistoryView } from '@/features/common/stepHistory'
 import { NOTE_OFFSET } from '@/features/editor/masters/noteOffset'
 import { useMasterEditNote } from '@/features/editor/masters/useMasterEditNote'
+import { announceOpening } from '@/features/editor/windows/windowStore'
 
 // Other toasts lie over the tabs of a phone, but this one has a button and
 // comes while someone draws, so it goes above the toolbar.
@@ -19,7 +22,12 @@ const phoneToaster = createToaster({
 export function MasterEditNote() {
   const hasTabs =
     useBreakpointValue({ base: true, lg: false }, { ssr: false }) ?? false
-  useMasterEditNote(hasTabs ? phoneToaster : toaster)
+  const source = hasTabs ? phoneToaster : toaster
+  useMasterEditNote(source)
+  useEffect(
+    () => setHistoryView({ toaster: source, onOpenGlyph: announceOpening }),
+    [source]
+  )
 
   return (
     <Toaster

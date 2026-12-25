@@ -171,6 +171,23 @@ export const rememberMasterEdit = (
   }
 }
 
+// Keeps a note that is up right after a change that needs none of its own.
+export const carryMasterEdit = (
+  state: GlobalState,
+  glyphId: string,
+  followed: MasterEdit['layers']
+) => {
+  const last = original(state)!.masterEdit
+  if (last?.glyphId !== glyphId || last.layers.length === 0) return
+  const layers = last.layers.map((entry) => {
+    const next = followed.find(
+      ({ id, before }) => id === entry.id && before === entry.after
+    )
+    return next ? { ...entry, after: next.after } : entry
+  })
+  state.masterEdit = { ...last, layers, isCarried: true }
+}
+
 const isStillOpen = (edit: MasterEdit, glyph: GlyphData) =>
   edit.glyphId === glyph.id &&
   edit.openLayerId === getGlyphLayer(glyph, null)?.id
