@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, PathData } from '@/domain'
+import { FitPartsSwitch } from '@/features/editor/leftPanel/components/FitPartsSwitch'
 import { PartBatchDialog } from '@/features/editor/leftPanel/components/PartBatchDialog'
 import {
   usePartForms,
@@ -28,13 +29,16 @@ const NONE: readonly PartSlot[] = []
 function SourceThumbnail({
   kept,
   source,
+  isFitting,
 }: {
   kept: PathData[]
   source: PartSource
+  isFitting: boolean
 }) {
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm ?? 1000)
-  // In an empty character the part looks the same from everywhere.
-  const isAlone = kept.length === 0
+  // In an empty character the part looks the same from everywhere, and as good
+  // as the same when it is fitted.
+  const isAlone = isFitting || kept.length === 0
   const keptPath = useMemo(
     () => buildPathSvg({ paths: isAlone ? source.whole : kept }),
     [isAlone, kept, source]
@@ -147,7 +151,7 @@ export function PartFormSection({
         <>
           <Text fontSize="xs" color="mutedForeground">
             {t(
-              part.isFar
+              part.isFar && part.fitted?.isPlain !== false
                 ? 'editor.parts.pickFarSource'
                 : 'editor.parts.pickSource',
               { part: part.form }
@@ -183,11 +187,21 @@ export function PartFormSection({
                     part.selectSource(isSelected ? null : source.glyphId)
                   }
                 >
-                  <SourceThumbnail kept={part.kept} source={source} />
+                  <SourceThumbnail
+                    kept={part.kept}
+                    source={source}
+                    isFitting={part.fitted !== null}
+                  />
                 </Button>
               )
             })}
           </Grid>
+          {part.isPutIn ? (
+            <FitPartsSwitch
+              isPlain={!part.isFar && Boolean(part.fitted?.isPlain)}
+              others={part.fitted?.others}
+            />
+          ) : null}
           <Button
             size="md"
             h={{ base: 11, lg: 9 }}
