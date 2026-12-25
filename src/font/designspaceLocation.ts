@@ -1,33 +1,26 @@
 import type { FontAxis, FontData, GlyphData, GlyphLayerData } from '@/domain'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import {
-  mapAxesFromUserSpaceToSourceSpace,
-  mapBackward,
-} from '@/font/fontra-ported/var-model'
+  mapThroughPairs,
+  toDesignAxis,
+  toUserLocation,
+} from '@/font/axisMapping'
 
 // Axes are in units for the user, all locations in those of the design.
 export const toDesignAxes = (axes: FontAxis[]): FontAxis[] =>
   axes.some(({ mapping }) => mapping?.length)
-    ? (mapAxesFromUserSpaceToSourceSpace(axes) as FontAxis[]).map((axis) => {
-        const ends = axis.values?.length
-          ? axis.values
-          : [axis.minValue, axis.maxValue]
-        // A map may run backwards.
-        return {
-          ...axis,
-          minValue: Math.min(...ends),
-          maxValue: Math.max(...ends),
-        }
-      })
+    ? axes.map((axis) => (axis.mapping?.length ? toDesignAxis(axis) : axis))
     : axes
 
 // fontTools wants an entry in the map for the ends and the default of an axis.
 export const withMapEnds = (axis: FontAxis): FontAxis => {
   if (!axis.mapping?.length || axis.values?.length) return axis
-  const designAxis = mapAxesFromUserSpaceToSourceSpace([axis])[0]
   const mapping = new Map([
     ...(['minValue', 'defaultValue', 'maxValue'] as const).map(
-      (key): [number, number] => [axis[key], designAxis[key]]
+      (key): [number, number] => [
+        axis[key],
+        mapThroughPairs(axis[key], axis.mapping),
+      ]
     ),
     ...axis.mapping,
   ])
@@ -42,11 +35,12 @@ export const getDefaultLocation = (axes: FontAxis[]): Record<string, number> =>
 export const toUserValue = (axis: FontAxis, value: number): number =>
   !axis.mapping?.length
     ? value
-    : Math.round(mapBackward({ [axis.name]: value }, [axis])[axis.name] * 1e4) /
-      1e4
+    : Math.round(
+        toUserLocation({ [axis.name]: value }, [axis])[axis.name] * 1e4
+      ) / 1e4
 
 const axisValue = (location: Record<string, number>, axis: FontAxis) =>
-  location[axis.name] ?? toDesignAxes([axis])[0].defaultValue
+  location[axis.name] ?? mapThroughPairs(axis.defaultValue, axis.mapping)
 
 export const locationsMatch = (
   a: Record<string, number>,
