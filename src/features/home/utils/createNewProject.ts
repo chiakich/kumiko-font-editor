@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import {
   loadProjectDraftMetadata,
   saveProjectDraft,
@@ -135,7 +136,7 @@ export const createNewBlankProject = async (
   })
   const draft = await loadProjectDraftMetadata(summary.id)
   if (!draft?.fontData) {
-    throw new Error('建立後無法載入專案 metadata')
+    throw new Error(i18n.t('home.createdNotFound'))
   }
 
   return {

@@ -50,7 +50,7 @@ it.each(supportedLanguages)(
   }
 )
 
-it.each(['common/fontExport', 'home/components'])(
+it.each(['common/fontExport', 'home'])(
   'writes no Chinese into the code of %s',
   (folder) => {
     const written = Object.entries(sources)
@@ -90,6 +90,8 @@ it('counts one thing as one in English', () => {
     'editor.selectedPoints',
     'featureWorkspace.kernPairCount',
     'qualityCheck.summary.glyphCount',
+    'qualityCheck.structure.outlierCount',
+    'qualityCheck.structure.moreSuspects',
     'projectControl.shapingGlyphCount',
   ]
   expect(keys.map((key) => t(key, { count: 1 }))).toEqual([
@@ -97,6 +99,8 @@ it('counts one thing as one in English', () => {
     '1 point',
     '1 pair',
     '1 glyph',
+    '1 stands out',
+    '1 more is not shown.',
     '1 glyph',
   ])
 })
