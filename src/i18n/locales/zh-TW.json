@@ -613,6 +613,22 @@
         "byHand": "刪除其中一份就好。"
       }
     },
+    "undrawn": {
+      "note": "這個字用了 Glyphs 的{{names}}，這裡的樣子和原字不同。存回 Glyphs 檔時會照樣保留。",
+      "kinds": {
+        "smart": "智慧部件",
+        "corner": "轉角部件",
+        "cap": "筆端部件",
+        "segment": "線段部件",
+        "brush": "筆刷",
+        "head": "筆頭",
+        "stroke": "描邊",
+        "mask": "遮罩",
+        "hidden": "隱藏的輪廓",
+        "picture": "圖片",
+        "curve": "特殊曲線"
+      }
+    },
     "insight": {
       "title": "檢查",
       "faults": "{{count}} 個問題",

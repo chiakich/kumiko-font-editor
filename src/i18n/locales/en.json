@@ -618,6 +618,22 @@
         "byHand": "Delete one of the copies."
       }
     },
+    "undrawn": {
+      "note": "This glyph uses {{names}} from Glyphs, so it looks different here. Saving it as a Glyphs file keeps them.",
+      "kinds": {
+        "smart": "smart components",
+        "corner": "corner components",
+        "cap": "cap components",
+        "segment": "segment components",
+        "brush": "brushes",
+        "head": "stroke heads",
+        "stroke": "strokes",
+        "mask": "masks",
+        "hidden": "hidden shapes",
+        "picture": "pictures",
+        "curve": "special curves"
+      }
+    },
     "insight": {
       "title": "Checks",
       "faults": "{{count}} to fix",

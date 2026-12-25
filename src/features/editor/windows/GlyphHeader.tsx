@@ -5,6 +5,7 @@ import { GlyphColorLabelPicker } from '@/features/common/glyphInspector/componen
 import { ReviewNotice } from '@/features/common/glyphInspector/components/ReviewNotice'
 import { UnfinishedNotice } from '@/features/common/unfinished/UnfinishedNotice'
 import { GlyphArtwork } from '@/features/common/glyphPreview/GlyphArtwork'
+import { UndrawnNote } from '@/features/editor/windows/UndrawnNote'
 import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphOverview'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 import { useStore } from '@/store'
@@ -62,6 +63,7 @@ export function GlyphHeader({
       </HStack>
       <ReviewNotice glyphIds={[glyph.id]} />
       <UnfinishedNotice glyphIds={[glyph.id]} />
+      {glyphMap ? <UndrawnNote glyph={glyph} glyphMap={glyphMap} /> : null}
       <GlyphColorLabelPicker value={glyph.color} onChange={onColorChange} />
     </Stack>
   )
