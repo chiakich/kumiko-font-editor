@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { GlyphData } from '@/domain'
 import type { GlyphCompatibilityIssue } from '@/font/glyphCompatibility'
+import type { InterpolationModelError } from '@/font/glyphInterpolation'
 import type { MasterChange } from '@/lib/masters/repairMasters'
 
 const MAX_NAMES = 3
@@ -52,3 +53,11 @@ export const describeCompatibilityIssue = (
     found: issue.found,
     expected: issue.expected,
   })
+
+export const describeModelError = (
+  t: TFunction,
+  error: InterpolationModelError
+) =>
+  'kind' in error
+    ? t(`masters.problem.${error.kind}`, { ...error })
+    : error.message

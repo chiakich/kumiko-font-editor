@@ -7,6 +7,7 @@ import type { InterpolationDiagnostics } from '@/features/common/glyphInspector/
 import {
   describeCompatibilityIssue,
   describeMasterChange,
+  describeModelError,
   listLayerNames,
 } from '@/features/editor/masters/masterMessages'
 import { useMasterRepair } from '@/features/editor/masters/useMasterRepair'
@@ -38,7 +39,9 @@ export function InterpolationDiagnosticsCard({
   const issues = diagnostics?.issues ?? []
   const problems = [
     ...issues.map((issue) => describeCompatibilityIssue(t, glyph, issue)),
-    ...(diagnostics?.modelErrors ?? []).map(({ message }) => message),
+    ...(diagnostics?.modelErrors ?? []).map((error) =>
+      describeModelError(t, error)
+    ),
   ]
   const remainingCount = problems.length - MAX_VISIBLE_ITEMS
 

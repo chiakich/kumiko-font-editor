@@ -103,6 +103,11 @@
       "anchor-count": "{{layer}} has {{found}} anchor(s), {{base}} {{expected}}",
       "anchor-name": "{{layer}} has no anchor \"{{anchor}}\"",
       "anchor-duplicate-name": "{{layer}} has the anchor \"{{anchor}}\" more than once"
+    },
+    "problem": {
+      "no-source-at-place": "There is no master at {{wanted}}, so those at {{used}} are used. Add a master at {{wanted}}.",
+      "bad-master-set": "The nearest master is shown: two masters are at the same place, or this glyph has none at the default of the axes. Check the places of the masters.",
+      "values-do-not-match": "The nearest master is shown, because the masters are not built alike. Give them the same contours, points and components."
     }
   },
   "history": {
@@ -188,11 +193,18 @@
     "anchorY": "Anchor Y",
     "brushOptions": "Brush",
     "brushPressure": "Pen pressure",
-    "brushPressureHint": "The stroke follows the pressure of the pen. With a mouse, a finger or a pen that has none, it is simulated from speed and from how the stroke starts and ends.",
-    "brushPressureSafari": "If a tablet is always simulated, try Chrome or Firefox: Safari on a Mac may not read its pressure.",
-    "brushSimulated": "Simulated",
+    "brushPressureHint": "The stroke follows the pressure of the pen: thin with a light touch, thick when pressed",
+    "brushPressureSafari": ". If a tablet never has pressure, try Chrome or Firefox: Safari on a Mac may not read it",
+    "brushSimulated": "Varied",
     "brushEven": "Even",
     "brushEvenHint": "The same weight all along, whatever the pressure",
+    "brushSimulatedHint": "Thin and thick from how the stroke starts, ends and speeds up, also with a mouse or a finger. A pen with pressure is followed by itself",
+    "brushPlainPenHint": "This pen sends no pressure, so the stroke gets thin and thick from how it starts, ends and speeds up",
+    "brushHint": "Press [ for a thinner and ] for a thicker brush, or hold Alt and drag sideways",
+    "brushSize": "Brush size",
+    "brushSizeHint": "Brush size, with the usual weight of this font in the middle. On the canvas, press [ for thinner and ] for thicker, or hold Alt and drag sideways",
+    "brushUsual": "Font weight",
+    "brushUsualHint": "As thick as the strokes of this font usually are",
     "componentPreview": "Component preview",
     "componentSearchHint": "Click a part to put it into the glyph you are drawing, or drag to frame several and put them in together.",
     "insertFramed": "Put framed in",
