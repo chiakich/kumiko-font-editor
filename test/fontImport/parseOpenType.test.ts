@@ -1,5 +1,5 @@
 import opentype from 'opentype.js'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { parseOpenType } from '@/lib/fontFormats/parseOpenType'
 
 const makeFont = () => {
@@ -51,4 +51,25 @@ it('reads the characters of a font that lists those of Mac Roman last', () => {
 it('leaves other fonts and broken files to the parser', () => {
   expect(parseOpenType(makeFont()).charToGlyphIndex('湖')).toBe(1)
   expect(() => parseOpenType(new ArrayBuffer(3))).toThrow()
+})
+
+it('reads such a font as the reference of the quality check too', async () => {
+  const postMessage = vi.fn()
+  const worker = { postMessage } as unknown as typeof globalThis.self
+  vi.stubGlobal('self', worker)
+  vi.stubGlobal('fetch', async () => new Response(''))
+  await import('@/workers/referenceResidualWorker')
+  const answerTo = async (fontBytes: ArrayBuffer) => {
+    const payload = { requestId: 1, fontName: 'Test', fontBytes }
+    const data = { type: 'build-reference-residual', payload }
+    await worker.onmessage!(new MessageEvent('message', { data }))
+    return postMessage.mock.lastCall![0] as unknown
+  }
+  // Too few characters to learn from, which is found out after reading them.
+  const answers = [
+    await answerTo(makeFont()),
+    await answerTo(withMacRoman(makeFont())),
+  ]
+  vi.unstubAllGlobals()
+  expect(answers[1]).toEqual(answers[0])
 })
