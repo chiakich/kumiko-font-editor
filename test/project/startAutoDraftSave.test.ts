@@ -125,7 +125,7 @@ it('saves soon after a gesture that ends when a save is overdue', async () => {
   expect(widthsSaved('A')).toEqual([700])
 })
 
-it('does not wait for ever for a pointer or key that stays down', async () => {
+it('does not wait for ever for a pointer that stays down', async () => {
   point('pointerdown')
   setWidth('A', 501)
   await pass(AUTO_DRAFT_SAVE_DELAY_MS + AUTO_DRAFT_SAVE_MAX_HOLD_MS)
