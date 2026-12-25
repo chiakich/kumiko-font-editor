@@ -67,3 +67,16 @@ export const listMastersTogether = (
   const base = layers.find(isDefault) ?? layers[0]
   return base ? [base, ...layers.filter((layer) => layer !== base)] : []
 }
+
+// The masters that fonts between them are made from together with this one,
+// whether or not a glyph has a layer for them.
+export const listSourcesTogether = (font: Designspace, sourceId: string) => {
+  const axes = font.axes?.axes ?? []
+  const here = font.sources?.[sourceId]?.location
+  if (!here || axes.every((axis) => axis.values?.length)) return []
+  const discreteAxes = axes.filter((axis) => axis.values?.length)
+  return Object.values(font.sources ?? {}).filter(
+    ({ id, location }) =>
+      id !== sourceId && locationsMatch(here, location, discreteAxes)
+  )
+}

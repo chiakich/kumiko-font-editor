@@ -16,6 +16,33 @@
     "cleanHint": "Removes duplicate and superfluous points, and handles on straight lines. The shape looks the same.",
     "cleanDone": "Removed {{count}} superfluous point(s) and handle(s)",
     "cleanNone": "There are no points to clean up",
+    "simplify": "Reduce points",
+    "simplifyHint": "For outlines with too many points to edit. Draws the same shape again with fewer of them. Corners, extremes and straight lines stay.",
+    "reduce": {
+      "count": "{{before}} → {{after}} points",
+      "countLabel": "{{before}} points become {{after}}",
+      "level": "Exact or simple",
+      "levelValue": "{{value}}% simple",
+      "exact": "Exact",
+      "simple": "Simple",
+      "within": "The shape moves by {{units}} units at most",
+      "noneHere": "This exactly, no points can go.",
+      "cancel": "Cancel",
+      "accept": "Apply",
+      "done": "Reduced {{before}} points to {{after}}",
+      "none": "Hardly any points can go",
+      "noneDetail": "With fewer, the shape would change, so nothing was changed.",
+      "stairs": "The outline goes up and down in steps, like an enlarged pixel picture. Levelling them would clearly change the shape, so nothing was changed.",
+      "noneOfMany": "None of the selected glyphs was changed",
+      "left": "{{count}} other glyph(s) would lose less than 30 % of their points and stay as they are.",
+      "leftAll": "Each of the {{count}} glyph(s) would lose less than 30 % of its points and stays as it is. To reduce one anyway, open it.",
+      "mastersDiffer": "This master could do with fewer, but other masters still need theirs in the same places. All must have equal points, so nothing was changed.",
+      "masters": {
+        "together": "{{count}} other master(s) or layer(s) lose the same points.",
+        "unlike": "Some masters had other points than this one before and stay as they are.",
+        "onlyHere": "“Change the points of other masters too” is off, so only this one changes and may no longer interpolate."
+      }
+    },
     "balance": "Balance handles",
     "balanceHint": "Makes both handles of the selected curves equally strong and keeps the shape as close as possible. Select a curve or its points first.",
     "balanceDone": "Balanced {{count}} curve(s)",
@@ -154,7 +181,7 @@
       "missing": "Not in the font yet: {{characters}}",
       "noNeighbours": "No other glyph is finished yet. They show up here once they are."
     },
-    "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
+    "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. Curves stretch along when a whole end of a stroke is dragged, or for other points with Alt, which turns it off for an end. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping, or press Esc to cancel. Alt+Delete removes points without refitting the curve",
     "rulerHint": "Point at a stroke for its thickness, or at white for the gap. Drag to measure along a line. Hold M to use it for a moment and go back on release",
     "measureLevel": "H {{size}}",
     "measureUpright": "V {{size}}",
@@ -715,6 +742,7 @@
       "isMissing": "missing",
       "withPart": "With {{part}}",
       "pickSource": "Take {{part}} from which character? Click to see it on the canvas first.",
+      "pickFarSource": "Every {{part}} in the font has another size than this place needs. Put one in, then drag its frame to resize it.",
       "thenNext": "Then comes {{part}}.",
       "thenDone": "This closes by itself when the part is in.",
       "noSource": "No other character has a complete “{{part}}” as a part to take, so it has to be drawn.",
@@ -726,6 +754,14 @@
       "allDone": "All done",
       "goThrough": "Arrows go through",
       "sameList": "This list"
+    },
+    "whole": {
+      "title": "Put in the whole character instead",
+      "ready": "The whole character, made from parts of {{sources}}. The canvas shows how it will look.",
+      "putIn": "Put in the whole character",
+      "otherMasters": "{{names}} will be made from the same parts too.",
+      "thenDone": "This closes by itself when it is in.",
+      "byParts": "Put in the parts one by one instead"
     },
     "windows": {
       "close": "Close {{window}}",

@@ -1,8 +1,7 @@
 import { distance } from '@/lib/curves/bezier'
 import type { StrokeWeight } from '@/lib/strokes/strokeDefaults'
 import { fitLine } from '@/lib/writing/fitLine'
-import type { Written } from '@/lib/writing/ink'
-import { smoothShares, type DrawnPoint } from '@/lib/writing/smooth'
+import type { DrawnPoint, Written } from '@/lib/writing/ink'
 import { pickWidths } from '@/lib/writing/widths'
 
 // In units, for either side of the stroke.
@@ -15,7 +14,6 @@ export const fitWriting = (
   shake: number
 ): Written => {
   const thickness = Math.max(weight.x, weight.y)
-  const shares = smoothShares(points, Math.max(shake, thickness * 0.12))
   const lengths = [0]
   for (let index = 1; index < points.length; index += 1) {
     lengths.push(
@@ -26,7 +24,10 @@ export const fitWriting = (
   return {
     line: fitLine(points, shake),
     widths: pickWidths(
-      shares.map((share, index) => ({ at: lengths[index]! / total, share })),
+      points.map(({ share }, index) => ({
+        at: lengths[index]! / total,
+        share,
+      })),
       (WIDTH_ERROR * 2) / thickness
     ),
   }

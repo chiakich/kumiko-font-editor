@@ -119,6 +119,13 @@ export interface GlyphDraft {
   width: number
 }
 
+// Outlines for a master that has none of the glyph yet.
+export interface WholeLayer {
+  masterId: string
+  width: number
+  paths: PathData[]
+}
+
 export interface GlyphPathReplacement {
   glyphId: string
   layerId: string
@@ -131,6 +138,8 @@ export interface OutlinePreview {
   glyphId: string
   layerId: string
   paths: PathData[]
+  // Shows what it was before as well. The canvas is only to look at then.
+  isBeforeShown?: boolean
 }
 
 export interface OutlineEdit {
@@ -204,6 +213,7 @@ export interface PartReplacementPreview {
   removed: PathData[]
   // Offered, and not picked by the user.
   isSuggested?: boolean
+  isWhole?: boolean
 }
 
 export interface GlobalState {
@@ -544,8 +554,18 @@ export interface GlobalState {
   replacePaths: (
     glyphId: string,
     removedPathIds: string[],
-    paths: PathData[]
+    paths: PathData[],
+    // Told before anyone hears of the change.
+    remember?: (pathIds: string[]) => void
   ) => string[]
+  // Fills an empty layer that is open.
+  putWhole: (
+    glyphId: string,
+    layerId: string,
+    open: { width: number; parts: PathData[][] },
+    others?: WholeLayer[],
+    remember?: (pathIds: string[][]) => void
+  ) => void
   appendNodesToPath: (
     glyphId: string,
     pathId: string,

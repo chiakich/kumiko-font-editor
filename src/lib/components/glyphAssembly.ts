@@ -10,7 +10,6 @@ import {
 import {
   canShareLayer,
   cutPartFromCharacter,
-  keepConsistentCuts,
 } from '@/lib/components/partReplacement'
 import {
   predictPartBoxes,
@@ -46,8 +45,12 @@ export interface LayoutPart {
   box?: Rect
   // Outlines of `from` that make up the part, instead of cutting by the boxes.
   pieces?: number[]
+  // The same by their place among all outlines, as another master names them.
+  outlines?: number[]
   // How much heavier the strokes get than those of the font.
   weight?: number
+  // The larger parts that this one is a piece of, the outermost first.
+  within?: Array<Pick<LayoutPart, 'part' | 'slot'>>
 }
 
 export interface AssembledPart {
@@ -58,6 +61,10 @@ export interface AssembledPart {
   scale: { x: number; y: number }
   issues: PartScalingIssue[]
   paths: PathData[]
+  // Which outlines of `from` these are.
+  outlines: number[]
+  // How sure it is that they are all of the part and nothing else, up to 1.
+  certainty: number
 }
 
 export interface Assembly {
@@ -93,14 +100,15 @@ const CLOSE_SHARE = 0.6
 // Of a character that is not known to have the part.
 const UNRELATED_COST = 10
 
-interface Source {
+export interface Source {
   character: string
   slot: PartSlot
   cost: number
 }
 
-interface Cut {
+export interface Cut {
   character: string
+  slot: PartSlot
   cost: number
   host: PathData[]
   paths: PathData[]
@@ -114,7 +122,7 @@ const sizeOf = ({ x1, y1, x2, y2 }: GlyphwikiPartBox) => ({
 })
 
 // Low when the part has nearly the size and the place that it needs.
-const costOf = (from: GlyphwikiPartBox, to: GlyphwikiPartBox) => {
+export const costOf = (from: GlyphwikiPartBox, to: GlyphwikiPartBox) => {
   const source = sizeOf(from)
   const target = sizeOf(to)
   const shift =
@@ -127,8 +135,8 @@ const costOf = (from: GlyphwikiPartBox, to: GlyphwikiPartBox) => {
   )
 }
 
-const listSources = (
-  input: AssemblyInput,
+export const listSources = (
+  input: Pick<AssemblyInput, 'toForm' | 'compositionMap'>,
   drawn: string[],
   forms: ReadonlySet<string>
 ) => {
@@ -172,11 +180,16 @@ const pickPieces = (paths: PathData[], numbers: number[]) => {
     : null
 }
 
-const cutSource = (
+const pickOutlines = (paths: PathData[], outlines: number[]) =>
+  outlines.every((outline) => paths[outline])
+    ? outlines.map((outline) => paths[outline]!)
+    : null
+
+export const cutSource = (
   { character, slot, cost }: Source,
   drawn: DrawnCharacter | undefined,
   verticalBox: FontVerticalBox,
-  pieces?: number[]
+  { pieces, outlines }: Pick<LayoutPart, 'pieces' | 'outlines'> = {}
 ): Cut | null => {
   if (!drawn) {
     return null
@@ -187,9 +200,11 @@ const cutSource = (
   const isWhole = slot.siblings.length === 0
   const paths = pieces
     ? pickPieces(drawn.paths, pieces)
-    : isWhole
-      ? drawn.paths
-      : cutPartFromCharacter(drawn.paths, slot, frame)
+    : outlines
+      ? pickOutlines(drawn.paths, outlines)
+      : isWhole
+        ? drawn.paths
+        : cutPartFromCharacter(drawn.paths, slot, frame)
   const bounds = paths && getPathsBounds(paths)
   const rest =
     paths &&
@@ -198,6 +213,7 @@ const cutSource = (
   return bounds
     ? {
         character,
+        slot,
         cost,
         host: drawn.paths,
         paths,
@@ -239,6 +255,40 @@ const limitWeightChange = (target: number, source: number) =>
     ? source
     : target
 
+// How much a source says about a part in a certain place.
+const VOTE_SPREAD = 0.35
+const DISTANT_VOTE = 0.05
+const ALONE_VOTE = 1
+
+// The number of outlines that most sources have, the more alike the place the
+// more they count. A cut that caught or missed a stroke has another one.
+const voteOnOutlines = (cuts: Cut[], alone: DrawnCharacter | undefined) => {
+  const votes = new Map<number, number>()
+  const voters = new Map<number, number>()
+  let total = 0
+  const vote = (count: number, weight: number) => {
+    votes.set(count, (votes.get(count) ?? 0) + weight)
+    voters.set(count, (voters.get(count) ?? 0) + 1)
+    total += weight
+  }
+  if (alone) {
+    vote(alone.paths.length, ALONE_VOTE)
+  }
+  for (const { paths, cost } of cuts) {
+    vote(paths.length, Math.exp(-((cost / VOTE_SPREAD) ** 2)) + DISTANT_VOTE)
+  }
+  const expected = cuts.reduce<number | null>((best, { paths }) => {
+    const count = votes.get(paths.length)!
+    return best === null || count > votes.get(best)! ? paths.length : best
+  }, null)
+  return {
+    likely: cuts.filter(({ paths }) => paths.length === expected),
+    // Nothing says that the only cut of its kind is a good one.
+    shareOf: ({ paths }: Cut) =>
+      voters.get(paths.length)! > 1 ? votes.get(paths.length)! / total : 0,
+  }
+}
+
 const SHAPE_WEIGHT = 2
 const GRID = 8
 const SAMPLES = 3
@@ -277,15 +327,78 @@ const sampleInk = (paths: PathData[], box: Rect, count: number) => {
 }
 
 // How much ink each cell of a grid over the part holds.
-const describeShape = ({ paths, sample }: Cut) => {
+export const describeShape = (paths: PathData[], bounds: Rect) => {
   const cells = new Array<number>(GRID * GRID).fill(0)
   const count = GRID * SAMPLES
-  sampleInk(paths, sample.bounds, count).forEach((ink, index) => {
+  sampleInk(paths, bounds, count).forEach((ink, index) => {
     const row = Math.floor(index / count / SAMPLES)
     const column = Math.floor((index % count) / SAMPLES)
     cells[row * GRID + column]! += ink
   })
   return cells
+}
+
+const MIN_PIECE_INK = 0.04
+
+// A piece of the part can be joined to something else in the source, which
+// leaves its place empty.
+const holdsAllPieces = (
+  { paths, sample }: Cut,
+  pieces: GlyphwikiPartPlacement[] = []
+) => {
+  const { bounds } = sample
+  const whole =
+    pieces.length > 0 ? unionBoxes(pieces.map(({ box }) => box)) : null
+  return pieces.every(({ box }) => {
+    const x = (value: number) =>
+      bounds.xMin +
+      ((value - whole!.x1) / Math.max(1, whole!.x2 - whole!.x1)) *
+        (bounds.xMax - bounds.xMin)
+    const y = (value: number) =>
+      bounds.yMax -
+      ((value - whole!.y1) / Math.max(1, whole!.y2 - whole!.y1)) *
+        (bounds.yMax - bounds.yMin)
+    const ink = sampleInk(
+      paths,
+      { xMin: x(box.x1), xMax: x(box.x2), yMin: y(box.y2), yMax: y(box.y1) },
+      GRID * SAMPLES
+    )
+    return (
+      ink.reduce((sum, value) => sum + value, 0) >= MIN_PIECE_INK * ink.length
+    )
+  })
+}
+
+// Share of its place that a cut takes when nothing of it was lost.
+const MIN_FILL = 0.7
+// Of the em. Narrower places say too little.
+const MIN_FILL_SIZE = 0.1
+
+const fillsPlace = ({ sample: { slot, bounds } }: Cut, emHeight: number) => {
+  const isFilled = (size: number, place: number) =>
+    place <= MIN_FILL_SIZE * emHeight || size >= MIN_FILL * place
+  return (
+    isFilled(bounds.xMax - bounds.xMin, slot.xMax - slot.xMin) &&
+    isFilled(bounds.yMax - bounds.yMin, slot.yMax - slot.yMin)
+  )
+}
+
+const MAX_UNLIKE_ALONE = 0.4
+
+// With other outlines than the character that the part is, and another look.
+const isUnlikeAlone = (
+  { paths, sample }: Cut,
+  alone: DrawnCharacter | undefined
+) => {
+  const bounds = alone && getPathsBounds(alone.paths)
+  return (
+    Boolean(bounds) &&
+    paths.length !== alone!.paths.length &&
+    differenceOf(
+      describeShape(paths, sample.bounds),
+      describeShape(alone!.paths, bounds!)
+    ) > MAX_UNLIKE_ALONE
+  )
 }
 
 const measureOverlap = (parts: AssembledPart[], box: Rect) => {
@@ -304,7 +417,7 @@ const measureOverlap = (parts: AssembledPart[], box: Rect) => {
   return overlap
 }
 
-const differenceOf = (left: number[], right: number[]) => {
+export const differenceOf = (left: number[], right: number[]) => {
   let difference = 0
   let total = 1
   left.forEach((value, index) => {
@@ -317,7 +430,9 @@ const differenceOf = (left: number[], right: number[]) => {
 // GlyphWiki sometimes names a part that the font draws as another one, so a
 // cut that looks unlike the others comes last.
 const rankCuts = (cuts: Cut[]) => {
-  const shapes = cuts.map(describeShape)
+  const shapes = cuts.map(({ paths, sample }) =>
+    describeShape(paths, sample.bounds)
+  )
   return cuts
     .map((cut, index) => {
       const differences = shapes.flatMap((shape, other) =>
@@ -347,20 +462,26 @@ const measureUsualGap = (cuts: Cut[]) => {
   return gaps.length > 0 ? medianOf(gaps) : 0
 }
 
-interface PlacedPart {
+export interface PlacedPart {
   layout: LayoutPart
   cuts: Cut[]
   isChosen: boolean
+  // As the font has it by itself.
+  alone?: DrawnCharacter
+  certaintyOf: (cut: Cut) => number
 }
 
-export const assembleGlyph = async (
-  input: AssemblyInput
-): Promise<Assembly> => {
-  const { compositionMap, toForm, verticalBox, advanceWidth } = input
+export interface FoundParts {
+  placed: PlacedPart[]
+  missing: LayoutPart[]
+}
+
+// The sources of each part, the best first.
+export const findParts = async (input: AssemblyInput): Promise<FoundParts> => {
+  const { compositionMap, toForm, verticalBox } = input
   const drawn = [...input.drawnCharacters].filter(
     (character) => character !== input.character
   )
-  const emHeight = verticalBox.top - verticalBox.bottom
   const missing: LayoutPart[] = []
 
   const place = async (
@@ -401,25 +522,27 @@ export const assembleGlyph = async (
     })
     const loaded = await input.loadCharacters([
       ...new Set(
-        plans.flatMap(({ sources }) =>
-          sources.map(({ character }) => character)
-        )
+        plans.flatMap(({ planned, sources }) => [
+          ...(drawn.includes(planned.part) ? [planned.part] : []),
+          ...sources.map(({ character }) => character),
+        ])
       ),
     ])
     const placed: PlacedPart[] = []
     for (const { planned, sources } of plans) {
-      const { part, slot, from, pieces } = planned
+      const { part, slot, from } = planned
       const all = sources.flatMap(
         (source) =>
           cutSource(
             source,
             loaded.get(source.character),
             verticalBox,
-            source.character === from ? pieces : undefined
+            source.character === from ? planned : undefined
           ) ?? []
       )
       const chosen = all.find(({ character }) => character === from)
-      const ranked = rankCuts(keepConsistentCuts(all, null))
+      const { likely, shareOf } = voteOnOutlines(all, loaded.get(part))
+      const ranked = rankCuts(likely)
       const cuts = chosen
         ? [chosen, ...ranked.filter((cut) => cut !== chosen)]
         : ranked
@@ -428,6 +551,13 @@ export const assembleGlyph = async (
           layout: planned,
           cuts,
           isChosen: Boolean(chosen),
+          alone: loaded.get(part),
+          certaintyOf: (cut) =>
+            holdsAllPieces(cut, compositionMap.get(part)) &&
+            fillsPlace(cut, verticalBox.top - verticalBox.bottom) &&
+            !isUnlikeAlone(cut, loaded.get(part))
+              ? shareOf(cut)
+              : 0,
         })
         continue
       }
@@ -439,6 +569,7 @@ export const assembleGlyph = async (
             nested.map((inner) => ({
               part: inner.char,
               slot: composeNestedPartBox(slot, union, inner.box),
+              within: [...(planned.within ?? []), { part, slot }],
             })),
             depth + 1
           ))
@@ -450,7 +581,17 @@ export const assembleGlyph = async (
     return placed
   }
 
-  const placed = await place(input.layout, 1)
+  return { placed: await place(input.layout, 1), missing }
+}
+
+// `picks` are the places of other sources than the best in the lists found.
+export const composeParts = (
+  { verticalBox, advanceWidth }: AssemblyInput,
+  { placed, missing: notFound }: FoundParts,
+  picks: ReadonlyArray<number | undefined> = []
+): Assembly => {
+  const missing = [...notFound]
+  const emHeight = verticalBox.top - verticalBox.bottom
   const boxes = predictPartBoxes(
     placed.map(({ layout, cuts }) => ({
       slot: mapGlyphwikiBoxToFontUnits(layout.slot, advanceWidth, verticalBox),
@@ -484,10 +625,16 @@ export const assembleGlyph = async (
   const parts: AssembledPart[] = []
   const usedCuts: Cut[] = []
   const otherCurves: LayoutPart[] = []
-  for (const [index, { layout, cuts, isChosen }] of placed.entries()) {
+  for (const [
+    index,
+    { layout, cuts, isChosen, certaintyOf },
+  ] of placed.entries()) {
     const box = layout.box ?? boxes[index]!
-    let fit = fitCut(cuts[0]!, box, layout.weight)
-    for (const cut of isChosen ? [] : cuts.slice(1, TRIED_FITS)) {
+    const pick = picks[index]
+    let fit = fitCut(cuts[pick ?? 0]!, box, layout.weight)
+    for (const cut of isChosen || pick !== undefined
+      ? []
+      : cuts.slice(1, TRIED_FITS)) {
       if (fit.isGood) {
         break
       }
@@ -512,6 +659,8 @@ export const assembleGlyph = async (
         .filter((other) => other !== cut)
         .slice(0, OTHER_SOURCES)
         .map(({ character }) => character),
+      outlines: cut.paths.map((path) => cut.host.indexOf(path)),
+      certainty: certaintyOf(cut),
       ...fitted,
     })
     usedCuts.push(cut)
@@ -552,3 +701,6 @@ export const assembleGlyph = async (
     }),
   }
 }
+
+export const assembleGlyph = async (input: AssemblyInput) =>
+  composeParts(input, await findParts(input))
