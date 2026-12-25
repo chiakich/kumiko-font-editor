@@ -17,9 +17,13 @@ import { GlyphPreviewCard } from '@/features/editor/leftPanel/components/GlyphPr
 import { GlyphPreviewStrip } from '@/features/editor/leftPanel/components/GlyphPreviewStrip'
 import { getPreviewGlyphMap } from '@/features/editor/leftPanel/utils/previewGlyphMap'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
-import { WholeCharacterSection } from '@/features/editor/leftPanel/components/WholeCharacterSection'
+import {
+  WholeCharacterSection,
+  type WholeShown,
+} from '@/features/editor/leftPanel/components/WholeCharacterSection'
 import { useGlyphReferenceSearch } from '@/features/editor/leftPanel/hooks/useGlyphReferenceSearch'
 import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
+import { useSteadyHeight } from '@/features/editor/leftPanel/hooks/useSteadyHeight'
 import { RowButton } from '@/features/editor/windows/FoldedRow'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
 import { useStableCallback } from '@/hooks/useStableCallback'
@@ -188,11 +192,18 @@ export const PartsContent = memo(function PartsContent({
   })
 
   const [isListOpen, setIsListOpen] = useState(false)
-  if (!isShown) return null
   const isListShown = isListOpen || !isCjkGlyph
+  const [isSearching, setIsSearching] = useState(false)
+  const [wholeShown, setWholeShown] = useState<WholeShown>(null)
+  const { ref, minH } = useSteadyHeight(
+    wholeShown ? wholeShown === 'searching' : loading || isSearching,
+    isShown && !isListShown,
+    wholeShown === null
+  )
+  if (!isShown) return null
 
   return (
-    <Stack gap={3}>
+    <Stack ref={ref} gap={3} minH={{ lg: minH }}>
       {!selectedGlyph ? (
         <Text fontSize="xs" color="mutedForeground">
           {t('editor.selectGlyphFirst')}
@@ -202,6 +213,7 @@ export const PartsContent = memo(function PartsContent({
         key={selectedGlyph?.id}
         glyphId={selectedGlyph?.id ?? null}
         isWanted={isCjkGlyph}
+        onChange={setWholeShown}
       >
         {isCjkGlyph && selectedGlyph ? (
           <>
@@ -223,6 +235,7 @@ export const PartsContent = memo(function PartsContent({
               missing={missing}
               next={next}
               onSmaller={goToSmaller}
+              onSearch={setIsSearching}
             />
             <RowButton
               label={

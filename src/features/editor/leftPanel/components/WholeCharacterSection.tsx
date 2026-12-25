@@ -1,6 +1,6 @@
 import { Button, HStack, Spinner, Text, VStack } from '@chakra-ui/react'
 import { Check } from 'iconoir-react'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useWholeCharacter } from '@/features/editor/leftPanel/hooks/useWholeCharacter'
 import { RowButton } from '@/features/editor/windows/FoldedRow'
@@ -8,9 +8,13 @@ import { useWindowStore } from '@/features/editor/windows/windowStore'
 import type { WholeCharacter } from '@/lib/components/wholeCharacter'
 import { useStore } from '@/store'
 
+// Null while the parts are shown instead.
+export type WholeShown = 'searching' | 'suggestion' | null
+
 interface WholeCharacterSectionProps {
   glyphId: string | null
   isWanted: boolean
+  onChange?: (shown: WholeShown) => void
   // The way to put them in one by one, for all that this cannot do.
   children: ReactNode
 }
@@ -19,6 +23,7 @@ interface WholeCharacterSectionProps {
 export function WholeCharacterSection({
   glyphId,
   isWanted,
+  onChange,
   children,
 }: WholeCharacterSectionProps) {
   const { t } = useTranslation()
@@ -26,6 +31,11 @@ export function WholeCharacterSection({
     glyphId,
     isWanted
   )
+  const shown = isSearching ? 'searching' : isTaken ? 'suggestion' : null
+  useLayoutEffect(() => {
+    onChange?.(shown)
+    return () => onChange?.(null)
+  }, [onChange, shown])
 
   if (isSearching) {
     return (

@@ -172,7 +172,7 @@ decode`）——`toPostScriptFontName` 在匯出層消毒（`fontBinaryFormat.ts
 - 卡片的輪廓由 `loadGlyphOutlines` 批次讀取，**不寫進 store**：寫進去會換掉 `fontData`，
   預覽字型就得重編。
 - 超過 40 條才虛擬化（Public Sans 的 kern 有 1,384 條）。
-- 編輯器側欄「特性」用同一種卡片，列出目前字形參與的規則（`glyphRules.ts`），可以從這個字形
+- 編輯器「這個字 → 特性與字距」用同一種卡片，列出目前字形參與的規則（`glyphRules.ts`），可以從這個字形
   開始加規則；總覽的字符資訊列出它用在哪些特性。舊的 Combination / Alternate / Spacing /
   Contextual 表格與對應的 `behaviors/*` 已移除，只剩錨點。
 - 沒填完的規則不寫進 FEA，也不擋匯出；看前後文規則用到的 lookup 若沒有完成的規則，才會擋。

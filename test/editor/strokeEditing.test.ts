@@ -380,6 +380,28 @@ describe('with the pointer', () => {
     expect(press('Delete')).toBe(false)
   })
 
+  it('makes a corner smooth with a double click', async () => {
+    store().addStroke('A', BENT)
+    const { click } = setUp('pointer')
+    await click(500, 300)
+    await click(500, 300)
+    expect(strokes()[0]!.line).toHaveLength(7)
+    expect(strokes()[0]!.line[3]).toMatchObject({
+      x: 500,
+      y: 300,
+      smooth: true,
+    })
+  })
+
+  it('leaves a corner alone under a finger, which has buttons for it', async () => {
+    store().addStroke('A', BENT)
+    const { click } = setUp('pointer')
+    await click(500, 300, { pointerType: 'touch' })
+    await click(500, 300, { pointerType: 'touch' })
+    expect(strokes()[0]!.line).toEqual(BENT.line)
+    expect(useStrokeState.getState().activePoint).toMatchObject({ index: 1 })
+  })
+
   it('straightens a curve when one of its handles is removed', async () => {
     store().addStroke('A', {
       ...LEVEL,

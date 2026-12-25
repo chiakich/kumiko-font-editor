@@ -221,3 +221,20 @@ it('does not take the parts away for a result that comes late', async () => {
   await user.click(screen.getByRole('button', { name: '改成放整個字' }))
   expect(preview()).toEqual(['明1', '明2'])
 })
+
+it('tells what it shows, for the height of the window', async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn()
+  requestWhole.mockResolvedValue(whole('明'))
+  renderWithProviders(
+    <WholeCharacterSection glyphId="晴" isWanted onChange={onChange}>
+      {null}
+    </WholeCharacterSection>
+  )
+  expect(onChange).toHaveBeenLastCalledWith('searching')
+  await user.click(
+    await screen.findByRole('button', { name: '改成一個一個放部件' })
+  )
+  expect(onChange.mock.calls.flat()).toContain('suggestion')
+  expect(onChange).toHaveBeenLastCalledWith(null)
+})

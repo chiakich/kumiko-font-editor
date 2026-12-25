@@ -37,8 +37,8 @@
 - editor line 即時預覽：`getTextKerningValue` 以 canonical kerning resolver 優先，GPOS `kern` lookup 作為 fallback。
 - store actions：`upsertKerningPair` / `deleteKerningPair` / `upsertKerningGroup` / `deleteKerningGroup`，經 zundo 支援 undo/redo。
 - UFO kerning I/O：`src/lib/fontFormats/ufoKerning.ts` 解析 / 序列化 `groups.plist` 與 `kerning.plist`；import 時填入 `FontData.kerningGroups / kerningPairs`（`public.kern1.*` / `public.kern2.*` 的完整 key 作為 group id），export（ZIP、GitHub commit、binary export 皆經 `buildMetadata`）由 canonical kerning data 重新產生 plist，非 kerning groups 以 `groupsExtra` 保留 round-trip。
-- validation：`validateKerning` 涵蓋空 group、missing glyph、同側重複 membership、pair 引用不存在 group，於 Kerning panel 顯示警告卡片。
-- 直排字距：`verticalKerningPairs`／`verticalKerningPairsByMaster` 與橫排分開存，匯出成 `vkrn`；編輯器切到[直排](vertical-editing.md)時，畫布和 Kerning 面板都改用直排的 pair，正值是拉開。
+- validation：`validateKerning` 涵蓋空 group、missing glyph、同側重複 membership、pair 引用不存在 group，於「特性與字距」顯示警告卡片。
+- 直排字距：`verticalKerningPairs`／`verticalKerningPairsByMaster` 與橫排分開存，匯出成 `vkrn`；編輯器切到[直排](vertical-editing.md)時，畫布和「特性與字距」都改用直排的 pair，正值是拉開。
 - pair 巡覽：pair 清單可一鍵載入編輯列；巡覽字串卡片支援 word list（每行一組字串，點擊載入）。
 
 缺口：

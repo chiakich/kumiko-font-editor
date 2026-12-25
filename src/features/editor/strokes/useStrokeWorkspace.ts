@@ -12,6 +12,8 @@ import {
 import type { SceneController } from '@/features/editor/tools'
 import i18n from '@/i18n'
 import { selectWholePaths } from '@/features/editor/strokes/selectedStrokes'
+import { followActivePoint } from '@/features/editor/strokes/strokePoint'
+import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
 import { getStroke } from '@/lib/strokes/stroke'
 import { useStore } from '@/store'
 
@@ -73,7 +75,11 @@ export const useStrokeWorkspace = (
   toolId: ToolId,
   sceneControllerRef: RefObject<SceneController | null>
 ) => {
-  useFontWeights(toolId === 'stroke' || toolId === 'brush')
+  const isEmpty = useStore(({ fontData }) => {
+    const glyph = fontData?.glyphs[glyphId ?? '']
+    return glyph !== undefined && isEmptyGlyphToEdit(glyph)
+  })
+  useFontWeights(toolId === 'stroke' || toolId === 'brush', isEmpty)
 
   useEffect(() => {
     if (isPenMode(toolId)) useStrokeState.setState({ penMode: toolId })
@@ -117,7 +123,9 @@ export const useStrokeWorkspace = (
     if (!glyphId) return
     return useStore.subscribe(({ fontData }, { fontData: old }) => {
       const [after, before] = [fontData?.glyphs[glyphId], old?.glyphs[glyphId]]
-      if (after && before && after !== before) tellOfLostStrokes(before, after)
+      if (!after || !before || after === before) return
+      followActivePoint(before, after)
+      tellOfLostStrokes(before, after)
     })
   }, [glyphId])
 }

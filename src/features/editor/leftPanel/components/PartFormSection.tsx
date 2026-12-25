@@ -8,7 +8,7 @@ import {
   VStack,
 } from '@chakra-ui/react'
 import { Check } from 'iconoir-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { getCharacterFont } from '@/design/typography'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData, PathData } from '@/domain'
@@ -67,6 +67,7 @@ interface PartFormSectionProps {
   next?: string | null
   // Told what else there is when nothing has the whole part.
   onSmaller?: (forms: string[]) => void
+  onSearch?: (isSearching: boolean) => void
 }
 
 export function PartFormSection({
@@ -75,14 +76,19 @@ export function PartFormSection({
   missing = NONE,
   next = null,
   onSmaller,
+  onSearch,
 }: PartFormSectionProps) {
   const { t } = useTranslation()
   const closesByItself = useWindowStore((state) => !state.parts.isByHand)
-  // The panel may be an edit behind, which replacing a part would undo.
+  // The window may be an edit behind, which replacing a part would undo.
   const glyph =
     useStore((state) => state.fontData?.glyphs[shownGlyph.id]) ?? shownGlyph
   const part = usePartForms(glyph, component, missing)
-  const { isMissing, smaller } = part
+  const { isMissing, isSearching, smaller } = part
+  useLayoutEffect(() => {
+    onSearch?.(isSearching)
+    return () => onSearch?.(false)
+  }, [isSearching, onSearch])
   useEffect(() => {
     if (isMissing && smaller.length > 0) onSmaller?.(smaller)
   }, [isMissing, onSmaller, smaller])
@@ -122,7 +128,7 @@ export function PartFormSection({
           ))}
         </HStack>
       ) : null}
-      {part.isSearching ? (
+      {isSearching ? (
         <Spinner size="sm" color="primary" alignSelf="center" />
       ) : part.sources.length === 0 ? (
         <Text fontSize="xs" color="mutedForeground">

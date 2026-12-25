@@ -39,6 +39,7 @@ import { usePartMenu } from '@/features/editor/wholeShapes/usePartMenu'
 import { useShapeMenu } from '@/features/editor/wholeShapes/useShapeMenu'
 import { useLiveOutlineSource } from '@/features/editor/proof/liveOutline'
 import { StrokeOptions } from '@/features/editor/strokes/StrokeOptions'
+import { useTemplate } from '@/features/editor/template/useTemplate'
 import { useStrokeWorkspace } from '@/features/editor/strokes/useStrokeWorkspace'
 import { HiddenTextInput } from '@/features/editor/canvas/workspace/components/HiddenTextInput'
 import {
@@ -634,6 +635,13 @@ export function CanvasWorkspace() {
   })
   useStrokeWorkspace(activeEditorGlyphId, activeToolId, sceneControllerRef)
   const comparison = useComparison(activeEditorGlyphId, sceneControllerRef)
+  useTemplate({
+    glyph: activeEditorGlyph,
+    layerId: positionedGlyph?.layerId ?? null,
+    isReadOnly: isReadOnlyPreview,
+    isComparing: comparison.isShown,
+    sceneControllerRef,
+  })
   const { handleLockKey } = useContourLocking({
     glyph: activeEditorGlyph,
     toolId: activeToolId,

@@ -411,6 +411,98 @@ it('deletes one point of a centre line with the button, as with the key', async 
   expect(pathsOf('A')).toHaveLength(1)
 })
 
+const CORNER = [
+  { kind: 'oncurve' as const, x: 100, y: 300 },
+  { kind: 'oncurve' as const, x: 500, y: 300 },
+  { kind: 'oncurve' as const, x: 500, y: 0 },
+]
+const addCorner = async () => {
+  let pathId = ''
+  act(() => {
+    pathId = store().addStroke('A', {
+      line: CORNER,
+      weight: { x: 80, y: 60 },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+    })!
+  })
+  await wait(400)
+  return {
+    touch: (index: number, count: number) =>
+      act(() =>
+        useStrokeState.setState({ activePoint: { pathId, index, count } })
+      ),
+    lineNow: () => getStroke(pathsOf('A')[1]!)!.line,
+  }
+}
+const inDetails = (name: string) =>
+  within(details()!).queryByRole('button', { name })
+
+it('changes a corner of a centre line in the window', async () => {
+  await show('A')
+  const { touch, lineNow } = await addCorner()
+  expect(inDetails('平滑')).toBeNull()
+  touch(1, 3)
+  expect(inDetails('折線')).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(inDetails('平滑')!)
+  expect(lineNow()).toHaveLength(7)
+  expect(lineNow()[3]).toMatchObject({ x: 500, y: 300, smooth: true })
+  // The buttons stay with the point, also when it is undone.
+  expect(inDetails('平滑')).toHaveAttribute('aria-pressed', 'true')
+  act(() => useStore.temporal.getState().undo())
+  expect(lineNow()).toEqual(CORNER)
+  expect(inDetails('折線')).toHaveAttribute('aria-pressed', 'true')
+  act(() => useStore.temporal.getState().redo())
+  expect(inDetails('平滑')).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(inDetails('折線')!)
+  expect(lineNow()[3]).toMatchObject({ smooth: false })
+  touch(0, 7)
+  expect(inDetails('平滑')).toBeDisabled()
+})
+
+it('adds a point to a centre line with a button', async () => {
+  await show('A')
+  const { touch, lineNow } = await addCorner()
+  const places = () => lineNow().map(({ x, y }) => [x, y])
+  fireEvent.click(inDetails('加一個點')!)
+  expect(places()).toEqual([
+    [100, 300],
+    [300, 300],
+    [500, 300],
+    [500, 0],
+  ])
+  // The new one is active, so the next comes after it.
+  expect(useStrokeState.getState().activePoint).toMatchObject({ index: 1 })
+  fireEvent.click(inDetails('加一個點')!)
+  expect(places()[2]).toEqual([400, 300])
+  act(() => useStore.temporal.getState().undo())
+  expect(useStrokeState.getState().activePoint).toBeNull()
+  // Nothing comes after the last one.
+  touch(3, 4)
+  fireEvent.click(inDetails('加一個點')!)
+  expect(places().slice(-2)).toEqual([
+    [500, 150],
+    [500, 0],
+  ])
+})
+
+it('has the buttons of a point on top on a phone', async () => {
+  width = 375
+  await show('A')
+  const { touch } = await addCorner()
+  press(/^調整/)
+  const isAbove = () =>
+    Boolean(
+      inDetails('加一個點')!.compareDocumentPosition(
+        within(details()!).getByText('位置與大小')
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    )
+  expect(isAbove()).toBe(false)
+  touch(1, 3)
+  expect(isAbove()).toBe(true)
+})
+
 it('opens the row of a guide that is selected on the canvas', async () => {
   await show('沐')
   act(() => store().setSelectedNodeIds(POINTS))
@@ -665,7 +757,7 @@ it('leads to a font or a picture where there is none to show', async () => {
   const picture = vi.spyOn(HTMLInputElement.prototype, 'click')
   press('底稿')
   expect(picture).toHaveBeenCalledOnce()
-  press('參考字')
-  expect(await screen.findByRole('dialog')).toBeInTheDocument()
   expect(button('參考字')).toHaveAttribute('aria-pressed', 'false')
+  press('設定參考字體')
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
 })

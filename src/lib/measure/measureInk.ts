@@ -2,6 +2,7 @@ import { cross, dot, type Point } from '@/lib/curves/bezier'
 import {
   crossInk,
   listContoursAt,
+  listEdges,
   move,
   placeOn,
   unit,
@@ -52,6 +53,8 @@ const BEND = { ofSize: 0.12, ofWay: 0.03 }
 const STEPS = { ofSize: 0.25, ofLength: 0.05 }
 const MAX_WAY = 4
 const INSET = 1
+const NEAR = 64
+const EPSILON = 1e-6
 const REFINEMENTS = 3
 const SCAN_WAYS = 24
 
@@ -134,26 +137,58 @@ const toThickness = (chord: Chord, way: StrokeWay | null): StrokeThickness => ({
   way,
 })
 
+interface NearEdge {
+  edge: InkEdge
+  shift: number
+  past: number
+  least: number
+}
+
+const readNear = (edge: InkEdge, point: Point): NearEdge => {
+  const offset = { x: point.x - edge.from.x, y: point.y - edge.from.y }
+  const place = dot(offset, edge.along)
+  const past = Math.max(0, -place, place - edge.length)
+  return {
+    edge,
+    shift: place < 0 ? past : -past,
+    past,
+    least: Math.abs(cross(edge.along, offset)) + past * REACH_COST,
+  }
+}
+
+// The edges from near to far, as mostly only the nearest are needed.
+const iterNearEdges = function* (ink: Ink, point: Point) {
+  const groups = ink.flatMap((contour) =>
+    contour.groups.map(({ edges, middle, reach }) => ({
+      edges,
+      near: null as NearEdge[] | null,
+      // None of its edges is nearer.
+      least: Math.hypot(
+        Math.max(0, Math.abs(point.x - middle.x) - reach.x - EPSILON),
+        Math.max(0, Math.abs(point.y - middle.y) - reach.y - EPSILON)
+      ),
+    }))
+  )
+  let left = groups.reduce((sum, { edges }) => sum + edges.length, 0)
+  // Ends for broken numbers too, which are never near.
+  for (let from = 0, to = NEAR; left > 0 && from < to; from = to, to *= 2) {
+    const found = groups.flatMap((group) => {
+      if (group.least >= to) return []
+      group.near ??= group.edges.map((edge) => readNear(edge, point))
+      return group.near.filter(({ least }) => least >= from && least < to)
+    })
+    left -= found.length
+    yield* found.sort((a, b) => a.least - b.least)
+  }
+}
+
 // Where strokes meet and at their ends, the nearest stroke that has two sides.
 const findStroke = (ink: Ink, point: Point) => {
-  const near = ink
-    .map((edge) => {
-      const offset = { x: point.x - edge.from.x, y: point.y - edge.from.y }
-      const place = dot(offset, edge.along)
-      const past = Math.max(0, -place, place - edge.length)
-      return {
-        edge,
-        shift: place < 0 ? past : -past,
-        past,
-        least: Math.abs(cross(edge.along, offset)) + past * REACH_COST,
-      }
-    })
-    .sort((a, b) => a.least - b.least)
   let best: Chord | null = null
   let cost = Infinity
   // Between strokes that cross close together the sides are short.
   let short: Chord | null = null
-  for (const { edge, shift, past, least } of near) {
+  for (const { edge, shift, past, least } of iterNearEdges(ink, point)) {
     if (least >= cost) break
     const inset = Math.min(INSET, edge.length / 2) * Math.sign(shift)
     const base = move(point, edge.along, shift + inset)
@@ -307,7 +342,7 @@ export interface Side {
 }
 
 export const listSides = (ink: Ink, minLength: number): Side[] =>
-  ink.flatMap(({ from, along, length }) => {
+  listEdges(ink).flatMap(({ from, along, length }) => {
     if (
       length < minLength ||
       Math.max(Math.abs(along.x), Math.abs(along.y)) < ACROSS
