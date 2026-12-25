@@ -99,7 +99,7 @@ See [docs/product-direction.md](docs/product-direction.md) for the full directio
 
 ### Relationship to Fontra
 
-Kumiko draws on many ideas from [Fontra](https://github.com/googlefonts/fontra). The stacks differ too much for a direct fork: Fontra pairs a web UI with a Python WebSocket backend, while Kumiko stays as close as practical to a pure frontend.
+Kumiko draws on many ideas from [Fontra](https://github.com/googlefonts/fontra). The stacks differ too much for a direct fork: Fontra pairs a web UI with a Python WebSocket backend, while Kumiko stays as close as practical to a pure frontend. Parts of the canvas are still ported from Fontra; [CREDITS.md](CREDITS.md) lists them.
 
 ## License
 

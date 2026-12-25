@@ -67,3 +67,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+8. [Fontra](https://github.com/fontra/fontra)
+
+Parts of the canvas are ported from Fontra, which is licensed under the GPL v3:
+`src/font/VarPackedPath.ts`, `src/sceneView/CanvasController.ts`,
+`src/sceneView/SceneView.ts`, `src/sceneView/layers/grid.ts`, parts of
+`src/sceneView/layers/metrics.ts` and `src/sceneView/layers/path.ts`, and
+`src/features/editor/tools/BaseTool.ts`. They are being replaced by code
+written for Kumiko.

@@ -105,7 +105,7 @@
       "anchor-duplicate-name": "{{layer}} 有重複的錨點「{{anchor}}」"
     },
     "problem": {
-      "no-source-at-place": "{{wanted}} 沒有主板，現在用的是 {{used}} 的主板。請在那裡新增主板。",
+      "no-source-at-place": "{{wanted}} 沒有主板，現在用的是 {{used}} 的主板。請在 {{wanted}} 新增主板。",
       "bad-master-set": "現在顯示的是最近的主板：有兩個主板在同一個位置，或這個字在各軸的預設值上沒有主板。請檢查主板的位置。",
       "values-do-not-match": "主板的結構不同，現在顯示的是最近的主板。請讓它們的輪廓、節點和組件一致。"
     }
