@@ -37,11 +37,14 @@ export interface PointerDragState {
   linkedHandle?: LinkedHandleDrag
   // The nodes beside a handle that is dragged alone.
   handleNodeIndices?: number[]
+  // Where the handles of the curves beside the moved nodes go.
+  shapedHandles?: Map<number, { x: number; y: number }>
   // The press was in the ink of selected contours.
   isInside?: boolean
   // A marquee takes all contours that it touches.
   takesWhole?: boolean
   didMove: boolean
+  isCancelled?: boolean
   altKey: boolean
   transformHandle?: TransformHandleId
   transformBounds?: { xMin: number; yMin: number; xMax: number; yMax: number }

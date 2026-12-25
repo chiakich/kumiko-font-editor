@@ -226,4 +226,52 @@ describe('assembleGlyph', () => {
     expect(parts[1]!.issues).not.toContain('invalidBox')
     expect(parts[1]!.box.yMax - parts[1]!.box.yMin).toBeGreaterThan(40)
   })
+
+  const like = async (sources: Record<string, DrawnCharacter>) =>
+    assemble({
+      layout: [{ part: '日', slot: left }],
+      compositionMap: new Map(
+        Object.keys(sources).map((source) => [source, split('日', '月')])
+      ),
+      drawnCharacters: Object.keys(sources),
+      loadCharacters: async (characters) =>
+        new Map(
+          characters.flatMap((character) =>
+            sources[character] ? [[character, sources[character]]] : []
+          )
+        ),
+    })
+  const month = ladder(470, 940, 4)
+
+  it('is less sure of a part the fewer sources look like it', async () => {
+    const three = drawn(...ladder(60, 390, 3), ...month)
+    const two = drawn(...ladder(60, 390, 2), ...month)
+    const alike = await like({ 明: three, 朋: three, 胡: three })
+    const mixed = await like({ 明: three, 朋: three, 胡: two })
+
+    expect(alike.parts[0]!.certainty).toBe(1)
+    expect(mixed.parts[0]!.paths).toHaveLength(5)
+    expect(mixed.parts[0]!.certainty).toBeCloseTo(2 / 3)
+    expect(mixed.parts[0]!.outlines).toEqual([0, 1, 2, 3, 4])
+  })
+
+  it('trusts no cut that leaves much of its place empty', async () => {
+    const lost = drawn([110, 0, 340, 800], ...month)
+    const { parts } = await like({ 明: lost, 朋: lost })
+
+    expect(parts[0]!.certainty).toBe(0)
+  })
+
+  it('trusts no cut that is built and looks unlike the character', async () => {
+    const solid = drawn([60, 0, 390, 800], ...month)
+    const { parts } = await like({
+      明: solid,
+      朋: solid,
+      胡: solid,
+      日: drawn(...ladder(200, 800, 3)),
+    })
+
+    expect(parts[0]!.paths).toHaveLength(1)
+    expect(parts[0]!.certainty).toBe(0)
+  })
 })

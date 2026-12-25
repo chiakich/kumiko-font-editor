@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useSteadyHeight } from '@/features/editor/leftPanel/hooks/useSteadyHeight'
 
@@ -20,6 +20,7 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -29,11 +30,13 @@ const minH = () =>
 function Content({
   isBusy = false,
   isTypical = true,
+  isOfParts = true,
 }: {
   isBusy?: boolean
   isTypical?: boolean
+  isOfParts?: boolean
 }) {
-  const { ref, minH } = useSteadyHeight(isBusy, isTypical)
+  const { ref, minH } = useSteadyHeight(isBusy, isTypical, isOfParts)
   return <div ref={ref} data-parts style={{ minHeight: minH }} />
 }
 
@@ -50,6 +53,18 @@ it('keeps the room of the last result while the next one is searched', () => {
   // Neither is the long list below the parts.
   height = 700
   rerender(<Content isTypical={false} />)
+  rerender(<Content isBusy />)
+  expect(minH()).toBe('380px')
+})
+
+it('keeps the room of the parts apart from that of a whole character', () => {
+  height = 380
+  const { rerender } = render(<Content />)
+  height = 150
+  rerender(<Content isOfParts={false} />)
+  // The next one is likely to be found as a whole too.
+  rerender(<Content isBusy isOfParts={false} />)
+  expect(minH()).toBe('150px')
   rerender(<Content isBusy />)
   expect(minH()).toBe('380px')
 })

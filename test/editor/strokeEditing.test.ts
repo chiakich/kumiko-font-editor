@@ -240,6 +240,28 @@ describe('with the pointer', () => {
     expect(store().selectedNodeIds).toHaveLength(0)
   })
 
+  it('takes back a point that is dragged with Escape', async () => {
+    store().addStroke('A', LEVEL)
+    const { send, model } = setUp('pointer')
+    const before = steps()
+    const escape = () =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await send('pointerdown', 500, 300)
+    await send('pointermove', 550, 250)
+    const shown = model.glyph
+    escape()
+    expect(model.glyph).not.toBe(shown)
+    const still = model.glyph
+    await send('pointermove', 600, 200)
+    expect(model.glyph).toBe(still)
+    await send('pointerup', 600, 200)
+    expect(line()).toEqual([
+      [100, 300],
+      [500, 300],
+    ])
+    expect(steps()).toBe(before)
+  })
+
   it('moves an end of the centre line and keeps the weight', async () => {
     store().addStroke('A', LEVEL)
     const { drag } = setUp('pointer')

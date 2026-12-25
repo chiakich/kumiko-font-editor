@@ -154,7 +154,7 @@
       "missing": "Not in the font yet: {{characters}}",
       "noNeighbours": "No other glyph is finished yet. They show up here once they are."
     },
-    "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping. Alt+Delete removes points without refitting the curve",
+    "pointerHint": "Drag from inside a contour that is selected as a whole to move it, or hold Alt to drag a copy. Alt with a marquee selects every contour it touches. Drag the round handle beside the selection to turn it, with Shift in steps of 15°. Curves stretch along when a whole end of a stroke is dragged, or for other points with Alt, which turns it off for an end. While dragging, hold Shift to lock the direction or keep proportions, Ctrl to pause snapping, or press Esc to cancel. Alt+Delete removes points without refitting the curve",
     "rulerHint": "Point at a stroke for its thickness, or at white for the gap. Drag to measure along a line. Hold M to use it for a moment and go back on release",
     "measureLevel": "H {{size}}",
     "measureUpright": "V {{size}}",
@@ -731,6 +731,7 @@
       "isMissing": "missing",
       "withPart": "With {{part}}",
       "pickSource": "Take {{part}} from which character? Click to see it on the canvas first.",
+      "pickFarSource": "Every {{part}} in the font has another size than this place needs. Put one in, then drag its frame to resize it.",
       "thenNext": "Then comes {{part}}.",
       "thenDone": "This closes by itself when the part is in.",
       "noSource": "No other character has a complete “{{part}}” as a part to take, so it has to be drawn.",
@@ -742,6 +743,14 @@
       "allDone": "All done",
       "goThrough": "Arrows go through",
       "sameList": "This list"
+    },
+    "whole": {
+      "title": "Put in the whole character instead",
+      "ready": "The whole character, made from parts of {{sources}}. The canvas shows how it will look.",
+      "putIn": "Put in the whole character",
+      "otherMasters": "{{names}} will be made from the same parts too.",
+      "thenDone": "This closes by itself when it is in.",
+      "byParts": "Put in the parts one by one instead"
     },
     "windows": {
       "close": "Close {{window}}",
