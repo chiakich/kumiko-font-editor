@@ -182,12 +182,14 @@ export const withoutNames = (
         })
       )
 
-// A base that lets the chosen side of a glyph win where both named it anew.
+// A base that lets the chosen side win where both named the glyph anew.
 export const withProductionNamesOf = (
   base: PlistDict,
   ours: PlistDict,
   theirs: PlistDict,
-  choices: ReadonlyMap<string, SyncConflictResolution>
+  choices: ReadonlyMap<string, SyncConflictResolution>,
+  // Here it also wins where only one side has a name.
+  others: ReadonlySet<string>
 ): PlistDict => {
   if (choices.size === 0) return base
   const [baseNames, ourNames, theirNames] = [base, ours, theirs].map((lib) =>
@@ -198,7 +200,8 @@ export const withProductionNamesOf = (
     const [was, mine, other] = [baseNames, ourNames, theirNames].map(
       (item) => item[name]
     )
-    if (was === mine || was === other || mine === other) continue
+    if (!others.has(name) && (was === mine || was === other)) continue
+    if (mine === other) continue
     names[name] = choice === 'keepLocal' ? other : mine
     if (names[name] === undefined) delete names[name]
   }

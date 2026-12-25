@@ -31,6 +31,8 @@ export interface EntitySyncEntry {
   formerName?: string
   // The file upstream moved it to, to give this one to a new glyph.
   movedTo?: string
+  // Upstream has another glyph under one of the names of this file.
+  isOtherGlyph?: true
   // A glyph that is gone here and that this file brings back from upstream.
   returningName?: string
 }

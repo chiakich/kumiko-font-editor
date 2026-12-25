@@ -23,7 +23,9 @@ export const markContestedGlyphs = (
   entries: readonly EntitySyncEntry[],
   trees: { base: ListedTree; head: ListedTree; remote: ListedTree },
   // Glyphs with a change of ours that no file of theirs shows.
-  changedElsewhere: ReadonlySet<string>
+  changedElsewhere: ReadonlySet<string>,
+  // Files whose glyph upstream only gave another name.
+  renamedPaths: ReadonlySet<string>
 ) => {
   const isUntouchedHere =
     changedElsewhere.size === 0 &&
@@ -149,14 +151,15 @@ export const markContestedGlyphs = (
     const there = nameThere(entry)
     if (there !== entity.name && editedNames.has(entity.name)) return true
     if (there === undefined) return false
-    if (isRemovedHere(there) || replacedNames.has(there)) return true
-    // The same new glyph from both sides, in files that are named differently.
+    if (replacedNames.has(there)) return true
+    if (isRemovedHere(there)) return !renamedPaths.has(entry.path)
+    // A new glyph here whose name upstream has in a file named differently.
     const own = entryHere.get(`${dirOf(entry.path)}${there}`)
     return (
       own !== undefined &&
       own !== entry &&
       own.localOid !== entry.remoteOid &&
-      isNewIn(dirOf(entry.path), there)
+      (own.baseOid === null || isNewIn(dirOf(entry.path), there))
     )
   }
 
@@ -214,12 +217,26 @@ export const markContestedGlyphs = (
       delete entry.keptDrawing
       if (entry.substitute || entry.renamedFrom) continue
       const [there, formerName] = [nameThere(entry), formerNameOf(entry)]
+      const isNewOnBothSides =
+        there !== undefined && liveNames.has(there) && !isKnown(there)
+      const own = entryHere.get(`${dirOf(entry.path)}${there}`)
+      // Deleted and sent, then made again in the file it had.
+      const isMadeAgain =
+        own !== undefined &&
+        own !== entry &&
+        own.baseOid === null &&
+        base.nameByPath.get(own.path) === there
+      if (isNewOnBothSides || isMadeAgain || replacedNames.has(there!)) {
+        entry.isOtherGlyph = true
+      }
       if (there !== undefined && there !== entry.entity.name) {
         entry.upstreamName = there
         const isNew = !liveNames.has(there) && !isRemovedHere(there)
         const movedTo = movedToOf(entry)
         if (movedTo && isNew && !takenOverNames.has(there)) {
           entry.movedTo = movedTo
+        } else {
+          entry.isOtherGlyph = true
         }
       }
       if (formerName !== undefined) entry.formerName = formerName
@@ -250,6 +267,8 @@ export interface SettledNames {
   refused: ReadonlySet<string>
   // Mine as long as nobody decided.
   choices: ReadonlyMap<string, SyncConflictResolution>
+  // Not the same glyph on both sides, so nothing of the other side fits.
+  others: ReadonlySet<string>
 }
 
 export const NO_SETTLED_NAMES: SettledNames = {
@@ -257,6 +276,7 @@ export const NO_SETTLED_NAMES: SettledNames = {
   kept: new Set(),
   refused: new Set(),
   choices: new Map(),
+  others: new Set(),
 }
 
 // What a set of answers means for the lists of names in lib.plist.
@@ -264,7 +284,8 @@ export const settleNames = (
   entries: readonly EntitySyncEntry[],
   resolutions: Record<string, SyncConflictResolution>
 ): SettledNames => {
-  const [returned, kept, refused] = [
+  const [returned, kept, refused, others] = [
+    new Set<string>(),
     new Set<string>(),
     new Set<string>(),
     new Set<string>(),
@@ -280,6 +301,9 @@ export const settleNames = (
       const choice = resolutions[path] ?? 'keepLocal'
       choices.set(entity.name, choice)
       if (entry.upstreamName) choices.set(entry.upstreamName, choice)
+      if (entry.isOtherGlyph) {
+        others.add(entity.name).add(entry.upstreamName ?? entity.name)
+      }
     }
     if (remoteOid !== null) {
       const there = entry.upstreamName ?? renamedFrom ?? entity.name
@@ -304,5 +328,5 @@ export const settleNames = (
     }
   }
   remoteNames.forEach((name) => kept.delete(name))
-  return { returned, kept, refused, choices }
+  return { returned, kept, refused, choices, others }
 }
