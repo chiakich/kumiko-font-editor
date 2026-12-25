@@ -61,17 +61,24 @@ const 青 = drawn(...ladder(60, 940, BLUE))
 const 請 = { 請: drawn(...left(MOON), ...right(BLUE)) }
 compositionMap.set('請', row(['言', 10, 80], ['青', 90, 190]))
 const aloneSun = (heights: number[]) => drawn(...ladder(60, 940, heights))
+const heavySun = drawn(
+  [60, 0, 360, 800],
+  [640, 0, 940, 800],
+  [85, 0, 915, 190],
+  [85, 240, 915, 560],
+  [85, 610, 915, 800]
+)
 const 明 = drawn(...left(SUN), ...right(MOON))
 const 旺 = drawn(...left(SUN), ...right(BLUE))
 const 月 = drawn(...ladder(60, 940, MOON))
 const 王 = drawn(...ladder(60, 940, BLUE))
 
-const suggest = (given: Font) => {
+const suggest = (given: Font, compositions = compositionMap) => {
   const font: Font = { 青, ...請, ...given }
   return suggestWhole({
     character: '晴',
     masters: [{ id: 'm', advanceWidth: 1000, drawn: [] }],
-    compositionMap,
+    compositionMap: compositions,
     drawnCharacters: Object.keys(font),
     loadCharacters: async (characters) => [
       new Map(
@@ -91,6 +98,10 @@ describe('proof that a part is whole', () => {
   it.each<[string, Font]>([
     ['the part stands alone too', { 明, 日: aloneSun(SUN) }],
     ['two kinds of characters agree', { 明, 旺, 月, 王 }],
+    [
+      'the part is shaped otherwise by itself',
+      { 明, 旺, 月, 王, 日: heavySun },
+    ],
     [
       'one family agrees with another',
       { 萌: nested(SUN), 盟: nested(SUN), 旺, 王 },
@@ -125,5 +136,13 @@ describe('proof that a part is whole', () => {
     ['the neighbours are not known', { 明, 旺 }],
   ])('trusts no cut when %s', async (_, font) => {
     expect(await suggest(font)).toBeNull()
+  })
+
+  it('is not misled by a part that fills the whole of its character', async () => {
+    const enclosed = new Map([
+      ...compositionMap,
+      ['日', row(['囗', 0, 75], ['一', 15, 60])] as const,
+    ])
+    expect(await suggest({ 日: drawn(...left(SUN)) }, enclosed)).toBeNull()
   })
 })
