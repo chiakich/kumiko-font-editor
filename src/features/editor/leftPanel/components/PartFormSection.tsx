@@ -204,6 +204,10 @@ export function PartFormSection({
             <Text fontSize="xs" color="mutedForeground">
               {t('editor.partPreviewHint')}
             </Text>
+          ) : part.keepsStrokes ? (
+            <Text fontSize="xs" color="mutedForeground">
+              {t('editor.parts.keepsStrokes')}
+            </Text>
           ) : next ? (
             <Text fontSize="xs" color="mutedForeground">
               {t('editor.parts.thenNext', { part: next })}

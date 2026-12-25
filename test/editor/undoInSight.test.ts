@@ -144,6 +144,23 @@ it('goes back to the line that was open', () => {
   expect(store().selectedGlyphId).toBe('g湘')
 })
 
+it('offers no way back to the character that is open', () => {
+  open('矛')
+  edit('矛', 20)
+  open('湘')
+  edit('湘', 50)
+  open('矛')
+  stepHistory('undo')
+  stepHistory('undo')
+  expect(lastNote()!.action!.label).toBe('回到「矛」')
+  stepHistory('undo')
+  expect(store().selectedGlyphId).toBe('g矛')
+  expect(lastNote()).toMatchObject({
+    title: '上一步改的是「矛」',
+    action: undefined,
+  })
+})
+
 it('keeps the line when the other character is in it', () => {
   const opened = vi.fn()
   const leave = setHistoryView({ toaster, onOpenGlyph: opened })

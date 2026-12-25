@@ -14,6 +14,7 @@ import {
 } from '@/lib/components/partReplacement'
 import { findPartSlots, getRadicalForms } from '@/lib/components/radicalForms'
 import { parseCompositionLine } from '@/lib/glyph/glyphwikiComposition'
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { useStore } from '@/store'
 
 const compositions = new Map(
@@ -288,6 +289,63 @@ describe('copying a part to another glyph', () => {
     expect(planFor([rect('centred', 320, -50, 640, 800)])?.isClear).not.toBe(
       true
     )
+  })
+
+  // The long stroke of another part, drawn where 亻 belongs.
+  const drawn = (id: string, x: number, top = 800, bottom = -60) =>
+    drawStroke(
+      { id, closed: true, nodes: [] },
+      {
+        line: [
+          { kind: 'oncurve', x, y: top },
+          { kind: 'oncurve', x, y: bottom },
+        ],
+        weight: { x: 60, y: 60 },
+        cut: 'square',
+        startWeight: 100,
+        endWeight: 100,
+      },
+      'cubic'
+    )!
+  const threeDots = {
+    ...part,
+    paths: [
+      rect('one', 60, 600, 350, 800),
+      rect('two', 60, 300, 350, 500),
+      rect('three', 60, -50, 350, 200),
+    ],
+  }
+
+  it('keeps a stroke that was drawn for another part', () => {
+    const target = { paths: [drawn('long', 200), shi], frame }
+    const plan = planPartCopy(threeDots, { ...target, slot: targetSlot! })!
+    expect(plan.removed).toEqual([])
+    expect(plan.kept.map(({ id }) => id)).toEqual(['long', 'shi'])
+    expect(plan.isClear).toBe(false)
+    // One contour in place of one, but nothing like it.
+    expect(planFor(target.paths)!.removed).toEqual([])
+  })
+
+  it('asks for a look where the same part is there in fewer strokes', () => {
+    const paths = [drawn('a', 80), drawn('b', 330), shi]
+    const plan = planPartCopy(threeDots, { paths, slot: targetSlot!, frame })!
+    expect(plan.removed).toEqual([])
+    expect(plan.added).toHaveLength(3)
+    expect(plan.isClear).toBe(false)
+  })
+
+  it('replaces a part that was drawn stroke by stroke', () => {
+    const paths = [
+      drawn('a', 80),
+      drawn('b', 200, 700),
+      drawn('c', 330, 800),
+      shi,
+    ]
+    const plan = planPartCopy(threeDots, { paths, slot: targetSlot!, frame })!
+    expect(plan.removed.map(({ id }) => id)).toEqual(['a', 'b', 'c'])
+    expect(
+      planFor([rect('merged', 60, -50, 330, 800), shi])!.removed
+    ).toHaveLength(1)
   })
 
   it('leaves out glyphs whose strokes are merged', () => {

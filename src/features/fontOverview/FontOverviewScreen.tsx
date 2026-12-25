@@ -569,9 +569,9 @@ export function FontOverviewScreen() {
           setWorkspaceView('editor')
         })
       })
-      void transition.ready.finally(() => {
-        setEditorViewTransitionLandingGlyphId(null)
-      })
+      const land = () => setEditorViewTransitionLandingGlyphId(null)
+      // It is refused while the page is hidden.
+      void transition.ready.then(land, land)
     },
     [
       activeSection.glyphs,
