@@ -451,6 +451,16 @@ const joinOutside = (into: Side[], out: Side[], mitre: Point) => {
   extend(out[0]!, false)
 }
 
+// Too sharp for a point in some masters only. The others keep theirs, as an end
+// that is cut off has two lines as well.
+const joinApart = (into: Side[], out: Side[], mitre: Point | null) => {
+  const from = into.at(-1)!.points.at(-1)!
+  const to = out[0]!.points[0]!
+  const tip = mitre ?? mix(from, to, 0.5)
+  into.push({ points: [{ ...from }, { ...from, ...tip }], isStraight: true })
+  out.unshift({ points: [{ ...to, ...tip }, { ...to }], isStraight: true })
+}
+
 const cutLevel = (sides: Side[], end: SidePoint, isAtEnd: boolean) => {
   const { x, y } = end.direction
   const cut = Math.abs(x) >= Math.abs(y) ? { x: 0, y: 1 } : { x: 1, y: 0 }
@@ -600,9 +610,13 @@ const joinSections = (
       const out = after[outside]
       return { into, out, isGentle, mitre: findMitre(into, out, after.start) }
     })
-    // A corner looks the same in all masters.
     if (corners.every(({ mitre }) => mitre)) {
       corners.forEach(({ into, out, mitre }) => joinOutside(into, out, mitre!))
+    } else if (
+      corners.length === masters.length &&
+      corners.some(({ mitre }) => mitre)
+    ) {
+      corners.forEach(({ into, out, mitre }) => joinApart(into, out, mitre))
     } else if (corners.every(({ isGentle }) => isGentle)) {
       corners.forEach(({ into, out }) => joinHalfway(into, out))
     }
