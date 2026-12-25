@@ -21,6 +21,7 @@
 - [OpenType feature 工作流](opentype-feature-workflow.md) — `.fea`、反組譯 GDEF/GPOS/GSUB、`openTypeFeatures` 單一資料模型與後續 UI/解析路線
 - [OpenType feature：現況盤點與目標架構](opentype-feature-roadmap.md) — 2026-07 全面盤點、缺口清單、feature workspace 目標架構與施工順序
 - [Kerning Roadmap](kerning.md) — UFO kerning/group model、開源 UI 參考與 Kumiko 導入順序
+- [匯出時合併重疊的筆畫](export-overlaps.md) — 哪些格式會合併、怎麼切開和接回曲線、什麼時候保留原樣，以及為何不用 paper.js
 - [Kumiko project persistence](kumiko-project-persistence.md) — 格式無關的 project/glyph IndexedDB records 與不重複保存向量資料的規則
 - [編輯手感效能量測](editor-performance.md) — production build 實測、選取提交約 70ms 的卡頓，以及已被實測排除的假設
 - [AI 助理連線（MCP）](ai-assistant.md) — 為何用本機小程式接開著的分頁、連線與安全規則、助理如何新增字形、新增工具時要注意的事

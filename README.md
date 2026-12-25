@@ -58,6 +58,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Vertical text**: edit in a column with vertical metrics, kerning and vertical forms, and centre a character or drag its place in the column.
 - **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font, and with round ends where your font has them. A character that is still empty is shown faintly on the canvas, and stays there while you draw.
 - **Weight of a part**: when a part taken from another character looks too heavy or too light, match it to your font in one click, or type the weight of its upright and level strokes. The strokes stay where they are.
+- **Overlapping strokes are joined on export**: font files get one clean outline, while the project keeps its strokes and parts apart so that you can go on editing.
 - **Several masters and variable fonts**: edit axes and masters, and preview any position between them. Adding or deleting a point changes all masters, and masters that no longer match can be repaired.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.
 - **OpenType features**: edit rules and glyph classes in a workspace of its own, with a live preview shaped by HarfBuzz. `.fea` files can be added there, and `.fea` text is edited in the font settings.
