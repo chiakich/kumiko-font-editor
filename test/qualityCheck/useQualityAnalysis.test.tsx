@@ -91,3 +91,34 @@ it('gets everything again after an analysis that failed on the way', async () =>
 
   expect((await analyzeTwice()).length).toBe(3000)
 })
+
+it('leaves out what nobody waits for any more', async () => {
+  const asked: number[] = []
+  const answer =
+    (prefix: string): Reply =>
+    (worker, requestId) => {
+      asked.push(requestId)
+      sendAll(makeAnalysis(prefix, 1))(worker, requestId)
+    }
+  replies.push(answer('first'), answer('shared'), answer('last'))
+  const { requestQualityAnalysis, useQualityAnalysis } =
+    await import('@/features/common/qualityCheck/hooks/useQualityAnalysis')
+  const fonts = Array.from({ length: 6 }, () => ({ glyphs: {} }) as FontData)
+  const { result, rerender } = renderHook(
+    ({ font }) => useQualityAnalysis(font, true, null),
+    { initialProps: { font: fonts[0]! } }
+  )
+  await waitFor(() => expect(result.current.analysis).toBeTruthy())
+  for (const font of fonts.slice(1)) rerender({ font })
+  const shared = await requestQualityAnalysis(fonts[3]!, null)
+  await waitFor(() => expect(result.current.isAnalyzing).toBe(false))
+
+  expect([...shared.radar!.evaluationByGlyphId.keys()]).toEqual(['shared0'])
+  expect([
+    ...result.current.analysis!.radar!.evaluationByGlyphId.keys(),
+  ]).toEqual(['last0'])
+  expect(asked).toHaveLength(3)
+  replies.push(answer('again'))
+  const again = await requestQualityAnalysis(fonts[2]!, null)
+  expect([...again.radar!.evaluationByGlyphId.keys()]).toEqual(['again0'])
+})
