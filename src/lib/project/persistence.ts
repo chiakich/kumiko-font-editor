@@ -1,55 +1,120 @@
+import {
+  DATABASE_UPGRADES,
+  DatabaseUpgradeError,
+  DB_VERSION,
+  upgradeDatabase,
+  type DatabaseUpgrades,
+} from '@/lib/project/databaseUpgrades'
+
+export {
+  KUMIKO_GLYPHS_STORE,
+  KUMIKO_PROJECTS_STORE,
+  KUMIKO_UI_STATE_STORE,
+} from '@/lib/project/databaseUpgrades'
+
 const DB_NAME = 'kumiko-font-editor'
-const DB_VERSION = 10
+// Long enough for a save that is under way to go on.
+const LEAVE_WHEN_IDLE_MS = 1000
 
-export const KUMIKO_PROJECTS_STORE = 'kumiko_projects'
-export const KUMIKO_GLYPHS_STORE = 'kumiko_glyphs'
-export const KUMIKO_UI_STATE_STORE = 'kumiko_ui_state'
+// Workers pass errors on as messages, so these are told apart by them.
+export const OUTDATED_MESSAGE = 'The database is newer than this app.'
+export const UPGRADE_FAILED_MESSAGE = 'The database could not be upgraded.'
 
-const createKumikoStores = (database: IDBDatabase) => {
-  database.createObjectStore(KUMIKO_PROJECTS_STORE, {
-    keyPath: 'projectId',
-  })
-
-  const glyphStore = database.createObjectStore(KUMIKO_GLYPHS_STORE, {
-    keyPath: ['projectId', 'glyphId'],
-  })
-  glyphStore.createIndex('byProject', 'projectId', { unique: false })
-  glyphStore.createIndex('byProjectExportDirty', ['projectId', 'exportDirty'], {
-    unique: false,
-  })
-  glyphStore.createIndex('byProjectSyncDirty', ['projectId', 'syncDirty'], {
-    unique: false,
-  })
-  glyphStore.createIndex('byUnicodeKey', 'unicodeKeys', {
-    unique: false,
-    multiEntry: true,
-  })
-  glyphStore.createIndex('byDisplayName', ['projectId', 'displayName'], {
-    unique: false,
-  })
-  glyphStore.createIndex('byComponentRefKey', 'componentRefKeys', {
-    unique: false,
-    multiEntry: true,
-  })
-
-  database.createObjectStore(KUMIKO_UI_STATE_STORE, {
-    keyPath: ['projectId', 'key'],
-  })
+export interface DatabaseListener {
+  // Other tabs keep the database from being upgraded.
+  onBlocked: () => void
+  onReady: () => void
+  // Another tab upgrades the database, and this one cannot use it afterwards.
+  onOutdated: () => void
 }
 
-export const openDatabase = async () => {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = globalThis.indexedDB.open(DB_NAME, DB_VERSION)
+const listeners = new Set<DatabaseListener>()
+export const listenToDatabase = (listener: DatabaseListener) => {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+const notify = (event: keyof DatabaseListener) =>
+  listeners.forEach((listener) => listener[event]())
 
-    request.onupgradeneeded = () => {
-      const database = request.result
-      for (const storeName of Array.from(database.objectStoreNames)) {
-        database.deleteObjectStore(storeName)
+export const connectDatabase = (
+  version: number = DB_VERSION,
+  upgrades: DatabaseUpgrades = DATABASE_UPGRADES
+) =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const request = globalThis.indexedDB.open(DB_NAME, version)
+    let isUpgrading = false
+
+    request.onupgradeneeded = ({ oldVersion }) => {
+      isUpgrading = true
+      const transaction = request.transaction!
+      try {
+        upgradeDatabase(request.result, transaction, oldVersion, upgrades)
+      } catch (error) {
+        console.error(error)
+        // Leaves the database as it was.
+        transaction.abort()
       }
-      createKumikoStores(database)
     }
-
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    request.onblocked = () => notify('onBlocked')
+    request.onsuccess = () => {
+      notify('onReady')
+      resolve(request.result)
+    }
+    request.onerror = () => {
+      notify('onReady')
+      const { error } = request
+      if (error?.name === 'VersionError') {
+        reject(new DatabaseUpgradeError(OUTDATED_MESSAGE, { cause: error }))
+      } else if (isUpgrading) {
+        reject(
+          new DatabaseUpgradeError(UPGRADE_FAILED_MESSAGE, { cause: error })
+        )
+      } else {
+        reject(error)
+      }
+    }
   })
+
+let connection: Promise<IDBDatabase> | null = null
+let postponeLeaving: (() => void) | null = null
+
+const forgetConnection = () => {
+  connection = null
+  postponeLeaving = null
+}
+
+// One connection for all, as no new one opens while another tab waits to upgrade.
+const connect = async () => {
+  const database = await connectDatabase()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const leave = () => {
+    database.close()
+    forgetConnection()
+  }
+  database.onclose = forgetConnection
+  database.onversionchange = ({ newVersion }) => {
+    if (newVersion === null) {
+      leave()
+      return
+    }
+    if (postponeLeaving) return
+    postponeLeaving = () => {
+      clearTimeout(timer)
+      timer = setTimeout(leave, LEAVE_WHEN_IDLE_MS)
+    }
+    postponeLeaving()
+    notify('onOutdated')
+  }
+  return database
+}
+
+export const openDatabase = () => {
+  postponeLeaving?.()
+  connection ??= connect().catch((error: unknown) => {
+    forgetConnection()
+    throw error
+  })
+  return connection
 }

@@ -1717,6 +1717,15 @@
     "overviewRight": "專案與資訊",
     "openEditor": "編輯 {{glyph}}"
   },
+  "database": {
+    "blockedTitle": "其他分頁還開著舊版的 Kumiko",
+    "blockedDescription": "請關閉其他 Kumiko 分頁。這裡要等它們關閉才能讀取專案，專案不會遺失。",
+    "outdatedTitle": "Kumiko 在另一個分頁更新了",
+    "outdatedDescription": "這個分頁是舊版，不能再存檔。請重新載入頁面。專案都還在。",
+    "unreadableTitle": "讀不到這個瀏覽器裡的專案",
+    "upgradeFailedDescription": "專案的儲存格式更新失敗，內容沒有變動。請重新載入頁面；如果還是一樣，請回報問題，不要清除瀏覽器的資料。",
+    "reload": "重新載入"
+  },
   "projectUpdates": {
     "conflictTitle": "另一個視窗也改了這個專案",
     "conflictDescription": "自動存檔已暫停。按「重試儲存」會保留這個視窗的版本；重新整理頁面則會改用另一個視窗的版本。"

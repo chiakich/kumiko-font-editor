@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { reportDatabaseError } from '@/features/common/projectUpdates/databaseNotices'
 import { saveProofText } from '@/lib/preferences/proofText'
 import {
   deleteKumikoProject,
@@ -24,7 +25,12 @@ export const useProjectList = () => {
   const [projects, setProjects] = useState<KumikoProjectSummary[]>([])
 
   useEffect(() => {
-    listProjectSummaries().then(setProjects).catch(console.error)
+    listProjectSummaries()
+      .then(setProjects)
+      .catch((error) => {
+        console.error(error)
+        reportDatabaseError(error)
+      })
   }, [])
 
   const upsertProjectSummary = useCallback((project: KumikoProjectSummary) => {

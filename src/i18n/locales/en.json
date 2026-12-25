@@ -1723,6 +1723,15 @@
     "overviewRight": "Project and info",
     "openEditor": "Edit {{glyph}}"
   },
+  "database": {
+    "blockedTitle": "Other tabs still have an older Kumiko open",
+    "blockedDescription": "Close the other Kumiko tabs. Projects can only be read here after that, and none of them is lost.",
+    "outdatedTitle": "Kumiko was updated in another tab",
+    "outdatedDescription": "This tab has an older version and can no longer save. Reload the page. All projects are still there.",
+    "unreadableTitle": "The projects in this browser cannot be read",
+    "upgradeFailedDescription": "Updating the way projects are stored failed, and nothing was changed. Reload the page. If that does not help, report the problem and do not clear the browser data.",
+    "reload": "Reload"
+  },
   "projectUpdates": {
     "conflictTitle": "Another window changed this project too",
     "conflictDescription": "Autosave is paused. Retry saving to keep the version in this window, or reload the page to use the version from the other window."

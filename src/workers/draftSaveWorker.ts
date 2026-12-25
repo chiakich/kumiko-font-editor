@@ -4,6 +4,7 @@ import {
   type SaveDraftSnapshotInput,
 } from '@/lib/project/draftSave'
 import { GlyphSaveError } from '@/lib/project/glyphSaveError'
+import { openDatabase } from '@/lib/project/persistence'
 import { saveProjectUiState } from '@/lib/project/projectRepository'
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 
@@ -66,6 +67,8 @@ const postError = (requestId: string, error: unknown) => {
 self.onmessage = async (event: MessageEvent<DraftSaveRequest>) => {
   const request = event.data
   if (!request?.payload?.requestId) {
+    // Connected early: none can while another tab waits to upgrade.
+    openDatabase().catch(() => undefined)
     return
   }
 

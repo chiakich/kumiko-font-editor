@@ -2,6 +2,7 @@ import {
   saveDraftSnapshotInWorker,
   saveProjectUiStateInWorker,
 } from '@/lib/project/draftSaveWorkerClient'
+import { describeDatabaseError } from '@/lib/project/databaseErrorText'
 import { GlyphSaveError } from '@/lib/project/glyphSaveError'
 import i18n from '@/i18n'
 import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphCategories'
@@ -173,6 +174,8 @@ const flushPendingDraftNow = async ({
       settleSaved(cause.glyphIds)
       error = new Error(describeGlyphSaveError(cause, fontData), { cause })
     }
+    const databaseError = describeDatabaseError(cause)
+    if (databaseError) error = new Error(databaseError, { cause })
     setPersistenceStatus(
       'error',
       getErrorMessage(error, 'Unable to save project draft.')
