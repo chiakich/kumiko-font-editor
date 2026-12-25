@@ -44,6 +44,7 @@ interface Measured {
   habits: FontHabits | null
   editTimes: ReadonlyMap<string, number | undefined>
   map: CompositionMap | null
+  settledCount: number
 }
 
 const useMeasured = create<{ measured: Measured | null }>(() => ({
@@ -94,10 +95,21 @@ const createIsFinished = (state: GlobalState, map: CompositionMap) => {
   }
 }
 
+const countSettled = () =>
+  Object.values(useUnfinishedStore.getState().glyphs).filter(
+    ({ isFinished }) => isFinished
+  ).length
+
 const countSteps = (count: number) =>
   STEPS.filter((step) => count >= step).length
 
-const hasReachedStep = ({ editTimes, map }: Measured, state: GlobalState) => {
+const canTellMore = (
+  { editTimes, map, settledCount }: Measured,
+  state: GlobalState
+) => {
+  // Someone said that so many are meant to be as they are.
+  const newlySettled = Math.abs(countSettled() - settledCount)
+  if (map && newlySettled > editTimes.size * MAX_EDITED_SHARE) return true
   const steps = countSteps(editTimes.size)
   if (!map || steps === STEPS.length) return false
   const isFinished = createIsFinished(state, map)
@@ -140,6 +152,7 @@ const measure = async (state: GlobalState, key: string) => {
   const slotsOf = (character: string) =>
     isCjkCharacter(character) ? listDirectSlots(map, character) : []
   const pace = createPacer()
+  const settledCount = countSettled()
   const finished = Object.values(fontData.glyphs).filter(
     createIsFinished(state, map)
   )
@@ -203,6 +216,7 @@ const measure = async (state: GlobalState, key: string) => {
       habits,
       editTimes: new Map(ids.map((id) => [id, state.glyphEditTimes[id]])),
       map,
+      settledCount,
     },
   })
   return habits
@@ -213,7 +227,13 @@ const startMeasuring = (state: GlobalState, key: string) => {
     .catch((error: unknown) => {
       console.warn(error)
       useMeasured.setState({
-        measured: { key, habits: null, editTimes: new Map(), map: null },
+        measured: {
+          key,
+          habits: null,
+          editTimes: new Map(),
+          map: null,
+          settledCount: 0,
+        },
       })
       return null
     })
@@ -232,7 +252,7 @@ const planMeasuring = () => {
     hasPlan = false
     const state = useStore.getState()
     const { measured } = useMeasured.getState()
-    if (!running && measured && hasReachedStep(measured, state)) {
+    if (!running && measured && canTellMore(measured, state)) {
       void startMeasuring(state, keyOf(state))
     }
   })
@@ -244,7 +264,7 @@ export const measureFontHabits = (): Promise<FontHabits | null> => {
   const state = useStore.getState()
   const { measured } = useMeasured.getState()
   if (measured && isCurrent(measured, state)) {
-    if (hasReachedStep(measured, state)) planMeasuring()
+    if (canTellMore(measured, state)) planMeasuring()
     return Promise.resolve(measured.habits)
   }
   const key = keyOf(state)
