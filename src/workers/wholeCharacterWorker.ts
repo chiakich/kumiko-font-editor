@@ -27,6 +27,8 @@ export type WholeCharacterResponse =
   | { requestId: number; whole: WholeCharacter | null }
   | { requestId: number; error: string }
 
+const NOT_WANTED = 'No longer needed.'
+
 const reply = (response: WholeCharacterResponse) =>
   (self as DedicatedWorkerGlobalScope).postMessage(response)
 
@@ -36,6 +38,12 @@ const suggest = async ({
   drawnCharacters,
   ...request
 }: WholeCharacterRequest) => {
+  let isWanted = true
+  let receive: (reply: OutlinesReply) => void = () => undefined
+  outlines.onmessage = ({ data }: MessageEvent<OutlinesReply>) => {
+    isWanted &&= data !== null
+    receive(data)
+  }
   try {
     const [compositionMap, variantMap] = await Promise.all([
       getGlyphwikiCompositionMap(),
@@ -48,10 +56,16 @@ const suggest = async ({
       toForm: (part) => canonicalizeComponent(variantMap, part),
       loadCharacters: (characters) =>
         new Promise((resolve, reject) => {
-          outlines.onmessage = ({ data }: MessageEvent<OutlinesReply>) =>
-            data ? resolve(data) : reject(new Error('No longer needed.'))
-          outlines.postMessage(characters)
+          receive = (reply) =>
+            reply ? resolve(reply) : reject(new Error(NOT_WANTED))
+          if (isWanted) outlines.postMessage(characters)
+          else receive(null)
         }),
+      // Dense characters take seconds, and the next one should not wait.
+      pause: async () => {
+        await new Promise((resolve) => setTimeout(resolve))
+        if (!isWanted) throw new Error(NOT_WANTED)
+      },
     })
     reply({ requestId, whole })
   } catch (error) {
