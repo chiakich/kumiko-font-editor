@@ -1554,6 +1554,8 @@
     "localSaveGlyphsFailed": "{{count}} glyph(s) were not saved: {{glyphs}} ({{reason}})",
     "localSaveRetryFailed": "Local save still failed",
     "localSaveRetrySucceeded": "Local save updated",
+    "localSaveNoSpace": "There is no storage space left. Free some space and try again, and keep this tab open until then",
+    "localSaveRefused": "The browser did not store the changes. They are still in this tab. Try again, and do not close or reload it until then",
     "localSaveNow": "Save locally now",
     "locationJson": "Location JSON",
     "lookup": "lookup",
@@ -1896,6 +1898,16 @@
     "overviewCenter": "Glyphs",
     "overviewRight": "Project and info",
     "openEditor": "Edit {{glyph}}"
+  },
+  "database": {
+    "blockedTitle": "Waiting for other Kumiko tabs",
+    "blockedDescription": "Other tabs have an older version open. Projects can only be read here once they are closed. Check them for unsaved changes first. If there are any, close this new tab, save there, and come back.",
+    "outdatedTitle": "Kumiko was updated in another tab",
+    "outdatedDescription": "This tab has an older version and can no longer save. Reload the page. All saved projects are still there.",
+    "outdatedUnsavedDescription": "This tab has an older version and can no longer save. The last changes were not saved and are gone after a reload. Everything saved before is still there.",
+    "unreadableTitle": "The projects in this browser cannot be read",
+    "upgradeFailedDescription": "Updating the way projects are stored failed, and nothing was changed. Reload the page. If that does not help, report the problem and do not clear the browser data.",
+    "reload": "Reload"
   },
   "projectUpdates": {
     "conflictTitle": "Another window changed this project too",

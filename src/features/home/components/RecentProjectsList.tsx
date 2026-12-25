@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 
 interface RecentProjectsListProps {
   projects: KumikoProjectSummary[]
+  hasReadProjects: boolean
   onRenameProject: (id: string, title: string) => void | Promise<void>
   onDeleteProject: (id: string, event: React.MouseEvent) => void
   onOpenProject: ProjectOpenHandler
@@ -21,6 +22,7 @@ interface RecentProjectsListProps {
 
 export function RecentProjectsList({
   projects,
+  hasReadProjects,
   onRenameProject,
   onDeleteProject,
   onOpenProject,
@@ -54,7 +56,7 @@ export function RecentProjectsList({
       </Heading>
       {projects.length === 0 ? (
         <Text fontSize="sm" color="mutedForeground" textAlign="center">
-          {t('home.noRecentProjects')}
+          {hasReadProjects && t('home.noRecentProjects')}
         </Text>
       ) : (
         <VStack

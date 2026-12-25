@@ -1,12 +1,15 @@
 import 'fake-indexeddb/auto'
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { toaster } from '@/components/ui/toaster'
 import type { GlyphData, GlyphLayerData } from '@/domain'
+import { watchDatabase } from '@/features/common/projectUpdates/databaseNotices'
 import { shouldBlockBeforeUnload } from '@/hooks/startAutoDraftSave'
 import {
   flushCurrentDraft,
   requireSavedDraft,
 } from '@/hooks/useFlushCurrentDraft'
+import i18n from '@/i18n'
 import {
   loadKumikoGlyphRecord,
   loadKumikoProjectRecord,
@@ -201,4 +204,52 @@ it('saves settings and deletions of a project with outline-like names', async ()
     fontInfo: { familyName: 'New' },
     sourceData,
   })
+})
+
+it('saves again after the browser closed the database', async () => {
+  ;(await openDatabase()).close()
+  store().updateGlyphMetrics('A', { width: 700 })
+  await requireSavedDraft()
+  expect(await savedWidth('A')).toBe(700)
+})
+
+it('says in plain words why a save failed, and what stays unsaved', async () => {
+  const messages: string[] = []
+  const toast = vi.spyOn(toaster, 'create').mockImplementation((options) => {
+    messages.push(String(options.description))
+    return ''
+  })
+  const stop = watchDatabase()
+  store().updateGlyphMetrics('A', { width: 700 })
+  const database = await openDatabase()
+  const open = database.transaction.bind(database)
+  const transaction = vi.spyOn(database, 'transaction')
+  const failWith = (name: string) =>
+    transaction.mockImplementation(((stores: string | string[]) => {
+      if (Array.isArray(stores)) throw new DOMException('Internal error', name)
+      return open(stores)
+    }) as never)
+
+  failWith('UnknownError')
+  await expect(requireSavedDraft()).rejects.toThrow(
+    i18n.t('projectControl.localSaveRefused')
+  )
+  failWith('QuotaExceededError')
+  await expect(requireSavedDraft()).rejects.toThrow(
+    i18n.t('projectControl.localSaveNoSpace')
+  )
+  expect(store().persistenceError).not.toContain('Internal')
+
+  const announce = async () => {
+    const event = Object.assign(new Event('versionchange'), { newVersion: 99 })
+    const count = messages.length
+    database.onversionchange?.(event as IDBVersionChangeEvent)
+    await vi.waitUntil(() => messages.length > count)
+    return messages.at(-1)
+  }
+  expect(await announce()).toBe(i18n.t('database.outdatedUnsavedDescription'))
+  transaction.mockRestore()
+  stop()
+  toast.mockRestore()
+  await requireSavedDraft()
 })

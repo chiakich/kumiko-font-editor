@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { reportDatabaseError } from '@/features/common/projectUpdates/databaseNotices'
 import { saveProofText } from '@/lib/preferences/proofText'
 import {
   deleteKumikoProject,
@@ -22,9 +23,18 @@ export interface LoadedKumikoProject {
 
 export const useProjectList = () => {
   const [projects, setProjects] = useState<KumikoProjectSummary[]>([])
+  const [hasReadProjects, setHasReadProjects] = useState(false)
 
   useEffect(() => {
-    listProjectSummaries().then(setProjects).catch(console.error)
+    listProjectSummaries()
+      .then((read) => {
+        setProjects(read)
+        setHasReadProjects(true)
+      })
+      .catch((error) => {
+        console.error(error)
+        reportDatabaseError(error)
+      })
   }, [])
 
   const upsertProjectSummary = useCallback((project: KumikoProjectSummary) => {
@@ -78,6 +88,7 @@ export const useProjectList = () => {
 
   return {
     projects,
+    hasReadProjects,
     upsertProjectSummary,
     openProject,
     renameProject,

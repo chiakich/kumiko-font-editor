@@ -27,6 +27,7 @@ export function useHomeProjects() {
   )
   const {
     projects,
+    hasReadProjects,
     upsertProjectSummary,
     openProject,
     renameProject,
@@ -144,6 +145,7 @@ export function useHomeProjects() {
     ...localImport,
     isCreatingNewProject,
     projects,
+    hasReadProjects,
     handleCreateNewProject,
     handleRenameProject,
     handleDeleteProject,
