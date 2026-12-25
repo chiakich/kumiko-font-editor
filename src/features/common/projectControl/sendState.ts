@@ -8,6 +8,8 @@ export interface GitStatus {
   isSignedIn: boolean
   // Nothing is known of the repository yet.
   isComparing: boolean
+  // It may never answer, so what is known here has to do.
+  isComparingSlowly: boolean
   hasFontChanges: boolean
 }
 
@@ -22,18 +24,11 @@ const TEXTS = {
   clean: 'projectBar.nothingToSend',
 } as const
 
-// The report is only read again with the send window, so edits since are added.
+// The report is only read again with the send window.
 export const countUnsentGlyphs = (
   { glyphLines }: Pick<ChangeReceipt, 'glyphLines'>,
-  comparedGlyphIds: readonly string[],
-  changedGlyphIds: readonly string[]
-) => {
-  const compared = new Set(comparedGlyphIds)
-  return new Set([
-    ...glyphLines.map(({ glyphId }) => glyphId),
-    ...changedGlyphIds.filter((id) => !compared.has(id)),
-  ]).size
-}
+  editedSince: readonly string[]
+) => new Set([...glyphLines.map(({ glyphId }) => glyphId), ...editedSince]).size
 
 // A conflict is in the way of sending, so it matters more than the count.
 export const getSendState = ({
@@ -43,17 +38,22 @@ export const getSendState = ({
   isSubmitting,
   isSignedIn,
   isComparing,
+  isComparingSlowly,
   hasFontChanges,
 }: GitStatus) => {
+  const hasChanges = pendingGlyphCount > 0 || hasFontChanges
+  const canTell = isComparingSlowly
+    ? hasChanges
+    : isSignedIn && pendingGlyphCount > 0
   const kind: keyof typeof TEXTS = isSubmitting
     ? 'sending'
     : conflictCount > 0
       ? 'conflicts'
       : hasSubmitError
         ? 'failed'
-        : isComparing && (pendingGlyphCount === 0 || !isSignedIn)
+        : isComparing && !canTell
           ? 'comparing'
-          : !isSignedIn
+          : !isSignedIn && !isComparing
             ? 'signedOut'
             : pendingGlyphCount > 0
               ? 'pending'

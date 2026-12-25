@@ -12,6 +12,7 @@ const READY: GitStatus = {
   isSubmitting: false,
   isSignedIn: true,
   isComparing: false,
+  isComparingSlowly: false,
   hasFontChanges: false,
 }
 
@@ -45,7 +46,22 @@ it('counts glyphs edited after the comparison', () => {
   const receipt = { glyphLines: [{ glyphId: 'A' }] } as Parameters<
     typeof countUnsentGlyphs
   >[0]
-  // B was looked at and is as in the repository.
-  expect(countUnsentGlyphs(receipt, ['A', 'B'], ['A', 'B'])).toBe(1)
-  expect(countUnsentGlyphs(receipt, ['A', 'B'], ['A', 'B', 'C'])).toBe(2)
+  expect(countUnsentGlyphs(receipt, [])).toBe(1)
+  expect(countUnsentGlyphs(receipt, ['A', 'B'])).toBe(2)
+})
+
+it('tells what is known here when the comparison never ends', () => {
+  const kindOf = (status: Partial<GitStatus>) =>
+    getSendState({
+      ...READY,
+      isSignedIn: false,
+      isComparing: true,
+      isComparingSlowly: true,
+      ...status,
+    }).kind
+  expect(kindOf({})).toBe('pending')
+  expect(kindOf({ pendingGlyphCount: 0, hasFontChanges: true })).toBe(
+    'fontChanges'
+  )
+  expect(kindOf({ pendingGlyphCount: 0 })).toBe('comparing')
 })
