@@ -4,6 +4,7 @@ import {
   type SaveDraftSnapshotInput,
 } from '@/lib/project/draftSave'
 import { GlyphSaveError } from '@/lib/project/glyphSaveError'
+import { holdDatabase } from '@/lib/project/persistence'
 import { saveProjectUiState } from '@/lib/project/projectRepository'
 import type { KumikoProjectUiState } from '@/lib/project/projectTypes'
 
@@ -35,11 +36,13 @@ interface SaveErrorResponse {
   payload: {
     requestId: string
     message: string
+    name?: string
     failedGlyphIds?: string[]
   }
 }
 
 type DraftSaveRequest = SaveDraftSnapshotRequest | SaveUiStateRequest
+type DatabaseMessage = { type: 'prepare' | 'release'; payload?: undefined }
 type DraftSaveResponse = SaveSuccessResponse | SaveErrorResponse
 
 const postSuccess = (requestId: string) => {
@@ -56,6 +59,7 @@ const postError = (requestId: string, error: unknown) => {
     payload: {
       requestId,
       message: error instanceof Error ? error.message : 'Unable to save draft.',
+      name: error instanceof Error ? error.name : undefined,
       failedGlyphIds:
         error instanceof GlyphSaveError ? error.glyphIds : undefined,
     },
@@ -63,8 +67,22 @@ const postError = (requestId: string, error: unknown) => {
   self.postMessage(message)
 }
 
-self.onmessage = async (event: MessageEvent<DraftSaveRequest>) => {
+let release: (() => void) | null = null
+
+self.onmessage = async (
+  event: MessageEvent<DraftSaveRequest | DatabaseMessage>
+) => {
   const request = event.data
+  if (request?.type === 'prepare') {
+    // Connected early: none can while another tab waits to upgrade.
+    release ??= holdDatabase()
+    return
+  }
+  if (request?.type === 'release') {
+    release?.()
+    release = null
+    return
+  }
   if (!request?.payload?.requestId) {
     return
   }

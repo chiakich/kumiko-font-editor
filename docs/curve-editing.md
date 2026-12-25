@@ -1,32 +1,16 @@
-# 與 fontra 的相容與跟進策略
+# 曲線整理、圓角與筆畫等距
 
-Kumiko 的字體編輯設計參考了 [fontra](https://github.com/googlefonts/fontra)。兩者技術棧差異顯著——Kumiko 為純前端架構（React + Vite + Zustand），fontra 為前後端分離架構（Web Components + Webpack 前端、Python WebSocket 後端）——因此無法以 fork 或 merge 的方式直接共用程式碼。
+以下是曲線整理、圓角與筆畫等距的做法、理由和已知限制。
 
-本文件說明 Kumiko 採用的相容方式，以及在 fontra 發布新版本時跟進的流程。相容性依耦合程度分為三個層級。
-
-## 一、檔案層互通（UFO / designspace）
-
-fontra 以 UFO 與 `.designspace` 為主要儲存格式，Kumiko 亦支援 UFO / designspace 的讀寫，因此 outline、component、anchor、metrics 等標準欄位可在兩者間交換，無需任何程式碼層的關聯。
-
-Kerning 也應走同一條 UFO 互通路線，但目前尚未把 `groups.plist` / `kerning.plist` parser 與 serializer 接到 import/export。Kumiko 已有 canonical `FontData.kerningGroups / kerningPairs` 與 feature suggestion 接縫；完整 UFO kerning round-trip 依 [Kerning Roadmap](kerning.md) 的 K1 補上。
-
-為確保 round-trip 不遺失資料，Kumiko 在讀取 UFO 時保留 fontra 寫入的非標準 `lib` key（例如 `fontra.sourceStatusFieldDefinitions`），並於寫出時原樣帶回，即使這些欄位 Kumiko 本身並未使用。相關邏輯位於 `src/lib/fontFormats/`。
-
-fontra 的原生 `.fontra` 格式目前不支援。是否實作取決於目標使用者是否需要交換原生 `.fontra` 專案；在確認需求前不納入範圍。
-
-## 二、演算法層移植
-
-與 UI 框架無關的數學模組以逐檔方式移植至 `src/font/fontra-ported/`，檔名與 fontra 對應，並於檔首標註 `// ported from fontra <sha>`。詳細規範見該目錄的 [README](../src/font/fontra-ported/README.md)。
-
-移植範圍限於 fontra 較完整、而 Kumiko 尚未具備、且與框架無關的部分。Kumiko 已自行實作且成熟的功能（節點連動、boolean 運算、視覺化圖層）不在移植範圍內，以避免與既有實作衝突。
-
-幾何運算方面，凡 fontra 倚賴 `bezier-js` 之處，Kumiko 亦直接採用同一套函式庫，而非自行以取樣近似：
+幾何運算直接用 `bezier-js`，不自行以取樣近似：
 
 - hit-test 的曲線最近點改用 `Bezier.project()`（`SceneController.nearestPointOnSegment`）。
 - 切刀的線↔曲線交點改用 `Bezier.lineIntersects()`（`KnifeTool.findSegmentIntersection`），取代將曲線取樣為折線後逐段求交。
 - 鋼筆在曲線上插點的參數 t 改用 `Bezier.project().t`（`PenTool.estimateSegmentT`），取代固定取樣。
 
-曲線整理（`src/lib/curves/`）不用移植的 `fit-cubic`。它的來源是既有曲線而非手繪點，兩端切線方向已知，因此 `fitSpan.ts` 只求兩個把手的長度，並量測取整後與原曲線的最大距離。清理節點用最小平方法，一次處理數千個字仍在數秒內；刪除節點一次只處理少數曲線，改為搜尋所有長度（`searchSpan.ts`），結果不會比一條直線差。取整時選擇最能維持切線方向的整數座標：
+## 曲線整理
+
+曲線整理（`src/lib/curves/`）的來源是既有曲線而非手繪點，兩端切線方向已知，因此 `fitSpan.ts` 只求兩個把手的長度，並量測取整後與原曲線的最大距離。清理節點用最小平方法，一次處理數千個字仍在數秒內；刪除節點一次只處理少數曲線，改為搜尋所有長度（`searchSpan.ts`），結果不會比一條直線差。取整時選擇最能維持切線方向的整數座標：
 
 - **加極值點**：在曲線凸出兩端至少 1 單位、離兩端至少 4 單位的極值處切開；TrueType 二次曲線的隱含節點視需要改為實際節點。若取整會讓平滑處轉折超過 2.5 度則不加。
 - **清理節點**：移除重複點、直線上的把手與中間點，以及合併後與原曲線相差不超過 1 單位的節點（短曲線更嚴格）；兩端方向改變，或讓平滑處轉折超過 2.5 度的合併不做；起點、轉角、極值點與有名稱的點一律保留。
@@ -41,7 +25,9 @@ fontra 的原生 `.fontra` 格式目前不支援。是否實作取決於目標�
 
 加極值點與清理節點會同時修改所有節點結構相容的 master 與中間圖層；清理時，每個圖層都不需要的點才會移除，有選取時只移除選到的點。刪除節點只改目前圖層，但結果的節點結構只取決於原本的結構，在各 master 刪除同一個點後仍然相容。
 
-圓角（`src/lib/corners/`）同樣不重新擬合：直線與曲線在與圓弧相切處切開，中間接上圓弧，圓心由兩側的等距曲線求交得出。
+## 圓角
+
+圓角（`src/lib/corners/`）不重新擬合：直線與曲線在與圓弧相切處切開，中間接上圓弧，圓心由兩側的等距曲線求交得出。
 
 - **半徑**：第一次帶入這套字體常用的半徑，之後帶入上次用過的。`fontCorners.ts` 在「圓角」第一次打開時平均抽 60 個畫好的字，逐一主板量測並快取；多數外角是直角時，改為 em 的 1%，並說明字體本身是直角。其他主板依各自量到的半徑等比換算，量不到就用相同的值。
 - **放不下時**：相鄰的圓角共用一段邊，各自縮到剛好相接，筆畫末端因此成為半圓。只有某個主板相接時，會保留 3 單位左右的短線，讓各主板的節點結構一致。
@@ -52,6 +38,8 @@ fontra 的原生 `.fontra` 格式目前不支援。是否實作取決於目標�
 - **安全限制**：還原的角離圓弧不超過 em 的 8%（常用半徑很大時放寬到直角所需）；會與相鄰點重合，或讓輪廓新產生自我交叉的角不處理。做圓角時，圓弧端點若與相鄰點落在同一處則合併成一點。
 - **還原成直角**：兩端切線的交點取代圓弧。沒有選取時，半徑超過 em 的 6%（或常用、上次半徑的 1.3 倍，取較大者）的弧線視為筆畫的轉彎，不還原；選取後則不限。
 - **連續調整**：在選取與輪廓都沒有變動時，下一個半徑由最初的輪廓重算，不會越改越偏。
+
+## 筆畫等距
 
 筆畫等距（`src/lib/spacing/`）量的是筆畫之間的空白，不是中心或外框的距離：
 
@@ -64,54 +52,6 @@ fontra 的原生 `.fontra` 格式目前不支援。是否實作取決於目標�
 - **拖曳時的吸附**（`gapSnap.ts`）：只在拖曳整個輪廓時作用，比對兩側的空白，以及同一排再過去一格的空白；引用的部件也算筆畫。和節點、參考線的吸附比較，取離指標最近的；按住 Ctrl 一樣會暫停。標示畫在離指標較遠的一端，免得被手指蓋住。
 - 等距在視覺上不一定剛好，所以只由使用者下指令，不會自動調整，也只改目前的主板。
 
+## 為何不提示缺少極值點
+
 品質檢查不提示「缺少極值點」。以 18 套系統字體（約 50,000 字）實測，即使只算凸出 10/1000 em 以上者，圓體與行楷仍有 40% 與 37% 的字會被提示，屬於設計或轉檔方式的差異而非錯誤。
-
-## 三、UI 與後端：追蹤但不跟進
-
-編輯器 UI（Web Components）、WebSocket 通訊協定、Python 後端與 workflow engine 不嘗試同步；所需功能由 Kumiko 自行實作。fontra 的動向以其 `CHANGELOG.md` 為追蹤來源。
-
-視覺化圖層為一個例外管道。Kumiko 的 `VisualizationLayerDefinition`（`selectionFunc`、`draw`、`screenParameters`、`colors` / `colorsDarkMode`）與 fontra 的 `visualization-layer-definitions.js` 結構相近，fontra 新增的圖層可移植其 `draw` 函式，並改用 Kumiko 的繪圖 context。
-
-編輯工具同理：fontra 的工具以 `views-editor/src/edit-tools-*.js` 實作，Kumiko 為 `features/editor/tools/`。行為（拖拉語意、量測數學）可參照移植，但 UI 接線（toolbar、快捷鍵、圖層註冊）為 Kumiko 自有。已對照實作的工具如下表；量測 / 幾何數學抽為 `src/font/` 下的純函式，與 fontra 的 hit-tester 行為對齊但非逐行移植。
-
-| fontra 來源                                  | Kumiko 對應                                                                  | 備註                                                                                |
-| -------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `views-editor/src/edit-tools-power-ruler.js` | `features/editor/measure/MeasureTool.ts` + `sceneView/layers/measurement.ts` | 改成指著就量粗細和間隔，見 [量粗細和間隔](measure-strokes.md)；只保留拖曳畫線的用法 |
-
-## Baseline 版本
-
-目前對齊的 fontra 版本：
-
-| 項目   | 值                                         |
-| ------ | ------------------------------------------ |
-| commit | `eae93be5792e9cf3c1b8fbbc6218708f8f5974a6` |
-| tag    | `2026.6.2`                                 |
-| date   | 2026-06-11                                 |
-
-更新 baseline 時，須同步更新本表與已移植檔案檔首的 SHA 註解。
-
-## 已移植模組對應表
-
-| fontra 來源                                   | Kumiko 檔案                                          | 備註                                        |
-| --------------------------------------------- | ---------------------------------------------------- | ------------------------------------------- |
-| `fontra-core/src/fit-cubic.js`                | `src/font/fontra-ported/fit-cubic.ts`                | 曲線擬合 + Newton-Raphson；依賴 `bezier-js` |
-| `fontra-core/src/var-model.js`                | `src/font/fontra-ported/var-model.ts`                | VariationModel；省略未使用的 `sorted()`     |
-| `fontra-core/src/discrete-variation-model.js` | `src/font/fontra-ported/discrete-variation-model.ts` | 省略未使用的 `getAllDiscreteLocations()`    |
-| `fontra-core/src/var-funcs.js`                | `src/font/fontra-ported/var-funcs.ts`                | 相依                                        |
-| `fontra-core/src/vector.js`                   | `src/font/fontra-ported/vector.ts`                   | 相依（全檔）                                |
-| `fontra-core/src/set-ops.js`                  | `src/font/fontra-ported/set-ops.ts`                  | 相依（僅 `isSuperset`）                     |
-| `fontra-core/src/errors.js`                   | `src/font/fontra-ported/errors.ts`                   | 相依（僅 `VariationError`）                 |
-| `fontra-core/src/utils.ts`                    | `src/font/fontra-ported/utils.ts`                    | 相依（僅 iteration / math 子集）            |
-
-## Re-sync 流程
-
-fontra 發布新版本時，依下列步驟更新已移植的模組：
-
-1. 於 fontra repo 執行 `git diff <baseline-sha> <new-sha> -- src-js/fontra-core/src/<file>.js`，逐檔檢視差異。
-2. 將差異套用至對應的 `.ts` 檔，並維持 prettier 風格與本文件記錄的省略項。
-3. 執行 `pnpm vitest run src/font/fontra-ported`，確認數值回歸測試通過。
-4. 更新本文件的 baseline 表與各檔檔首的 SHA 註解。
-
-## 資料模型演進的追蹤
-
-fontra 的 `src-js/fontra-core/src/classes.json` 由其 Python `classes.py` 自動產生，為資料模型的 schema。比對此檔在新舊 SHA 間的差異，可快速判斷 variable font、kerning、axis 等資料模型是否新增欄位，作為評估跟進範圍的依據。

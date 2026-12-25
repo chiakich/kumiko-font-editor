@@ -1,6 +1,6 @@
 # Variable Font 支援：設計與實作計畫
 
-本文件記錄 Kumiko 支援 variable font（多 master 插值、補不同字重）的設計與分階段實作計畫，作為日後動工的起點。產品脈絡見 [產品定位與開發路線](product-direction.md)，跟進 fontra 的整體策略見 [與 fontra 的相容與跟進策略](fontra-parity.md)。
+本文件記錄 Kumiko 支援 variable font（多 master 插值、補不同字重）的設計與分階段實作計畫，作為日後動工的起點。產品脈絡見 [產品定位與開發路線](product-direction.md)。
 
 > 前置工程：本文件預設 `FontData.sources` 已填妥多個 master。「這些 master 從哪個檔案格式來、如何進入資料模型、如何在 UI 切換」見 [多 Master 支援 Roadmap Spec](multi-master.md)。
 
@@ -21,7 +21,7 @@
 - `GlyphData.layers: Record<string, GlyphLayerData>`，`GlyphLayerData.associatedMasterId` 連到 source。
 - store 已有 `activeMasterId` / `editLocation`，master 切換時會把 `editLocation` 吸附到該 source 的 location。
 - `.designspace` + 多 `.ufo` 與 `.glyphs` / `.glyphspackage` 匯入已能建立多 master layers，並可用既有 master UI 在離散 source 間切換。
-- 插值演算法已自 fontra 移植至 `src/font/fontra-ported/`：`VariationModel`、`DiscreteVariationModel`、`normalizeLocation` / `normalizeLocationSparse`、`piecewiseLinearMap`、`mapForward` / `mapBackward`、`makeDefaultLocation`、`makeSparseNormalizedLocation`、`supportScalar`。這些與 `fontTools.varLib.models` 行為一致，因此插值結果會與 fontra / fontTools 逐點相符。
+- 插值演算法在 `src/font/interpolation/`（`interpolateMasters`），使用者單位與設計單位的換算在 `src/font/axisMapping.ts`。方法與匯出時 `fontTools.varLib` 建置字型相同：主板的影響一直延伸到軸的端點，軸的順序照字型裡的順序（不可另外排序）。`test/interpolation/cases/` 是對照用的數字，`test/fontExport/variablePreview.test.ts` 比對預覽和匯出的字型。已知差異：匯出時，任何一個字的中間層都會成為所有字的主板，所以自己在兩個軸之間也有中間層的字，可能和預覽略有不同。
 
 ### 缺口
 
@@ -30,7 +30,7 @@
 - **沒有插值渲染**：sceneView 一律畫 active layer，不會畫插值結果。
 - **沒有相容性檢查**：插值要求各 layer 的輪廓數、點數、點型別一致；目前無檢查。
 - **沒有完整設計空間導覽 UI**：已有離散 source / master 切換；尚無軸 slider、任意 location preview、source map 視覺化。對應 fontra `panel-designspace-navigation.js`。
-- **離散軸未表達**：`FontAxis` 沒有 `values` 欄位，無法描述離散軸（如 italic 0/1）。`DiscreteVariationModel` 需要此欄位；純連續軸（weight/width）則不受影響。
+- **離散軸未表達**：`FontAxis` 沒有 `values` 欄位，無法描述離散軸（如 italic 0/1）。離散軸的插值需要此欄位；純連續軸（weight/width）則不受影響。
 
 ## 架構設計
 
@@ -55,14 +55,14 @@
 
 ### 模組落點（建議）
 
-- `src/font/glyphInterpolation.ts`（新）：純函式層，輸入 glyph layers + axes + sources，建立 `DiscreteVariationModel`，輸出某 location 的 static instance。對應 fontra `glyph-controller.js`，**不依賴 React/store**，可單元測試。
+- `src/font/glyphInterpolation.ts`（新）：純函式層，輸入 glyph layers + axes + sources，以 `interpolateMasters` 輸出某 location 的 static instance。對應 fontra `glyph-controller.js`，**不依賴 React/store**，可單元測試。
 - `src/font/glyphCompatibility.ts`（新）：相容性檢查（輪廓數 / 點數 / 點型別 / component 結構），回報不相容處。
 - store：新增「目前 location」狀態與 setter；sceneModel 暴露「目前要渲染的 instance」。
 - sceneView：非 master 位置時渲染插值 instance（唯讀）；master 位置時沿用既有 active layer 編輯路徑。
 
 ### 與 avar / cross-axis 的關係
 
-- `FontAxis.mapping`（avar 1）：在進入 model 前以 `mapForward` 套用。
+- `FontAxis.mapping`（avar 1）：在插值前以 `toDesignAxes` 套用。
 - `CrossAxisMapping`（avar 2）：較複雜，對應 fontra `cross-axis-mapper.js`，列為後期。
 
 ## 分階段實作
@@ -98,14 +98,13 @@
 
 - **離散軸**：是否在 `FontAxis` 加 `values` 以支援 italic 等離散軸；初期可只支援連續軸。
 - **座標表示**：直接用 `VarPackedPath` 作為插值與渲染的共同表示，或維持 `PathData` 並另建攤平工具。建議前者以減少轉換。
-- **不相容 layer 的處理**：阻擋插值並提示，或盡力插值（`DiscreteVariationModel` 內含 `BrokenVariationModel` 退化路徑，回退到最近 source）。
+- **不相容 layer 的處理**：阻擋插值並提示，或盡力插值（`interpolateMasters` 會回退到最近的 source 並回報問題）。
 - **編輯時機**：是否允許在非 master 位置直接編輯（fontra 透過 delta 反推，複雜度高），或一律導引使用者回到 master 編輯。建議初期採後者。
 
-## fontra 對應檔案（移植 / 參考來源）
+## fontra 對應檔案（參考來源）
 
 | 主題                 | fontra 檔案                                                                                         |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
-| 插值模型（已移植）   | `src-js/fontra-core/src/var-model.js`、`discrete-variation-model.js`                                |
 | glyph 插值控制器     | `src-js/fontra-core/src/glyph-controller.js`（`VariableGlyphController` / `StaticGlyphController`） |
 | 多 source 同步編輯   | `src-js/views-editor/src/scene-controller.js`（`editLayersAndRecordChanges`）                       |
 | cross-axis（avar 2） | `src-js/fontra-core/src/cross-axis-mapper.js`                                                       |

@@ -125,6 +125,11 @@
       "anchor-count": "{{layer}} 有 {{found}} 個錨點，{{base}} 有 {{expected}} 個",
       "anchor-name": "{{layer}} 沒有錨點「{{anchor}}」",
       "anchor-duplicate-name": "{{layer}} 有重複的錨點「{{anchor}}」"
+    },
+    "problem": {
+      "no-source-at-place": "{{wanted}} 沒有主板，現在用的是 {{used}} 的主板。請在 {{wanted}} 新增主板。",
+      "bad-master-set": "現在顯示的是最近的主板：有兩個主板在同一個位置，或這個字在各軸的預設值上沒有主板。請檢查主板的位置。",
+      "values-do-not-match": "主板的結構不同，現在顯示的是最近的主板。請讓它們的輪廓、節點和組件一致。"
     }
   },
   "history": {
@@ -1404,6 +1409,8 @@
     "localSaveGlyphsFailed": "有 {{count}} 個字符沒有存進去：{{glyphs}}（{{reason}}）",
     "localSaveRetryFailed": "本機儲存仍失敗",
     "localSaveRetrySucceeded": "本機儲存已更新",
+    "localSaveNoSpace": "儲存空間滿了。請清出一些空間再試一次，先不要關閉這個分頁",
+    "localSaveRefused": "瀏覽器沒有把修改存進去。修改還在這個分頁裡，請再試一次，先不要關閉或重新載入",
     "localSaveNow": "立即儲存到本機",
     "locationJson": "Location JSON",
     "lookup": "lookup",
@@ -1738,6 +1745,16 @@
     "overviewCenter": "字符",
     "overviewRight": "專案與資訊",
     "openEditor": "編輯 {{glyph}}"
+  },
+  "database": {
+    "blockedTitle": "正在等其他 Kumiko 分頁",
+    "blockedDescription": "其他分頁開著舊版，要先關掉，這裡才能讀取專案。關之前請先看有沒有還沒存的修改；如果有，請先關掉這個新分頁，回去存好再來。",
+    "outdatedTitle": "Kumiko 在另一個分頁更新了",
+    "outdatedDescription": "這個分頁是舊版，不能再存檔。請重新載入頁面。存好的專案都還在。",
+    "outdatedUnsavedDescription": "這個分頁是舊版，不能再存檔。最後的修改沒有存進去，重新載入後會消失；之前存好的都還在。",
+    "unreadableTitle": "讀不到這個瀏覽器裡的專案",
+    "upgradeFailedDescription": "專案的儲存格式更新失敗，內容沒有變動。請重新載入頁面；如果還是一樣，請回報問題，不要清除瀏覽器的資料。",
+    "reload": "重新載入"
   },
   "projectUpdates": {
     "conflictTitle": "另一個視窗也改了這個專案",
