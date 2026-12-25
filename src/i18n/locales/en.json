@@ -443,8 +443,8 @@
     "kerningNextPair": "Next pair",
     "kerningPairs": "Kerning pairs",
     "kerningGroups": "Kerning groups",
-    "kerningLeftGroups": "Left side (kern1)",
-    "kerningRightGroups": "Right side (kern2)",
+    "kerningLeftGroups": "Left side",
+    "kerningRightGroups": "Right side",
     "kerningAddPair": "Add kerning pair",
     "kerningDeletePair": "Delete pair",
     "kerningAddGroup": "Add group",
@@ -458,9 +458,9 @@
     "kerningGroupGlyphsPlaceholder": "Member glyphs, separated by spaces",
     "kerningDuplicateMembership": "Glyphs in multiple groups on the same side: {{glyphs}}",
     "kerningCreateException": "Create exception",
-    "kerningCreateExceptionHint": "Create a glyph pair that overrides the class value for this pair only",
-    "kerningRevertToClass": "Revert to class value",
-    "kerningRevertToClassHint": "Delete this exception and return to the class value ({{value}})",
+    "kerningCreateExceptionHint": "Create a glyph pair that overrides the group value for this pair only",
+    "kerningRevertToClass": "Revert to group value",
+    "kerningRevertToClassHint": "Delete this exception and return to the group value ({{value}})",
     "kerningOverridesClassPair": "Overrides {{pair}} = {{value}}",
     "kerningLeftSelectorPlaceholder": "Left glyph or @group",
     "kerningRightSelectorPlaceholder": "Right glyph or @group",
@@ -471,7 +471,7 @@
     "kerningValidationIssues": "Kerning warnings",
     "kerningIssueEmptyGroup": "Empty group",
     "kerningIssueMissingGlyph": "Missing glyph",
-    "kerningIssueDuplicateMembership": "Duplicate membership",
+    "kerningIssueDuplicateMembership": "In several groups",
     "kerningIssueMissingGroupReference": "Missing group reference",
     "openInFeatureWorkspace": "Open in feature workspace",
     "unusedGlyphDeleteSaveFailed": "The deletion was not completed",
@@ -761,7 +761,14 @@
       "hand": "Hand"
     },
     "showLayer": "Show the layer “{{name}}”",
-    "kerningValue": "Kerning"
+    "kerningValue": "Kerning",
+    "kerningLevel": {
+      "glyph-glyph": "Glyph and glyph",
+      "glyph-group": "Glyph and group",
+      "group-glyph": "Group and glyph",
+      "group-group": "Group and group",
+      "none": "—"
+    }
   },
   "fontExport": {
     "close": "Close",
@@ -1649,7 +1656,6 @@
     "shapingCompileFailed": "Preview font failed to compile",
     "shapingBefore": "Features off",
     "shapingAfter": "Features on",
-    "shapingGlyphCount": "{{count}} glyphs",
     "featureModeCode": "FEA code",
     "ruleTarget": "Target",
     "ruleReplacement": "Replace with",
@@ -1685,7 +1691,9 @@
     "addRuleSinglePos": "+ Spacing rule",
     "addRuleContextual": "+ Contextual rule",
     "glyphPickerVariantFailed": "Unable to create this glyph",
-    "featureOverview": "Overview"
+    "featureOverview": "Overview",
+    "shapingGlyphCount_one": "{{count}} glyph",
+    "shapingGlyphCount_other": "{{count}} glyphs"
   },
   "assistant": {
     "title": "AI assistant (beta)",
@@ -1781,7 +1789,7 @@
     "featureVariationsHint": "Feature changes along an axis of the imported font. Kumiko shows them but cannot edit them, and the exported font does not have them.",
     "featureVariationsAlways": "(unconditional)",
     "kernMaster": "Master: {{master}}",
-    "kernVerticalChipHint": "This project has vertical kerning. HarfBuzz does not apply vkrn on its own — enable the vkrn feature above to see it.",
+    "kernVerticalChipHint": "This project has vertical kerning. Turn on “$t(featureNames.tags.vkrn)” above to see it.",
     "allFeatures": "All features",
     "tryOut": "Try out",
     "paneFeatures": "Features",
