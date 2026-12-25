@@ -1,95 +1,107 @@
-import { getGlyphLayer, type FontData, type GlyphData } from '@/domain'
+import { getActiveLayerId, getGlyphLayer } from '@/domain'
+import type { FontData, GlyphData } from '@/domain'
 import { inspectGlyphs } from '@/features/common/qualityCheck/inspectGlyphs'
-import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
-import { listHabitKinds } from '@/lib/qualityCheck/qualityLint'
+import { loadProjectGlyphGeometries } from '@/lib/project/projectRepository'
 import {
-  resolveFontGlyphs,
-  resolveGlyph,
-  type ResolvedFont,
-  type ResolvedGlyph,
-} from '@/lib/qualityCheck/resolvedGlyph'
-import { createPacer, yieldToPage } from '@/lib/yieldToPage'
+  packGlyph,
+  type GlyphTransferChunk,
+  type PackedGlyph,
+} from '@/lib/qualityCheck/glyphTransfer'
+import { listHabitKinds } from '@/lib/qualityCheck/qualityLint'
+import { resolveGlyph } from '@/lib/qualityCheck/resolvedGlyph'
 import { useStore } from '@/store'
 
-const GLYPHS_PER_LOAD = 500
+const GLYPHS_PER_CHUNK = 100
 
-// Glyphs the store has not loaded, or has let go again. Edited ones are told by
-// the time of the edit.
-let cacheKey = ''
-const loadedCache = new Map<
-  string,
-  { resolved: ResolvedGlyph; editTime: number | undefined }
->()
-
-const readProject = (fontData: FontData) => {
-  const { projectId, projectLoadCount, glyphEditTimes } = useStore.getState()
-  // Faults are told by comparing the masters.
-  const designspace = [
-    fontData.unitsPerEm,
-    ...Object.keys(fontData.sources ?? {}),
-  ]
-  return {
-    projectId,
-    glyphEditTimes,
-    key: JSON.stringify([projectId, projectLoadCount, ...designspace]),
-  }
+interface SentGlyph {
+  // Of the last edit that it had. NaN when that cannot be told, equal to none.
+  editTime: number | undefined
+  // Null for one that was only read from the disk.
+  glyph: WeakRef<GlyphData> | null
+  // The one that is read from the disk.
+  isFirstLayer: boolean
 }
 
-const isLoaded = (glyph: GlyphData) =>
+const hasLayer = (glyph: GlyphData) =>
   getGlyphLayer(glyph, glyph.activeLayerId) !== null
 
-const load = async (
-  fontData: FontData,
-  { projectId, glyphEditTimes, key }: ReturnType<typeof readProject>
-): Promise<ResolvedFont> => {
-  const resolved = resolveFontGlyphs(fontData)
-  if (!projectId) return resolved
-  if (cacheKey !== key) {
-    loadedCache.clear()
-    cacheKey = key
-  }
-  const missingIds: string[] = []
-  for (const { id } of Object.values(fontData.glyphs)) {
-    if (resolved.glyphs[id]) continue
-    const cached = loadedCache.get(id)
-    if (cached && cached.editTime === glyphEditTimes[id]) {
-      resolved.glyphs[id] = cached.resolved
-    } else {
-      missingIds.push(id)
-    }
-  }
-  const loadedGlyphIds = new Set(Object.keys(resolved.glyphs))
-  const pace = createPacer()
-  for (let index = 0; index < missingIds.length; index += GLYPHS_PER_LOAD) {
-    const glyphs = await loadProjectGlyphGeometryClosure(
-      projectId,
-      missingIds.slice(index, index + GLYPHS_PER_LOAD),
-      { loadedGlyphIds }
-    )
-    for (const glyph of glyphs) {
-      loadedGlyphIds.add(glyph.id)
-      if (!isLoaded(glyph)) continue
-      const entry = {
-        resolved: resolveGlyph(glyph),
-        editTime: glyphEditTimes[glyph.id],
-      }
-      resolved.glyphs[glyph.id] = entry.resolved
-      loadedCache.set(glyph.id, entry)
-      await pace()
-    }
-    await yieldToPage()
-  }
-  return resolved
+const isFirstLayerActive = (glyph: GlyphData) =>
+  getActiveLayerId(glyph) ===
+  getActiveLayerId({ ...glyph, activeLayerId: null })
+
+const keyOfProject = (fontData: FontData) => {
+  const { projectId, projectLoadCount } = useStore.getState()
+  return JSON.stringify([
+    projectId,
+    projectLoadCount,
+    fontData.unitsPerEm,
+    ...Object.keys(fontData.sources ?? {}),
+  ])
 }
 
-// One after the other, so that the next finds what this one has loaded.
-let lastLoad: Promise<unknown> = Promise.resolve()
+// Remembers what a worker holds without holding any of it here, as all outlines
+// of a large font do not fit in the memory of the page.
+export const createFontTransfer = () => {
+  let sentKey = ''
+  const sent = new Map<string, SentGlyph>()
 
-export const loadWholeFont = (fontData: FontData) => {
-  const project = readProject(fontData)
-  const loading = lastLoad.then(() => load(fontData, project))
-  lastLoad = loading.catch(() => undefined)
-  return loading
+  // A chunk counts as held once the caller asks for the next one.
+  return async function* takeChanges(
+    fontData: FontData
+  ): AsyncGenerator<GlyphTransferChunk> {
+    const { projectId, glyphEditTimes } = useStore.getState()
+    const key = keyOfProject(fontData)
+    const removedIds = [...sent.keys()].filter(
+      (id) => key !== sentKey || !fontData.glyphs[id]
+    )
+    if (removedIds.length > 0) {
+      yield { glyphs: [], removedIds }
+      removedIds.forEach((id) => sent.delete(id))
+    }
+    sentKey = key
+
+    const inMemory: GlyphData[] = []
+    const unread: string[] = []
+    for (const glyph of Object.values(fontData.glyphs)) {
+      const known = sent.get(glyph.id)
+      if (hasLayer(glyph)) {
+        if (known?.glyph?.deref() !== glyph) inMemory.push(glyph)
+      } else if (
+        !known?.isFirstLayer ||
+        known.editTime !== glyphEditTimes[glyph.id]
+      ) {
+        unread.push(glyph.id)
+      }
+    }
+
+    const send = async function* (glyphs: GlyphData[], isFromDisk: boolean) {
+      const packed: PackedGlyph[] = glyphs.map((glyph) =>
+        packGlyph(resolveGlyph(glyph))
+      )
+      yield { glyphs: packed, removedIds: [] }
+      const current = useStore.getState().fontData?.glyphs
+      for (const glyph of glyphs) {
+        sent.set(glyph.id, {
+          // The given font may be older than the edit times.
+          editTime:
+            isFromDisk || current?.[glyph.id] === glyph
+              ? glyphEditTimes[glyph.id]
+              : NaN,
+          glyph: isFromDisk ? null : new WeakRef(glyph),
+          isFirstLayer: isFirstLayerActive(glyph),
+        })
+      }
+    }
+    for (let at = 0; at < inMemory.length; at += GLYPHS_PER_CHUNK) {
+      yield* send(inMemory.slice(at, at + GLYPHS_PER_CHUNK), false)
+    }
+    if (!projectId) return
+    for (let at = 0; at < unread.length; at += GLYPHS_PER_CHUNK) {
+      const ids = unread.slice(at, at + GLYPHS_PER_CHUNK)
+      const glyphs = await loadProjectGlyphGeometries(projectId, ids)
+      yield* send(glyphs.filter(hasLayer), true)
+    }
+  }
 }
 
 // Leaves out what was changed here: many slips of one person are no habit.

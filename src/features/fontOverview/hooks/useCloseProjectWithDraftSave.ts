@@ -1,7 +1,7 @@
 import { toaster } from '@/components/ui/toaster'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { hasBlockingDraftChanges } from '@/hooks/useAutoDraftSave'
+import { hasBlockingDraftChanges } from '@/hooks/startAutoDraftSave'
 import { requireSavedDraft } from '@/hooks/useFlushCurrentDraft'
 import { useStore } from '@/store'
 

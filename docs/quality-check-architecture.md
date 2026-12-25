@@ -448,6 +448,6 @@ Worker import graph 不能碰 store：
 - 可進 worker 的純層包括 `polygonGeometry`、`glyphInk`、`partSpacingMetrics`、`samePart`、`rasterPartSpacingMetrics`、`radarFeatureCollection`、`radarStatistics`、`radarReferenceModel`、`referenceStyleModel`、`hanClassification`、`structureMetrics`、`structureRuler`、`glyphSampling`、`qualityRadar`、`populationAnalysis`，以及只用 `fetch` 載靜態資料的 `semanticStructure` / `radarReferenceData`。`openTypeSampling` 是給校正 harness、raster/contour A/B 與參考資料建置用的 opentype.js 轉接層，同樣是純函數。
 - `src/workers/qualityAnalysisWorker.ts` import `runPopulationAnalysis`、GlyphWiki enclosure loader 與 Noto residual loader。若 store 洩漏進 worker，build 後 chunk 會從十幾 KB 膨脹到數百 KB，可當回歸檢測。
 - `useQualityAnalysis.ts` 負責 worker hook；`isAnalyzing` 由「最後分析的 fontData 是否等於當前 fontData」衍生，不在 effect 裡同步 `setState`。
-- 字形幾何是 lazy-load 的（總覽頁瀏覽到才進 store，且有 LRU 驅逐），品質分析不能只拿「剛好已載入」的字：`useQualityAnalysis` 在解析階段直接從 IndexedDB 補齊缺幾何的字形（`resolveFontGlyphsComplete`），存模組層快取、不進 store，以 `glyphEditTimes` 判斷失效；已編輯的字以 store 版本為準。UI 端的輪廓預覽同理由 `usePreviewGlyphMap` 補齊。
+- 字形幾何是 lazy-load 的（總覽頁瀏覽到才進 store，且有 LRU 驅逐），品質分析不能只拿「剛好已載入」的字：`wholeFont.ts` 直接從 IndexedDB 分批讀缺幾何的字形，傳給 worker 後就放掉，不進 store 也不留在頁面，以 `glyphEditTimes` 判斷要不要重傳；已編輯的字以 store 版本為準。UI 端的輪廓預覽同理由 `usePreviewGlyphMap` 補齊。
 
 新增母體分析特徵時，應加在 `glyphSampling` 的 sample 或 `qualityRadar.collectGlyphFeatures`，不要另開一條 flatten 流程。任何要進 worker 的程式碼只能 `import type` 自 `resolvedGlyph`，不能 import `resolveFontGlyphs`。

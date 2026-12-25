@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FontData } from '@/domain'
-import { loadWholeFont } from '@/features/common/qualityCheck/wholeFont'
+import { createFontTransfer } from '@/features/common/qualityCheck/wholeFont'
 import { yieldToPage } from '@/lib/yieldToPage'
-import type { ResolvedFont } from '@/lib/qualityCheck/resolvedGlyph'
-import { createGlyphTransfer } from '@/lib/qualityCheck/glyphTransfer'
+import { getStructureBodyBox } from '@/lib/qualityCheck/hanClassification'
 import {
   createAnalysisReceiver,
   type AnalysisPart,
@@ -40,7 +39,7 @@ type WorkerResponse =
 type AnalysisMessageEvent = MessageEvent<WorkerResponse>
 
 let workerInstance: Worker | null = null
-let glyphTransfer = createGlyphTransfer()
+let takeFontChanges = createFontTransfer()
 let analysisReceiver = createAnalysisReceiver()
 
 const getWorker = () => {
@@ -56,7 +55,7 @@ const getWorker = () => {
 const discardWorker = () => {
   workerInstance?.terminate()
   workerInstance = null
-  glyphTransfer = createGlyphTransfer()
+  takeFontChanges = createFontTransfer()
   analysisReceiver = createAnalysisReceiver()
 }
 
@@ -68,15 +67,20 @@ let nextRequestId = 0
  * 同一份 fontData 快照只解析、傳輸、計算一次，所有 hook 共用同一個
  * promise，避免重複的主執行緒 resolve + structured clone 卡頓。
  */
+interface AnalysisRequest {
+  promise: Promise<PopulationAnalysis>
+  waiterCount: number
+}
+
 const analysisCache = new WeakMap<
   FontData,
-  Map<RadarReferenceData | null | undefined, Promise<PopulationAnalysis>>
+  Map<RadarReferenceData | null | undefined, AnalysisRequest>
 >()
 
 const MAX_BUSY_MS = 8
 
 const analyzeInWorker = (
-  resolvedFont: ResolvedFont,
+  fontData: FontData,
   referenceData?: RadarReferenceData | null
 ) =>
   new Promise<PopulationAnalysis>((resolve, reject) => {
@@ -144,19 +148,26 @@ const analyzeInWorker = (
 
     const send = async () => {
       let startedAt = performance.now()
-      for (const chunk of glyphTransfer.takeChanges(resolvedFont.glyphs)) {
+      for await (const chunk of takeFontChanges(fontData)) {
+        if (hasFailed) {
+          return
+        }
         worker.postMessage({ type: 'sync-glyphs', payload: chunk })
         if (performance.now() - startedAt > MAX_BUSY_MS) {
           await yieldToPage()
           startedAt = performance.now()
         }
-        if (hasFailed) {
-          return
-        }
+      }
+      if (hasFailed) {
+        return
       }
       worker.postMessage({
         type: 'analyze',
-        payload: { requestId, bodyBox: resolvedFont.bodyBox, referenceData },
+        payload: {
+          requestId,
+          bodyBox: getStructureBodyBox(fontData),
+          referenceData,
+        },
       })
     }
     send().catch((error: unknown) => {
@@ -168,39 +179,37 @@ const analyzeInWorker = (
 // The worker holds one font at a time, so analyses must not interleave.
 let lastAnalysis: Promise<unknown> = Promise.resolve()
 
-const enqueueAnalysis = (
-  resolvedFont: ResolvedFont,
+const joinAnalysis = (
+  fontData: FontData,
   referenceData?: RadarReferenceData | null
 ) => {
-  const analysis = lastAnalysis.then(() =>
-    analyzeInWorker(resolvedFont, referenceData)
-  )
-  lastAnalysis = analysis.catch(() => undefined)
-  return analysis
+  const requests = analysisCache.get(fontData) ?? new Map()
+  analysisCache.set(fontData, requests)
+  const known: AnalysisRequest | undefined = requests.get(referenceData)
+  if (known) {
+    known.waiterCount += 1
+    return known
+  }
+  const promise = lastAnalysis.then(() => {
+    // Each takes seconds in a large font, longer than a look at a character.
+    if (request.waiterCount === 0) {
+      requests.delete(referenceData)
+      throw new Error('Nobody waits for this analysis any more.')
+    }
+    return analyzeInWorker(fontData, referenceData)
+  })
+  const request: AnalysisRequest = { promise, waiterCount: 1 }
+  requests.set(referenceData, request)
+  lastAnalysis = promise.catch(() => {
+    requests.delete(referenceData)
+  })
+  return request
 }
 
 export const requestQualityAnalysis = (
   fontData: FontData,
   referenceData?: RadarReferenceData | null
-): Promise<PopulationAnalysis> => {
-  let cacheByReferenceData = analysisCache.get(fontData)
-  if (!cacheByReferenceData) {
-    cacheByReferenceData = new Map()
-    analysisCache.set(fontData, cacheByReferenceData)
-  }
-  const cached = cacheByReferenceData.get(referenceData)
-  if (cached) {
-    return cached
-  }
-  const promise = loadWholeFont(fontData).then((resolvedFont) =>
-    enqueueAnalysis(resolvedFont, referenceData)
-  )
-  promise.catch(() => {
-    cacheByReferenceData.delete(referenceData)
-  })
-  cacheByReferenceData.set(referenceData, promise)
-  return promise
-}
+): Promise<PopulationAnalysis> => joinAnalysis(fontData, referenceData).promise
 
 export interface QualityAnalysisState {
   analysis: PopulationAnalysis | null
@@ -240,7 +249,8 @@ export const useQualityAnalysis = (
 
     // effect 已被新一輪取代（fontData 變動）時丟棄過期結果
     let cancelled = false
-    requestQualityAnalysis(fontData, referenceData).then(
+    const request = joinAnalysis(fontData, referenceData)
+    request.promise.then(
       (analysis) => {
         if (!cancelled) {
           setResult({ source: fontData, analysis, error: null })
@@ -255,6 +265,7 @@ export const useQualityAnalysis = (
 
     return () => {
       cancelled = true
+      request.waiterCount -= 1
     }
   }, [enabled, fontData, referenceData])
 
