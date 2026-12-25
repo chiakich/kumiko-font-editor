@@ -19,6 +19,7 @@ import {
 import { pickLayerLocks, useContourLocks } from '@/store/contourLocks'
 import { markGlyphDirty } from '@/store/dirtyState'
 import {
+  carryMasterEdit,
   readOpenLayer,
   rememberMasterEdit,
   writePaths,
@@ -98,7 +99,10 @@ const editStrokeLine = (
   const paths = replacePath(layer.paths, path, own)
   recomputeGlyphSidebearings(writePaths(state, glyphId, layer.id, paths))
   reselectPath(state, own)
-  if (isFollowed) {
+  if (edit.keepsShape) {
+    // No outline changed, so there is nothing to tell.
+    carryMasterEdit(state, glyphId, followed)
+  } else if (isFollowed) {
     const others = listOtherMasters(fontData, glyph, layer)
     const layers = state.fontData!.glyphs[glyphId]!.layers!
     // Masters that were unlike before are not news.

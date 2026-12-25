@@ -154,6 +154,8 @@ export interface MasterEdit {
   layers: Array<{ id: string; before: PathData[]; after: PathData[] }>
   // Those the latest edit did not reach.
   missedIds: string[]
+  // After a change that was not told, while the note was up.
+  isCarried?: boolean
 }
 
 export interface CurveEditResult extends CurveCounts {

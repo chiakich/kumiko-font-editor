@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { FontData } from '@/domain'
 import { consumePendingEditorViewportRect } from '@/features/common/viewTransition/pendingEditorViewport'
 import { getCellBox } from '@/features/editor/vertical/column'
-import { getFitInsets } from '@/features/editor/windows/freeArea'
+import { getFitInsets, getInsets } from '@/features/editor/windows/freeArea'
 import { movesFreeArea } from '@/features/editor/windows/partsRules'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
 import { isWideWindow } from '@/features/editor/windows/windowSize'
@@ -68,14 +68,38 @@ export const useFitGlyph = ({
   const fittedOpening = useRef<number | null>(null)
   const fittedView = useRef<CanvasController['viewport'] | null>(null)
 
+  const getFrame = (glyph: PositionedGlyph) =>
+    glyph.vertical
+      ? getColumnFrame(glyph)
+      : getGlyphFrame(glyph, fontData?.unitsPerEm)
+
+  // Clear of the windows, so that opening it need not move the line.
+  const isInSight = () => {
+    const controller = canvasControllerRef.current
+    if (!controller || !positionedGlyph) return false
+    const { glyph, x, y } = positionedGlyph
+    const bounds = glyph.path.getControlBounds()
+    const box = bounds ? moveBy(bounds, { x, y }) : getFrame(positionedGlyph)
+    const { xMin, xMax, yMin, yMax } = controller.getViewBox()
+    const { top, right, bottom, left } = getInsets({
+      width: controller.canvasWidth,
+      height: controller.canvasHeight,
+    })
+    const zoom = controller.magnification
+    return (
+      box.xMin >= xMin + left / zoom &&
+      box.xMax <= xMax - right / zoom &&
+      box.yMin >= yMin + bottom / zoom &&
+      box.yMax <= yMax - top / zoom
+    )
+  }
+
   const fit = useStableCallback((pending: Rect | null = null) => {
     const controller = canvasControllerRef.current
     if (!controller || !positionedGlyph) return
     const frame = pending
       ? moveBy(pending, positionedGlyph)
-      : positionedGlyph.vertical
-        ? getColumnFrame(positionedGlyph)
-        : getGlyphFrame(positionedGlyph, fontData?.unitsPerEm)
+      : getFrame(positionedGlyph)
     controller.fitRect(
       frame,
       getFitInsets(
@@ -84,6 +108,11 @@ export const useFitGlyph = ({
       )
     )
     fittedView.current = copyView(controller.viewport)
+  })
+
+  const fitOpened = useStableCallback((pending: Rect | null) => {
+    const { isOpenedInLine } = useWindowStore.getState()
+    if (!isOpenedInLine || !isInSight()) fit(pending)
   })
 
   useEffect(() => {
@@ -96,8 +125,8 @@ export const useFitGlyph = ({
       return
     }
     fittedOpening.current = openings
-    fit(consumePendingEditorViewportRect())
-  }, [canvasSize, fit, glyphId, openings, positionedGlyph])
+    fitOpened(consumePendingEditorViewportRect())
+  }, [canvasSize, fitOpened, glyphId, openings, positionedGlyph])
 
   // The parts can come up or go a moment after their character is opened.
   useEffect(

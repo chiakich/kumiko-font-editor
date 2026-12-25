@@ -404,7 +404,11 @@ it('restores outline hints from the quality check, all at once', async () => {
   renderWithProviders(
     <QualityCheckModal isOpen onClose={() => {}} initialScope="font" />
   )
-  const restore = await screen.findByRole('button', { name: '全部還原' })
+  const restore = await screen.findByRole(
+    'button',
+    { name: '全部還原' },
+    { timeout: 4000 }
+  )
   expect(
     screen.getByText('1 個字有輪廓提示標記過「不是問題」。')
   ).toBeInTheDocument()

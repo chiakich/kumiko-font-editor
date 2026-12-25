@@ -19,7 +19,7 @@ import {
   type LineEdit,
 } from '@/lib/strokes/lineEdits'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
-import { readStroke, type Stroke } from '@/lib/strokes/stroke'
+import { readStroke, withStroke, type Stroke } from '@/lib/strokes/stroke'
 import {
   listPointIndices,
   listSegments,
@@ -42,6 +42,7 @@ const lineOf = (text: string): StrokeNode[] =>
   })
 const S = '*250,750 420,900 500,600 s550,420 600,240 680,60 *820,160'
 const BEND = '*200,700 *800,700 *760,100'
+const CORNER = lineOf('*420,300 *500,650 *800,300')
 const ID = 'path_abcdef'
 
 const makeStroke = (line: StrokeNode[], weight: number): Stroke => ({
@@ -157,7 +158,8 @@ it('adds a point in all masters without a change to any outline', () => {
   expect(bold!.map(({ x, y }) => [Math.round((x - 20) * 100), y])).toEqual(
     light!.map(({ x, y }) => [Math.round(x * 100), y])
   )
-  expect(listRevertible(store()).map(({ id }) => id)).toEqual(['m1'])
+  // No outline changed, so there is nothing to tell.
+  expect(store().masterEdit).toBeNull()
   expect(steps()).toBe(1)
   undo()
   expect(pathsNow()).toEqual(before)
@@ -166,7 +168,6 @@ it('adds a point in all masters without a change to any outline', () => {
 const EDITS: Array<[string, LineEdit, number]> = [
   ['deletes a point', removePointAt(3), 4],
   ['straightens a part', removePointAt(1), 5],
-  ['makes a corner possible', makePointSmooth(3, false), 7],
 ]
 it.each(EDITS)(
   '%s in all masters, or only here on request',
@@ -238,7 +239,7 @@ it('says which master did not follow when they part, and only then', () => {
   load([draw(lineOf(S), 40), draw(far, 40)])
   const [, bold] = pathsNow()
   edit(addPointAt({ segment: 0, t: 0.5 }))
-  expect(store().masterEdit).toMatchObject({ layers: [], missedIds: [] })
+  expect(store().masterEdit).toBeNull()
   edit(removePointAt(0))
   expect(pathsNow()[1]).toBe(bold)
   expect(store().masterEdit).toMatchObject({ layers: [], missedIds: ['m1'] })
@@ -278,6 +279,93 @@ it('leaves a locked stroke alone, here and in other masters', () => {
   expect(linesNow()[0]).toHaveLength(4)
   expect(pathsNow()[1]).toBe(bold)
   expect(store().masterEdit).toMatchObject({ layers: [], missedIds: ['m1'] })
+})
+
+const moveTo = (index: number, x: number, y: number) => {
+  const stroke = readStroke(pathsNow()[0]!)!
+  const line = moveLinePoint(stroke.line, index, { x, y })
+  store().updateStrokes('A', [{ pathId: ID, stroke: { ...stroke, line } }])
+}
+const topOf = ({ nodes }: PathData) => Math.max(...nodes.map(({ y }) => y))
+
+it('leaves the point of a corner alone that gets too sharp in another', () => {
+  load([draw(CORNER, 40), draw(CORNER, 110)])
+  const [, bold] = pathsNow()
+  moveTo(0, 540, 290)
+  expect(isAlike()).toBe(true)
+  expect(topOf(pathsNow()[1]!)).toBe(topOf(bold!))
+  expect(store().masterEdit).toBeNull()
+})
+
+// Another master as older versions drew it, with the corner cut off.
+const loadCutCorner = () => {
+  load([draw(CORNER, 40), draw(CORNER, 110)])
+  const [, bold] = pathsNow()
+  const top = topOf(bold!)
+  const nodes = bold!.nodes.flatMap((node) =>
+    node.y === top
+      ? [
+          { ...node, x: node.x - 40, y: top - 80 },
+          { ...node, id: 'cut', x: node.x + 40, y: top - 80 },
+        ]
+      : [node]
+  )
+  const cut = withStroke(bold!, nodes, readStroke(bold!)!)
+  useStore.setState((state) => {
+    state.fontData!.glyphs.A!.layers!.m1!.paths = [cut]
+  })
+  useStore.temporal.getState().clear()
+  return { cut, top }
+}
+
+it('tells when the outline of another master moves', () => {
+  const { cut, top } = loadCutCorner()
+  moveTo(0, 430, 300)
+  expect(topOf(pathsNow()[1]!)).toBe(top)
+  expect(listRevertible(store()).map(({ id }) => id)).toEqual(['m1'])
+  expect(steps()).toBe(1)
+  store().revertOtherMasters()
+  expect(pathsNow()[1]).toEqual(cut)
+  undo()
+  undo()
+  expect(pathsNow()[1]).toEqual(cut)
+})
+
+it('never moves the outline of a locked stroke in another master', () => {
+  const { cut } = loadCutCorner()
+  lockIn('m1', [ID])
+  moveTo(0, 430, 300)
+  expect(pathsNow()[1]).toEqual(cut)
+  expect(store().masterEdit).toMatchObject({ layers: [], missedIds: ['m1'] })
+
+  const stroke = readStroke(pathsNow()[0]!)!
+  store().updateStrokes('A', [
+    { pathId: ID, stroke: { ...stroke, cut: 'round' } },
+  ])
+  expect(readStroke(pathsNow()[0]!)!.cut).toBe('round')
+  expect(pathsNow()[1]).toEqual(cut)
+  expect(store().masterEdit).toMatchObject({ layers: [], missedIds: ['m1'] })
+})
+
+it('gives a locked stroke the points that another master needs', () => {
+  load([draw(CORNER, 40), draw(CORNER, 110)])
+  lockIn('m1', [ID])
+  const [, bold] = pathsNow()
+  moveTo(0, 540, 290)
+  expect(isAlike()).toBe(true)
+  expect(topOf(pathsNow()[1]!)).toBe(topOf(bold!))
+  expect(store().masterEdit).toBeNull()
+})
+
+it('can still take a deletion back after a point was added', () => {
+  load([draw(lineOf(S), 40), draw(lineOf(S), 110)])
+  const [, bold] = pathsNow()
+  edit(removePointAt(3))
+  edit(addPointAt({ segment: 0, t: 0.5 }))
+  edit(addPointAt({ segment: 0, t: 0.5 }))
+  expect(listRevertible(store()).map(({ id }) => id)).toEqual(['m1'])
+  store().revertOtherMasters()
+  expect(pathsNow()[1]).toEqual(bold)
 })
 
 it('stays in step where only one master has a corner', () => {

@@ -1,5 +1,5 @@
 import { Button, Grid, Stack, Text } from '@chakra-ui/react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import CornerNodeIcon from '@/assets/icons/CornerNodeIcon.svg?react'
 import SmoothNodeIcon from '@/assets/icons/SmoothNodeIcon.svg?react'
@@ -28,49 +28,42 @@ interface NodeSectionProps {
 
 const ICONS = { corner: CornerNodeIcon, smooth: SmoothNodeIcon }
 
-function NodeTypeSection({
+function NodeTypeFields({
   type: shownType,
   isEnd,
   onChange,
-  children,
 }: {
   type: 'corner' | 'smooth'
   isEnd: boolean
   onChange: (type: 'corner' | 'smooth') => void
-  children?: ReactNode
 }) {
   const { t } = useTranslation()
   return (
-    <Section title={t('editor.nodeType')}>
-      <Stack gap={2}>
-        <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
-          {(['corner', 'smooth'] as const).map((type) => {
-            const Icon = ICONS[type]
-            return (
-              <Button
-                key={type}
-                size="sm"
-                variant={shownType === type ? 'solid' : 'outline'}
-                aria-pressed={shownType === type}
-                disabled={type === 'smooth' && isEnd}
-                onClick={() => onChange(type)}
-              >
-                <Icon />
-                {t(`editor.${type}`)}
-              </Button>
-            )
-          })}
-        </Grid>
-        <Text fontSize="xs" color="mutedForeground">
-          {t(
-            isEnd
-              ? 'editor.nodeHints.endpoint'
-              : `editor.nodeHints.${shownType}`
-          )}
-        </Text>
-        {children}
-      </Stack>
-    </Section>
+    <>
+      <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
+        {(['corner', 'smooth'] as const).map((type) => {
+          const Icon = ICONS[type]
+          return (
+            <Button
+              key={type}
+              size="sm"
+              variant={shownType === type ? 'solid' : 'outline'}
+              aria-pressed={shownType === type}
+              disabled={type === 'smooth' && isEnd}
+              onClick={() => onChange(type)}
+            >
+              <Icon />
+              {t(`editor.${type}`)}
+            </Button>
+          )
+        })}
+      </Grid>
+      <Text fontSize="xs" color="mutedForeground">
+        {t(
+          isEnd ? 'editor.nodeHints.endpoint' : `editor.nodeHints.${shownType}`
+        )}
+      </Text>
+    </>
   )
 }
 
@@ -85,6 +78,13 @@ function StrokeSection({ glyph: shownGlyph }: { glyph: GlyphData }) {
   const node = active?.stroke.line[active.index]
   const [stroke, ...others] = listSelectedStrokes(glyph, selectedNodeIds)
   const room = stroke && findRoom(stroke.stroke.line, active && activePoint)
+  const sectionRef = useRef<HTMLDivElement>(null)
+  // In a sheet it moves up, out of sight where that was scrolled.
+  useEffect(() => {
+    if (activePoint?.isNew) {
+      sectionRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [activePoint])
   const addButton =
     stroke && others.length === 0 ? (
       <Button
@@ -92,37 +92,43 @@ function StrokeSection({ glyph: shownGlyph }: { glyph: GlyphData }) {
         variant="outline"
         w="100%"
         title={t('editor.addStrokePointHint')}
-        disabled={!room}
+        // A disabled button would lose the focus of the keyboard.
+        aria-disabled={!room}
         onClick={() => room && addStrokePoint(glyph.id, stroke, room, true)}
       >
         {t('editor.addStrokePoint')}
       </Button>
     ) : null
-  if (!active || node?.kind !== 'oncurve') {
-    return (
-      <Section>
-        <Stack gap={2}>
+  const type = node?.smooth ? 'smooth' : 'corner'
+  const isPoint = active && node?.kind === 'oncurve'
+  // One tree for both, or the button would be another one after its first press.
+  return (
+    <Section
+      ref={sectionRef}
+      title={isPoint ? t('editor.nodeType') : undefined}
+    >
+      <Stack gap={2}>
+        {isPoint ? (
+          <NodeTypeFields
+            type={type}
+            isEnd={
+              active.index === 0 ||
+              active.index === active.stroke.line.length - 1
+            }
+            onChange={(next) => {
+              if (next !== type) {
+                toggleStrokeCorner(glyph.id, active, active.index)
+              }
+            }}
+          />
+        ) : (
           <Text fontSize="xs" color="mutedForeground">
             {t('editor.strokeSelectedHint')}
           </Text>
-          {addButton}
-        </Stack>
-      </Section>
-    )
-  }
-  const type = node.smooth ? 'smooth' : 'corner'
-  return (
-    <NodeTypeSection
-      type={type}
-      isEnd={
-        active.index === 0 || active.index === active.stroke.line.length - 1
-      }
-      onChange={(next) => {
-        if (next !== type) toggleStrokeCorner(glyph.id, active, active.index)
-      }}
-    >
-      {addButton}
-    </NodeTypeSection>
+        )}
+        {addButton}
+      </Stack>
+    </Section>
   )
 }
 
@@ -163,10 +169,14 @@ export function NodeSection({
     )
   }
   return (
-    <NodeTypeSection
-      type={nodeType}
-      isEnd={isEndpointNode}
-      onChange={onNodeTypeChange}
-    />
+    <Section title={t('editor.nodeType')}>
+      <Stack gap={2}>
+        <NodeTypeFields
+          type={nodeType}
+          isEnd={isEndpointNode}
+          onChange={onNodeTypeChange}
+        />
+      </Stack>
+    </Section>
   )
 }

@@ -24,7 +24,7 @@ import {
 } from '@/lib/fontFormats/ufoMaterialize'
 import type { FontAxis } from '@/domain'
 import { writeTextBlob } from '@/lib/git/commitTree'
-import type { ContentHead } from '@/lib/git/contentHead'
+import { hasOpenPull, type ContentHead } from '@/lib/git/contentHead'
 import {
   asPlistDict,
   canonicalJson,
@@ -105,6 +105,28 @@ export const readText = async (
     (await git.readBlob({ fs: worktree.fs, dir: worktree.dir, oid, cache }))
       .blob
   )
+
+export const isSameFontPlist = (
+  project: KumikoProjectRecord | null | undefined,
+  path: string,
+  ours: Record<string, unknown>,
+  theirs: Record<string, unknown>
+) => {
+  // The writer makes up a family name where a project has none.
+  if (
+    path.endsWith('/fontinfo.plist') &&
+    !project?.fontInfo?.familyName &&
+    !('familyName' in theirs)
+  ) {
+    return isSamePlistValue(
+      Object.fromEntries(
+        Object.entries(ours).filter(([key]) => key !== 'familyName')
+      ),
+      theirs
+    )
+  }
+  return isSamePlistValue(ours, theirs)
+}
 
 const isBlankFile = async (worktree: GitWorktree, oid: string) =>
   (await readText(worktree, oid)).trim() === ''
@@ -286,6 +308,7 @@ export const refreshSubstitutes = async (
     await readText(worktree, oid),
     path
   )
+  const isPullOpen = await hasOpenPull(worktree)
   const isSameRules =
     JSON.stringify([axes, rules]) ===
     JSON.stringify([ufo.designspace.axes, ufo.designspace.rules ?? []])
@@ -304,7 +327,8 @@ export const refreshSubstitutes = async (
     const nameByFile = new Map(
       Object.entries(listing).map(([name, file]) => [file, name])
     )
-    const mixedUp = Object.keys(contents).flatMap((name) => {
+    // Halfway through a pull the project is ahead of HEAD, not mixed up.
+    const mixedUp = Object.keys(isPullOpen ? {} : contents).flatMap((name) => {
       const actual = nameByFile.get(contents[name]!)
       return listing[name] && actual && actual !== name ? [name] : []
     })
@@ -315,6 +339,17 @@ export const refreshSubstitutes = async (
           : []
       )
     )
+    // A glyph kept against upstream still holds its file here.
+    const heldFiles = new Set(
+      Object.entries(contents).flatMap(([name, file]) =>
+        fixes[name] ? [] : [file]
+      )
+    )
+    let held: string | undefined
+    while ((held = Object.keys(fixes).find((x) => heldFiles.has(fixes[x]!)))) {
+      if (contents[held]) heldFiles.add(contents[held]!)
+      delete fixes[held]
+    }
     if (Object.keys(fixes).length > 0) {
       fixesByUfoId.set(ufoId, fixes)
     }
@@ -534,9 +569,14 @@ export const collectLocalChanges = async (input: {
     if (name === 'metainfo.plist' || name === 'layercontents.plist') {
       return isExistingUfo
     }
-    const value = parseXmlPlist(text)
+    const value = asPlistDict(parseXmlPlist(text))
     return headOid
-      ? isSamePlistValue(value, await readPlist(worktree, headOid))
+      ? isSameFontPlist(
+          manifest.project,
+          path,
+          value,
+          await readPlistDict(worktree, headOid)
+        )
       : isExistingUfo && Object.keys(value).length === 0
   }
 

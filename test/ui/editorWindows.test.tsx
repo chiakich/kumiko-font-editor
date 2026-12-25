@@ -511,6 +511,54 @@ it('adds a point to a centre line with a button', async () => {
   expect(places()[1]).toEqual([200, 300])
 })
 
+it('keeps the focus on the button that adds points', async () => {
+  await show('A')
+  const { lineNow } = await addCorner()
+  const addPoint = () => inDetails('加一個點')!
+  addPoint().focus()
+  fireEvent.click(addPoint())
+  expect(addPoint()).toHaveFocus()
+  const short = lineNow().map(({ x, y, ...node }) => ({
+    ...node,
+    x: 100 + x / 40,
+    y: 300 + y / 40,
+  }))
+  const { id, stroke } = pathsOf('A')[1]!
+  act(() =>
+    store().updateStrokes('A', [
+      { pathId: id, stroke: { ...stroke!, line: short } },
+    ])
+  )
+  await wait(400)
+  expect(addPoint()).toHaveFocus()
+  expect(addPoint()).toHaveAttribute('aria-disabled', 'true')
+  const steps = useStore.temporal.getState().pastStates.length
+  fireEvent.click(addPoint())
+  expect(useStore.temporal.getState().pastStates).toHaveLength(steps)
+  expect(addPoint()).toHaveFocus()
+})
+
+it('keeps the focus on that button when it moves up in a sheet', async () => {
+  width = 375
+  await show('A')
+  await addCorner()
+  press(/^調整/)
+  const addPoint = () => inDetails('加一個點')!
+  addPoint().focus()
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  fireEvent.click(addPoint())
+  expect(scroll.mock.contexts).toEqual([
+    addPoint().parentElement!.parentElement,
+  ])
+  scroll.mockRestore()
+  expect(
+    addPoint().compareDocumentPosition(
+      within(details()!).getByText('位置與大小')
+    ) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  expect(addPoint()).toHaveFocus()
+})
+
 it('has the buttons of a point on top on a phone', async () => {
   width = 375
   await show('A')
@@ -643,6 +691,44 @@ it('fits again when the parts come up late, unless the view was moved', async ()
   const view = store().viewport
   comeUp()
   expect(store().viewport).toEqual(view)
+})
+
+it('undoes a change of another character only after opening that', async () => {
+  await show('沐')
+  act(() => store().setWorkspaceView('editor'))
+  const { id } = pathsOf('沐')[0]!
+  act(() => store().reversePaths('沐', [id]))
+  const [first] = pathsOf('沐')[0]!.nodes
+  await open('枯')
+  press('放大')
+  press('復原')
+  await wait(40)
+  expect(pathsOf('沐')[0]!.nodes[0]).toBe(first)
+  expect(store().editorGlyphIds).toEqual(['沐'])
+  expect(centre()).toBeCloseTo(width / 2)
+  // Right after it, nobody has read what it says.
+  press('復原')
+  expect(pathsOf('沐')[0]!.nodes[0]).toBe(first)
+  await wait(700)
+  press('復原')
+  expect(pathsOf('沐')[0]!.nodes[0]).not.toEqual(first)
+
+  // In a line that shows both, the view stays.
+  act(() => store().setEditorTextState('枯沐', ['枯', '沐'], 1, 0))
+  await wait(40)
+  for (let count = 0; count < 5; count += 1) press('縮小')
+  const view = store().viewport
+  press('重做')
+  await wait(40)
+  expect(store().editorActiveGlyphIndex).toBe(1)
+  expect(store().viewport).toEqual(view)
+
+  for (let count = 0; count < 12; count += 1) press('放大')
+  act(() => store().setEditorActiveGlyphIndex(0))
+  const { zoom } = store().viewport
+  press('重做')
+  await wait(40)
+  expect(store().viewport.zoom).toBeLessThan(zoom)
 })
 
 it('says nothing of parts where they cannot be told or put in', async () => {
