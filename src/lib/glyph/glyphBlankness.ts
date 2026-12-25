@@ -1,10 +1,13 @@
 import type { GlyphData, GlyphLayerData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
-import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
+import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
+import { unicodeHexToCharacter } from '@/lib/project/unicode'
 
 const knownBlankGlyphNames = new Set([
   'cr',
   'del',
+  'emspace',
+  'empty',
   'enspace',
   'figurespace',
   'hairspace',
@@ -16,37 +19,29 @@ const knownBlankGlyphNames = new Set([
   'thinspace',
   'ideographicspace',
   'zerowidthjoiner',
+  'zerowidthnonjoiner',
   'zerowidthspace',
 ])
 
-const knownBlankUnicodes = new Set([
-  '000D',
-  '0020',
-  '007F',
-  '00A0',
-  '2002',
-  '2007',
-  '2008',
-  '2009',
-  '200A',
-  '200B',
-  '200D',
-  '3000',
-])
+// Spaces, controls and what only tells the shaper something. Other format
+// characters do show, like the Arabic number signs.
+const BLANK = /[\p{Z}\p{Cc}\p{Default_Ignorable_Code_Point}\u2800]/u
+
+const isBlankName = (name: string) => {
+  // Alternates are named after what they stand for: uni2002.vert
+  const [base = ''] = name.trim().split('.')
+  const unicode = /^u(?:ni)?([0-9A-F]{4,6})$/i.exec(base)?.[1]
+  return (
+    knownBlankGlyphNames.has(base.toLowerCase()) ||
+    BLANK.test(unicodeHexToCharacter(unicode ?? null) ?? '')
+  )
+}
 
 export const isKnownBlankGlyph = (
   glyph: Pick<GlyphData, 'id' | 'name' | 'production' | 'unicodes'>
-) => {
-  const names = [glyph.id, glyph.name, glyph.production ?? '']
-  if (
-    names.some((name) => knownBlankGlyphNames.has(name.trim().toLowerCase()))
-  ) {
-    return true
-  }
-
-  const primaryUnicode = getPrimaryGlyphUnicode(glyph)
-  return primaryUnicode ? knownBlankUnicodes.has(primaryUnicode) : false
-}
+) =>
+  BLANK.test(getGlyphUnicodeChar(glyph) ?? '') ||
+  [glyph.id, glyph.name, glyph.production ?? ''].some(isBlankName)
 
 // A backup of a glyph that was cleared does not make it drawn.
 export const hasDrawableLayer = (

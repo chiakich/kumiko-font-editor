@@ -199,6 +199,13 @@ export type GuidelineChanges = Partial<
   Pick<GlyphGuideline, 'x' | 'y' | 'angle' | 'name' | 'locked'>
 >
 
+export interface PartReplacementPreview {
+  added: PathData[]
+  removed: PathData[]
+  // Offered, and not picked by the user.
+  isSuggested?: boolean
+}
+
 export interface GlobalState {
   fontData: FontData | null
   projectId: string | null
@@ -234,7 +241,7 @@ export interface GlobalState {
   // Ghost outline previewed in the editor before inserting a component copy.
   componentGhostPaths: PathData[] | null
   // Outlines a part replacement would add and remove, shown before it applies.
-  partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
+  partReplacementPreview: PartReplacementPreview | null
   // Outlines shown on the canvas in place of those of the layer.
   outlinePreview: OutlinePreview | null
   // Destination region of the searched component, in glyph font units.

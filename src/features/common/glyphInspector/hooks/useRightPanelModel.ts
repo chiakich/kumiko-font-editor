@@ -16,7 +16,10 @@ import { useStore } from '@/store'
 import type { PathBooleanOperation } from '@/lib/pathBooleanOperations'
 import { useFlushCurrentDraft } from '@/hooks/useFlushCurrentDraft'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
-import { interpolateGlyphLayer } from '@/font/glyphInterpolation'
+import {
+  interpolateGlyphLayer,
+  type InterpolationModelError,
+} from '@/font/glyphInterpolation'
 import type { GlyphCompatibilityIssue } from '@/font/glyphCompatibility'
 import { findSelectedLine } from '@/lib/curves/selectedLine'
 import {
@@ -26,7 +29,7 @@ import {
 
 export interface InterpolationDiagnostics {
   issues: GlyphCompatibilityIssue[]
-  modelErrors: Array<{ message: string; type?: string }>
+  modelErrors: InterpolationModelError[]
   canInterpolate: boolean
   isFallback: boolean
   baseLayerName: string | null

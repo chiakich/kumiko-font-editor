@@ -427,6 +427,7 @@ it('shows none where the outline cannot be changed', async () => {
 
 it('goes from the quality check to the place', async () => {
   await show(NEARLY)
+  act(() => store().setEditorTextState('', ['other'], 1, 0))
   const close = vi.fn()
   renderWithProviders(
     <QualityCheckModal isOpen onClose={close} initialScope="font" />
@@ -438,6 +439,7 @@ it('goes from the quality check to the place', async () => {
   expect(
     screen.getByRole('dialog', { name: '差一點就水平', hidden: true })
   ).toBeInTheDocument()
+  expect(store().editorGlyphIds).toEqual(['A'])
 })
 
 it('keeps a locked contour as it is and says why', async () => {

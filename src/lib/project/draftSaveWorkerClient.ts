@@ -15,6 +15,8 @@ interface WorkerErrorResponse {
   payload: {
     requestId: string
     message: string
+    // Such as QuotaExceededError.
+    name?: string
     failedGlyphIds?: string[]
   }
 }
@@ -23,11 +25,12 @@ type WorkerResponse = WorkerSuccessResponse | WorkerErrorResponse
 
 const toSaveError = ({
   message,
+  name = 'Error',
   failedGlyphIds,
 }: WorkerErrorResponse['payload']) =>
   failedGlyphIds
     ? new GlyphSaveError(failedGlyphIds, message)
-    : new Error(message)
+    : Object.assign(new Error(message), { name })
 
 const client = createWorkerRpcClient<WorkerResponse, string>({
   createWorker: () =>
@@ -43,13 +46,23 @@ const client = createWorkerRpcClient<WorkerResponse, string>({
   workerErrorMessage: 'Draft save worker failed.',
 })
 
+let isPrepared = false
+
 // Fetched early: once the site is updated, an open tab can no longer get it.
 export const prepareDraftSaveWorker = () => {
   try {
     client.post({ type: 'prepare' })
+    isPrepared = true
   } catch (error) {
     console.warn('Starting the draft save worker failed.', error)
   }
+}
+
+// The worker keeps its connection until this page has saved for the last time.
+export const releaseDraftSaveWorker = () => {
+  if (!isPrepared) return
+  isPrepared = false
+  client.post({ type: 'release' })
 }
 
 export const saveDraftSnapshotInWorker = (input: SaveDraftSnapshotInput) =>

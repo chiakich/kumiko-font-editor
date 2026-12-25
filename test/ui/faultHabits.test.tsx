@@ -247,7 +247,7 @@ it('does not flood the first quality check of a font', async () => {
   const empty = watch(
     () =>
       screen.queryByRole('status') !== null &&
-      screen.queryByText('目前沒有 lint 警告') !== null
+      screen.queryByText('目前沒有找到問題') !== null
   )
   renderWithProviders(
     <QualityCheckModal isOpen onClose={() => {}} initialScope="font" />
@@ -273,6 +273,6 @@ it('says nothing of a habit that the checked glyphs do not have', async () => {
       selectedGlyphIds={['g100']}
     />
   )
-  expect(await screen.findByText('目前沒有 lint 警告')).toBeInTheDocument()
+  expect(await screen.findByText('目前沒有找到問題')).toBeInTheDocument()
   expect(screen.queryByText(NOTE)).toBeNull()
 })

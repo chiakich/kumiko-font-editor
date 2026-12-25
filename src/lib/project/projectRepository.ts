@@ -19,6 +19,7 @@ import {
   kumikoRecordsToFontData,
 } from '@/lib/project/kumikoFontDataAdapter'
 import { setSetInColumns } from '@/lib/preferences/writingDirection'
+import { withDatabaseHeld } from '@/lib/project/persistence'
 import { readStoredSkippedGlyphs } from '@/lib/project/readStoredSkippedGlyphs'
 import { repairStoredFirstMaster } from '@/lib/project/repairStoredFirstMaster'
 import {
@@ -257,7 +258,7 @@ export const loadProjectDraftSummary = async (projectId: string) => {
   })
 }
 
-export const saveProjectDraft = async (draft: ProjectDraft) => {
+const saveProjectDraftNow = async (draft: ProjectDraft) => {
   if (!draft.fontData) {
     throw new Error('Cannot save a Kumiko project without font data.')
   }
@@ -305,6 +306,9 @@ export const saveProjectDraft = async (draft: ProjectDraft) => {
   )
   return toProjectSummary(draft)
 }
+
+export const saveProjectDraft = (draft: ProjectDraft) =>
+  withDatabaseHeld(() => saveProjectDraftNow(draft))
 
 export const renameKumikoProject = async (projectId: string, title: string) => {
   await renameKumikoProjectRecord(projectId, title)

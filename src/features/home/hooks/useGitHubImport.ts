@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useCallback, useState } from 'react'
 import type { PreparedGitHubUfoImport } from '@/lib/github/githubImport'
 import type { KumikoProjectSummary } from '@/lib/project/projectTypes'
@@ -13,7 +14,15 @@ import {
 import type { LoadedKumikoProject } from '@/features/home/hooks/useProjectList'
 
 const getErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : '未知錯誤'
+  error instanceof Error ? error.message : i18n.t('home.unknownError')
+
+const alertFailure = (error: unknown) =>
+  alert(
+    i18n.t('home.failedBecause', {
+      title: i18n.t('home.readGitHubFailed'),
+      reason: getErrorMessage(error),
+    })
+  )
 
 const getGitHubImportRequestFromUrl = (): PendingGitHubImport | null => {
   const url = new URL(window.location.href)
@@ -84,7 +93,6 @@ export const useGitHubImport = (input: {
     async (request: {
       repo: string
       ref: string
-      errorLabel: string
       clearUrlParamsOnImport?: boolean
     }) => {
       if (!request.repo.trim() || isLoadingGitHub) {
@@ -114,7 +122,7 @@ export const useGitHubImport = (input: {
         })
       } catch (error: unknown) {
         console.error(error)
-        alert(`${request.errorLabel}: ${getErrorMessage(error)}`)
+        alertFailure(error)
       } finally {
         setIsLoadingGitHub(false)
       }
@@ -130,7 +138,6 @@ export const useGitHubImport = (input: {
     await importGitHubProject({
       repo: githubRepoInput,
       ref: githubRefInput,
-      errorLabel: '讀取 GitHub 專案失敗',
       clearUrlParamsOnImport: false,
     })
   }
@@ -150,7 +157,6 @@ export const useGitHubImport = (input: {
     await importGitHubProject({
       repo,
       ref,
-      errorLabel: '載入 GitHub 專案失敗',
       clearUrlParamsOnImport: true,
     })
   }
@@ -179,7 +185,7 @@ export const useGitHubImport = (input: {
       })
     } catch (error: unknown) {
       console.error(error)
-      alert(`讀取 GitHub 專案失敗: ${getErrorMessage(error)}`)
+      alertFailure(error)
     } finally {
       setIsLoadingGitHub(false)
     }

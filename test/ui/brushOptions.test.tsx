@@ -13,7 +13,7 @@ import {
 } from '@/features/editor/strokes/drawing'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import { isMacSafari } from '@/features/editor/tools/isMacSafari'
-import { drawWithFingers, notePressure } from '@/features/editor/tools/penInput'
+import { drawWithFingers, notePen } from '@/features/editor/tools/penInput'
 import {
   getIsBrushEven,
   setIsBrushEven,
@@ -21,6 +21,8 @@ import {
 } from '@/lib/preferences/brushPreference'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
+
+const onChange = vi.fn()
 
 beforeEach(() => {
   useStore.getState().loadProjectState('project-a', 'Project A', {
@@ -37,7 +39,12 @@ beforeEach(() => {
   } as unknown as FontData)
   useStrokeState.setState({ fontWeights: { '': { x: 88, y: 31 } } })
   renderWithProviders(
-    <BrushOptions glyphId="A" onUndo={() => {}} onRedo={() => {}} />
+    <BrushOptions
+      glyphId="A"
+      onChange={onChange}
+      onUndo={() => {}}
+      onRedo={() => {}}
+    />
   )
 })
 afterEach(() => {
@@ -52,11 +59,11 @@ afterEach(() => {
   useStore.getState().closeProjectState()
 })
 
-it('says whether the pressure is real', () => {
-  const simulated = screen.getByRole('button', { name: '模擬筆壓' })
+it('speaks of pressure as soon as there is a pen', () => {
+  const simulated = screen.getByRole('button', { name: '輕重' })
   expect(simulated.getAttribute('aria-pressed')).toBe('true')
-  act(() => notePressure(true))
-  expect(screen.queryByRole('button', { name: '模擬筆壓' })).toBeNull()
+  act(() => notePen(0))
+  expect(screen.queryByRole('button', { name: '輕重' })).toBeNull()
   expect(
     screen.getByRole('button', { name: '筆壓' }).getAttribute('aria-pressed')
   ).toBe('true')
@@ -97,4 +104,24 @@ it('starts with the weight of the font', async () => {
   await user.clear(upright)
   await user.type(upright, '95{Enter}')
   expect(getBrushWeight('A')).toEqual({ x: 95, y: 31 })
+})
+
+it('changes both weights with one slider and goes back in one click', async () => {
+  const user = userEvent.setup()
+  const slider = screen.getByLabelText('筆刷粗細')
+  const usual = screen.getByRole('button', { name: '字型粗細' })
+  expect(slider.getAttribute('aria-valuetext')).toBe('100%')
+  expect(usual.getAttribute('aria-pressed')).toBe('true')
+  onChange.mockClear()
+  act(() => slider.focus())
+  await user.keyboard('{ArrowRight}{ArrowRight}')
+  expect(getBrushWeight('A')).toEqual({ x: 97, y: 34 })
+  expect(slider.getAttribute('aria-valuetext')).toBe('110%')
+  expect(usual.getAttribute('aria-pressed')).toBe('false')
+  expect(onChange).toHaveBeenCalled()
+  await user.click(usual)
+  expect(getBrushWeight('A')).toEqual({ x: 88, y: 31 })
+  // Then it follows the font again.
+  act(() => useStrokeState.setState({ fontWeights: { '': { x: 120, y: 40 } } }))
+  expect(getBrushWeight('A')).toEqual({ x: 120, y: 40 })
 })
