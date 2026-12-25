@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GlyphData, GlyphLayerData } from '@/domain'
-import { shouldBlockBeforeUnload } from '@/hooks/useAutoDraftSave'
+import { shouldBlockBeforeUnload } from '@/hooks/startAutoDraftSave'
 import {
   flushCurrentDraft,
   requireSavedDraft,

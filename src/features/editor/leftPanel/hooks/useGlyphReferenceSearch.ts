@@ -47,7 +47,13 @@ interface StableModel<T> {
 
 const STABLE_MODEL_CACHE_LIMIT = 24
 
-const partFitGlyphCache = new Map<string, StableModel<GlyphData>>()
+// Without the glyphs themselves, whose outlines would stay in memory.
+interface PartFitGlyph {
+  id: string
+  character: string | null
+}
+
+const partFitGlyphCache = new Map<string, StableModel<PartFitGlyph>>()
 
 const cacheStableModel = <T>(
   cache: Map<string, StableModel<T>>,
@@ -157,7 +163,10 @@ export function useGlyphReferenceSearch({
             )
           )
           .join(GLYPH_SUMMARY_ITEM_SEPARATOR),
-        items: unsortedResultGlyphs,
+        items: unsortedResultGlyphs.map((glyph) => ({
+          id: glyph.id,
+          character: getGlyphCharacter(glyph),
+        })),
       }).items,
     [unsortedResultGlyphs]
   )
@@ -212,8 +221,7 @@ export function useGlyphReferenceSearch({
             ?.box ?? null
         const scoreByGlyphId = new Map<string, number>()
         if (targetPartBox) {
-          for (const glyph of partFitGlyphs) {
-            const character = getGlyphCharacter(glyph)
+          for (const { id, character } of partFitGlyphs) {
             if (!character) {
               continue
             }
@@ -222,10 +230,7 @@ export function useGlyphReferenceSearch({
               (part) => canon(part.char) === activeCanonical
             )?.box
             if (donorBox) {
-              scoreByGlyphId.set(
-                glyph.id,
-                scorePartFit(donorBox, targetPartBox)
-              )
+              scoreByGlyphId.set(id, scorePartFit(donorBox, targetPartBox))
             }
           }
         }
