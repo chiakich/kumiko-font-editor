@@ -1,4 +1,7 @@
-import { readSkippedGlyphs } from '@/lib/fontFormats/skippedGlyphs'
+import {
+  hasSkippedList,
+  readSkippedGlyphs,
+} from '@/lib/fontFormats/skippedGlyphs'
 import {
   loadKumikoGlyphRecords,
   loadKumikoProjectRecord,
@@ -12,10 +15,10 @@ export const readStoredSkippedGlyphs = async (
   project: KumikoProjectRecord
 ): Promise<KumikoProjectRecord> => {
   const ufo = project.sourceData?.ufo
-  const names = readSkippedGlyphs(ufo)
-  if (!ufo || ufo.areSkippedGlyphsRead || names.length === 0) {
+  if (!ufo || ufo.areSkippedGlyphsRead || !hasSkippedList(ufo)) {
     return project
   }
+  const names = readSkippedGlyphs(ufo)
   const { projectId } = project
   const glyphs = await loadKumikoGlyphRecords(
     names.map((name) => makeKumikoGlyphKey(projectId, name))

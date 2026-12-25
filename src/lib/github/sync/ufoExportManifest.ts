@@ -18,6 +18,7 @@ import {
   filterSkipped,
   findSkippedGlyphs,
   putSkippedGlyphs,
+  putSkippedInDesignspace,
   type SkippedGlyphs,
 } from '@/lib/fontFormats/skippedGlyphs'
 import { selectUfoFeatureText } from '@/lib/openTypeFeatures'
@@ -775,16 +776,15 @@ export const buildKumikoUfoExportManifest = async (
             brackets.rules,
             project.exportInstances ?? [],
             undefined,
-            putSkippedGlyphs(
-              project.sourceData?.ufo?.designspace?.lib,
+            putSkippedInDesignspace(
+              project.sourceData?.ufo,
               filterSkipped(
                 skipped,
                 (name) =>
                   !scope?.heldBackGlyphIds.has(
                     brackets.substitutes.ownerByName.get(name) ?? name
                   )
-              ),
-              !project.sourceData?.ufo?.designspace
+              )
             )
           ),
         }

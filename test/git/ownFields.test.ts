@@ -1,8 +1,11 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { FontData } from '@/domain'
+import { createGlyphCopies } from '@/domain/glyphCopy'
 import { parseDesignspace } from '@/lib/fontFormats/designspace'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import { mergeUfoLib } from '@/lib/git/derivedPlistMerge'
+import { saveDraftSnapshot } from '@/lib/project/draftSave'
 import {
   loadKumikoProjectRecord,
   saveKumikoGlyphRecord,
@@ -219,6 +222,127 @@ it.each([true, false])(
     expect(back).toEqual([{ A: true, B: false, C: true, D: true }, 'Letter'])
   }
 )
+
+const withLists = (inUfos: string[] | null, inDesignspace: string[] | null) =>
+  Object.fromEntries(
+    Object.entries({
+      ...BASE,
+      ...inBoth('lib.plist', () => lib(inUfos)),
+      'Font.designspace': designspaceWith(inDesignspace),
+    }).map(([path, text]) => [path, asWritten(text!)])
+  )
+const addGlyph = async (id: string) => {
+  const draft = (await loadProjectDraft(id))!
+  const { fontData } = draft
+  const [copy] = createGlyphCopies(
+    [{ ...structuredClone(fontData!.glyphs.D!), export: true }],
+    Object.keys(fontData!.glyphs)
+  )
+  await saveGlyphs(id, { ...fontData!.glyphs, [copy!.id]: copy! }, [copy!.id])
+}
+const saveGlyphs = async (
+  id: string,
+  glyphs: FontData['glyphs'],
+  dirtyGlyphIds: string[],
+  deletedGlyphIds: string[] = []
+) => {
+  const fontData = (await loadProjectDraft(id))!.fontData!
+  await saveDraftSnapshot({
+    projectId: id,
+    projectTitle: 'Font',
+    fontData: { ...fontData, glyphs, glyphOrder: Object.keys(glyphs) },
+    dirtyGlyphIds,
+    deletedGlyphIds,
+    projectQueued: true,
+    glyphEditTimes: {},
+    selectedLayerId: null,
+  })
+}
+
+// The designspace's list was not stored, so an older project was read by the
+// lists of its UFOs.
+it.each([
+  [['C'], 'opened'],
+  [['C'], 'opened and pulled'],
+  [['C'], 'pulled'],
+  [[], 'opened'],
+  [[], 'opened and pulled'],
+  [['B', 'C'], 'pulled'],
+])(
+  'keeps the list %j of the designspace apart from another in the UFOs: %s',
+  async (inDesignspace, how) => {
+    const id = `differing ${inDesignspace.join('')} ${how}`
+    const files = withLists(['B'], inDesignspace)
+    const project = await setup(id, {}, files)
+    await makeOld(id, project)
+    if (how.startsWith('opened')) await loadProjectDraft(id)
+    if (how.endsWith('pulled')) {
+      const upstream = { 'Light.ufo/glyphs/C.glif': glif('C', 777) }
+      heads.set('owner/repo:main', await project.commit(upstream, project.base))
+      await project.pull()
+      expect(await exportsOf(project)).toEqual(
+        Object.fromEntries(
+          NAMES.map((name) => [name, !inDesignspace.includes(name)])
+        )
+      )
+    }
+    await addGlyph(id)
+    const sent = await project.filesAt(await project.send())
+    expect(skippedIn(sent)).toEqual([['B'], ['B'], inDesignspace])
+  }
+)
+
+it.each(['rename', 'delete', 'hide'])(
+  'gives a designspace without a list none after a %s',
+  async (action) => {
+    const id = `no list ${action}`
+    const project = await setup(id, {}, withLists(['A', 'C'], null))
+    const { A, ...others } = (await loadProjectDraft(id))!.fontData!.glyphs
+    if (action === 'hide') {
+      const glyphs = { A: A!, ...others, D: { ...others.D!, export: false } }
+      await saveGlyphs(id, glyphs, ['D'])
+    } else {
+      const renamed = { ...A!, id: 'N', name: 'N' }
+      const isRenamed = action === 'rename'
+      await saveGlyphs(
+        id,
+        isRenamed ? { ...others, N: renamed } : others,
+        isRenamed ? ['N'] : [],
+        ['A']
+      )
+    }
+    const sent = await project.filesAt(await project.send())
+    const expected = {
+      rename: ['C', 'N'],
+      delete: ['C'],
+      hide: ['A', 'C', 'D'],
+    }
+    const names = expected[action as keyof typeof expected]
+    expect(skippedIn(sent)).toEqual([names, names, undefined])
+    expect((await exportsOf(project)).C).toBe(false)
+  }
+)
+
+it('starts a list everywhere where there was none', async () => {
+  const project = await setup('first', {}, withLists(null, null))
+  await change(project, 'A', { export: false })
+  const files = await project.filesAt(await project.send())
+  expect(skippedIn(files)).toEqual(Array(3).fill(['A']))
+  await change(project, 'D', {})
+  await project.setWidth('D', 'Light', 510)
+  const next = await project.filesAt(await project.send())
+  expect(changedFiles(files, next)).toEqual(['Light.ufo/glyphs/D.glif'])
+})
+
+it('sends what was hidden after an empty list was read', async () => {
+  const id = 'empty list'
+  const project = await setup(id, {}, withLists([], null))
+  await makeOld(id, project)
+  await loadProjectDraft(id)
+  await change(project, 'A', { export: false })
+  const files = await project.filesAt(await project.send())
+  expect(skippedIn(files)).toEqual([['A'], ['A'], undefined])
+})
 
 it('takes in a field that others removed', async () => {
   const project = await setup('removed field', {}, FILES)

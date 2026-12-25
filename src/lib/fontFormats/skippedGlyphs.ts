@@ -32,6 +32,18 @@ export const readSkippedGlyphs = (
     .find((names) => names !== undefined) ??
   []
 
+export const listSkippedInUfos = (ufo: Pick<UfoSourceData, 'ufos'>) =>
+  ufo.ufos?.flatMap(({ libExtra }) => {
+    const names = listSkipped(libExtra)
+    return names ? [names] : []
+  }) ?? []
+
+export const hasSkippedList = (
+  ufo: Pick<UfoSourceData, 'designspace' | 'ufos'>
+) =>
+  listSkipped(ufo.designspace?.lib) !== undefined ||
+  listSkippedInUfos(ufo).length > 0
+
 export const hideSkippedGlyphs = (
   { glyphs }: Pick<FontData, 'glyphs'>,
   ufo: UfoSourceData | undefined
@@ -54,8 +66,8 @@ export const findSkippedGlyphs = (input: {
     added: new Set<string>(),
     removed: new Set<string>(),
   }
-  // Older versions took every glyph for exported.
-  if (asRead.length > 0 && !ufo?.areSkippedGlyphsRead) return changes
+  // Older versions took every glyph for exported, or went by another list.
+  if (ufo && hasSkippedList(ufo) && !ufo.areSkippedGlyphsRead) return changes
   const was = new Set(asRead)
   const present = new Map(
     glyphs.map((glyph) => [glyph.glyphId, glyph.export === false])
@@ -123,6 +135,20 @@ export const putSkippedGlyphs = (
   if (!isChanged && (listed || !isNew)) return lib
   const names = changeSkipped(listed ?? skipped.asRead, skipped)
   return listed || names.length > 0 ? { ...lib, [SKIP_EXPORT_KEY]: names } : lib
+}
+
+// A first list there would leave glyphs out that it still exports, and hide what
+// is said in the UFOs from then on.
+export const putSkippedInDesignspace = (
+  ufo: UfoSourceData | undefined,
+  skipped: SkippedGlyphs
+) => {
+  const lib = ufo?.designspace?.lib
+  return ufo?.designspace &&
+    listSkipped(lib) === undefined &&
+    listSkippedInUfos(ufo).length > 0
+    ? lib
+    : putSkippedGlyphs(lib, skipped, !ufo?.designspace)
 }
 
 // Of the names that differ from HEAD, those a send may change there.

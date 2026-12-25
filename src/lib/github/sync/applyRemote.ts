@@ -64,7 +64,10 @@ import { buildKerningGroupMaps } from '@/lib/kerning/resolveKerning'
 import { findMasterOfUfo } from '@/font/fontGuidelines'
 import { listSourcesWithKerning } from '@/font/layerSources'
 import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
-import { readSkippedGlyphs } from '@/lib/fontFormats/skippedGlyphs'
+import {
+  listSkippedInUfos,
+  readSkippedGlyphs,
+} from '@/lib/fontFormats/skippedGlyphs'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import {
   pullFontInfos,
@@ -1150,10 +1153,13 @@ export const applyKumikoRemoteSnapshot = async (input: {
     }
   }
 
+  const ufoBefore = project.sourceData?.ufo
+  // Not known by which list the glyphs were hidden: every listed one is set.
+  const isReadAnew = !ufoBefore?.areSkippedGlyphsRead
   const skippedBefore = new Set(
-    project.sourceData?.ufo?.areSkippedGlyphsRead
-      ? readSkippedGlyphs(project.sourceData.ufo)
-      : []
+    ufoBefore && isReadAnew
+      ? listSkippedInUfos(ufoBefore).flat()
+      : readSkippedGlyphs(ufoBefore)
   )
   const skippedNow = new Set(
     readSkippedGlyphs({
@@ -1167,7 +1173,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   )
   const flippedIds = new Set(
     [...skippedBefore, ...skippedNow].filter(
-      (name) => skippedBefore.has(name) !== skippedNow.has(name)
+      (name) => isReadAnew || skippedBefore.has(name) !== skippedNow.has(name)
     )
   )
   for (const glyph of await loadKumikoGlyphRecords(
