@@ -102,6 +102,18 @@ it('asks for a master only where the font has it drawn as a rule', () => {
   expect(judge(blank, glyph, masters).lacks).toHaveLength(1)
 })
 
+it('knows a master that the character has no layer for', () => {
+  const added = glyphOf('湖', { light: [] })
+  const glyph = glyphOf('湖', { light: [water, hu] })
+  const masters = ['light', 'bold']
+  const { begun, lacks } = judge(added, glyph, masters)
+  expect(begun).toEqual({ bold: 'glyph' })
+  expect(lacks).toEqual([{ layerId: 'bold', masterId: 'bold', parts: [] }])
+  // It came like this, so it can be on purpose.
+  const moved = glyphOf('湖', { light: [hu, water] })
+  expect(judge(glyph, moved, masters).lacks).toEqual([])
+})
+
 it('takes a copy that arrives with outlines for no beginning', () => {
   const copy = glyphOf('湖', { light: [water], bold: [] })
   expect(judge(undefined, copy, ['light', 'bold'])).toMatchObject({

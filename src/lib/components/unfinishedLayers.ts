@@ -64,6 +64,28 @@ export const listMasters = (glyph: GlyphData, { sources }: Font) => {
   return isMasterLayer(layer) ? [layer] : []
 }
 
+// A character that was added has a layer only for the master that was shown.
+const listAbsentMasters = (
+  glyph: GlyphData,
+  { sources }: Font
+): GlyphLayerData[] => {
+  const layers = Object.values(glyph.layers ?? {}).filter(isMasterLayer)
+  const present = new Set(layers.map(masterIdOf))
+  return layers.some((layer) => sources?.[masterIdOf(layer)])
+    ? Object.keys(sources ?? {}).flatMap((id) =>
+        present.has(id)
+          ? []
+          : {
+              ...layers[0]!,
+              id,
+              associatedMasterId: id,
+              paths: [],
+              componentRefs: [],
+            }
+      )
+    : []
+}
+
 export const isBlankLayer = ({ paths, componentRefs }: GlyphLayerData) =>
   paths.length === 0 && componentRefs.length === 0
 
@@ -137,7 +159,10 @@ export const judgeGlyph = (
   completeLayerIds: string[]
 } => {
   const { glyph, font, habits } = input
-  const layers = listMasters(glyph, font)
+  const layers = [
+    ...listMasters(glyph, font),
+    ...listAbsentMasters(glyph, font),
+  ]
   const isDrawn = layers.some((layer) => !isBlankLayer(layer))
   const hasMasters = Object.keys(font.sources ?? {}).length > 1
   const begun: Beginnings = {}

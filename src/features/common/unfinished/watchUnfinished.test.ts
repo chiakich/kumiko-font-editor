@@ -200,6 +200,17 @@ it('names the master that lacks it', async () => {
   await expectShown({ 湖: ['bold 氵'] })
 })
 
+it('asks for the other master of a character that was added', async () => {
+  const finished = listFinished({ light: whole, bold: whole })
+  await open(fontOf(finished.slice(0, 12), ['light', 'bold']))
+  store().addGlyphs([{ id: '湖', name: '湖', unicode: '6E56' }])
+  await pause()
+  draw(whole)
+  await expectShown({ 湖: ['bold'] })
+  store().createGlyphMasterLayer('湖', 'bold')
+  await expectShown({})
+})
+
 it('says nothing about finished characters that are renamed or copied', async () => {
   // The font has nothing in this master yet.
   const glyphs = listFinished({ light: whole, bold: [] })

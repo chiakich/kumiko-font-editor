@@ -25,8 +25,10 @@ import { createPacer } from '@/lib/yieldToPage'
 import { useStore, type GlobalState } from '@/store'
 
 const SAMPLE_COUNT = 600
+// Fewer do not tell which masters a character of the font has.
+const MIN_USUAL_SAMPLES = 10
 // More finished characters tell more, so they are looked at again.
-const STEPS = [MIN_FACE_SAMPLES, 200, SAMPLE_COUNT]
+const STEPS = [MIN_USUAL_SAMPLES, MIN_FACE_SAMPLES, 200, SAMPLE_COUNT]
 const GLYPHS_PER_LOAD = 100
 const USUAL_SHARE = 0.9
 // All characters of the font were scaled or moved, for example.
@@ -176,7 +178,7 @@ const measure = async (state: GlobalState, key: string) => {
       [...drawnCounts]
         .filter(
           ([, count]) =>
-            count >= MIN_FACE_SAMPLES && count >= drawnCount * USUAL_SHARE
+            count >= MIN_USUAL_SAMPLES && count >= drawnCount * USUAL_SHARE
         )
         .map(([id]) => id)
     ),
