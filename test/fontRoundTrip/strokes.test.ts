@@ -17,8 +17,8 @@ import { STROKES_KEY } from '@/lib/strokes/strokeRecords'
 const makeStroke = (width: number, cut: Stroke['cut']): Stroke => ({
   line: [
     { x: 400, y: 700, kind: 'oncurve' },
-    { x: 400, y: 400, kind: 'offcurve' },
-    { x: 260, y: 90, kind: 'offcurve' },
+    { x: 400, y: 400.29, kind: 'offcurve' },
+    { x: 260.37, y: 89.02, kind: 'offcurve' },
     { x: 40, y: 0, kind: 'oncurve' },
   ],
   weight: { x: width, y: width / 2 },

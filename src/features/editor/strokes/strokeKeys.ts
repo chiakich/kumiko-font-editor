@@ -5,12 +5,8 @@ import {
   setActiveStrokePoint,
   useStrokeState,
 } from '@/features/editor/strokes/strokeState'
-import type { StrokeNode } from '@/domain'
-import {
-  listSegments,
-  moveLinePoint,
-  removeLinePoint,
-} from '@/lib/strokes/strokeLine'
+import { removePointAt } from '@/lib/strokes/lineEdits'
+import { moveLinePoint } from '@/lib/strokes/strokeLine'
 import { useStore } from '@/store'
 
 const NUDGES: Record<string, [x: number, y: number]> = {
@@ -21,15 +17,6 @@ const NUDGES: Record<string, [x: number, y: number]> = {
 }
 
 const isRemovalKey = (key: string) => key === 'Backspace' || key === 'Delete'
-
-// Without its handles the line is straight there.
-const removeNode = (line: StrokeNode[], index: number) => {
-  if (line[index]!.kind === 'oncurve') return removeLinePoint(line, index)
-  const { from, to } = listSegments(line).find(
-    (segment) => segment.from < index && index < segment.to
-  )!
-  return [...line.slice(0, from + 1), ...line.slice(to)]
-}
 
 const getActivePoint = (glyphId: string) => {
   const { fontData, selectedNodeIds } = useStore.getState()
@@ -43,12 +30,10 @@ export const removeActivePoint = (glyphId: string) => {
   const active = getActivePoint(glyphId)
   if (!active) return false
   const { pathId, stroke, index } = active
-  const line = removeNode(stroke.line, index)
+  const edit = removePointAt(index)
   setActiveStrokePoint(null)
-  if (!line) return false
-  useStore
-    .getState()
-    .updateStrokes(glyphId, [{ pathId, stroke: { ...stroke, line } }])
+  if (!edit.change(stroke.line)) return false
+  useStore.getState().editStrokeLine(glyphId, pathId, edit)
   return true
 }
 

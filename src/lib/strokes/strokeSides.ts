@@ -489,12 +489,17 @@ const cutLevel = (sides: Side[], end: SidePoint, isAtEnd: boolean) => {
 // Cutting off more would leave too little of a short stroke.
 const MAX_ROUND_SHARE = 0.45
 
-const traceStroke = (stroke: Stroke): Section[] => {
+interface Traced {
+  section: Section
+  shape: SectionShape
+}
+
+const traceStroke = (stroke: Stroke): Traced[] => {
   const groups = splitSections(stroke.line)
   const startShare = stroke.startWeight / 100
   const endShare = stroke.endWeight / 100
   const isRound = stroke.cut === 'round'
-  return groups.map((segments, index): Section => {
+  return groups.map((segments, index): Traced => {
     const isFirst = index === 0
     const isLast = index === groups.length - 1
     const shape = makeSection(
@@ -520,7 +525,7 @@ const traceStroke = (stroke: Stroke): Section[] => {
       const points = traceSide(shape, side, from, to, isEven)
       return cutLoops(points, 2 * Math.max(stroke.weight.x, stroke.weight.y))
     }
-    return {
+    const section = {
       right: makeSide(-1),
       left: makeSide(1),
       start: shape.lineAt(startPlace),
@@ -528,14 +533,57 @@ const traceStroke = (stroke: Stroke): Section[] => {
       startHalf: shape.halfAt(shape.placeAtLength(from)),
       endHalf: shape.halfAt(shape.placeAtLength(to)),
     }
+    return { section, shape }
   })
 }
 
-const joinSections = (masters: Section[][], isRound: boolean) => {
-  masters[0]!.slice(1).forEach((_, index) => {
-    const joints = masters.map((sections) => {
-      const before = sections[index]!
-      const after = sections[index + 1]!
+// Which section of each master begins at a corner. None does where the line of
+// that master runs on without a turn, but another one has a corner.
+type Joint = Array<number | null>
+
+const listJoints = (
+  masters: Traced[][],
+  isOneLine: boolean
+): Joint[] | null => {
+  const starts = masters.map((traced) =>
+    traced.map(({ shape }) => shape.segments[0]!.from)
+  )
+  const all = new Set(starts.flatMap((own) => own.slice(1)))
+  const hasPlace = (traced: Traced[], corner: number) =>
+    traced.some(({ shape }) =>
+      shape.segments.some(({ from }) => from === corner)
+    )
+  if (
+    isOneLine &&
+    [...all].every((corner) =>
+      masters.every((traced) => hasPlace(traced, corner))
+    )
+  ) {
+    return [...all]
+      .sort((one, other) => one - other)
+      .map((corner) =>
+        starts.map((own) => {
+          const index = own.indexOf(corner)
+          return index > 0 ? index : null
+        })
+      )
+  }
+  return masters.every(({ length }) => length === masters[0]!.length)
+    ? masters[0]!.slice(1).map((_, index) => masters.map(() => index + 1))
+    : null
+}
+
+const joinSections = (
+  masters: Section[][],
+  joints: Joint[],
+  isRound: boolean
+) => {
+  for (const joint of joints) {
+    const corners = masters.flatMap((sections, master) => {
+      const index = joint[master]
+      if (typeof index !== 'number') return []
+      const before = sections[index - 1]!
+      const after = sections[index]!
       const [from, to] = [before.end.direction, after.start.direction]
       const [inside, outside] =
         cross(from, to) > 0
@@ -546,20 +594,99 @@ const joinSections = (masters: Section[][], isRound: boolean) => {
       if (!isJoined && isGentle) {
         joinHalfway(before[inside], after[inside])
       } else if (!isJoined) {
-        joinShortLeg(sections, index, inside, isRound)
+        joinShortLeg(sections, index - 1, inside, isRound)
       }
       const into = before[outside]
       const out = after[outside]
       return { into, out, isGentle, mitre: findMitre(into, out, after.start) }
     })
     // A corner looks the same in all masters.
-    if (joints.every(({ mitre }) => mitre)) {
-      joints.forEach(({ into, out, mitre }) => joinOutside(into, out, mitre!))
-    } else if (joints.every(({ isGentle }) => isGentle)) {
-      joints.forEach(({ into, out }) => joinHalfway(into, out))
+    if (corners.every(({ mitre }) => mitre)) {
+      corners.forEach(({ into, out, mitre }) => joinOutside(into, out, mitre!))
+    } else if (corners.every(({ isGentle }) => isGentle)) {
+      corners.forEach(({ into, out }) => joinHalfway(into, out))
     }
-  })
+  }
 }
+
+const SAME_PLACE = 1e-4
+
+const asPlace = (point: SidePoint): Side => ({
+  points: [{ ...point }, { ...point }],
+  isStraight: true,
+})
+
+const splitSides = (sides: Side[], joint: SidePoint): [Side[], Side[]] => {
+  const isAfter = ({ u }: SidePoint) => u > joint.u + SAME_PLACE
+  const at = sides.findIndex(({ points }) => isAfter(points.at(-1)!))
+  if (at < 0) return [sides, [asPlace(sides.at(-1)!.points.at(-1)!)]]
+  const { points, isStraight } = sides[at]!
+  const next = points.findIndex(isAfter)
+  const [from, to] = [points[next - 1], points[next]!]
+  const isThere = from && from.u > joint.u - SAME_PLACE
+  if (!from || (isThere && next === 1)) {
+    return at > 0
+      ? [sides.slice(0, at), sides.slice(at)]
+      : [[asPlace(points[0]!)], sides]
+  }
+  const way = { x: to.x - from.x, y: to.y - from.y }
+  const gone = { x: joint.x - from.x, y: joint.y - from.y }
+  const share = dot(gone, way) / (dot(way, way) || 1)
+  const place = isThere
+    ? from
+    : { ...from, ...mix(from, to, Math.min(1, Math.max(0, share))), u: joint.u }
+  const before = points.slice(0, next)
+  return [
+    [
+      ...sides.slice(0, at),
+      { points: isThere ? before : [...before, place], isStraight },
+    ],
+    [
+      { points: [{ ...place }, ...points.slice(next)], isStraight },
+      ...sides.slice(at + 1),
+    ],
+  ]
+}
+
+// The same shape in two parts, for masters that have a corner there.
+const splitSection = (
+  { section, shape }: Traced,
+  segment: number
+): [Section, Section] => {
+  const place = { segment, t: 0 }
+  const [right, left] = [
+    splitSides(section.right, shape.sidePointAt(place, -1)),
+    splitSides(section.left, shape.sidePointAt(place, 1)),
+  ]
+  const fromHere = (sides: Side[]) =>
+    sides.map((side) => ({
+      ...side,
+      points: side.points.map((point) => ({ ...point, u: point.u - segment })),
+    }))
+  const at = shape.lineAt(place)
+  const half = shape.halfAt(place)
+  return [
+    { ...section, right: right[0], left: left[0], end: at, endHalf: half },
+    {
+      ...section,
+      right: fromHere(right[1]),
+      left: fromHere(left[1]),
+      start: at,
+      startHalf: half,
+    },
+  ]
+}
+
+const splitAtJoints = (traced: Traced[], corners: ReadonlySet<number>) =>
+  traced.flatMap(({ section, shape }) =>
+    shape.segments.reduceRight<Section[]>(
+      ([first, ...rest], { from }, segment) =>
+        segment > 0 && corners.has(from)
+          ? [...splitSection({ section: first!, shape }, segment), ...rest]
+          : [first!, ...rest],
+      [section]
+    )
+  )
 
 // Where a bend is too tight right before a round end, its inner side runs
 // through the end.
@@ -597,19 +724,40 @@ const cutEnds = (stroke: Stroke, sections: Section[]) => {
 // The same stroke in one or more masters. Null where the parts of their centre
 // lines do not match.
 export const traceSections = (strokes: Stroke[]): Section[][] | null => {
-  const masters = strokes.map(traceStroke)
-  if (masters.some(({ length }) => length !== masters[0]!.length)) return null
-  masters[0]!.forEach((_, index) => {
+  const traced = strokes.map(traceStroke)
+  if (traced.some(({ length }) => length === 0)) return null
+  const count = strokes[0]!.line.length
+  const joints = listJoints(
+    traced,
+    strokes.every(({ line }) => line.length === count)
+  )
+  if (!joints) return null
+  const masters = traced.map((parts) => parts.map(({ section }) => section))
+  // By the parts between all joints, of which a section can have several.
+  const owners = traced.map(() => 0)
+  for (const joint of [null, ...joints]) {
+    joint?.forEach((index, master) => {
+      if (index !== null) owners[master] = index
+    })
     for (const side of ['left', 'right'] as const) {
-      const sides = masters.map((sections) => sections[index]![side])
+      const sides = masters.map(
+        (sections, master) => sections[owners[master]!]![side]
+      )
       if (sides.every(([first]) => first!.isStraight)) continue
       sides.flat().forEach((item) => {
         // A loop that was cut away is no more than a place.
         item.isStraight &&= distance(item.points[0]!, item.points[1]!) === 0
       })
     }
-  })
+  }
   masters.forEach((sections, index) => cutEnds(strokes[index]!, sections))
-  joinSections(masters, strokes[0]!.cut === 'round')
-  return masters
+  joinSections(masters, joints, strokes[0]!.cut === 'round')
+  if (joints.every((joint) => !joint.includes(null))) return masters
+  const corners = new Set(
+    joints.map((joint) => {
+      const master = joint.findIndex((index) => index !== null)
+      return traced[master]![joint[master]!]!.shape.segments[0]!.from
+    })
+  )
+  return traced.map((parts) => splitAtJoints(parts, corners))
 }

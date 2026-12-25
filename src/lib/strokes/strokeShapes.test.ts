@@ -167,3 +167,55 @@ it.each(Object.entries(SHAPES))(
     }
   }
 )
+
+const gapBetween = (one: PathNode[], other: PathNode[]) => {
+  const [from, to] = [trace(one), trace(other)]
+  const awayFrom = (points: Point[], { x, y }: Point) =>
+    Math.min(
+      ...points.map((a, index) => {
+        const b = points[(index + 1) % points.length]!
+        const [dx, dy] = [b.x - a.x, b.y - a.y]
+        const t = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)
+        const share = Math.min(1, Math.max(0, t))
+        return Math.hypot(a.x + dx * share - x, a.y + dy * share - y)
+      })
+    )
+  return Math.max(
+    ...from.map((point) => awayFrom(to, point)),
+    ...to.map((point) => awayFrom(from, point))
+  )
+}
+
+const WITH_CORNER = {
+  S: [
+    '*250,750 420,900 500,600 *550,420 640,330 680,60 *820,160',
+    '*250,750 420,900 500,600 s550,420 600,240 680,60 *820,160',
+  ],
+  豎撇: [
+    '*600,800 *600,400 640,250 500,100 *350,0',
+    '*600,800 s600,400 600,250 500,100 *350,0',
+  ],
+  折: ['*200,700 *500,700 *800,620', '*200,700 *500,700 *800,700'],
+} as const
+
+it.each(Object.entries(WITH_CORNER))(
+  'gives %s the same points where only one master has a corner',
+  (name, texts) => {
+    for (const cut of CUTS) {
+      for (const [light, bold] of WEIGHTS) {
+        const strokes = [light, bold].map((weight, index) => ({
+          ...makeStroke(lineOf(texts[index]!), weight, cut),
+          // Its two parts still get thinner as one.
+          endWeight: 40,
+        }))
+        const nodes = outlineStrokes(strokes, { kind: 'cubic' })!
+        const label = `${name} ${cut} ${bold}`
+        expect(kindsOf(nodes[0]!), label).toEqual(kindsOf(nodes[1]!))
+        strokes.forEach((stroke, index) => {
+          const alone = outlineStroke(stroke, { kind: 'cubic' })!
+          expect(gapBetween(nodes[index]!, alone), label).toBeLessThan(2.5)
+        })
+      }
+    }
+  }
+)
