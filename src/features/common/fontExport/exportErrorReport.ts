@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import type { FeatureDiagnostic } from '@/lib/openTypeFeatures'
 import type {
   FontExportFormat,
@@ -46,7 +47,7 @@ export const createFontExportErrorReport = (
   if (error instanceof Error) {
     return {
       id: createReportId(),
-      message: error.message || '目前無法匯出字型。',
+      message: error.message || i18n.t('fontExport.cannotExport'),
       formats,
       options,
       rawCompilerOutput: hasRawCompilerOutput(error)
@@ -59,7 +60,8 @@ export const createFontExportErrorReport = (
 
   return {
     id: createReportId(),
-    message: typeof error === 'string' ? error : '目前無法匯出字型。',
+    message:
+      typeof error === 'string' ? error : i18n.t('fontExport.cannotExport'),
     formats,
     options,
     diagnostics: [],

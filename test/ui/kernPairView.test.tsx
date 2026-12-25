@@ -52,6 +52,40 @@ describe('KernPairView', () => {
     })
   })
 
+  it('takes a character for a side and names the master', async () => {
+    const user = userEvent.setup()
+    const fontData = makeFontData(['uni6E44', 'b'])
+    fontData.glyphs['uni6E44']!.unicodes = ['6E44']
+    seedStore({
+      fontData: {
+        ...fontData,
+        sources: {
+          Light: { id: 'Light', name: 'Light', location: {} },
+          Bold: { id: 'Bold', name: 'Bold', location: {} },
+        },
+      },
+      activeMasterId: 'Light',
+    })
+    renderWithProviders(
+      <KernPairView
+        fontData={useStore.getState().fontData!}
+        state={createEmptyOpenTypeFeaturesState()}
+        orientation="horizontal"
+        onOpenIrKern={vi.fn()}
+        onOrientationChange={vi.fn()}
+        onPreviewText={vi.fn()}
+      />
+    )
+    expect(screen.getByText('主板：Light')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('左側(字符或 @群組)'), '湄')
+    await user.type(screen.getByLabelText('右側(字符或 @群組)'), 'b')
+    await user.type(screen.getByLabelText('字距值'), '-50{Enter}')
+    expect(useStore.getState().fontData?.kerningPairs?.[0]).toMatchObject({
+      left: { kind: 'glyph', glyph: 'uni6E44' },
+      right: { kind: 'glyph', glyph: 'b' },
+    })
+  })
+
   it('routes edits to the active master and shows its badge', async () => {
     const user = userEvent.setup()
     const fontData = {
@@ -72,7 +106,7 @@ describe('KernPairView', () => {
         onPreviewText={vi.fn()}
       />
     )
-    expect(screen.getByText('Master:Bold')).toBeInTheDocument()
+    expect(screen.getByText('主板：Bold')).toBeInTheDocument()
     await user.type(screen.getByLabelText('左側(字符或 @群組)'), 'a')
     await user.type(screen.getByLabelText('右側(字符或 @群組)'), 'b')
     await user.type(screen.getByLabelText('字距值'), '-30{Enter}')

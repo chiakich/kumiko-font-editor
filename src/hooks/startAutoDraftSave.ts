@@ -9,7 +9,7 @@ import {
 export const AUTO_DRAFT_SAVE_DELAY_MS = 10_000
 // Counted from the first change that is not stored, however busy it stays.
 export const AUTO_DRAFT_SAVE_MAX_WAIT_MS = 20_000
-// A pointer or key that never seems to come up must not hold a save for ever.
+// A pointer that never seems to come up must not hold a save for ever.
 export const AUTO_DRAFT_SAVE_MAX_HOLD_MS = 10_000
 export const AUTO_DRAFT_SAVE_AFTER_GESTURE_MS = 200
 

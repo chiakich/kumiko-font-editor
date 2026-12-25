@@ -29,6 +29,7 @@ import {
   listDismissedGlyphIds,
   useQualityDismissals,
 } from '@/features/common/qualityCheck/hooks/useQualityDismissals'
+import { getGlyphDisplayCharacter } from '@/lib/glyph/glyphCategories'
 import { useStore } from '@/store'
 import { LintPanel } from '@/features/common/qualityCheck/components/LintPanel'
 import { MixedProofPanel } from '@/features/common/qualityCheck/components/MixedProofPanel'
@@ -158,6 +159,7 @@ function QualityCheckDialog({
   const localDirtyGlyphIds = useStore((state) => state.localDirtyGlyphIds)
   const localDeletedGlyphIds = useStore((state) => state.localDeletedGlyphIds)
   const addGlyphToEditor = useStore((state) => state.addGlyphToEditor)
+  const setEditorTextState = useStore((state) => state.setEditorTextState)
   const setWorkspaceView = useStore((state) => state.setWorkspaceView)
   const setActiveMasterId = useStore((state) => state.setActiveMasterId)
   const dismissals = useQualityDismissals()
@@ -245,7 +247,13 @@ function QualityCheckDialog({
     ? '...'
     : t('qualityCheck.summary.glyphCount', { count: summary.glyphCount })
   const handleLocateGlyph = (glyphId: string) => {
-    addGlyphToEditor(glyphId)
+    const glyph = fontData?.glyphs[glyphId]
+    // Going from one to the next must not leave them all in the line.
+    if (glyph && useStore.getState().editorGlyphIds.length <= 1) {
+      setEditorTextState(getGlyphDisplayCharacter(glyph) ?? '', [glyphId], 1, 0)
+    } else {
+      addGlyphToEditor(glyphId)
+    }
     setWorkspaceView('editor')
   }
   const handleLocateIssue = ({ faultId, glyphId, masterId }: QualityIssue) => {
