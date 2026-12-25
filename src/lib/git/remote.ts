@@ -1,7 +1,12 @@
 import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
 import http from 'isomorphic-git/http/web'
-import type { GitWorktree } from '@/lib/git/worktree'
+import {
+  RemoteBranchMissingError,
+  RemoteRefusedError,
+  RemoteUnreachableError,
+} from '@/lib/git/remoteErrors'
+import type { GitWorktree } from '@/lib/git/gitFileSystem'
 
 // Everything git-over-HTTP goes through our own origin: the credential stays in
 // the httpOnly session cookie and is injected server side.
@@ -28,18 +33,56 @@ export interface FetchRemoteResult {
   localHeadSha: string | null
 }
 
+type HttpClient = Parameters<typeof git.fetch>[0]['http']
+
+// Browsers word a lost connection differently, and isomorphic-git drops the
+// error of one that is lost in the middle of an answer.
+const watchConnection = () => {
+  let error: unknown = null
+  const watch = async <T>(run: () => Promise<T>) => {
+    try {
+      return await run()
+    } catch (cause) {
+      error = cause
+      throw cause
+    }
+  }
+  const client: HttpClient = {
+    request: async (request) => {
+      const response = await watch(() => http.request(request))
+      const body = response.body?.[Symbol.asyncIterator]()
+      return {
+        ...response,
+        body: body && {
+          next: () => watch(() => body.next()),
+          [Symbol.asyncIterator]() {
+            return this
+          },
+        },
+      }
+    },
+  }
+  return { client, getError: () => error }
+}
+
 // isomorphic-git surfaces only `HTTP Error: 401`, hiding both the proxy's own
 // "not logged in" JSON and GitHub's reason for refusing the token.
-const withRemoteErrorContext = async <T>(run: () => Promise<T>): Promise<T> => {
+const withRemoteErrorContext = async <T>(
+  run: (http: HttpClient) => Promise<T>
+): Promise<T> => {
+  const connection = watchConnection()
   try {
-    return await run()
+    return await run(connection.client)
   } catch (error) {
+    if (connection.getError()) {
+      throw new RemoteUnreachableError(connection.getError())
+    }
     if (
       error instanceof git.Errors.HttpError &&
       (error.data.statusCode === 401 || error.data.statusCode === 403)
     ) {
       const detail = error.data.response?.trim()
-      throw new Error(
+      throw new RemoteRefusedError(
         `GitHub 拒絕這次 git 連線（HTTP ${error.data.statusCode}）：${
           detail || '請重新登入 GitHub 後再試。'
         }`
@@ -48,6 +91,11 @@ const withRemoteErrorContext = async <T>(run: () => Promise<T>): Promise<T> => {
     throw error
   }
 }
+
+// A deleted fork answers 404, a deleted branch is not in what a fork lists.
+const isBranchMissing = (error: unknown, branch: string) =>
+  (error instanceof git.Errors.HttpError && error.data.statusCode === 404) ||
+  (error instanceof git.Errors.NotFoundError && error.data.what === branch)
 
 const resolveOrNull = async (worktree: GitWorktree, ref: string) => {
   try {
@@ -82,7 +130,7 @@ export const fetchRemoteBranch = async (input: {
     force: true,
   })
 
-  await withRemoteErrorContext(() =>
+  await withRemoteErrorContext((http) =>
     git.fetch({
       fs: worktree.fs,
       http,
@@ -96,14 +144,18 @@ export const fetchRemoteBranch = async (input: {
       headers: {},
       ...(input.depth ? { depth: input.depth } : {}),
     })
-  )
+  ).catch((error: unknown) => {
+    throw isBranchMissing(error, input.branch)
+      ? new RemoteBranchMissingError(input.repo, input.branch)
+      : error
+  })
 
   const remoteHeadSha = await resolveOrNull(
     worktree,
     trackingRefFor(input.branch)
   )
   if (!remoteHeadSha) {
-    throw new Error(`抓取後找不到遠端分支：${input.branch}`)
+    throw new RemoteBranchMissingError(input.repo, input.branch)
   }
 
   const localHeadSha = await resolveOrNull(worktree, 'HEAD')
@@ -147,7 +199,7 @@ export const pushBranch = async (input: {
       force: true,
     })
   }
-  const result = await withRemoteErrorContext(() =>
+  const result = await withRemoteErrorContext((http) =>
     git.push({
       fs: input.worktree.fs,
       http,

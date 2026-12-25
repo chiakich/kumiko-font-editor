@@ -8,13 +8,15 @@ import {
   fetchRemoteBranch,
   pushBranch,
   readBlobAtCommit,
+  trackingRefFor,
 } from '@/lib/git/remote'
+import { ExpectedSyncError } from '@/lib/git/remoteErrors'
 import {
   openGitWorktree,
   type GitCommitAuthor,
   type GitWorktree,
 } from '@/lib/git/worktree'
-import { readTreeOids, writeTreeFrom } from '@/lib/git/commitTree'
+import { hasCommit, readTreeOids, writeTreeFrom } from '@/lib/git/commitTree'
 import {
   clearSupersededTip,
   moveContentHead,
@@ -250,6 +252,15 @@ export const commitAndPushProject = async (input: {
     ) {
       return sendUnsentChanges(input, worktree)
     }
+    // Any other object that is missing would be damage.
+    if (
+      error instanceof DraftMovedError &&
+      (!error.missingOid ||
+        error.missingOid ===
+          (await readRef(worktree, trackingRefFor(input.pushBranch))))
+    ) {
+      throw new ExpectedSyncError(error.message, { cause: error })
+    }
     throw error
   }
 }
@@ -414,11 +425,17 @@ const incorporateIfSettled = async (
 class DraftMovedError extends Error {
   // The commit the previous attempt pushed without getting an answer.
   readonly pendingSha: string | null
-  constructor(branch: string, pendingSha: string | null) {
+  readonly missingOid: string | null
+  constructor(
+    branch: string,
+    pendingSha: string | null,
+    missingOid: string | null
+  ) {
     super(
       `「${branch}」有這個專案還沒有的內容，請先套用遠端更新或切換到那份草稿再送出。`
     )
     this.pendingSha = pendingSha
+    this.missingOid = missingOid
   }
 }
 
@@ -452,7 +469,11 @@ const pushCommit = async (input: {
       if (previousPending) {
         await writeRef(worktree, pendingRef, previousPending)
       }
-      throw new DraftMovedError(input.branch, previousPending)
+      throw new DraftMovedError(
+        input.branch,
+        previousPending,
+        error instanceof git.Errors.NotFoundError ? error.data.what : null
+      )
     }
     throw error
   }
@@ -559,6 +580,14 @@ export const applyGitRemoteChanges = async (input: {
 }) => {
   const { projectId, remoteHeadSha } = input
   const worktree = await openGitWorktree({ projectId, store: input.store })
+  if (!(await hasCommit(worktree, remoteHeadSha))) {
+    const { owner, repo, ref } = input.report.target
+    await fetchRemoteBranch({
+      worktree,
+      repo: `${owner}/${repo}`,
+      branch: ref,
+    })
+  }
   const comparison = await compareWithRemote({
     worktree,
     projectId,
@@ -601,7 +630,7 @@ export const applyGitRemoteChanges = async (input: {
       entry.path === comparison.project?.sourceData?.ufo?.designspacePath
   )
   if (removedDesignspace) {
-    throw new Error(
+    throw new ExpectedSyncError(
       `遠端移除了「${removedDesignspace.path}」，無法直接套用，請重新匯入這個專案。`
     )
   }
@@ -619,7 +648,7 @@ export const applyGitRemoteChanges = async (input: {
     !comparison.project.sourceData?.ufo?.designspacePath &&
     listNewMasterUfos(comparison.project).length > 0
   ) {
-    throw new Error(
+    throw new ExpectedSyncError(
       `遠端也新增了 master（「${addedDesignspace}」），和這裡新增的無法自動合併。請先送出修改，再重新匯入這個專案。`
     )
   }
@@ -966,11 +995,11 @@ const assertUfosExist = (
     if (paths.length > 0 && !isOnlyOurs && !paths.some(isIn)) {
       const added = project && findAddedMaster(project, ufoId)
       if (added && !baseOids) {
-        throw new Error(
+        throw new ExpectedSyncError(
           `那個版本還沒有在 Kumiko 新增的 master「${added.name}」，合併之後才能切換過去。`
         )
       }
-      throw new Error(
+      throw new ExpectedSyncError(
         `遠端沒有「${relativePath}」，無法直接套用，請重新匯入這個專案。`
       )
     }
@@ -1082,7 +1111,9 @@ export const updateGitDraftFromUpstream = async (input: {
         `${draft.owner}/${draft.repo}` === input.pushRepo
     )
   if (isOtherDraft) {
-    throw new Error(`請先切換到「${input.pushBranch}」，再更新這份草稿。`)
+    throw new ExpectedSyncError(
+      `請先切換到「${input.pushBranch}」，再更新這份草稿。`
+    )
   }
   // The branch the project came from, which need not be the default one.
   const base = project ? baseTargetForProject(project) : null
@@ -1096,7 +1127,7 @@ export const updateGitDraftFromUpstream = async (input: {
   })
   const conflictMessage = '和合併目標有衝突，請先在同步狀態選擇要保留的版本。'
   if (report.conflicts.length > 0) {
-    throw new Error(conflictMessage)
+    throw new ExpectedSyncError(conflictMessage)
   }
   const [owner = '', repo = ''] = input.upstreamRepo.split('/')
   const applied = await applyGitRemoteChanges({
@@ -1116,7 +1147,7 @@ export const updateGitDraftFromUpstream = async (input: {
   })
   // An edit saved since the report can contest what it called clean.
   if (applied.remainingConflicts > 0) {
-    throw new Error(conflictMessage)
+    throw new ExpectedSyncError(conflictMessage)
   }
 
   const worktree = await openGitWorktree({ projectId, store: input.store })
@@ -1159,7 +1190,7 @@ export const switchGitProjectBranch = async (input: {
 }) => {
   let project = await loadKumikoProjectRecord(input.target.projectId)
   if (!project) {
-    throw new Error('找不到專案資料，無法切換版本')
+    throw new ExpectedSyncError('找不到專案資料，無法切換版本')
   }
   const dirtyGlyphIds = await listSyncDirtyKumikoGlyphIds(
     input.target.projectId
@@ -1169,7 +1200,7 @@ export const switchGitProjectBranch = async (input: {
     project.syncDirty === 1 ||
     listNewMasterUfos(project).length > 0
   ) {
-    throw new Error('請先送出、暫存或放棄本機修改，再切換版本')
+    throw new ExpectedSyncError('請先送出、暫存或放棄本機修改，再切換版本')
   }
 
   const worktree = await openGitWorktree({

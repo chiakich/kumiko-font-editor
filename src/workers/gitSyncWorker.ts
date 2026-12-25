@@ -10,6 +10,7 @@ import {
   type GitSyncReport,
   type GitSyncTarget,
 } from '@/lib/git/gitSync'
+import { withRepairedGitFolder } from '@/lib/git/gitFolder'
 import { withDatabaseHeld } from '@/lib/project/persistence'
 import type { GitCommitAuthor } from '@/lib/git/worktree'
 import type {
@@ -167,7 +168,10 @@ const handleRequest = async (request: GitSyncRequest) => {
         type: 'git-sync-report-success',
         payload: {
           requestId,
-          report: await buildGitSyncReport({ target: request.payload.target }),
+          report: await withRepairedGitFolder(
+            { projectId: request.payload.target.projectId },
+            () => buildGitSyncReport({ target: request.payload.target })
+          ),
         },
       })
       return
@@ -186,18 +190,20 @@ const handleRequest = async (request: GitSyncRequest) => {
         excludeGlyphIds,
         reviewedGlyphIds,
       } = request.payload
-      const result = await commitAndPushProject({
-        projectId,
-        pushRepo,
-        pushBranch,
-        baseRepo,
-        baseBranch,
-        message,
-        author,
-        excludePaths,
-        excludeGlyphIds,
-        reviewedGlyphIds,
-      })
+      const result = await withRepairedGitFolder({ projectId }, () =>
+        commitAndPushProject({
+          projectId,
+          pushRepo,
+          pushBranch,
+          baseRepo,
+          baseBranch,
+          message,
+          author,
+          excludePaths,
+          excludeGlyphIds,
+          reviewedGlyphIds,
+        })
+      )
       // Bookkeeping stays next to the commit: it reverses the paths the commit
       // actually wrote, so it must not run against a different materialization.
       await markGitCommitSynced({ projectId, ...result })
@@ -211,12 +217,14 @@ const handleRequest = async (request: GitSyncRequest) => {
         type: 'git-apply-success',
         payload: {
           requestId,
-          result: await applyGitRemoteChanges({
-            projectId,
-            report,
-            resolutions,
-            remoteHeadSha,
-          }),
+          result: await withRepairedGitFolder({ projectId }, () =>
+            applyGitRemoteChanges({
+              projectId,
+              report,
+              resolutions,
+              remoteHeadSha,
+            })
+          ),
         },
       })
       return
@@ -227,7 +235,9 @@ const handleRequest = async (request: GitSyncRequest) => {
         type: 'git-update-draft-success',
         payload: {
           requestId,
-          result: await updateGitDraftFromUpstream(request.payload),
+          result: await withRepairedGitFolder(request.payload, () =>
+            updateGitDraftFromUpstream(request.payload)
+          ),
         },
       })
       return
@@ -238,9 +248,10 @@ const handleRequest = async (request: GitSyncRequest) => {
         type: 'git-switch-branch-success',
         payload: {
           requestId,
-          result: await switchGitProjectBranch({
-            target: request.payload.target,
-          }),
+          result: await withRepairedGitFolder(
+            { projectId: request.payload.target.projectId },
+            () => switchGitProjectBranch({ target: request.payload.target })
+          ),
         },
       })
     }

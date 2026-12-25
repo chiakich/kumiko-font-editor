@@ -169,7 +169,8 @@ describe('a commit that is stopped', () => {
   it('leaves the commit before or the new one, and can be made again', () =>
     stopCommit(false))
 
-  // Files are written in place. Once they are swapped in whole, this holds too.
+  // Files are written in place, and git alone cannot get over half a file.
+  // `withRepairedGitFolder` does, see tornGitFolder.test.ts.
   it.fails('does so when the file being written is torn', () =>
     stopCommit(true)
   )

@@ -11,6 +11,8 @@ import type {
   ProjectSyncReport,
   SyncConflictResolution,
 } from '@/lib/github/sync/types'
+import i18n from '@/i18n'
+import { REMOTE_UNREACHABLE_MESSAGE } from '@/lib/git/remoteErrors'
 import { createWorkerRpcClient } from '@/lib/workers/createWorkerRpcClient'
 
 type ApplyRemoteResult = Awaited<ReturnType<typeof applyGitRemoteChanges>>
@@ -67,7 +69,15 @@ const client = createWorkerRpcClient<WorkerResponse, string>({
       return { status: 'success', value: response.payload.report }
     }
     if (response.type === 'git-sync-error') {
-      return { status: 'error', error: new Error(response.payload.message) }
+      const { message } = response.payload
+      return {
+        status: 'error',
+        error: new Error(
+          message === REMOTE_UNREACHABLE_MESSAGE
+            ? i18n.t('glyphInspector.remoteUnreachable')
+            : message
+        ),
+      }
     }
     return { status: 'success', value: response.payload.result }
   },

@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import git from 'isomorphic-git'
+import { RemoteBranchMissingError } from '@/lib/git/remoteErrors'
 import type { GitWorktree } from '@/lib/git/worktree'
 
 // Branch tips keyed by `owner/repo:branch`; objects live in the local store.
@@ -47,7 +48,7 @@ export const fetchRemoteBranch = async (input: {
 }) => {
   const remoteHeadSha = heads.get(`${input.repo}:${input.branch}`)
   if (!remoteHeadSha) {
-    throw new Error('missing branch')
+    throw new RemoteBranchMissingError(input.repo, input.branch)
   }
   return { remoteHeadSha, mergeBaseSha: null, localHeadSha: null }
 }

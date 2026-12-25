@@ -1234,6 +1234,7 @@
     "signOut": "登出",
     "unicode": "Unicode",
     "syncChecking": "正在檢查遠端同步狀態…",
+    "remoteUnreachable": "連不上 GitHub，請檢查網路後再試一次。修改都還在這台裝置上。",
     "syncCheckFailed": "無法檢查遠端狀態：{{message}}",
     "syncUpToDate": "已檢查遠端，目前沒有需要套用的更新。",
     "syncLocalChanges": "你有 {{count}} 項本機修改尚未送出。",

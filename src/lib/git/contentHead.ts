@@ -2,7 +2,8 @@ import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
 import { hasCommit } from '@/lib/git/commitTree'
 import { fetchRemoteBranch } from '@/lib/git/remote'
-import type { GitWorktree } from '@/lib/git/worktree'
+import { orMissing, type GitWorktree } from '@/lib/git/gitFileSystem'
+import { RemoteBranchMissingError } from '@/lib/git/remoteErrors'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 
 export interface ContentHead {
@@ -17,11 +18,28 @@ export interface ContentHead {
 // in. Only a HEAD written under the current rule leaves this ref behind.
 const CONTENT_MARKER_REF = 'refs/kumiko/content'
 const REPLACING_REF = 'refs/kumiko/replacing'
+// Where a ref only has to be there.
+export const UNKNOWN_SHA = '0'.repeat(40)
 const PULLING_REF = 'refs/kumiko/pulling'
 const supersededRefFor = (branch: string) => `refs/kumiko/superseded/${branch}`
 
-export const readRef = (worktree: GitWorktree, ref: string) =>
-  git.resolveRef({ fs: worktree.fs, dir: worktree.dir, ref }).catch(() => null)
+const readText = async ({ fs, dir }: GitWorktree, path: string) =>
+  ((await fs.promises
+    .readFile(`${dir}/.git/${path}`, 'utf8')
+    .catch(orMissing)) as string | null) ?? null
+
+// isomorphic-git takes a file that cannot be read right now for a missing one.
+export const readRef = async (
+  worktree: GitWorktree,
+  ref: string
+): Promise<string | null> => {
+  const text = (await readText(worktree, ref))?.trim() ?? ''
+  if (/^[0-9a-f]{40}$/.test(text)) return text
+  if (text.startsWith('ref: ')) return readRef(worktree, text.slice(5))
+  return git
+    .resolveRef({ fs: worktree.fs, dir: worktree.dir, ref })
+    .catch(() => null)
+}
 
 export const writeRef = (worktree: GitWorktree, ref: string, value: string) =>
   git.writeRef({
@@ -40,6 +58,14 @@ const deleteRef = (worktree: GitWorktree, ref: string) =>
 export const resolveHeadSha = (worktree: GitWorktree) =>
   readRef(worktree, 'HEAD')
 
+// The marker moves after HEAD. One that is there without a commit in it was cut
+// off, and says the same as a whole one.
+const hasUnfinishedMarker = async ({ fs, dir }: GitWorktree) =>
+  (
+    (await fs.promises.readdir(`${dir}/.git/refs/kumiko`).catch(orMissing)) ??
+    []
+  ).includes('content')
+
 export const resolveContentHead = async (input: {
   worktree: GitWorktree
   project: KumikoProjectRecord | null | undefined
@@ -54,11 +80,13 @@ export const resolveContentHead = async (input: {
     if (isReplacing) {
       return { sha: head, isTrusted: false }
     }
+    const marker = await readRef(worktree, CONTENT_MARKER_REF)
     if (
       !source?.commitSha ||
       head === source.commitSha ||
       // An earlier version can move HEAD on without moving the marker.
-      (await readRef(worktree, CONTENT_MARKER_REF)) === head
+      marker === head ||
+      (marker === null && (await hasUnfinishedMarker(worktree)))
     ) {
       return { sha: head, isTrusted: true }
     }
@@ -89,12 +117,17 @@ export const resolveContentHead = async (input: {
   if (!origin || !sha) {
     return { sha: null, isTrusted: false }
   }
-  const available = await fetchMissingCommit(
-    worktree,
-    origin,
-    sha,
-    input.canFetch
-  )
+  const available =
+    (await fetchMissingCommit(worktree, origin, sha, input.canFetch)) ??
+    // The branch of a merged draft is usually gone.
+    (source?.commitSha && !isFreshImport
+      ? await fetchMissingCommit(
+          worktree,
+          source,
+          source.commitSha,
+          input.canFetch
+        )
+      : null)
   return {
     sha: available,
     isTrusted: available !== null && isFreshImport && !isReplacing,
@@ -112,7 +145,10 @@ const fetchMissingCommit = async (
       worktree,
       repo: `${origin.owner}/${origin.repo}`,
       branch: origin.ref,
-    }).catch(() => null)
+    }).catch((error: unknown) => {
+      if (error instanceof RemoteBranchMissingError) return null
+      throw error
+    })
   }
   return (await hasCommit(worktree, sha)) ? sha : null
 }
@@ -157,4 +193,49 @@ export const moveContentHead = async (
   })
   await writeRef(worktree, CONTENT_MARKER_REF, sha)
   await deleteRef(worktree, REPLACING_REF)
+}
+
+const readHeadFile = (worktree: GitWorktree) => readText(worktree, 'HEAD')
+
+// Git makes a new HEAD together with a new config, over one that is there.
+export const initKeepingHead = async (worktree: GitWorktree) => {
+  const head = await readHeadFile(worktree)
+  await git.init({ fs: worktree.fs, dir: worktree.dir, defaultBranch: 'main' })
+  if (head !== null && (await readHeadFile(worktree)) !== head) {
+    await worktree.fs.promises.writeFile(`${worktree.dir}/.git/HEAD`, head)
+  }
+}
+
+// A tab closed while it wrote HEAD, or the branch that HEAD names, leaves the
+// content marker, which always moves last.
+export const restoreHead = async (worktree: GitWorktree) => {
+  if (await resolveHeadSha(worktree)) return
+  const { fs, dir } = worktree
+  const named = /^ref: refs\/heads\/(\S+)\s*$/.exec(
+    (await readHeadFile(worktree)) ?? ''
+  )?.[1]
+  const marker = await readRef(worktree, CONTENT_MARKER_REF)
+  if (named && !marker) return
+
+  let branch = named
+  const branches = await git.listBranches({ fs, dir })
+  for (const name of marker && !branch ? branches : []) {
+    if ((await readRef(worktree, `refs/heads/${name}`)) === marker) {
+      branch = name
+    }
+  }
+  branch ??= 'main'
+  if (marker) {
+    await writeRef(worktree, `refs/heads/${branch}`, marker)
+  } else if (branches.length > 0) {
+    await suspendContentHead(worktree, UNKNOWN_SHA)
+  }
+  await git.writeRef({
+    fs,
+    dir,
+    ref: 'HEAD',
+    value: `refs/heads/${branch}`,
+    symbolic: true,
+    force: true,
+  })
 }
