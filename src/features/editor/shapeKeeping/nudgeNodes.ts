@@ -1,9 +1,10 @@
-import { isOffCurveNode, type PathData } from '@/domain'
+import { getNodeSegmentType, isOffCurveNode, type PathData } from '@/domain'
 import {
   startShapeKeeping,
   type OutlineContour,
 } from '@/features/editor/shapeKeeping/shapeKeeping'
 import type { Point } from '@/lib/curves/bezier'
+import type { OutlinePoint } from '@/lib/curves/followMove'
 import { getStroke } from '@/lib/strokes/stroke'
 
 interface Nudge {
@@ -14,6 +15,22 @@ interface Nudge {
   movedKeys: string[]
   selectedKeys: string[]
   by: Point
+}
+
+const listOutlinePoints = ({ nodes }: PathData): OutlinePoint[] => {
+  // The kind is told by the point after the handles.
+  let isQuadratic =
+    getNodeSegmentType(nodes.find((node) => !isOffCurveNode(node))) ===
+    'quadratic'
+  return nodes
+    .toReversed()
+    .map((node) => {
+      const { x, y } = node
+      if (isOffCurveNode(node)) return { x, y, isHandle: true, isQuadratic }
+      isQuadratic = getNodeSegmentType(node) === 'quadratic'
+      return { x, y, isHandle: false, smooth: Boolean(node.smooth) }
+    })
+    .toReversed()
 }
 
 export const nudgeNodes = ({
@@ -30,30 +47,27 @@ export const nudgeNodes = ({
   )
   const contours: OutlineContour[] = []
   let first = 0
-  for (const path of paths) {
+  paths.forEach((path, pathIndex) => {
     const { closed, id, nodes } = path
     const count = nodes.filter((node) => moved.has(`${id}:${node.id}`)).length
     // Strokes are drawn from their centre line.
     if (count > 0 && count < nodes.length && !getStroke(path)) {
       contours.push({
         key: `${layerKey}/${id}`,
+        pathIndex,
         first,
         closed,
-        points: nodes.map((node) => ({
-          x: node.x,
-          y: node.y,
-          isHandle: isOffCurveNode(node),
-          smooth: !isOffCurveNode(node) && Boolean(node.smooth),
-        })),
+        points: listOutlinePoints(path),
       })
     }
     first += nodes.length
-  }
-  const keeping = startShapeKeeping(
+  })
+  const keeping = startShapeKeeping({
     contours,
-    (index) => moved.has(refs[index]!.key),
-    (index) => selected.has(refs[index]!.key)
-  )
+    listPaths: () => paths,
+    isMoving: (index) => moved.has(refs[index]!.key),
+    isChosen: (index) => selected.has(refs[index]!.key),
+  })
   const shaped = keeping?.place(by, false)
   keeping?.remember(by, false)
   return refs.flatMap(({ pathId, node, key }, index) => {

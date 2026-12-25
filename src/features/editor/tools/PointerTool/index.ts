@@ -709,14 +709,15 @@ export class PointerTool extends BaseTool {
     if (this.dragCopy) {
       this.dragCopy.finish(this.dragState.snappedDelta)
     } else if (finalRectSelection || this.getDraggedPath()) {
+      // The box is made anew as soon as the points are saved.
+      shapeKeeping?.remember(
+        this.dragState.snappedDelta,
+        event?.altKey ?? false
+      )
       commitMovedPoints(
         this.sceneModel.glyph,
         this.sceneController,
         this.dragState
-      )
-      shapeKeeping?.remember(
-        this.dragState.snappedDelta,
-        event?.altKey ?? false
       )
       this.restoreSelectionAfterDrag(finalRectSelection)
     }

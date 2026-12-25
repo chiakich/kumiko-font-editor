@@ -1,3 +1,5 @@
+import type { PathData } from '@/domain'
+import { makeInkTest, type HasInk } from '@/lib/corners/ink'
 import type { Point } from '@/lib/curves/bezier'
 import {
   findFollowingCurves,
@@ -9,97 +11,145 @@ import {
 export interface OutlineContour {
   // Of this contour in this layer.
   key: string
+  // Its place among the paths.
+  pathIndex: number
   // The number that its first point has in the glyph.
   first: number
   points: OutlinePoint[]
   closed: boolean
 }
 
-interface PastMove {
-  moved: string
+export interface MovedOutline {
+  contours: OutlineContour[]
+  // All of the glyph, only needed where a part looks like an end.
+  listPaths: () => PathData[]
+  isMoving: (index: number) => boolean
+  // By the user, and not only because the point beside it is.
+  isChosen: (index: number) => boolean
+}
+
+interface Origin {
   source: OutlinePoint[]
   by: Point
-  result: Point[]
+  curves: FollowingCurve[]
+  isStrokeEnd: boolean
 }
 
 interface Part extends OutlineContour {
+  moved: string
+  origin: Origin
+  // Those that are not left to the user.
   curves: FollowingCurve[]
   isStrokeEnd: boolean
-  past: Omit<PastMove, 'result'>
 }
 
 export interface ShapeKeeping {
+  isOnlyEnds: boolean
   // The handles of the curves beside the moved points, by their number.
   place: (by: Point, isSwitched: boolean) => Map<number, Point>
-  // Call it when that was saved.
+  // Call it before that is saved.
   remember: (by: Point, isSwitched: boolean) => void
 }
 
-// Each move rounds the handles, so the next one of the same points starts from
-// the outline before the first one.
-const MAX_REMEMBERED = 30
-const remembered = new Map<string, PastMove>()
+// Each move rounds the points, so the next one of the same points starts from
+// the outline before the first one and does not judge it anew. Undo gets back
+// to any outline in between.
+const MAX_REMEMBERED = 100
+const origins = new Map<string, Origin>()
 
-const isSame = (points: Point[], others: Point[]) =>
-  points.length === others.length &&
-  points.every(
-    ({ x, y }, index) => x === others[index]!.x && y === others[index]!.y
+const keyOf = (key: string, moved: string, points: OutlinePoint[]) => {
+  const places = points.map(
+    ({ x, y, isHandle, smooth }) =>
+      `${x},${y}${isHandle ? 'h' : smooth ? 's' : ''}`
   )
+  return `${key}|${moved}|${places.join(' ')}`
+}
+
+const rememberOrigin = (key: string, origin: Origin) => {
+  origins.delete(key)
+  origins.set(key, origin)
+  if (origins.size > MAX_REMEMBERED) {
+    origins.delete(origins.keys().next().value!)
+  }
+}
 
 const add = (point: Point, by: Point): Point => ({
   x: point.x + by.x,
   y: point.y + by.y,
 })
 
-const readPart = (
-  contour: OutlineContour,
-  isMoving: (index: number) => boolean,
-  isChosen: (index: number) => boolean
-): Part | null => {
-  const { key, first, points } = contour
-  const found = findFollowingCurves(contour, (index) => isMoving(first + index))
-  // A handle that was selected goes where it is put.
-  const curves = found.curves.filter(
-    ({ handles }) => !isChosen(first + handles[0]!)
-  )
-  if (curves.length === 0) return null
-  const moved = points
-    .flatMap((_, index) => (isMoving(first + index) ? [index] : []))
-    .join()
-  const last = remembered.get(key)
-  const past =
-    last?.moved === moved && isSame(last.result, points)
-      ? { moved, source: last.source, by: last.by }
-      : { moved, source: points, by: { x: 0, y: 0 } }
-  return {
-    ...contour,
-    curves,
-    isStrokeEnd: found.isStrokeEnd && curves.length === found.curves.length,
-    past,
+const makeInkReader = (listPaths: () => PathData[]) => {
+  let paths: PathData[] | undefined
+  const readPaths = () =>
+    (paths ??= listPaths().map((path) => ({ ...path, closed: true })))
+  let hasInk: HasInk | undefined
+  return (pathIndex: number) => {
+    let isWithin: HasInk | undefined
+    return {
+      hasInk: (point: Point) => (hasInk ??= makeInkTest(readPaths()))(point),
+      isWithin: (point: Point) =>
+        (isWithin ??= makeInkTest([readPaths()[pathIndex]!]))(point),
+    }
   }
+}
+
+const readParts = ({
+  contours,
+  listPaths,
+  isMoving,
+  isChosen,
+}: MovedOutline): Part[] => {
+  const readInk = makeInkReader(listPaths)
+  return contours.flatMap((contour) => {
+    const { closed, first, key, pathIndex, points } = contour
+    const isMoved = (index: number) => isMoving(first + index)
+    const moved = points
+      .flatMap((_, index) => (isMoved(index) ? [index] : []))
+      .join()
+    const origin = origins.get(keyOf(key, moved, points)) ?? {
+      ...findFollowingCurves(
+        { points, closed, ...readInk(pathIndex) },
+        isMoved
+      ),
+      source: points,
+      by: { x: 0, y: 0 },
+    }
+    // A handle that was selected goes where it is put.
+    const curves = origin.curves.filter(
+      ({ handles }) => !isChosen(first + handles[0]!)
+    )
+    if (curves.length === 0) return []
+    return [
+      {
+        ...contour,
+        origin,
+        curves,
+        isStrokeEnd:
+          origin.isStrokeEnd && curves.length === origin.curves.length,
+        moved,
+      },
+    ]
+  })
 }
 
 // The curves beside points that move. By itself this only acts where a whole
 // end of a stroke moves, and it can be switched to the other way.
 export const startShapeKeeping = (
-  contours: OutlineContour[],
-  isMoving: (index: number) => boolean,
-  isChosen: (index: number) => boolean
+  outline: MovedOutline
 ): ShapeKeeping | null => {
-  const parts = contours.flatMap(
-    (contour) => readPart(contour, isMoving, isChosen) ?? []
-  )
+  const parts = readParts(outline)
   if (parts.length === 0) return null
+  const { contours, isMoving } = outline
   const hasEnd = parts.some(({ isStrokeEnd }) => isStrokeEnd)
   const isKept = (part: Part, isSwitched: boolean) =>
     isSwitched ? !hasEnd : part.isStrokeEnd
 
   const placePart = (part: Part, by: Point, isSwitched: boolean) => {
-    const { curves, first, past, points } = part
+    const { curves, first, origin, points } = part
     const isFollowing = isKept(part, isSwitched)
     const placed = curves.flatMap((curve) =>
       isFollowing
-        ? followMove(past.source, curve, add(past.by, by))
+        ? followMove(origin.source, curve, add(origin.by, by))
         : [...curve.handles, curve.behind ?? []].flat().map((index) => ({
             index,
             ...(isMoving(first + index)
@@ -111,26 +161,37 @@ export const startShapeKeeping = (
   }
 
   return {
+    isOnlyEnds:
+      parts.length === contours.length &&
+      parts.every(({ isStrokeEnd }) => isStrokeEnd),
     place: (by, isSwitched) =>
       new Map(parts.flatMap((part) => placePart(part, by, isSwitched))),
     remember: (by, isSwitched) => {
       for (const part of parts) {
-        const { first, key, past, points } = part
-        remembered.delete(key)
-        if (!isKept(part, isSwitched)) continue
+        const { first, isStrokeEnd, key, moved, origin, points } = part
+        const isFollowing = isKept(part, isSwitched)
+        if (!isFollowing && !isStrokeEnd) continue
         const placed = new Map(placePart(part, by, isSwitched))
         const result = points.map((point, index) => {
           const place =
             placed.get(first + index) ??
-            (isMoving(first + index) ? add(point, by) : null)
-          return place
-            ? { x: Math.round(place.x), y: Math.round(place.y) }
-            : { x: point.x, y: point.y }
+            (isMoving(first + index) ? add(point, by) : point)
+          return { ...point, x: Math.round(place.x), y: Math.round(place.y) }
         })
-        remembered.set(key, { ...past, by: add(past.by, by), result })
-        if (remembered.size > MAX_REMEMBERED) {
-          remembered.delete(remembered.keys().next().value!)
-        }
+        const { moves } = origin.curves[0]!
+        const from = origin.source[moves]!
+        // Moved without its curves, it starts anew but is an end as before.
+        const next = isFollowing
+          ? {
+              ...origin,
+              by: {
+                x: result[moves]!.x - from.x,
+                y: result[moves]!.y - from.y,
+              },
+            }
+          : { ...origin, source: result, by: { x: 0, y: 0 } }
+        rememberOrigin(keyOf(key, moved, points), origin)
+        rememberOrigin(keyOf(key, moved, result), next)
       }
     },
   }

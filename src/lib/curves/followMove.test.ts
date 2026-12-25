@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import type { PathNode } from '@/domain'
+import { makeInkTest } from '@/lib/corners/ink'
 import { directionOf, distance, turnBetween } from '@/lib/curves/bezier'
 import {
   findFollowingCurves,
@@ -15,20 +17,41 @@ const on = (x: number, y: number, smooth = false): OutlinePoint => ({
 })
 const off = (x: number, y: number): OutlinePoint => ({ x, y, isHandle: true })
 
-// A stroke down to the left, with its end at 3 and 4.
-const STROKE: MovedContour = {
-  closed: true,
-  points: [
-    on(400, 800),
-    off(400, 550),
-    off(300, 300),
-    on(100, 100),
-    on(130, 50),
-    off(360, 270),
-    off(470, 540),
-    on(470, 800),
-  ],
+// Alone in the glyph unless other contours are given.
+const outline = (
+  points: OutlinePoint[],
+  closed = true,
+  others: OutlinePoint[][] = []
+): MovedContour => {
+  const [own, ...rest] = [points, ...others].map((contour, index) => ({
+    id: String(index),
+    closed: true,
+    nodes: contour.map(({ x, y, isHandle }, at): PathNode => {
+      const node = { id: String(at), x, y }
+      return isHandle
+        ? { ...node, kind: 'offcurve' }
+        : { ...node, kind: 'oncurve', segmentType: 'cubic' }
+    }),
+  }))
+  return {
+    points,
+    closed,
+    hasInk: makeInkTest([own!, ...rest]),
+    isWithin: makeInkTest([own!]),
+  }
 }
+
+// A stroke down to the left, with its end at 3 and 4.
+const STROKE = outline([
+  on(400, 800),
+  off(400, 550),
+  off(300, 300),
+  on(100, 100),
+  on(130, 50),
+  off(360, 270),
+  off(470, 540),
+  on(470, 800),
+])
 const CORNERS = { isSmoothFar: false, isSmooth: false }
 const read = (contour: MovedContour, ...moved: number[]) =>
   findFollowingCurves(contour, (index) => moved.includes(index))
@@ -57,30 +80,71 @@ it('takes only what ends a stroke for the end of one', () => {
   expect(read({ ...STROKE, closed: false }, 3, 4).isStrokeEnd).toBe(true)
   expect(read({ ...STROKE, closed: false }, 7).isStrokeEnd).toBe(false)
   expect(read(STROKE, 0, 3).isStrokeEnd).toBe(false)
-  const circle = {
-    closed: true,
-    points: [
-      on(0, 50, true),
-      off(0, 80),
-      off(20, 100),
-      on(50, 100, true),
-      off(80, 100),
-      off(100, 80),
-      on(100, 50, true),
-      off(100, 20),
-      off(80, 0),
-      on(50, 0, true),
-      off(20, 0),
-      off(0, 20),
-    ],
-  }
+  const circle = outline([
+    on(0, 50, true),
+    off(0, 80),
+    off(20, 100),
+    on(50, 100, true),
+    off(80, 100),
+    off(100, 80),
+    on(100, 50, true),
+    off(100, 20),
+    off(80, 0),
+    on(50, 0, true),
+    off(20, 0),
+    off(0, 20),
+  ])
   expect(read(circle, 3).isStrokeEnd).toBe(false)
   expect(read(circle, 3).curves).toHaveLength(2)
   expect(read(circle, 0, 3, 6, 9).curves).toEqual([])
   // A pointed end is one point.
   const pointed = [...STROKE.points]
   pointed.splice(4, 1)
-  expect(read({ closed: true, points: pointed }, 3).isStrokeEnd).toBe(true)
+  expect(read(outline(pointed), 3).isStrokeEnd).toBe(true)
+})
+
+it('knows a gap between strokes from a tip', () => {
+  // A stroke from which another one goes off to the left, with a gap below.
+  const parting = [
+    on(300, 800),
+    off(300, 500),
+    off(200, 200),
+    on(0, 0),
+    on(100, 0),
+    off(280, 200),
+    off(330, 400),
+    on(340, 560),
+    off(360, 400),
+    off(420, 200),
+    on(600, 0),
+    on(700, 0),
+    off(480, 200),
+    off(400, 500),
+    on(400, 800),
+  ]
+  expect(read(outline(parting), 7).curves).toHaveLength(2)
+  expect(read(outline(parting), 7).isStrokeEnd).toBe(false)
+  // Neither when another contour lies over the gap.
+  const over = [on(200, 100), on(500, 100), on(500, 600), on(200, 600)]
+  expect(read(outline(parting, true, [over]), 7).isStrokeEnd).toBe(false)
+  // In a hole, the narrow end is white and what points into it is ink.
+  const tip = [
+    on(400, 800),
+    off(400, 550),
+    off(300, 300),
+    on(100, 100),
+    off(360, 270),
+    off(470, 540),
+    on(470, 800),
+  ]
+  const frame = [on(0, 0), on(900, 0), on(900, 1000), on(0, 1000)]
+  const hole = (points: OutlinePoint[]) =>
+    read(outline(points, true, [frame]), 3).isStrokeEnd
+  expect(hole(tip)).toBe(true)
+  expect(hole(tip.toReversed())).toBe(false)
+  const window = [on(50, 800), on(50, 50), on(850, 50), on(850, 800)]
+  const into = [...tip.slice(0, 7), ...window.toReversed()]
+  expect(read(outline(into, true, [frame]), 3).isStrokeEnd).toBe(true)
 })
 
 it('stretches along the start of the curve and across it', () => {
@@ -115,7 +179,7 @@ it('keeps the direction at the far point, however it slants', () => {
       { x: -80, y: 30 },
       { x: 300, y: 500 },
     ]) {
-      const turns = turnAtFarEnd({ closed: true, points }, by)
+      const turns = turnAtFarEnd(outline(points), by)
       for (const turn of turns) expect(turn).toBeLessThan(0.6)
     }
   }
@@ -125,7 +189,7 @@ it('leaves the handle of a smooth point in line with its other side', () => {
   const points = STROKE.points.map((point, index) =>
     index === 3 ? { ...point, smooth: true } : point
   )
-  const { curves } = read({ closed: true, points }, 3, 4)
+  const { curves } = read(outline(points), 3, 4)
   expect(curves.map(({ isSmooth }) => isSmooth)).toEqual([true, false])
   const by = { x: -50, y: -20 }
   expect(followMove(points, curves[0]!, by)[1]).toMatchObject({
@@ -147,7 +211,7 @@ it('turns a round end with the stroke', () => {
     off(470, 540),
     on(470, 800),
   ]
-  const { curves, isStrokeEnd } = read({ closed: true, points }, 3, 6)
+  const { curves, isStrokeEnd } = read(outline(points), 3, 6)
   expect(isStrokeEnd).toBe(true)
   expect(curves.map(({ behind }) => behind)).toEqual([4, 5])
   for (const by of [
@@ -182,7 +246,7 @@ it('spreads the move over the handles of a quadratic curve', () => {
     off(260, 220),
     on(100, 100),
   ]
-  const curve = read({ closed: false, points }, 4).curves[0]!
+  const curve = read(outline(points, false), 4).curves[0]!
   const places = followMove(points, curve, { x: 0, y: -100 })
   expect(places[0]!.x).toBe(400)
   expect(places[0]!.y).toBeCloseTo(570, -1)

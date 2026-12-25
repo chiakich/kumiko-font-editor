@@ -1,87 +1,108 @@
+import { generateId, type PathData } from '@/domain'
 import {
   startShapeKeeping,
   type OutlineContour,
 } from '@/features/editor/shapeKeeping/shapeKeeping'
 import { expandPointIndicesForMove } from '@/features/editor/tools/PointerTool/pathEditing'
-import { findFollowingCurves } from '@/lib/curves/followMove'
+import type { OutlinePoint } from '@/lib/curves/followMove'
 import { pointSelectionKey } from '@/lib/glyph/glyphSelection'
 import type { PositionedGlyph } from '@/sceneView/SceneView'
 
-interface TouchedContour extends OutlineContour {
-  index: number
-  movesWhole: boolean
+const listContours = ({ glyph: { path } }: PositionedGlyph) => {
+  let next = 0
+  return (path.contourInfo ?? []).map(({ endPoint, isClosed }) => {
+    const first = next
+    next = endPoint + 1
+    return { first, count: next - first, closed: isClosed ?? true }
+  })
 }
 
-const readTouchedContours = (
-  positioned: PositionedGlyph,
-  moving: ReadonlySet<number>
-) => {
-  const { contourInfo = [], getPoint } = positioned.glyph.path
-  const contours: TouchedContour[] = []
-  if (!getPoint) return contours
-  let first = 0
-  contourInfo.forEach(({ endPoint, isClosed }, index) => {
-    const numbers = Array.from(
-      { length: endPoint - first + 1 },
-      (_, offset) => first + offset
-    )
-    const movingCount = numbers.filter((number) => moving.has(number)).length
-    if (movingCount > 0) {
-      const pathId = positioned.pointRefs?.[first]?.pathId
-      contours.push({
-        index,
-        key: [positioned.glyphId, positioned.layerId, pathId].join('/'),
-        first,
-        closed: isClosed ?? true,
-        movesWhole: movingCount === numbers.length,
-        points: numbers.map((number) => {
-          const { x, y, type, smooth } = positioned.glyph.path.getPoint!(number)
-          return { x, y, isHandle: type !== 'onCurve', smooth }
-        }),
-      })
+const listPoints = (
+  { glyph: { path } }: PositionedGlyph,
+  { first, count }: { first: number; count: number }
+): OutlinePoint[] =>
+  Array.from({ length: count }, (_, offset) => {
+    const { x, y, type, smooth } = path.getPoint!(first + offset)
+    return {
+      x,
+      y,
+      isHandle: type !== 'onCurve',
+      isQuadratic: type === 'offCurveQuad',
+      smooth,
     }
-    first = endPoint + 1
   })
-  return contours
-}
+
+// Only good for its shape.
+const toPath = (points: OutlinePoint[]): PathData => ({
+  id: generateId('path'),
+  closed: true,
+  nodes: points.map(({ x, y, isHandle }, index) => {
+    const id = String(index)
+    return isHandle
+      ? { id, x, y, kind: 'offcurve' }
+      : {
+          id,
+          x,
+          y,
+          kind: 'oncurve',
+          segmentType: points.at(index - 1)!.isQuadratic
+            ? 'quadratic'
+            : 'cubic',
+        }
+  }),
+})
 
 export const startDragShaping = (
   positioned: PositionedGlyph | undefined,
   movingIndices: number[],
   selection: ReadonlySet<string>
 ) => {
-  if (!positioned) return null
+  if (!positioned?.glyph.path.getPoint) return null
   const moving = new Set(movingIndices)
   // They are drawn from their centre line.
   const strokes = new Set(
     positioned.strokes?.map(({ contourIndex }) => contourIndex)
   )
-  return startShapeKeeping(
-    readTouchedContours(positioned, moving).filter(
-      ({ index, movesWhole }) => !movesWhole && !strokes.has(index)
-    ),
-    (index) => moving.has(index),
-    (index) => selection.has(pointSelectionKey(index))
-  )
+  const all = listContours(positioned)
+  const contours = all.flatMap((contour, pathIndex): OutlineContour[] => {
+    const { first, count, closed } = contour
+    let movingCount = 0
+    for (let index = first; index < first + count; index += 1) {
+      if (moving.has(index)) movingCount += 1
+    }
+    if (movingCount === 0 || movingCount === count || strokes.has(pathIndex)) {
+      return []
+    }
+    const pathId = positioned.pointRefs?.[first]?.pathId
+    return [
+      {
+        key: [positioned.glyphId, positioned.layerId, pathId].join('/'),
+        pathIndex,
+        first,
+        closed,
+        points: listPoints(positioned, contour),
+      },
+    ]
+  })
+  return startShapeKeeping({
+    contours,
+    listPaths: () =>
+      all.map((contour) => toPath(listPoints(positioned, contour))),
+    isMoving: (index) => moving.has(index),
+    isChosen: (index) => selection.has(pointSelectionKey(index)),
+  })
 }
 
 export const isStrokeEndSelection = (
   positioned: PositionedGlyph | undefined,
   indices: number[]
 ) => {
-  if (!positioned || indices.length === 0) return false
-  const moving = new Set(
-    expandPointIndicesForMove(positioned.glyph.path, indices)
+  if (!positioned?.glyph.path.getPoint) return false
+  const moving = expandPointIndicesForMove(positioned.glyph.path, indices)
+  const keeping = startDragShaping(
+    positioned,
+    moving,
+    new Set(indices.map(pointSelectionKey))
   )
-  const contours = readTouchedContours(positioned, moving)
-  return (
-    contours.length > 0 &&
-    contours.every(
-      (contour) =>
-        !contour.movesWhole &&
-        findFollowingCurves(contour, (index) =>
-          moving.has(contour.first + index)
-        ).isStrokeEnd
-    )
-  )
+  return keeping?.isOnlyEnds ?? false
 }

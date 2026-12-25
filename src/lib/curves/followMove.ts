@@ -8,18 +8,25 @@ import {
   roundPoint,
   type HandleAnchor,
   subtract,
+  tracePoints,
   turnBetween,
   type Point,
 } from '@/lib/curves/bezier'
 
 export interface OutlinePoint extends Point {
   isHandle: boolean
+  // Of a handle.
+  isQuadratic?: boolean
   smooth?: boolean
 }
 
 export interface MovedContour {
   points: OutlinePoint[]
   closed: boolean
+  // In the whole glyph.
+  hasInk: (point: Point) => boolean
+  // In this contour, which can be a hole.
+  isWithin: (point: Point) => boolean
 }
 
 // A curve with one end that moves. Handles count from the end that stays.
@@ -41,6 +48,8 @@ export interface PlacedHandle extends Point {
 
 const MAX_SMOOTH_TURN = 3
 const MAX_END_TURN = 40
+const PROBE_SHARE = 0.25
+const PROBE_STEPS = 24
 // A size below this share of the curve says little about how to stretch it.
 const SMALL_SHARE = 0.12
 const MIN_STRETCH = 0.5
@@ -128,12 +137,15 @@ export const findFollowingCurves = (
   return {
     curves,
     isStrokeEnd:
-      borders === 2 && curves.length === 2 && isStrokeEnd(points, curves),
+      borders === 2 &&
+      curves.length === 2 &&
+      hasEndShape(points, curves) &&
+      hasInkBehind(contour, curves, isMoved),
   }
 }
 
 // Both sides of a stroke leave its end the same way, close to each other.
-const isStrokeEnd = (points: OutlinePoint[], curves: FollowingCurve[]) => {
+const hasEndShape = (points: OutlinePoint[], curves: FollowingCurve[]) => {
   const [one, other] = curves.map(({ stays, handles, moves }) => {
     const [from, to] = [points[moves]!, points[stays]!]
     const near =
@@ -150,6 +162,62 @@ const isStrokeEnd = (points: OutlinePoint[], curves: FollowingCurve[]) => {
     turnBetween(one!.whole, other!.whole) <= MAX_END_TURN &&
     distance(one!.from, other!.from) <= Math.min(one!.length, other!.length)
   )
+}
+
+const listSidePoints = (
+  points: OutlinePoint[],
+  { handles, moves, stays }: FollowingCurve
+) => {
+  const places = [moves, ...handles.toReversed(), stays].map(
+    (index) => points[index]!
+  )
+  const isCubic = handles.length === 2 && !points[handles[0]!]!.isQuadratic
+  if (isCubic) return tracePoints(places, PROBE_STEPS)
+  let from: Point = places[0]!
+  return places.slice(1, -1).flatMap((handle, index) => {
+    const next = places[index + 2]!
+    const to = index === handles.length - 1 ? next : mix(handle, next, 0.5)
+    const curve = [from, handle, to]
+    from = to
+    return tracePoints(curve, PROBE_STEPS)
+  })
+}
+
+// The gap where two strokes part looks the same but has no ink between its
+// sides, and in a hole it is the other way round.
+const hasInkBehind = (
+  { hasInk, isWithin, points }: MovedContour,
+  curves: FollowingCurve[],
+  isMoved: (index: number) => boolean
+) => {
+  const back =
+    PROBE_SHARE *
+    Math.min(
+      ...curves.map(({ moves, stays }) =>
+        distance(points[moves]!, points[stays]!)
+      )
+    )
+  const [one, other] = curves.map((curve) => {
+    const side = listSidePoints(points, curve)
+    return side.find((point) => distance(point, side[0]!) >= back)!
+  })
+  const behind = mix(one!, other!, 0.5)
+  if (!hasInk(behind)) return false
+  if (isWithin(behind)) return true
+  // The ink can also be that of another contour, over the gap.
+  const [from, to] = curves.map(({ moves }) => points[moves]!)
+  const end = mix(from!, to!, 0.5)
+  const outward = directionOf(behind, end)
+  if (!outward) return false
+  const reach = Math.max(
+    ...points.flatMap((point, index) =>
+      isMoved(index) ? [dot(subtract(point, end), outward)] : []
+    )
+  )
+  return !hasInk({
+    x: end.x + outward.x * (reach + 1),
+    y: end.y + outward.y * (reach + 1),
+  })
 }
 
 const limit = (value: number) =>

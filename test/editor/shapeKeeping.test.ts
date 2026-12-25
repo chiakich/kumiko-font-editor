@@ -11,14 +11,17 @@ import {
   quad,
   measureChange,
 } from '@/lib/curves/testOutlines'
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import {
   findPath,
   loadGlyph,
+  lockPaths,
   makeBox,
   makeMaster,
   openCanvas,
   pathsOf,
   pointsOf,
+  selectedPaths,
   selectPaths,
   steps,
   store,
@@ -204,6 +207,80 @@ it('starts anew once the outline was changed in between', async () => {
     press
   )
   expect(pointAt(1)[1]).toBeGreaterThan(690)
+})
+
+it('goes on taking an end for one after it was moved', async () => {
+  const dot = makePath(
+    [
+      on(300, 720),
+      off(330, 650),
+      off(350, 570),
+      curve(360, 500),
+      on(450, 520),
+      off(448, 565),
+      off(438, 605),
+      curve(420, 640),
+    ],
+    true,
+    'stroke'
+  )
+  canvas.close()
+  open([dot])
+  const move = async (y: number) => {
+    const from = pointAt(3)
+    select(3, 4)
+    await canvas.drag([from, [from[0], from[1] + y]], press)
+    expect(canvas.model.selectionTransformBounds).toBeUndefined()
+  }
+  await move(40)
+  const once = pointsOf(findPath('stroke'))
+  await move(30)
+  await move(-70)
+  expect(pointsOf(findPath('stroke'))).toEqual(pointsOf(dot))
+  // Undo gets back to an outline in between.
+  undo()
+  undo()
+  expect(pointsOf(findPath('stroke'))).toEqual(once)
+  await move(-40)
+  expect(pointsOf(findPath('stroke'))).toEqual(pointsOf(dot))
+})
+
+it('moves an end beside locked contours and strokes with a centre line', async () => {
+  const live = drawStroke(
+    { id: 'live', closed: true, nodes: [] },
+    {
+      line: [
+        { x: 600, y: 700, kind: 'oncurve' },
+        { x: 800, y: 300, kind: 'oncurve' },
+      ],
+      weight: { x: 60, y: 60 },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+    },
+    'cubic'
+  )!
+  canvas.close()
+  open([makeStroke('locked'), live, makeStroke()])
+  lockPaths('locked')
+  // A marquee around the ends of both.
+  await canvas.drag([
+    [60, 20],
+    [120, 90],
+    [170, 130],
+  ])
+  expect(selectedPaths()).toEqual(['stroke'])
+  await canvas.drag(
+    [
+      [100, 100],
+      [60, 40],
+    ],
+    press
+  )
+  expect(pointAt(3)).toEqual([60, 40])
+  expect(pointAt(1)[1]).toBeLessThan(540)
+  expect(pointsOf(findPath('locked'))).toEqual(pointsOf(makeStroke()))
+  expect(findPath('live')).toEqual(live)
 })
 
 it('keeps a selected far handle where it is put', async () => {
