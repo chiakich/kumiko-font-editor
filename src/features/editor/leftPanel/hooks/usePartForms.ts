@@ -38,6 +38,7 @@ import {
   frameOf,
   loadGlyphs,
   selectPaths,
+  type PartSource,
 } from '@/features/editor/leftPanel/utils/partGlyphs'
 import {
   getPlacedParts,
@@ -64,17 +65,6 @@ export interface PartBatchSource {
   slot: PartSlot
   paths: PathData[]
   targets: PartDonor[]
-}
-
-export interface PartSource {
-  glyphId: string
-  paths: PathData[]
-  // As it stands in the character that it comes from.
-  cut: PathData[]
-  whole: PathData[]
-  slot: PartSlot
-  advanceWidth: number
-  glyph: GlyphData
 }
 
 interface SourceSearch {

@@ -1,7 +1,9 @@
 import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
 import { getActiveLayer } from '@/domain/glyphLayer'
-import { frameOf } from '@/features/editor/leftPanel/utils/partGlyphs'
-import type { PartSource } from '@/features/editor/leftPanel/hooks/usePartForms'
+import {
+  frameOf,
+  type PartSource,
+} from '@/features/editor/leftPanel/utils/partGlyphs'
 import { listSourcesTogether } from '@/font/fittingLayers'
 import { haveCompatiblePaths } from '@/font/glyphCompatibility'
 import { placePart } from '@/lib/components/partReplacement'

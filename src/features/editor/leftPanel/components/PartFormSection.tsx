@@ -17,8 +17,8 @@ import { PartBatchDialog } from '@/features/editor/leftPanel/components/PartBatc
 import {
   usePartForms,
   type PartBatchSource,
-  type PartSource,
 } from '@/features/editor/leftPanel/hooks/usePartForms'
+import type { PartSource } from '@/features/editor/leftPanel/utils/partGlyphs'
 import { useWindowStore } from '@/features/editor/windows/windowStore'
 import type { PartSlot } from '@/lib/components/radicalForms'
 import { buildPathSvg } from '@/lib/glyph/glyphPreviewData'

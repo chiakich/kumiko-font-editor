@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { activeLayer, type GlyphData } from '@/domain'
-import type { PartSource } from '@/features/editor/leftPanel/hooks/usePartForms'
 import { createSourceFitter } from '@/features/editor/leftPanel/utils/fitSource'
+import type { PartSource } from '@/features/editor/leftPanel/utils/partGlyphs'
 import type { PartSlot } from '@/lib/components/radicalForms'
 import { useFitsParts } from '@/lib/preferences/fitPartsPreference'
 import { useKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
