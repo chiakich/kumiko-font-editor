@@ -64,6 +64,10 @@ import { buildKerningGroupMaps } from '@/lib/kerning/resolveKerning'
 import { findMasterOfUfo } from '@/font/fontGuidelines'
 import { listSourcesWithKerning } from '@/font/layerSources'
 import { readUfoFontGuidelines } from '@/lib/fontFormats/ufoGuidelines'
+import {
+  listSkippedInUfos,
+  readSkippedGlyphs,
+} from '@/lib/fontFormats/skippedGlyphs'
 import { parseXmlPlist } from '@/lib/fontFormats/ufoPlist'
 import {
   pullFontInfos,
@@ -436,6 +440,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
   )
   input.unsentGlyphIds?.forEach((id) => glyphsWithLocalEdits.add(id))
 
+  const libByUfoId = new Map<string, Record<string, unknown>>()
   const productionNamesByUfoId = new Map(
     ufoSources.map((source) => {
       const libText = parsedUfos.find(
@@ -445,6 +450,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
         return [source.ufoId, undefined] as const
       }
       const lib = parseXmlPlist(libText)
+      if (!Array.isArray(lib)) libByUfoId.set(source.ufoId, lib)
       const names = !Array.isArray(lib) ? lib['public.postscriptNames'] : null
       return [
         source.ufoId,
@@ -1147,6 +1153,43 @@ export const applyKumikoRemoteSnapshot = async (input: {
     }
   }
 
+  const ufoBefore = project.sourceData?.ufo
+  // Not known by which list the glyphs were hidden: every listed one is set.
+  const isReadAnew = !ufoBefore?.areSkippedGlyphsRead
+  const skippedBefore = new Set(
+    ufoBefore && isReadAnew
+      ? listSkippedInUfos(ufoBefore).flat()
+      : readSkippedGlyphs(ufoBefore)
+  )
+  const skippedNow = new Set(
+    readSkippedGlyphs({
+      ...pulledProject.sourceData?.ufo,
+      ufos: project.sourceData?.ufo?.ufos?.map((ufo) =>
+        tookFile(ufo.ufoId, 'lib.plist') && libByUfoId.get(ufo.ufoId)
+          ? { ...ufo, libExtra: libByUfoId.get(ufo.ufoId) }
+          : ufo
+      ),
+    })
+  )
+  const flippedIds = new Set(
+    [...skippedBefore, ...skippedNow].filter(
+      (name) => isReadAnew || skippedBefore.has(name) !== skippedNow.has(name)
+    )
+  )
+  for (const glyph of await loadKumikoGlyphRecords(
+    [...flippedIds]
+      .filter((name) => !recordsToSave.has(name))
+      .map((name) => makeKumikoGlyphKey(input.projectId, name))
+  )) {
+    recordsToSave.set(glyph.glyphId, { ...glyph, updatedAt: timestamp })
+  }
+  for (const [name, glyph] of recordsToSave) {
+    const isNew = arrivedIds.has(name) && !existingById.has(name)
+    if (isNew || flippedIds.has(name)) {
+      recordsToSave.set(name, { ...glyph, export: !skippedNow.has(name) })
+    }
+  }
+
   // Re-read each remote UFO through the import parser so pulled font-level
   // state lands in canonical fields exactly the way an import would put it.
   const remoteFontLevelByUfoId = new Map(
@@ -1371,6 +1414,7 @@ export const applyKumikoRemoteSnapshot = async (input: {
         ? {
             ...project.sourceData.ufo,
             ...designspaceFields?.ufo,
+            areSkippedGlyphsRead: true,
             ufos: project.sourceData.ufo.ufos?.map((ufo) => {
               const remoteMetadata = remoteFontLevelByUfoId.get(ufo.ufoId)
               return {

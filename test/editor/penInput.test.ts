@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
 import { toaster } from '@/components/ui/toaster'
 import {
@@ -6,6 +7,7 @@ import {
   notePressure,
   tellOfHeldFinger,
   usePenInput,
+  watchForPen,
 } from '@/features/editor/tools/penInput'
 
 afterEach(() => {
@@ -50,4 +52,31 @@ it('takes a pen for one with pressure until it has drawn without', () => {
   notePressure(false)
   notePen(3)
   expect(hasPressure()).toBe(true)
+})
+
+const send = (type: string, pointerType: string, buttons = 0) =>
+  window.dispatchEvent(new PointerEvent(type, { pointerType, buttons }))
+
+it('follows the device that moves now', () => {
+  const stop = watchForPen()
+  const hasPressure = () => usePenInput.getState().hasPressure
+  send('pointermove', 'pen')
+  expect(hasPressure()).toBe(true)
+  send('pointermove', 'mouse', 1)
+  expect(hasPressure()).toBe(true)
+  send('pointermove', 'mouse')
+  expect(hasPressure()).toBe(false)
+  send('pointermove', 'pen')
+  expect(hasPressure()).toBe(true)
+  stop()
+})
+
+it('does not trust a mouse that may be a pen in the air', () => {
+  const stop = watchForPen()
+  send('pointermove', 'mouse')
+  send('pointerdown', 'pen', 1)
+  send('pointermove', 'pen', 1)
+  send('pointermove', 'mouse')
+  expect(usePenInput.getState().hasPressure).toBe(true)
+  stop()
 })

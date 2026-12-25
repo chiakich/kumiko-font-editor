@@ -8,6 +8,7 @@ import {
 import {
   BRUSH_SIZES,
   findSizeStep,
+  moveBrushSize,
   readBrushSize,
   resizeBrush,
 } from '@/features/editor/strokes/brushSize'
@@ -57,8 +58,11 @@ export function BrushSizeSlider({
       title={t('editor.brushSizeHint')}
       onPointerDownCapture={hold}
       onValueChange={({ value }) => {
+        const step = value[0]!
         onChange(
-          resizeBrush(fromRef.current ?? weight, usual, BRUSH_SIZES[value[0]!]!)
+          fromRef.current
+            ? resizeBrush(fromRef.current, usual, BRUSH_SIZES[step]!)
+            : moveBrushSize(weight, usual, step)
         )
       }}
     >
