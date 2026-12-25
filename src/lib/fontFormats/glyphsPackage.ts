@@ -1,5 +1,6 @@
 import {
   extractGlyphsMetadata,
+  getGlyphsFileVersion,
   type GlyphsDocument,
 } from '@/lib/fontFormats/glyphsDocument'
 import {
@@ -7,31 +8,31 @@ import {
   createGlyphsDocumentFromFontData,
   createGlyphsRecordFromFontDataGlyph,
   makeGlyphsRecordContext,
-  getGlyphExportWarnings,
-  type GlyphsExportWarning,
-  serializeOpenStepValue,
 } from '@/lib/fontFormats/glyphsExport'
 import {
   listOwnFileNames,
   makeGlyphFileNamer,
 } from '@/lib/fontFormats/glyphsFileNames'
+import {
+  readFontFiles,
+  writeFontFiles,
+  writeOrderFile,
+  type GlyphsPackageData,
+} from '@/lib/fontFormats/glyphsPackageFiles'
+import { serializeOpenStepValue } from '@/lib/fontFormats/openstepWriter'
 import type { GlyphsSourceDocument } from '@/lib/fontFormats/glyphsMasters'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
 import type { FontData, GlyphData } from '@/domain'
 
-export interface GlyphsPackageData {
-  packageName: string
-  // By the name of the glyph, where a file is not called as Glyphs would.
-  glyphFiles?: Record<string, string>
-}
+export type { GlyphsPackageData }
 
-export interface GeneratedGlyphsPackageData extends GlyphsPackageData {
+export interface GeneratedGlyphsPackageData {
+  packageName: string
   files: Record<string, string>
 }
 
 export interface GlyphsPackageBatchResult extends GeneratedGlyphsPackageData {
   totalGlyphs: number
-  warnings: GlyphsExportWarning[]
 }
 
 interface ParsedGlyphFileEntry {
@@ -42,6 +43,7 @@ interface ParsedGlyphFileEntry {
 export interface ParsedGlyphsPackage {
   document: GlyphsDocument
   packageData: GlyphsPackageData
+  order: string[]
   projectMetadata: Record<string, unknown>
 }
 
@@ -134,16 +136,15 @@ export const readGlyphsPackageFromFiles = async (
       )
       .map((entry) => [entry.packageRoot!.innerPath, entry.text] as const)
   )
-  const fontInfoText = fileMap['fontinfo.plist']
-  if (!fontInfoText) {
+  if (!fileMap['fontinfo.plist']) {
     throw new Error('找不到 fontinfo.plist，這不是有效的 .glyphspackage')
   }
 
-  const orderText = fileMap['order.plist']
-  const orderedGlyphNames = orderText
-    ? ((parseOpenStep(orderText) as string[]) ?? [])
-    : []
-  const baseDocument = parseOpenStep(fontInfoText) as GlyphsDocument
+  const {
+    document: baseDocument,
+    order: orderedGlyphNames,
+    packageData,
+  } = readFontFiles(fileMap, packageName)
 
   const glyphEntries = Object.entries(fileMap)
     .filter(
@@ -171,7 +172,8 @@ export const readGlyphsPackageFromFiles = async (
 
   return {
     document,
-    packageData: { packageName, ...(glyphFiles && { glyphFiles }) },
+    packageData: { ...packageData, ...(glyphFiles && { glyphFiles }) },
+    order: orderedGlyphNames,
     projectMetadata: extractGlyphsMetadata(document) ?? {},
   }
 }
@@ -193,12 +195,7 @@ export const createGlyphsPackageDataFromFontData = (input: {
     input.projectMetadata,
     3
   )
-  const fontInfoDocument = { ...document }
-  delete fontInfoDocument.glyphs
-
-  const files: Record<string, string> = {
-    'fontinfo.plist': `${serializeOpenStepValue(fontInfoDocument)}\n`,
-  }
+  const files = writeFontFiles(document)
   const nameFile = makeGlyphFileNamer()
   const orderedGlyphNames: string[] = []
 
@@ -207,12 +204,12 @@ export const createGlyphsPackageDataFromFontData = (input: {
       typeof glyph.glyphname === 'string' && glyph.glyphname.length > 0
         ? glyph.glyphname
         : 'untitled'
-    const relativePath = `glyphs/${nameFile(glyphName)}`
-    files[relativePath] = `${serializeOpenStepValue(glyph)}\n`
+    const fileName = nameFile(glyphName)
+    files[`glyphs/${fileName}`] = `${serializeOpenStepValue(glyph)}\n`
     orderedGlyphNames.push(glyphName)
   }
 
-  files['order.plist'] = `${serializeOpenStepValue(orderedGlyphNames)}\n`
+  Object.assign(files, writeOrderFile(orderedGlyphNames, 3))
 
   return {
     packageName: ensureGlyphsPackageName(input.packageName),
@@ -233,21 +230,16 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
     input.projectMetadata,
     options
   )
+  const version = getGlyphsFileVersion(document)
   const context = makeGlyphsRecordContext(
     input.baseFontData,
     input.projectMetadata,
     options
   )
 
-  const fontInfoDocument = { ...document }
-  delete fontInfoDocument.glyphs
-
-  const files: Record<string, string> = {
-    'fontinfo.plist': `${serializeOpenStepValue(fontInfoDocument)}\n`,
-  }
+  const files = writeFontFiles(document)
   const nameFile = makeGlyphFileNamer(input.packageData?.glyphFiles)
   const orderedGlyphNames: string[] = []
-  const warnings: GlyphsExportWarning[] = []
   let totalGlyphs = 0
 
   for await (const glyphBatch of input.glyphBatches) {
@@ -263,21 +255,24 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
         glyphRecord.glyphname.length > 0
           ? glyphRecord.glyphname
           : 'untitled'
-      const relativePath = `glyphs/${nameFile(glyphName)}`
-      files[relativePath] = `${serializeOpenStepValue(glyphRecord)}\n`
+      const fileName = nameFile(glyphName)
+      files[`glyphs/${fileName}`] =
+        `${serializeOpenStepValue(glyphRecord, version)}\n`
       orderedGlyphNames.push(glyphName)
-      warnings.push(...getGlyphExportWarnings(glyph, 3))
       totalGlyphs += 1
     }
   }
 
-  files['order.plist'] = `${serializeOpenStepValue(orderedGlyphNames)}\n`
+  Object.assign(
+    files,
+    writeOrderFile(orderedGlyphNames, version, input.packageData?.order),
+    input.packageData?.otherFiles
+  )
 
   return {
     packageName: ensureGlyphsPackageName(input.packageData?.packageName),
     files,
     totalGlyphs,
-    warnings,
   }
 }
 

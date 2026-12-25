@@ -18,7 +18,6 @@ import {
   SlidingTabsContentGroup,
   SlidingTabsRoot,
 } from '@/features/common/SlidingTabList'
-import type { GlyphsExportWarning } from '@/lib/fontFormats/glyphsExport'
 import type { OpenTypeExportWarning } from '@/lib/openTypeFeatures'
 import type { ProjectSourceFormat } from '@/lib/project/projectFormats'
 import type { FontExportInstance } from '@/domain'
@@ -48,7 +47,6 @@ interface ExportFontModalProps {
   isExporting: boolean
   loadingText: string
   openTypeWarnings?: OpenTypeExportWarning[]
-  glyphsWarnings?: GlyphsExportWarning[]
   exportInstances?: FontExportInstance[]
   canExportVariableFont?: boolean
   // Source format of the open project; gates the .glyphspackage round-trip option.
@@ -81,7 +79,8 @@ const exportOptions: Array<{
   {
     format: 'glyphs3',
     label: 'Glyphs 3 (.glyphs)',
-    description: '匯出 Glyphs 3 相容檔案，使用 shapes 與 tuple nodes。',
+    description:
+      '匯出 Glyphs 3 相容檔案，使用 shapes 與 tuple nodes。從 Glyphs 4 開啟的專案會存成 Glyphs 4。',
     group: 'source',
   },
   {
@@ -169,53 +168,6 @@ const getAlertStatus = (severity: ExportWarningSeverity) => {
   return 'info'
 }
 
-function GlyphsExportWarnings({
-  warnings,
-}: {
-  warnings: GlyphsExportWarning[]
-}) {
-  if (warnings.length === 0) {
-    return null
-  }
-
-  const previewWarnings = warnings.slice(0, 5)
-  const hiddenCount = warnings.length - previewWarnings.length
-
-  return (
-    <Alert.Root
-      status="warning"
-      variant="subtle"
-      alignItems="flex-start"
-      borderRadius="md"
-    >
-      <Alert.Indicator mt={1} />
-      <Stack gap={1}>
-        <Alert.Title fontSize="sm">Glyphs 3 component transform</Alert.Title>
-        <Alert.Description fontSize="sm">
-          匯出會用 matrix transform 保留 sheared components，請在 Glyphs
-          重新開啟確認。
-        </Alert.Description>
-        <Stack as="ul" gap={1} mt={2} pl={4}>
-          {previewWarnings.map((warning) => (
-            <Text
-              key={`${warning.glyphId}:${warning.layerId}:${warning.componentId}`}
-              as="li"
-              fontSize="sm"
-            >
-              {warning.glyphId} / {warning.layerId} / {warning.componentId}
-            </Text>
-          ))}
-          {hiddenCount > 0 && (
-            <Text as="li" fontSize="sm">
-              還有 {hiddenCount} 個 component
-            </Text>
-          )}
-        </Stack>
-      </Stack>
-    </Alert.Root>
-  )
-}
-
 function OpenTypeExportWarnings({
   warnings,
 }: {
@@ -286,7 +238,6 @@ export const ExportFontModal = memo(function ExportFontModal({
   isExporting,
   loadingText,
   openTypeWarnings = [],
-  glyphsWarnings = [],
   exportInstances = [],
   canExportVariableFont = false,
   sourceFormat = null,
@@ -327,10 +278,6 @@ export const ExportFontModal = memo(function ExportFontModal({
     (includeDefaultBinary ? 1 : 0) + selectedInstanceIds.length
   const hasBinaryTarget =
     !hasSelectedBinaryFormat || selectedBinaryTargetCount > 0
-  const showsGlyphs3Warnings =
-    selectedFormats.includes('glyphs3') ||
-    selectedFormats.includes('glyphspackage')
-  const visibleGlyphsWarnings = showsGlyphs3Warnings ? glyphsWarnings : []
   const exportTabLabels = visibleOptionGroups.map((group) => {
     const selectedFormatCount = group.options.filter((option) =>
       selectedFormats.includes(option.format)
@@ -498,11 +445,7 @@ export const ExportFontModal = memo(function ExportFontModal({
   const renderGroupPanel = (group: (typeof visibleOptionGroups)[number]) => (
     <Stack gap={3}>
       {renderOptionGroup(group)}
-      {group.id === 'source' ? (
-        <GlyphsExportWarnings warnings={visibleGlyphsWarnings} />
-      ) : (
-        renderFontOutputSettings()
-      )}
+      {group.id === 'font' && renderFontOutputSettings()}
     </Stack>
   )
 

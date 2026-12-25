@@ -17,7 +17,6 @@ import {
   validateFeatures,
 } from '@/lib/openTypeFeatures'
 import { getProjectArchiveSourceFormat } from '@/lib/project/projectArchive'
-import { getGlyphsExportWarnings } from '@/lib/fontFormats/glyphsExport'
 import {
   createCanonicalGlyphsPackageData,
   serializeCanonicalGlyphsProjectToBlob,
@@ -106,7 +105,6 @@ interface ExportAsset {
   fileName: string
   label: string
   totalGlyphs: number | null
-  warnings?: Array<{ code: string }>
 }
 
 export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
@@ -142,11 +140,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
   const hasBlockingOpenTypeWarnings = hasBlockingExportWarnings(
     openTypeExportWarnings
   )
-  const glyphsExportWarnings = useMemo(
-    () => (isModalOpen && fontData ? getGlyphsExportWarnings(fontData, 3) : []),
-    [fontData, isModalOpen]
-  )
-
   const canExport = Boolean(
     isModalOpen &&
     fontData &&
@@ -198,9 +191,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
           ? !withoutFeatures
           : format !== 'zip' || !usesSourceBackedUfoZipExport
       )
-      const selectedGlyphs3Formats = selectedFormats.filter(
-        (format) => format === 'glyphs3' || format === 'glyphspackage'
-      )
       const selectedFeatureCompiledFormats = selectedFormats.filter(
         needsFeatureCompileRuntime
       )
@@ -246,10 +236,9 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
           return [
             {
               blob: result.blob,
-              fileName: `${baseFileName}-glyphs${format === 'glyphs3' ? '3' : '2'}.glyphs`,
-              label: format === 'glyphs3' ? 'Glyphs 3' : 'Glyphs 2',
+              fileName: `${baseFileName}-glyphs${result.fileVersion}.glyphs`,
+              label: `Glyphs ${result.fileVersion}`,
               totalGlyphs: result.totalGlyphs,
-              warnings: result.warnings,
             },
           ]
         }
@@ -270,7 +259,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
               fileName: `${baseFileName}.glyphspackage.zip`,
               label: 'Glyphs Package',
               totalGlyphs: packageData.totalGlyphs,
-              warnings: packageData.warnings,
             },
           ]
         }
@@ -376,28 +364,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         await markKumikoProjectExportClean(projectId)
       }
 
-      const glyphs3WarningCount =
-        selectedGlyphs3Formats.length > 0
-          ? assets.reduce(
-              (count, asset) =>
-                count +
-                (asset.warnings?.filter(
-                  (warning) =>
-                    warning.code === 'glyphs3-shear-transform-unverified'
-                ).length ?? 0),
-              0
-            )
-          : 0
-      if (glyphs3WarningCount > 0) {
-        toaster.create({
-          title: 'Glyphs export warning',
-          description: `匯出的 Glyphs 3 資料包含 ${glyphs3WarningCount} 個 sheared component，已用 matrix transform 保留；請在 Glyphs 重新開啟確認。`,
-          type: 'warning',
-          duration: 5200,
-          closable: true,
-        })
-      }
-
       if (skippedVariableNames.length > 0) {
         toaster.create({
           title: '有些樣式沒有可變字體',
@@ -447,7 +413,6 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     canExport,
     exportFont,
     openTypeExportWarnings,
-    glyphsExportWarnings,
     exportInstances: fontData?.exportInstances ?? [],
     canExportVariableFont,
     exportErrorReport,

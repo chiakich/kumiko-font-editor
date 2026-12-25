@@ -158,7 +158,8 @@ export const readGlyphsLayerPlace = (
   formatVersion: GlyphsVersion,
   masterLocation: Record<string, number> = {}
 ): GlyphsLayerPlace => {
-  const attributes = asRecord(layer.attributes)
+  // Kumiko used to call them attributes.
+  const attributes = { ...asRecord(layer.attributes), ...asRecord(layer.attr) }
   const fromAttributes = {
     braceLocation: readCoordinates(attributes.coordinates, axisNames),
     bracketAxisRules: readAxisRules(attributes.axisRules, axisNames),
@@ -233,6 +234,12 @@ const makeG2LayerName = (
   return [label, place].filter(Boolean).join(' ')
 }
 
+const setRecord = (target: Raw, key: string, value: Raw) => {
+  const isEmpty = Object.values(value).every((item) => item === undefined)
+  if (isEmpty) delete target[key]
+  else target[key] = value
+}
+
 export const writeGlyphsLayerPlace = (
   target: Raw,
   layer: GlyphsLayerPlace & { name?: string | null },
@@ -240,15 +247,28 @@ export const writeGlyphsLayerPlace = (
 ) => {
   const { braceLocation, bracketAxisRules } = layer
   const { axisNames, masterLocation } = context
-  const attributes = { ...asRecord(target.attributes) }
-  delete attributes.coordinates
-  delete attributes.axisRules
+  const { coordinates, axisRules, ...oldAttributes } = asRecord(
+    target.attributes
+  )
+  const attributes = { coordinates, axisRules, ...asRecord(target.attr) }
+  // The rest belongs to the axes that a smart glyph has of its own.
+  const ownCoordinates = Array.isArray(attributes.coordinates)
+    ? attributes.coordinates.slice(axisNames.length)
+    : []
+  if (readCoordinates(attributes.coordinates, axisNames)) {
+    delete attributes.coordinates
+  }
+  if (readAxisRules(attributes.axisRules, axisNames))
+    delete attributes.axisRules
   if (context.formatVersion === 2) {
     target.name = makeG2LayerName(layer.name ?? '', layer, context)
   } else {
     if (braceLocation) {
       const location = { ...masterLocation, ...braceLocation }
-      attributes.coordinates = axisNames.map((name) => location[name!] ?? 0)
+      attributes.coordinates = [
+        ...axisNames.map((name) => location[name!] ?? 0),
+        ...ownCoordinates,
+      ]
     }
     if (bracketAxisRules) {
       attributes.axisRules = axisNames.map(
@@ -256,6 +276,6 @@ export const writeGlyphsLayerPlace = (
       )
     }
   }
-  if (Object.keys(attributes).length > 0) target.attributes = attributes
-  else delete target.attributes
+  setRecord(target, 'attr', attributes)
+  setRecord(target, 'attributes', oldAttributes)
 }

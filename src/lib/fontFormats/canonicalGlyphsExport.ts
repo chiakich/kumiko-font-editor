@@ -105,10 +105,10 @@ const readIntermediateSources = async (
 export const getGlyphsSourceDocument = (
   project: KumikoProjectRecord
 ): GlyphsSourceDocument | undefined => {
-  const { formatVersion, documentFields, isFullyRead } =
+  const { formatVersion, documentFields, isFullyRead, marks } =
     project.sourceData?.glyphs ?? {}
   return formatVersion && documentFields
-    ? { formatVersion, fields: documentFields, isFullyRead }
+    ? { formatVersion, fields: documentFields, isFullyRead, marks }
     : undefined
 }
 

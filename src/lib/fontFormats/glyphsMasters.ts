@@ -29,6 +29,9 @@ export interface GlyphsSourceDocument {
   formatVersion: GlyphsVersion
   fields: Raw
   isFullyRead?: boolean
+  // What was written for each field when the file was read, where the file
+  // says it in another way.
+  marks?: Record<string, string>
 }
 
 export interface MasterInput {

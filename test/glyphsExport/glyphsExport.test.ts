@@ -5,10 +5,7 @@ import {
   createCanonicalGlyphsPackageData,
   serializeCanonicalGlyphsProjectToBlob,
 } from '@/lib/fontFormats/canonicalGlyphsExport'
-import {
-  getGlyphsExportWarnings,
-  serializeGlyphsFileToBlob,
-} from '@/lib/fontFormats/glyphsExport'
+import { serializeGlyphsFileToBlob } from '@/lib/fontFormats/glyphsExport'
 import { createGlyphsPackageDataFromFontData } from '@/lib/fontFormats/glyphsPackage'
 import type { GlyphsDocument } from '@/lib/fontFormats/glyphsDocument'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
@@ -259,18 +256,10 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
     ).text()
 
     expect(text).toContain('ref = base')
-    expect(text).toContain('transform = (1,0.2,0,1,20,30)')
+    expect(text).toContain('pos = (20,30)')
+    expect(text).toContain('slant = (0,11.30993)')
     expect(text).toContain('automaticAlignment = 0')
     expect(text).not.toContain('scale = (1,1)')
-    expect(getGlyphsExportWarnings(fontData, 3)).toMatchObject([
-      {
-        code: 'glyphs3-shear-transform-unverified',
-        glyphId: 'composite',
-        layerId: 'M1',
-        componentId: 'c1',
-      },
-    ])
-    expect(getGlyphsExportWarnings(fontData, 2)).toEqual([])
   })
 
   it('emits brace and bracket layer attributes from canonical layer metadata', async () => {
@@ -335,7 +324,7 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
       return document.glyphs![0].layers as Record<string, unknown>[]
     }
 
-    expect((await layersOf(3)).map((layer) => layer.attributes)).toEqual([
+    expect((await layersOf(3)).map((layer) => layer.attr)).toEqual([
       undefined,
       { coordinates: [150, 100] },
       { axisRules: [{ min: 150, max: 200 }, {}] },
@@ -443,7 +432,7 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
     expect(text).toContain('type = stem')
     expect(text).toContain('position = 120')
     expect(text).toContain('backgroundImage = {')
-    expect(text).toContain('path = Images/A.png')
+    expect(text).toContain('path = "Images/A.png"')
     expect(text).toContain('transform = "{1, 0.1, 0.2, 1, 30, 40}"')
     expect(text).toContain('alpha = 60')
     expect(text).toContain('background = {')
@@ -555,17 +544,17 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
 
     const text = await serializeGlyphsFileToBlob(fontData, null, null, 2).text()
 
-    expect(text).toContain('identifier = path-A')
+    expect(text).toContain('identifier = "path-A"')
     expect(text).toContain('name = outline')
     expect(text).toContain('pathRole = primary')
     expect(text).toContain('pathFlag = 1')
-    expect(text).toContain('identifier = anchor-top')
+    expect(text).toContain('identifier = "anchor-top"')
     expect(text).toContain('anchorRole = mark')
     expect(text).toContain('anchorFlag = 1')
-    expect(text).toContain('identifier = guide-left')
+    expect(text).toContain('identifier = "guide-left"')
     expect(text).toContain('guideRole = stem')
     expect(text).toContain('guideFlag = 1')
-    expect(text).toContain('identifier = comp-A')
+    expect(text).toContain('identifier = "comp-A"')
     expect(text).toContain('componentRole = base')
     expect(text).toContain('componentFlag = 1')
   })
@@ -670,7 +659,6 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
     const text = await result.blob.text()
 
     expect(result.totalGlyphs).toBe(2)
-    expect(result.warnings).toEqual([])
     expect(text).toContain('familyName = "Canonical Glyphs Export"')
     expect(text).toContain('.formatVersion = 3')
     expect(text.indexOf('glyphname = B')).toBeLessThan(
@@ -709,7 +697,6 @@ describe('serializeGlyphsFileToBlob glyph matching', () => {
 
     expect(packageData.packageName).toBe('CanonicalPackage.glyphspackage')
     expect(packageData.totalGlyphs).toBe(2)
-    expect(packageData.warnings).toEqual([])
     expect(packageData.files['fontinfo.plist']).toContain(
       'familyName = "Canonical Glyphs Package"'
     )
