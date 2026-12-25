@@ -17,7 +17,17 @@ const glyph = (hints: GlyphHint[]): GlyphData => ({
       id: 'm',
       name: 'm',
       type: 'master',
-      paths: [],
+      paths: [
+        {
+          id: 'p',
+          closed: true,
+          nodes: [
+            { id: 'a', x: 0, y: 0, kind: 'oncurve', segmentType: 'line' },
+            { id: 'b', x: 100, y: 0, kind: 'oncurve', segmentType: 'line' },
+            { id: 'c', x: 100, y: 100, kind: 'oncurve', segmentType: 'line' },
+          ],
+        },
+      ],
       componentRefs: [],
       anchors: [],
       guidelines: [],
