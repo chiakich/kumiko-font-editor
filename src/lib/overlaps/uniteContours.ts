@@ -14,6 +14,8 @@ const CLEAR_DISTANCE = 0.25
 // Narrower ones are left over from rounding.
 const MIN_MEAN_WIDTH = 1
 const STRAIGHT = 0.5
+const STRAIGHT_JOIN = 0.3
+const TINY_LENGTH = 2
 const SCAN_LINES = 32
 const MAX_MOVE = 1.5
 const MAX_AREA_ERROR = 0.0002
@@ -155,6 +157,38 @@ const lineFrom = (side: Side) =>
 const lineBack = (side: Side) =>
   side.isReversed ? side.edge.line : reverse(side.edge.line)
 
+// A crossing right beside a corner has no whole unit of its own, so the ink
+// around such a tiny edge can be counted wrong. Its ends tell.
+const closeGaps = (edges: Edge[], sides: Side[]) => {
+  const missing = new Map<number, number>()
+  const add = (key: number, count: number) =>
+    missing.set(key, (missing.get(key) ?? 0) + count)
+  for (const side of sides) {
+    add(startOf(side), 1)
+    add(endOf(side), -1)
+  }
+  if ([...missing.values()].every((count) => count === 0)) return sides
+  const used = new Map(sides.map((side) => [side.edge, side]))
+  for (const edge of edges) {
+    if (getLength(edge.line) > TINY_LENGTH) continue
+    for (const isReversed of [false, true]) {
+      const side = { edge, isReversed }
+      const before = used.get(edge)
+      const count = Math.min(
+        -(missing.get(startOf(side)) ?? 0),
+        missing.get(endOf(side)) ?? 0,
+        before ? 2 : 1
+      )
+      if (count <= 0 || before?.isReversed === isReversed) continue
+      add(startOf(side), count)
+      add(endOf(side), -count)
+      if (before && count === 1) used.delete(edge)
+      else used.set(edge, side)
+    }
+  }
+  return [...used.values()]
+}
+
 const link = (sides: Side[]): Side[][] | null => {
   const leaving = new Map<number, Side[]>()
   for (const side of sides) {
@@ -273,28 +307,34 @@ const moveEnd = (
   return { edge: { ...moved, count }, isReversed }
 }
 
-// Crossings have to move to whole units, which tilts long strokes a little and
-// changes how much ink there is. The unit beside it can make up for others.
-const balance = (
-  sources: Source[],
-  cycle: Side[],
-  isBranched: Set<number>
-): Side[] => {
+// How much more ink there is than between the sources themselves.
+const getAreaError = (sources: Source[], cycle: Side[]) => {
   const lines = cycle.map(({ edge, isReversed }) => {
     const { curve } = sources[edge.source]
     const line = flatten(getPart(curve, edge.from, edge.to))
     return isReversed ? reverse(line) : line
   })
-  const area = lines.reduce((sum, line, index) => {
+  return cycle.reduce((sum, side, index) => {
+    const line = lines[index]
     const next = lines[(index + 1) % lines.length]
     const gap = [...line.slice(-2), next[0], next[1]]
-    return sum + getArea(line) + getArea(gap)
+    return sum + getArea(lineFrom(side)) - getArea(line) - getArea(gap)
   }, 0)
+}
+
+// Crossings have to move to whole units, which tilts long strokes a little and
+// changes how much ink there is. The unit beside it can make up for others.
+const balance = (
+  sources: Source[],
+  cycle: Side[],
+  isBranched: Set<number>,
+  areaError: number,
+  allowed: number
+) => {
   const sides = [...cycle]
-  let error =
-    sides.reduce((sum, side) => sum + getArea(lineFrom(side)), 0) - area
+  let error = areaError
   for (let index = 0; index < sides.length; index += 1) {
-    if (Math.abs(error) <= Math.abs(area) * MAX_AREA_ERROR) break
+    if (Math.abs(error) <= allowed) break
     const next = (index + 1) % sides.length
     const side = sides[index]
     const after = sides[next]
@@ -328,7 +368,7 @@ const balance = (
       sides[next] = movedAfter
     }
   }
-  return sides
+  return { sides, error }
 }
 
 const isStraight = (curve: Curve) => {
@@ -344,7 +384,9 @@ const isStraight = (curve: Curve) => {
 
 interface Piece {
   curve: Curve
-  sources: Set<number>
+  // The sources that it begins and ends with.
+  first: number
+  last: number
   isWhole: boolean
 }
 
@@ -357,43 +399,54 @@ const toPieces = (cycle: Side[]): Piece[] =>
         !isWhole && isStraight(curve)
           ? [...curve.slice(0, 2), ...curve.slice(-2)]
           : curve,
-      sources: new Set([edge.source]),
+      first: edge.source,
+      last: edge.source,
       isWhole,
     }
   })
 
-const isInLine = (before: Piece, after: Piece) => {
+const hasEnd = ({ curve }: Source, x: number, y: number) =>
+  (curve[0] === x && curve[1] === y) ||
+  (curve.at(-2) === x && curve.at(-1) === y)
+
+// Only where contours met: points that somebody drew on a line stay.
+const isInLine = (sources: Source[], before: Piece, after: Piece) => {
   if (before.curve.length > 4 || after.curve.length > 4) return false
-  if ([...before.sources].some((source) => after.sources.has(source))) {
-    return false
-  }
   const [x0, y0, x1, y1] = before.curve
   const [, , x2, y2] = after.curve
+  const left = sources[before.last]
+  const right = sources[after.first]
+  const isDrawn =
+    left.contour === right.contour &&
+    hasEnd(left, x1, y1) &&
+    hasEnd(right, x1, y1)
+  if (left === right || isDrawn) return false
   const dx = x2 - x0
   const dy = y2 - y0
-  const length = Math.hypot(dx, dy)
   return (
     (x1 - x0) * (x2 - x1) + (y1 - y0) * (y2 - y1) > 0 &&
-    Math.abs((x1 - x0) * dy - (y1 - y0) * dx) < STRAIGHT * length
+    Math.abs((x1 - x0) * dy - (y1 - y0) * dx) <
+      STRAIGHT_JOIN * Math.hypot(dx, dy)
   )
 }
 
-const joinLines = (pieces: Piece[]) => {
+const joinLines = (sources: Source[], pieces: Piece[]) => {
   const kept: Piece[] = []
   const join = (before: Piece, after: Piece): Piece => ({
     curve: [...before.curve.slice(0, 2), ...after.curve.slice(2)],
-    sources: new Set([...before.sources, ...after.sources]),
+    first: before.first,
+    last: after.last,
     isWhole: false,
   })
   for (const piece of pieces) {
     const before = kept.at(-1)
-    if (before && isInLine(before, piece)) {
+    if (before && isInLine(sources, before, piece)) {
       kept[kept.length - 1] = join(before, piece)
     } else {
       kept.push(piece)
     }
   }
-  while (kept.length > 3 && isInLine(kept.at(-1)!, kept[0])) {
+  while (kept.length > 3 && isInLine(sources, kept.at(-1)!, kept[0])) {
     kept[0] = join(kept.pop()!, kept[0])
   }
   return kept
@@ -479,7 +532,7 @@ const unitePass = (contours: Curve[][]): UniteResult => {
   if (!arrangement) return { status: 'failed' }
   const { edges, isTouched } = arrangement
 
-  const sides: Side[] = []
+  let sides: Side[] = []
   const seen = new Set<number>()
   let isHidden = false
   for (const edge of edges) {
@@ -504,6 +557,7 @@ const unitePass = (contours: Curve[][]): UniteResult => {
   const isWhole = !isHidden && edges.every(({ count }) => count === 1)
   if (isWhole && !crossesItself(sources, edges)) return { status: 'clean' }
 
+  sides = closeGaps(edges, sides)
   const cycles = link(sides)
   if (!cycles) return { status: 'failed' }
   const starts = new Set<number>()
@@ -515,9 +569,25 @@ const unitePass = (contours: Curve[][]): UniteResult => {
   }
   const isBackwards =
     edges.reduce((sum, { line, count }) => sum + getArea(line) * count, 0) < 0
-  const united = cycles
-    .map((cycle) => restore(sources, cycle, isBranched))
-    .map((cycle) => balance(sources, cycle, isBranched))
+  const ink = sides.reduce((sum, side) => sum + getArea(lineFrom(side)), 0)
+  const allowed = (ink * MAX_AREA_ERROR) / cycles.length
+  let left = 0
+  let balanced = cycles.map((cycle) => {
+    const restored = restore(sources, cycle, isBranched)
+    const own = getAreaError(sources, restored)
+    const result = balance(sources, restored, isBranched, own, allowed)
+    left += result.error
+    return result.sides
+  })
+  if (Math.abs(left) > ink * MAX_AREA_ERROR) {
+    // Others have to make up for contours without a point that can move.
+    balanced = balanced.map((cycle) => {
+      const result = balance(sources, cycle, isBranched, left, allowed)
+      left = result.error
+      return result.sides
+    })
+  }
+  const united = balanced
     .map((cycle) => {
       const order = cycle.map(({ edge }) => edge.source + edge.from)
       const first = order.indexOf(Math.min(...order))
@@ -529,10 +599,14 @@ const unitePass = (contours: Curve[][]): UniteResult => {
     .sort((left, right) => left.first - right.first)
     .map(({ pieces }) => {
       const isOld = pieces.every((piece) => piece.isWhole)
-      return { isOld, curves: roundEnds(joinLines(pieces)) }
+      return { isOld, curves: roundEnds(joinLines(sources, pieces)) }
     })
     .filter(({ isOld, curves }) => isOld || !isTiny(curves))
-    .map(({ curves }) => (isBackwards ? curves.map(reverse).reverse() : curves))
+    .map(({ curves: [first, ...others] }) =>
+      isBackwards
+        ? [reverse(first), ...others.map(reverse).reverse()]
+        : [first, ...others]
+    )
   return { status: 'united', contours: united }
 }
 

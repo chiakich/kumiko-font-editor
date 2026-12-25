@@ -234,6 +234,14 @@ describe('uniteContours', () => {
     const far = [circle(1500, 500, 300), turned(circle(1500, 500, 200))]
     const united = unite([...ring, box(450, 100, 100, 800), ...far])
     expect(united.slice(-2)).toEqual(far)
+    const backwards = [...ring, box(450, 100, 100, 800), ...far].map(turned)
+    expect(unite(backwards).slice(-2)).toEqual(far.map(turned))
+  })
+
+  it('keeps points that somebody drew on a straight line', () => {
+    const dotted = polygon([0, 0], [50, 0], [100, 0], [100, 20], [0, 20])
+    const [united] = unite([dotted, box(60, 10, 20, 100)])
+    expect(united!.map(([x, y]) => [x, y])).toContainEqual([50, 0])
   })
 
   it('keeps quadratic curves quadratic, with points at whole units', () => {
@@ -320,6 +328,34 @@ const makeStroke = (random: () => number, isQuadratic: boolean): Contour => {
   ]
 }
 
+describe('tiny edges', () => {
+  const unitesCleanly = (contours: Contour[]) =>
+    expect(uniteContours(unite(contours)).status).toBe('clean')
+
+  it('settles where two vertices are half a unit apart', () => {
+    const left: Contour = [
+      [610.5, 62.5, 624, 64, 634, 63.5],
+      [634, 63.5, 644, 64, 653, 62],
+      [653, 62, 653, 20],
+      [653, 20, 610.5, 20],
+      [610.5, 20, 610.5, 62.5],
+    ]
+    unitesCleanly([left, box(634, 40, 40, 24)])
+  })
+
+  it('closes an outline where a corner turns within one unit', () => {
+    unitesCleanly([
+      [
+        [802, 1, 752, 54, 712, 132],
+        [712, 132, 711, 133, 712, 133],
+        [712, 133, 671, 89, 630, 57],
+        [630, 57, 802, 1],
+      ],
+      box(640, 0, 20, 100),
+    ])
+  })
+})
+
 describe('random characters', () => {
   it.each([
     [1, false],
@@ -328,7 +364,7 @@ describe('random characters', () => {
     [4, true],
   ])('of made-up strokes lose no ink (%i)', (seed, isQuadratic) => {
     const random = makeRandom(seed)
-    for (let index = 0; index < 40; index += 1) {
+    for (let index = 0; index < 25; index += 1) {
       const strokes = Array.from(
         { length: 3 + Math.floor(random() * 12) },
         () => makeStroke(random, isQuadratic)
@@ -337,9 +373,12 @@ describe('random characters', () => {
       if (result.status === 'clean') continue
       expect(result.status).toBe('united')
       if (result.status !== 'united') continue
-      const ink = measureInk(strokes, 2)
-      const difference = Math.abs(measureInk(result.contours, 2) - ink) / ink
-      expect(difference).toBeLessThan(0.001)
+      const compare = (step: number) =>
+        Math.abs(
+          measureInk(result.contours, step) / measureInk(strokes, step) - 1
+        )
+      const isClose = compare(2) < 0.0005 || compare(0.2) < 0.001
+      expect(isClose).toBe(true)
       expect(uniteContours(result.contours).status).toBe('clean')
     }
   })

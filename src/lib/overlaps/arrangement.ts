@@ -218,6 +218,12 @@ const areTwins = (left: Edge, right: Edge) => {
   return isAlong(left.line, right.line) && isAlong(right.line, left.line)
 }
 
+// Two vertices half a unit apart would take turns as the end of an edge, unless
+// the second is right on it.
+const isAtEnd = ({ curve }: Edge, x: number, y: number) =>
+  Math.hypot(curve[0] - x, curve[1] - y) <= NEAR ||
+  Math.hypot(curve.at(-2)! - x, curve.at(-1)! - y) <= NEAR
+
 const isDot = ({ start, end, xMin, yMin, xMax, yMax }: Edge) =>
   start === end && xMax - xMin < 1.5 && yMax - yMin < 1.5
 
@@ -284,7 +290,8 @@ const cutAtEnds = (cuts: Map<Edge, Cut[]>, edge: Edge, other: Edge) => {
     const key = toKey(x, y)
     if (key === edge.start || key === edge.end) continue
     const nearest = findNearest(edge.line, x, y)
-    if (nearest.distance < NEAR) addCut(cuts, edge, { at: nearest.at, x, y })
+    const reach = isAtEnd(edge, x, y) ? NEAR / 2 : NEAR
+    if (nearest.distance < reach) addCut(cuts, edge, { at: nearest.at, x, y })
   }
 }
 
