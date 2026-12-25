@@ -6,6 +6,11 @@ import {
   listDirectSlots,
   type PartFace,
 } from '@/lib/components/missingParts'
+import {
+  createInkTest,
+  joinInkHabits,
+  measureSampleInk,
+} from '@/lib/components/partInk'
 import { findPartSlots } from '@/lib/components/radicalForms'
 import { parseCompositionLine } from '@/lib/glyph/glyphwikiComposition'
 
@@ -107,6 +112,67 @@ it('asks for the rest where only a smaller part was put in', () => {
 it('says only what is certain while the font is not known', () => {
   expect(findMissingParts([water], slots, frame, null)).toBeNull()
   expect(findMissingParts([], slots, frame, null)).toHaveLength(2)
+})
+
+it('goes on asking for a part that has too little ink', () => {
+  const sampleOf = (...paths: PathData[]) => ({
+    character: '湖',
+    paths,
+    slots,
+    frame,
+  })
+  const finished = measureSampleInk(sampleOf(water, hu), face)
+  const habits = joinInkHabits(Array.from({ length: 30 }, () => finished))!
+  habits.characters.forEach((ink) => (ink.name = '湘'))
+  const find = (...paths: PathData[]) =>
+    findMissingParts(
+      paths,
+      slots,
+      frame,
+      face,
+      undefined,
+      createInkTest(sampleOf(...paths), face, habits)
+    )?.map(({ form }) => form)
+  const stroke = rect('stroke', 340, 600, 920, 830)
+  expect(names(water, stroke)).toEqual([])
+  expect(find(water, stroke)).toEqual(['胡'])
+  expect(find(rect('stroke', 80, 700, 340, 820))).toEqual(['氵', '胡'])
+  expect(find(water, rect('most', 340, 200, 920, 830))).toEqual([])
+  // The same ink where GlyphWiki does not expect it.
+  expect(find(water, rect('low', 340, -200, 920, 420))).toEqual([])
+  expect(find(rect('merged', 80, -50, 920, 830))).toBeUndefined()
+})
+
+it('compares a part that the font does not have by its strokes, if known', () => {
+  const finished = measureSampleInk(
+    { character: '湘', paths: [water, hu], slots, frame },
+    face
+  )
+  const habits = joinInkHabits(Array.from({ length: 30 }, () => finished))!
+  const lacksInk = createInkTest(
+    { character: '湖', paths: [water], frame },
+    face,
+    habits
+  )
+  const slot = slots.find(({ form }) => form === '胡')!
+  expect(lacksInk({ ...slot, form: '相' })).toBe(true)
+  expect(lacksInk({ ...slot, form: '𪜊' })).toBe(false)
+})
+
+it('measures ink where the font draws, whatever its metrics say', () => {
+  const inkOf = (top: number, offset: number) =>
+    measureSampleInk(
+      {
+        character: '湖',
+        paths: [water, hu],
+        slots,
+        frame: { ...frame, verticalBox: { top, bottom: top - 1000 } },
+      },
+      { ...face, y: { scale: 1, offset } }
+    )
+  const { characters, parts } = inkOf(0, -176)
+  expect(characters[0]!.ink).toBeCloseTo(inkOf(880, 0).characters[0]!.ink)
+  expect(parts[1]!.ink).toBeCloseTo(inkOf(880, 0).parts[1]!.ink)
 })
 
 it('looks for a part where this font draws it', () => {

@@ -1,5 +1,7 @@
 // 導出所有預設圖層
 
+import '@/sceneView/layers/beforeOutline'
+import '@/sceneView/layers/brushNib'
 import '@/sceneView/layers/comparedGlyph'
 import '@/sceneView/layers/grid'
 import '@/sceneView/layers/guidelines'

@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { toaster } from '@/components/ui/toaster'
 import { zipSync } from 'fflate'
 import { useMemo, useState } from 'react'
@@ -72,12 +73,12 @@ const needsFeatureCompileRuntime = (format: FontExportFormat) =>
 // instead of the generic spinner text to signal it is still working.
 const exportStageLabelForFormat = (format: FontExportFormat): string => {
   if (format === 'variable-otf') {
-    return '正在建立 Variable OTF（合併 master 中，可能需要數十秒）...'
+    return i18n.t('fontExport.exportingVariable')
   }
   if (format === 'zip') {
-    return '正在匯出 UFO...'
+    return i18n.t('fontExport.exportingUfo')
   }
-  return '匯出中...'
+  return i18n.t('fontExport.exporting')
 }
 
 const sanitizeFileStem = (value: string, fallback: string) => {
@@ -166,8 +167,8 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
     [fontData]
   )
   const loadingText = exportProgress
-    ? `匯出中 ${exportProgress.completed}/${exportProgress.total}`
-    : (exportStageLabel ?? '匯出中...')
+    ? i18n.t('fontExport.exportingCount', exportProgress)
+    : (exportStageLabel ?? i18n.t('fontExport.exporting'))
   const exportFont = async (
     formats: FontExportFormat[],
     options: FontExportOptions = {}
@@ -368,7 +369,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         assets.push(...(await buildExportAssets(format)))
       }
       if (assets.length === 0) {
-        throw new Error('請選擇至少一個要匯出的字型檔案。')
+        throw new Error(i18n.t('fontExport.nothingChosen'))
       }
 
       if (assets.length === 1) {
@@ -399,8 +400,10 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
           : 0
       if (glyphs3WarningCount > 0) {
         toaster.create({
-          title: 'Glyphs export warning',
-          description: `匯出的 Glyphs 3 資料包含 ${glyphs3WarningCount} 個 sheared component，已用 matrix transform 保留；請在 Glyphs 重新開啟確認。`,
+          title: i18n.t('fontExport.transformTitle'),
+          description: i18n.t('fontExport.transformCount', {
+            count: glyphs3WarningCount,
+          }),
           type: 'warning',
           duration: 5200,
           closable: true,
@@ -409,8 +412,12 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
 
       if (skippedVariableNames.length > 0) {
         toaster.create({
-          title: '有些樣式沒有可變字體',
-          description: `「${skippedVariableNames.map((name) => name || '預設樣式').join('」、「')}」需要兩個以上的 master，其中一個在軸的預設值。其他樣式已匯出。`,
+          title: i18n.t('fontExport.notVariableTitle'),
+          description: i18n.t('fontExport.notVariableDescription', {
+            names: skippedVariableNames
+              .map((name) => name || i18n.t('fontExport.defaultStyle'))
+              .join(i18n.t('fontExport.nameSeparator')),
+          }),
           type: 'warning',
           duration: 5200,
           closable: true,
@@ -440,11 +447,17 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
         (asset) => asset.totalGlyphs !== null
       )?.totalGlyphs
       toaster.create({
-        title: assets.length > 1 ? '已匯出 ZIP' : `已匯出 ${assets[0].label}`,
+        title:
+          assets.length > 1
+            ? i18n.t('fontExport.exportedZip')
+            : i18n.t('fontExport.exportedFormat', { format: assets[0].label }),
         description:
           totalUfoGlyphs != null
-            ? `已匯出 ${assets.length} 個檔案，包含 ${totalUfoGlyphs} 個 glyph。`
-            : `已匯出 ${assets.length} 個檔案。`,
+            ? i18n.t('fontExport.exportedGlyphs', {
+                count: totalUfoGlyphs,
+                files: assets.length,
+              })
+            : i18n.t('fontExport.exportedFiles', { count: assets.length }),
         type: 'success',
         duration: 2400,
         closable: true,
@@ -457,7 +470,7 @@ export function useFontExport({ isModalOpen }: { isModalOpen: boolean }) {
       )
       setExportErrorReport(report)
       toaster.create({
-        title: '匯出失敗',
+        title: i18n.t('fontExport.failed'),
         description: report.message,
         type: 'error',
         duration: 3200,

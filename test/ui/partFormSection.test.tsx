@@ -17,6 +17,9 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
       '仕\t亻:13,15,70,186:01\t士:61,19,187,173:j',
       '付\t亻:13,15,70,186:01\t寸:61,19,187,173',
       '从\t人:10,20,90,185\t人:100,20,190,185',
+      '酩\t酉:12,31,96,166\t名:100,14,190,185',
+      '銘\t金:10,14,90,185\t名:100,14,190,185',
+      '茗\t艹:14,10,186,60\t名:20,70,180,190',
     ].map((line) => {
       const { target, parts } = original.parseCompositionLine(line)!
       return [target, parts] as const
@@ -26,8 +29,13 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
 })
 
 import type { GlyphData, PathData } from '@/domain'
+import { getShownPartPreview } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
-import { rememberPlacedPart } from '@/features/editor/leftPanel/utils/placedParts'
+import {
+  getPlacedParts,
+  rememberPlacedPart,
+} from '@/features/editor/leftPanel/utils/placedParts'
+import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -133,6 +141,71 @@ it('suggests the form for the position, previews a swap, then applies it', async
 
   act(() => useStore.temporal.getState().undo())
   expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
+})
+
+it('knows the part before anyone hears that it was put in', async () => {
+  const user = userEvent.setup()
+  renderWithProviders(<Section />)
+  await user.click(await screen.findByRole('button', { name: '人' }))
+  await user.click(await screen.findByRole('button', { name: '从' }))
+  const known: number[] = []
+  const unsubscribe = useStore.subscribe(({ fontData }, before) => {
+    if (fontData !== before.fontData) {
+      known.push(getPlacedParts('p', '休', 'm').size)
+    }
+  })
+  await user.click(screen.getByRole('button', { name: '取代原本的部件' }))
+  unsubscribe()
+  expect(known[0]).toBe(1)
+})
+
+it('offers a missing part on the canvas, but not to whoever draws it', async () => {
+  const user = userEvent.setup()
+  setGlyphs([glyph('休', [rect('mu', 290, -40, 910, 805)])])
+  renderWithProviders(<Section />)
+  const preview = () => useStore.getState().partReplacementPreview
+  await waitFor(() => expect(preview()?.added).toHaveLength(1))
+  expect(getShownPartPreview(preview(), 'pointer')).toBe(preview())
+  expect(getShownPartPreview(preview(), 'stroke')).toBeNull()
+  expect(getShownPartPreview(preview(), 'pen')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: '人' }))
+  await waitFor(() => expect(preview()?.isSuggested).toBe(false))
+  expect(getShownPartPreview(preview(), 'pen')).toBe(preview())
+})
+
+it('chooses nothing in advance over strokes that are there', async () => {
+  const user = userEvent.setup()
+  const stroke = drawStroke(
+    { id: 'hand', closed: true, nodes: [] },
+    {
+      line: [
+        { kind: 'oncurve', x: 200, y: 800 },
+        { kind: 'oncurve', x: 200, y: -60 },
+      ],
+      weight: { x: 60, y: 60 },
+      cut: 'square',
+      startWeight: 100,
+      endWeight: 100,
+    },
+    'cubic'
+  )!
+  setGlyphs([glyph('休', [stroke, rect('mu', 290, -40, 910, 805)])])
+  renderWithProviders(<Section />)
+  const source = await screen.findByRole('button', { name: '仕' })
+  expect(source).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('button', { name: '放進來' })).toBeDisabled()
+  expect(screen.getByText(/^這裡已經有手畫的筆畫/)).toBeVisible()
+  expect(useStore.getState().partReplacementPreview).toBeNull()
+
+  await user.click(source)
+  await user.click(screen.getByRole('button', { name: '放進來' }))
+  expect(
+    pathsOfTarget()
+      .map(({ id }) => id)
+      .slice(0, 2)
+  ).toEqual(['hand', 'mu'])
+  expect(pathsOfTarget()).toHaveLength(3)
 })
 
 it('swaps out exactly the outlines an earlier swap put in', async () => {
@@ -305,4 +378,41 @@ it('offers a part beside one that was put in too wide', async () => {
   expect(
     await screen.findByRole('button', { name: '放進來' })
   ).toBeInTheDocument()
+})
+
+it('offers a part of another size when there is no better one', async () => {
+  const user = userEvent.setup()
+  setGlyphs([
+    glyph('銘', [rect('jin', 50, -50, 440, 805)]),
+    glyph('名', [rect('ming', 60, -50, 930, 820)]),
+    glyph('茗', [
+      rect('cao', 70, 580, 930, 830),
+      rect('ming2', 100, -70, 900, 520),
+    ]),
+  ])
+  const target = useStore.getState().fontData!.glyphs['銘']!
+  renderWithProviders(<PartFormSection component="名" glyph={target} />)
+
+  expect(await screen.findByText(/大小不同/)).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: '名' }))
+  expect(screen.getByRole('button', { name: '茗' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '放進來' }))
+  expect(pathsOf('銘')).toHaveLength(2)
+})
+
+it('takes a part from a character that is drawn far below the boxes', async () => {
+  setGlyphs([
+    glyph('銘', [rect('jin', 50, -50, 440, 805)]),
+    glyph('名', [rect('ming', 60, -50, 930, 820)]),
+    glyph('酩', [
+      rect('you', 60, -80, 480, 595),
+      rect('ming2', 500, -175, 950, 680),
+    ]),
+  ])
+  const target = useStore.getState().fontData!.glyphs['銘']!
+  renderWithProviders(<PartFormSection component="名" glyph={target} />)
+
+  expect(await screen.findByRole('button', { name: '酩' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: '名' })).toBeNull()
+  expect(screen.queryByText(/大小不同/)).toBeNull()
 })

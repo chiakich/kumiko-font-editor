@@ -1,0 +1,6 @@
+{
+"about":"Places without a master where the ones that stand in cannot be interpolated either. Same fields as discrete.json.",
+"cases":[
+{"name":"values do not match, and no master at the wanted place","axes":[{"name":"wght","minValue":0,"defaultValue":0,"maxValue":100},{"name":"ital","values":[0,1],"defaultValue":0,"minValue":0,"maxValue":1}],"masters":[{},{"wght":100}],"values":[[1,2],[1,2,3]],"results":[{"at":{"wght":90,"ital":1},"value":[1,2,3],"problems":["no-source-at-place","values-do-not-match"]},{"at":{"wght":10,"ital":1},"value":[1,2],"problems":["no-source-at-place","values-do-not-match"]},{"at":{"wght":90},"value":[1,2,3],"problems":["values-do-not-match"]}]},
+{"name":"no default master, and no master at the wanted place","axes":[{"name":"wght","minValue":0,"defaultValue":0,"maxValue":100},{"name":"ital","values":[0,1],"defaultValue":0,"minValue":0,"maxValue":1}],"masters":[{"wght":20},{"wght":100}],"values":[5,9],"results":[{"at":{"wght":90,"ital":1},"value":9,"problems":["no-source-at-place","bad-master-set"]},{"at":{"wght":90},"value":9,"problems":["bad-master-set"]}]}
+]}

@@ -7,7 +7,6 @@ import {
 import { isOnEditPoint } from '@/features/editor/canvas/utils/isOnEditPoint'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import {
-  getMoveIntoView,
   toCanvasPoint,
   toGlyphPoint,
   type CanvasView,
@@ -19,7 +18,7 @@ import {
 } from '@/features/editor/comments/useCanvasComments'
 import { isInTag, placeTags } from '@/features/editor/outlineMarks/markPlaces'
 import { useShownFaults } from '@/features/editor/outlineMarks/useShownFaults'
-import { getInsets } from '@/features/editor/windows/freeArea'
+import { showPlace } from '@/features/editor/windows/showPlace'
 import type { SceneController } from '@/features/editor/tools'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore } from '@/store'
@@ -245,14 +244,11 @@ export const useCanvasOutlineMarks = ({
   const isFromList = openedMark !== null && openedHere?.from === 'list'
   const reveal = useStableCallback(() => {
     if (!openedMark) return
-    const move = getMoveIntoView(
-      openedMark.point,
-      canvasSize,
-      getInsets(canvasSize)
+    showPlace(
+      sceneControllerRef.current?.canvasController,
+      openedMark.fault.place,
+      view.origin
     )
-    if (move.x !== 0 || move.y !== 0) {
-      sceneControllerRef.current?.canvasController.panBy(move.x, move.y)
-    }
   })
   useEffect(() => {
     if (isFromList) reveal()

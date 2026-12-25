@@ -1,6 +1,7 @@
 import { extensionHanStack, isExtensionHan } from '@/design/typography'
 import { chakra, Text } from '@chakra-ui/react'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ProofGlyph, ProofRun } from '@/lib/qualityCheck/qualityProof'
 
 const PROOF_ASCENDER = 900
@@ -84,10 +85,11 @@ export function ProofLineSvg({
   fontSize,
   highlightGlyphIds,
 }: ProofLineSvgProps) {
+  const { t } = useTranslation()
   if (proofRun.glyphs.length === 0) {
     return (
       <Text fontSize="sm" color="mutedForeground">
-        沒有可顯示的 proof 文字。
+        {t('qualityCheck.noProofText')}
       </Text>
     )
   }
@@ -145,6 +147,7 @@ export function ProofParagraphSvg({
   highlightGlyphIds,
   emPerLine = 24,
 }: ProofParagraphSvgProps) {
+  const { t } = useTranslation()
   const lineWidth = emPerLine * 1000
 
   const lines = useMemo(() => {
@@ -172,7 +175,7 @@ export function ProofParagraphSvg({
   if (lines.length === 0) {
     return (
       <Text fontSize="sm" color="mutedForeground">
-        沒有可顯示的 proof 文字。
+        {t('qualityCheck.noProofText')}
       </Text>
     )
   }

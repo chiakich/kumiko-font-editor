@@ -1,6 +1,6 @@
 # 多 Master 支援：Roadmap Spec
 
-本文件規畫 Kumiko 的多 master（多 source）支援，作為 [Variable Font 支援](variable-fonts.md) 的前置工程。產品脈絡見 [產品定位與開發路線](product-direction.md)，跟進 fontra 的策略見 [與 fontra 的相容與跟進策略](fontra-parity.md)。
+本文件規畫 Kumiko 的多 master（多 source）支援，作為 [Variable Font 支援](variable-fonts.md) 的前置工程。產品脈絡見 [產品定位與開發路線](product-direction.md)。
 
 variable-fonts.md 預設了 `FontData.sources` 已填妥多個 master；本文件補上「這些 master 從哪個檔案格式來、如何進入資料模型、如何在 UI 切換」這一段。
 
@@ -54,6 +54,7 @@ fontra（`classes.py`）的 `VariableGlyph` 無 top-level 內容，`layers: dict
 ## 讓主板結構保持相同
 
 - **一起改結構**：加點、刪點、直線轉曲線、反轉、改起點、接合、切開、布林運算、再製（包括按住 Alt 拖曳）與用畫布上的把手[旋轉](moving-shapes.md#旋轉)，會在其他主板的同一個位置照做一次（`src/store/masterEdits.ts`），整組只佔一步復原。移動節點、平滑與折線、畫新輪廓、剪下與貼上只改目前的主板。可調粗細的筆畫改的是[中心線的點](live-strokes.md#中心線的點)，也一起改。
+- **放進整個字**：在「放部件」視窗放進整個字時，其他空白的主板也用相同的來源拼好（見 [cjk-component-strategy.md](cjk-component-strategy.md)）。
 - **哪些圖層會跟著改**：離散軸位置相同、改之前結構相同，而且相應的點沒有錯開的主板與 brace 圖層（`src/font/fittingLayers.ts`）。備份從不更動。
 - **做法**：編輯寫成不修改輸入的函式。`followEdit`（`src/lib/masters/followEdit.ts`）先借用目前主板的 id 重做一次，再換回自己的 id。結果仍和目前主板相同才會採用；布林運算與重新連接的結果取決於形狀，還要先對過順序。
 - **有疑慮就不跟**：是否對應由 `doPathsMatch` 判斷，門檻比「對好主板」寬，寧可不跟也不改錯輪廓或節點。因此不能再內插的主板會在通知裡點名；本來就不同的只在「內插檢查」裡說明，免得每個字都跳通知。

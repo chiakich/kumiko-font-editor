@@ -1,4 +1,3 @@
-import { DiscreteVariationModel } from '@/font/fontra-ported/discrete-variation-model'
 import {
   getActiveBracketLayerForSource,
   getDefaultLocation,
@@ -10,6 +9,10 @@ import {
   checkGlyphInterpolationCompatibility,
   type GlyphCompatibilityIssue,
 } from '@/font/glyphCompatibility'
+import {
+  interpolateMasters,
+  type InterpolationProblem,
+} from '@/font/interpolation/interpolateMasters'
 import {
   copyVerticalMetrics,
   getUsualVerticalPlace,
@@ -40,6 +43,8 @@ interface SourceLayerEntry {
   layer: GlyphLayerData | undefined
 }
 
+export type InterpolationModelError = InterpolationProblem | { message: string }
+
 interface InterpolatableLayerValue {
   metrics: GlyphMetrics
   paths: number[][]
@@ -54,7 +59,7 @@ export interface GlyphInterpolationResult {
   layer: GlyphLayerData | null
   baseLayer: GlyphLayerData | null
   issues: GlyphCompatibilityIssue[]
-  modelErrors: Array<{ message: string; type?: string }>
+  modelErrors: InterpolationModelError[]
 }
 
 export interface InterpolateGlyphLayerOptions {
@@ -278,26 +283,6 @@ const valueToLayer = (
   }),
 })
 
-const normalizeModelError = (
-  error: unknown
-): { message: string; type?: string } => {
-  if (
-    typeof error === 'object' &&
-    error !== null &&
-    'message' in error &&
-    typeof error.message === 'string'
-  ) {
-    return {
-      message: error.message,
-      type:
-        'type' in error && typeof error.type === 'string'
-          ? error.type
-          : undefined,
-    }
-  }
-  return { message: String(error) }
-}
-
 export const interpolateGlyphLayer = ({
   glyph,
   axes,
@@ -330,36 +315,34 @@ export const interpolateGlyphLayer = ({
   }
 
   try {
-    const model = new DiscreteVariationModel(
-      entries.map((entry) => entry.source.location),
-      toDesignAxes(axisList)
-    )
     const usualVertical = layers.some(
       (layer) => copyVerticalMetrics(layer).verticalMetrics
     )
       ? getUsualVerticalPlace(fontLines)
       : null
-    const sourceValues = entries.map((entry) =>
-      entry.layer
-        ? layerToInterpolatableValue(entry.layer, baseLayer, usualVertical)
-        : undefined
-    )
-    const { subModel, subValues } = model.getSubModel(sourceValues)
-    const deltas = subModel.getDeltas(subValues)
-    const result = subModel.interpolateFromDeltas(location, deltas)
-    const instance = result.instance as InterpolatableLayerValue
+    const interpolate = interpolateMasters({
+      axes: toDesignAxes(axisList),
+      locations: entries.map(({ source }) => source.location),
+      values: layers.map(
+        (layer) =>
+          layer && layerToInterpolatableValue(layer, baseLayer, usualVertical)
+      ),
+    })
+    const { value, problems } = interpolate(location)
     return {
-      layer: valueToLayer(instance, baseLayer, layerId, layerName),
+      layer: valueToLayer(value, baseLayer, layerId, layerName),
       baseLayer,
       issues: compatibility.issues,
-      modelErrors: (result.errors ?? []).map(normalizeModelError),
+      modelErrors: problems,
     }
   } catch (error) {
     return {
       layer: null,
       baseLayer,
       issues: compatibility.issues,
-      modelErrors: [normalizeModelError(error)],
+      modelErrors: [
+        { message: error instanceof Error ? error.message : String(error) },
+      ],
     }
   }
 }

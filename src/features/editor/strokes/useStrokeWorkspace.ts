@@ -1,6 +1,11 @@
 import { useEffect, type RefObject } from 'react'
 import { toaster } from '@/components/ui/toaster'
-import { activeLayer, getActiveLayerId, type GlyphData } from '@/domain'
+import {
+  activeLayer,
+  getActiveLayerId,
+  type GlyphData,
+  type PathData,
+} from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { useFontWeights } from '@/features/editor/strokes/fontWeight'
 import { isPenMode } from '@/features/editor/strokes/penMode'
@@ -10,6 +15,7 @@ import {
   useStrokeState,
 } from '@/features/editor/strokes/strokeState'
 import type { SceneController } from '@/features/editor/tools'
+import { watchForPen } from '@/features/editor/tools/penInput'
 import i18n from '@/i18n'
 import { selectWholePaths } from '@/features/editor/strokes/selectedStrokes'
 import { followActivePoint } from '@/features/editor/strokes/strokePoint'
@@ -21,7 +27,12 @@ let hasToldOfEdits = false
 let note: { id: string; glyphId: string; pathIds: string[] } | null = null
 
 // An outline that was changed by hand has no centre line any more.
-const findLostStrokes = (before: GlyphData, after: GlyphData) => {
+export const findLostStrokes = (
+  before: GlyphData,
+  after: GlyphData,
+  // Strokes that a part took the place of were shown and are gone.
+  swapped: readonly PathData[] = []
+) => {
   const lost = { edited: [] as string[], replaced: [] as string[] }
   if (getActiveLayerId(before) !== getActiveLayerId(after)) return lost
   const [old, now] = [activeLayer(before).paths, activeLayer(after).paths]
@@ -34,7 +45,9 @@ const findLostStrokes = (before: GlyphData, after: GlyphData) => {
     if (next === path || !getStroke(path)) continue
     // Cutting or merging puts other contours in its place.
     if (!next) {
-      if (hasNewPaths) lost.replaced.push(path.id)
+      if (hasNewPaths && !swapped.some(({ id }) => id === path.id)) {
+        lost.replaced.push(path.id)
+      }
     } else if (next.nodes !== path.nodes && !getStroke(next)) {
       lost.edited.push(path.id)
     }
@@ -42,7 +55,11 @@ const findLostStrokes = (before: GlyphData, after: GlyphData) => {
   return lost
 }
 
-const tellOfLostStrokes = (before: GlyphData, after: GlyphData) => {
+const tellOfLostStrokes = (
+  before: GlyphData,
+  after: GlyphData,
+  swapped?: readonly PathData[]
+) => {
   if (note?.glyphId === after.id) {
     const { id, pathIds } = note
     const { paths } = activeLayer(after)
@@ -54,7 +71,7 @@ const tellOfLostStrokes = (before: GlyphData, after: GlyphData) => {
       note = null
     }
   }
-  const { edited, replaced } = findLostStrokes(before, after)
+  const { edited, replaced } = findLostStrokes(before, after, swapped)
   // Points are moved on purpose, but a merge takes strokes unnoticed.
   if (replaced.length === 0 && (edited.length === 0 || hasToldOfEdits)) return
   if (edited.length > 0) hasToldOfEdits = true
@@ -80,6 +97,7 @@ export const useStrokeWorkspace = (
     return glyph !== undefined && isEmptyGlyphToEdit(glyph)
   })
   useFontWeights(toolId === 'stroke' || toolId === 'brush', isEmpty)
+  useEffect(watchForPen, [])
 
   useEffect(() => {
     if (isPenMode(toolId)) useStrokeState.setState({ penMode: toolId })
@@ -121,11 +139,14 @@ export const useStrokeWorkspace = (
 
   useEffect(() => {
     if (!glyphId) return
-    return useStore.subscribe(({ fontData }, { fontData: old }) => {
-      const [after, before] = [fontData?.glyphs[glyphId], old?.glyphs[glyphId]]
+    return useStore.subscribe(({ fontData }, old) => {
+      const [after, before] = [
+        fontData?.glyphs[glyphId],
+        old.fontData?.glyphs[glyphId],
+      ]
       if (!after || !before || after === before) return
       followActivePoint(before, after)
-      tellOfLostStrokes(before, after)
+      tellOfLostStrokes(before, after, old.partReplacementPreview?.removed)
     })
   }, [glyphId])
 }

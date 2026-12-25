@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 
 interface RecentProjectsListProps {
   projects: KumikoProjectSummary[]
+  hasReadProjects: boolean
   onRenameProject: (id: string, title: string) => void | Promise<void>
   onDeleteProject: (id: string, event: React.MouseEvent) => void
   onOpenProject: ProjectOpenHandler
@@ -21,6 +22,7 @@ interface RecentProjectsListProps {
 
 export function RecentProjectsList({
   projects,
+  hasReadProjects,
   onRenameProject,
   onDeleteProject,
   onOpenProject,
@@ -54,7 +56,7 @@ export function RecentProjectsList({
       </Heading>
       {projects.length === 0 ? (
         <Text fontSize="sm" color="mutedForeground" textAlign="center">
-          {t('home.noRecentProjects')}
+          {hasReadProjects && t('home.noRecentProjects')}
         </Text>
       ) : (
         <VStack
@@ -101,7 +103,12 @@ export function RecentProjectsList({
                   <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
                     {project.sourceType === 'github'
                       ? `GitHub: ${project.githubSource?.owner}/${project.githubSource?.repo}${project.githubSource?.ref ? ` @ ${project.githubSource.ref}` : ''}`
-                      : `本地匯入: ${project.sourceName ?? project.projectSourceFormat ?? 'Kumiko project'}`}
+                      : t('home.importedFrom', {
+                          source:
+                            project.sourceName ??
+                            project.projectSourceFormat ??
+                            'Kumiko project',
+                        })}
                   </Text>
                   <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
                     {new Date(project.updatedAt).toLocaleString()}

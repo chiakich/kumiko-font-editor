@@ -178,7 +178,12 @@ const AlignButtons = memo(function AlignButtons({
       </Grid>
       <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap={2}>
         {(['y', 'x'] as const).map((axis) => (
-          <Tooltip key={axis} content={t('editor.spaceEvenlyHint')}>
+          <Tooltip
+            key={axis}
+            content={t('editor.spaceEvenlyHint')}
+            // The note below says why, and must not be covered.
+            disabled={axis === 'y' ? !canSpaceY : !canSpaceX}
+          >
             <Button
               size="sm"
               variant="outline"

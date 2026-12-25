@@ -65,7 +65,10 @@ import {
 } from '@/features/editor/tracingImage/tracingImageStore'
 import { useCanvasTracingImage } from '@/features/editor/tracingImage/useCanvasTracingImage'
 import { useComparison } from '@/features/editor/compare/useComparison'
-import { useCanvasSceneModelSync } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
+import {
+  getShownPartPreview,
+  useCanvasSceneModelSync,
+} from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { loadProjectGlyphGeometryClosure } from '@/lib/project/projectRepository'
@@ -192,7 +195,9 @@ export function CanvasWorkspace() {
       isInterpolatedGlyphLocation(fontData, activeEditorGlyph, editLocation),
     [activeEditorGlyph, editLocation, fontData]
   )
-  const isReadOnlyPreview = isDesignspaceScrubbing || isInterpolatedPreview
+  const isBetweenMasters = isDesignspaceScrubbing || isInterpolatedPreview
+  const isReadOnlyPreview =
+    isBetweenMasters || outlinePreview?.isBeforeShown === true
 
   const canUndo = useTemporalStore((state) => state.pastStates.length > 0)
   const canRedo = useTemporalStore((state) => state.futureStates.length > 0)
@@ -279,12 +284,12 @@ export function CanvasWorkspace() {
   )
 
   useEffect(() => {
-    if (!isReadOnlyPreview) {
+    if (!isBetweenMasters) {
       return
     }
     setSelectedNodeIds([])
     setSelectedSegment(null)
-  }, [isReadOnlyPreview, setSelectedNodeIds, setSelectedSegment])
+  }, [isBetweenMasters, setSelectedNodeIds, setSelectedSegment])
 
   const {
     compositionOverlayStyle,
@@ -640,6 +645,9 @@ export function CanvasWorkspace() {
     layerId: positionedGlyph?.layerId ?? null,
     isReadOnly: isReadOnlyPreview,
     isComparing: comparison.isShown,
+    isWholePreviewed: Boolean(
+      getShownPartPreview(partReplacementPreview, activeToolId)?.isWhole
+    ),
     sceneControllerRef,
   })
   const { handleLockKey } = useContourLocking({
@@ -964,6 +972,7 @@ export function CanvasWorkspace() {
       {activeToolId === 'brush' && activeEditorGlyph && !isReadOnlyPreview ? (
         <BrushOptions
           glyphId={activeEditorGlyph.id}
+          onChange={requestCanvasUpdate}
           onUndo={handleUndo}
           onRedo={handleRedo}
         />

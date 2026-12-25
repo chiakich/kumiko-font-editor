@@ -42,6 +42,7 @@ const PHONE_TOOLS = new Set<ToolId>([
 
 const TOOL_HINTS: Partial<Record<ToolId, string>> = {
   pointer: 'editor.pointerHint',
+  brush: 'editor.brushHint',
   ruler: 'editor.rulerHint',
 }
 
