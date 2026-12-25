@@ -3,7 +3,12 @@ import { create } from 'zustand'
 import type { FontData, GlyphData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { useUnfinishedStore } from '@/features/common/unfinished/unfinishedStore'
-import { listDirectSlots } from '@/lib/components/missingParts'
+import { listDirectSlots, type PartFace } from '@/lib/components/missingParts'
+import {
+  joinInkHabits,
+  measureSampleInk,
+  type InkHabits,
+} from '@/lib/components/partInk'
 import {
   measurePartFace,
   MIN_FACE_SAMPLES,
@@ -132,18 +137,14 @@ const measure = async (state: GlobalState, key: string) => {
   const { projectId, fontData } = state
   const map = await getGlyphwikiCompositionMap()
   if (!projectId || !fontData) return null
-  const slotsOf = (glyph: GlyphData) => {
-    const character = getGlyphCharacter(glyph)
-    return character && isCjkCharacter(character)
-      ? listDirectSlots(map, character)
-      : []
-  }
+  const slotsOf = (character: string) =>
+    isCjkCharacter(character) ? listDirectSlots(map, character) : []
   const pace = createPacer()
   const finished = Object.values(fontData.glyphs).filter(
     createIsFinished(state, map)
   )
   const ids = pickEvenly(finished, SAMPLE_COUNT).map(({ id }) => id)
-  const samples = new Map<string, FaceSample[]>()
+  const samples = new Map<string, (FaceSample & { character: string })[]>()
   const drawnCounts = new Map<string, number>()
   let drawnCount = 0
   for await (const glyph of readGlyphs(projectId, ids, fontData)) {
@@ -151,14 +152,16 @@ const measure = async (state: GlobalState, key: string) => {
     const layers = listMasters(glyph, fontData).filter(
       (layer) => !isBlankLayer(layer)
     )
+    const character = getGlyphCharacter(glyph) ?? ''
     if (layers.length > 0) drawnCount += 1
     for (const layer of layers) {
       const id = masterIdOf(layer)
       drawnCounts.set(id, (drawnCounts.get(id) ?? 0) + 1)
       if (layer.componentRefs.length > 0) continue
       const sample = {
+        character,
         paths: layer.paths,
-        slots: slotsOf(glyph),
+        slots: slotsOf(character),
         frame: frameOfLayer(layer, fontData),
       }
       const known = samples.get(id)
@@ -167,13 +170,24 @@ const measure = async (state: GlobalState, key: string) => {
     }
     await pace()
   }
+  const faces = new Map<string, PartFace>()
+  const inks = new Map<string, InkHabits>()
+  for (const [id, ofMaster] of samples) {
+    const face = measurePartFace(ofMaster)
+    if (!face) continue
+    faces.set(id, face)
+    const measured: InkHabits[] = []
+    for (const sample of ofMaster) {
+      if (sample.slots.length > 0) measured.push(measureSampleInk(sample, face))
+      await pace()
+    }
+    const ofFont = joinInkHabits(measured)
+    if (ofFont) inks.set(id, ofFont)
+  }
+  if (keyOf(useStore.getState()) !== key) return null
   const habits: FontHabits = {
-    faces: new Map(
-      [...samples].flatMap(([id, ofMaster]) => {
-        const face = measurePartFace(ofMaster)
-        return face ? [[id, face] as const] : []
-      })
-    ),
+    faces,
+    inks,
     usualMasters: new Set(
       [...drawnCounts]
         .filter(
