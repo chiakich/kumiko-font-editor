@@ -4,17 +4,20 @@ import { useSyncExternalStore } from 'react'
 export const createStoredFlag = (storageKey: string) => {
   const read = () => {
     try {
-      return globalThis.localStorage?.getItem(storageKey) === 'true'
+      const stored = globalThis.localStorage?.getItem(storageKey)
+      return stored ? stored === 'true' : null
     } catch {
-      return false
+      return null
     }
   }
 
-  let current: boolean | null = null
+  let current: boolean | null | undefined
   const listeners = new Set<() => void>()
-  const get = () => (current ??= read())
+  // Null until it is set.
+  const getChoice = () => (current === undefined ? (current = read()) : current)
+  const get = () => getChoice() ?? false
   const set = (value: boolean) => {
-    if (value === get()) return
+    if (value === getChoice()) return
     current = value
     try {
       globalThis.localStorage?.setItem(storageKey, String(value))
@@ -30,5 +33,6 @@ export const createStoredFlag = (storageKey: string) => {
     }
   }
   const useFlag = () => useSyncExternalStore(subscribe, get)
-  return { get, set, useFlag }
+  const useChoice = () => useSyncExternalStore(subscribe, getChoice)
+  return { get, getChoice, set, useFlag, useChoice }
 }
