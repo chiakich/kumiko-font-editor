@@ -710,11 +710,21 @@ not the primary persistence model. Edits should autosave locally:
 
 1. A user action mutates runtime Zustand state immediately.
 2. The action enqueues affected project/glyph ids for persistence.
-3. A debounce window coalesces rapid edits.
+3. Rapid edits are saved together: after 10 seconds without one, or 20 seconds
+   after the first that is not stored while work goes on.
 4. A background task writes changed `KumikoProjectRecord` /
    `KumikoGlyphRecord`s to IndexedDB.
 5. The UI reports `saving`, `saved`, or `save-error` local persistence state.
-6. Closing a project or tab flushes pending writes immediately when possible.
+6. Closing a project flushes pending writes first. A tab saves when it is
+   hidden, which is all a phone tells, and while the browser asks whether to
+   leave.
+
+`startAutoDraftSave` decides when. A save copies the queued glyphs to the worker
+and then updates the store, so it waits until no pointer is down, for 10 seconds
+at most. Opening a glyph only queues UI state: it does not postpone a save, is
+not reported as unsaved work, and does not hide a failed save. A failed save is
+tried again after the next edit, on request, or when the tab is hidden; after a
+conflict with another tab nothing is saved until the user has chosen.
 
 Persistence and dirty state split into distinct concepts:
 

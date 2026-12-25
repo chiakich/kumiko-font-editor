@@ -38,7 +38,11 @@ export const markProjectDirty = (state: GlobalState) => {
 
 export const markUiStateDirty = (state: GlobalState) => {
   const revision = nextPersistenceRevision(state)
-  markPersistenceQueued(state)
+  state.isDirty = true
+  // Work that failed to save stays reported while one looks around.
+  if (state.persistenceStatus !== 'error') {
+    markPersistenceQueued(state)
+  }
   state.persistenceQueue.uiStateQueued = true
   state.persistenceQueue.uiStateRevision = revision
 }
