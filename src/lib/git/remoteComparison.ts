@@ -23,6 +23,7 @@ import {
 import { findProjectSubstitutes } from '@/lib/fontFormats/designspaceSubstitutes'
 import { resolveEntityStatus, type EntitySyncEntry } from '@/lib/git/entitySync'
 import {
+  isRenamedOnly,
   isSameBackgroundFile,
   isSameGlyphFile,
   mergeGlyphFiles,
@@ -311,6 +312,7 @@ export const compareWithRemote = async (input: {
   const blobCache = {}
 
   const entries: EntitySyncEntry[] = []
+  const renamedPaths = new Set<string>()
   for (const path of new Set([
     ...headOids.keys(),
     ...baseOids.keys(),
@@ -414,6 +416,20 @@ export const compareWithRemote = async (input: {
       status = 'conflict'
     }
     const remoteName = remoteTree.nameByPath.get(path)
+    if (
+      status === 'remoteModified' &&
+      entity.kind === 'glyph' &&
+      localOid === baseOid &&
+      remoteName !== undefined &&
+      remoteName !== entity.name &&
+      formerNames.has(remoteName) &&
+      isRenamedOnly(
+        await readText(worktree, baseOid!, blobCache),
+        await readText(worktree, remoteOid!, blobCache)
+      )
+    ) {
+      renamedPaths.add(path)
+    }
     const isRenamedHere =
       entity.kind === 'glyph' &&
       !substitute &&
@@ -439,7 +455,8 @@ export const compareWithRemote = async (input: {
   markContestedGlyphs(
     entries,
     { base: baseTree, head: headTree, remote: remoteTree },
-    local.glyphIdsChangedElsewhere
+    local.glyphIdsChangedElsewhere,
+    renamedPaths
   )
   const settledNames = settleNames(entries, {})
   for (const entry of entries) {

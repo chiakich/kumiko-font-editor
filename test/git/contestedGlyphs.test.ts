@@ -1092,6 +1092,25 @@ it.each(CHOICES)(
   }
 )
 
+it.each([500, 700])(
+  'asks about a name deleted on both sides only if its new glyph changed: %s',
+  async (width) => {
+    const id = `deleted twice ${width}`
+    const project = await setup(id, {})
+    await removeGlyph(id, 'D')
+    await pushUpstream(project, {
+      ...inBoth('glyphs/D.glif', () => null),
+      ...inBoth('glyphs/C.glif', (master) => glif('D', width + master * 100)),
+      ...listed({ A: 'A.glif', B: 'B.glif', D: 'C.glif' }),
+    })
+    const { conflictGroups } = await reportOf(project, id)
+    expect(conflictGroups).toHaveLength(width === 500 ? 0 : 1)
+    await chooseAll(project, id, 'takeRemote')
+    const { glyphs } = await expectSettled(project, id)
+    expect(Object.keys(glyphs).sort()).toEqual(['A', 'B', 'D'])
+  }
+)
+
 it('merges a background removed here with an outline edited upstream', async () => {
   const project = await setup('background gone', {})
   await setBackground(project, 'A', false)

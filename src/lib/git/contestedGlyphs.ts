@@ -23,7 +23,9 @@ export const markContestedGlyphs = (
   entries: readonly EntitySyncEntry[],
   trees: { base: ListedTree; head: ListedTree; remote: ListedTree },
   // Glyphs with a change of ours that no file of theirs shows.
-  changedElsewhere: ReadonlySet<string>
+  changedElsewhere: ReadonlySet<string>,
+  // Files whose glyph upstream only gave another name.
+  renamedPaths: ReadonlySet<string>
 ) => {
   const isUntouchedHere =
     changedElsewhere.size === 0 &&
@@ -149,7 +151,8 @@ export const markContestedGlyphs = (
     const there = nameThere(entry)
     if (there !== entity.name && editedNames.has(entity.name)) return true
     if (there === undefined) return false
-    if (isRemovedHere(there) || replacedNames.has(there)) return true
+    if (replacedNames.has(there)) return true
+    if (isRemovedHere(there)) return !renamedPaths.has(entry.path)
     // The same new glyph from both sides, in files that are named differently.
     const own = entryHere.get(`${dirOf(entry.path)}${there}`)
     return (
