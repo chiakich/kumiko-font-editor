@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import i18n from '@/i18n'
 import { buildRadarAdvice } from '@/lib/qualityCheck/radarAdvice'
 import type { RadarReason } from '@/lib/qualityCheck/qualityRadar'
 
@@ -16,7 +17,52 @@ const makeReason = (overrides: Partial<RadarReason>): RadarReason => ({
   ...overrides,
 })
 
+const KEYS = [
+  'bearing:symmetryH',
+  'bearing:left:framing',
+  'bearing:right:framing',
+  'bearing:top:framing',
+  'bearing:bottom:framing',
+  'face:widthRatio',
+  'face:heightRatio',
+  'gap:x',
+  'gap:y',
+  'part-gap:x',
+  'part-gap:y',
+  'ink:toFace',
+  'ink:toEm',
+  'ink:stroke',
+  'part-stroke:x',
+  'part-stroke:y',
+  'balance:centroidX',
+  'balance:centroidY',
+]
+const PART_KEYS = [
+  'same-part:stroke:horizontal:0',
+  'same-part:edge:horizontal:0',
+  'same-part:edge:vertical:0',
+]
+
 describe('buildRadarAdvice', () => {
+  beforeEach(() => i18n.changeLanguage('zh-TW'))
+  afterEach(() => i18n.changeLanguage('zh-TW'))
+
+  it('can say everything in English', async () => {
+    await i18n.changeLanguage('en')
+    const bases = ['peers', 'reference', 'baseline'] as const
+    const reasons = [
+      ...KEYS.flatMap((key) => bases.map((basis) => ({ key, basis }))),
+      ...PART_KEYS.map((key) => ({ key, basis: 'same-part' as const })),
+    ].flatMap((reason) =>
+      [3, -3].map((zScore) => makeReason({ ...reason, zScore, part: 'X' }))
+    )
+    for (const reason of reasons) {
+      const { title, detail, action } = buildRadarAdvice(reason)
+      const text = `${title} ${detail} ${action}`
+      expect(text).not.toMatch(/\p{Script=Han}|radarAdvice|\{\{|null/u)
+    }
+  })
+
   it('describes excessive top bearing with direction and delta', () => {
     const advice = buildRadarAdvice(makeReason({}))
     expect(advice.title).toContain('頂部')

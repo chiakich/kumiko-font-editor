@@ -1979,5 +1979,205 @@
     "fontInfo": "Font info",
     "settings": "Settings",
     "settingsAssistant": "Assistant connected"
+  },
+  "radarAdvice": {
+    "basis": {
+      "reference": "the reference structure",
+      "samePart": "“{{part}}” in other characters",
+      "baseline": "the glyph before editing",
+      "peers": "characters of similar complexity"
+    },
+    "from": {
+      "reference": "Judged by the reference structure",
+      "samePart": "Judged by “{{part}}” in other characters",
+      "baseline": "Compared with the glyph before editing",
+      "peers": "Compared with characters of similar complexity"
+    },
+    "range": "Now {{value}}; {{low}}–{{high}} is usual for {{basis}}",
+    "side": {
+      "left": "left",
+      "right": "right",
+      "top": "top",
+      "bottom": "bottom"
+    },
+    "samePartStroke": {
+      "high": {
+        "title": "The strokes of “{{part}}” are heavier than in {{basis}}",
+        "action": "Make “{{part}}” about {{delta}} thinner"
+      },
+      "low": {
+        "title": "The strokes of “{{part}}” are lighter than in {{basis}}",
+        "action": "Make “{{part}}” about {{delta}} bolder"
+      }
+    },
+    "samePartPlace": {
+      "right": {
+        "title": "“{{part}}” is further right than {{basis}}",
+        "action": "Move “{{part}}” left by about {{delta}}"
+      },
+      "left": {
+        "title": "“{{part}}” is further left than {{basis}}",
+        "action": "Move “{{part}}” right by about {{delta}}"
+      },
+      "up": {
+        "title": "“{{part}}” is higher than {{basis}}",
+        "action": "Move “{{part}}” down by about {{delta}}"
+      },
+      "down": {
+        "title": "“{{part}}” is lower than {{basis}}",
+        "action": "Move “{{part}}” up by about {{delta}}"
+      }
+    },
+    "symmetry": {
+      "high": {
+        "title": "Not centred: the whole character is too far right",
+        "action": "Move all of it left by about {{delta}}"
+      },
+      "low": {
+        "title": "Not centred: the whole character is too far left",
+        "action": "Move all of it right by about {{delta}}"
+      }
+    },
+    "bearing": {
+      "high": {
+        "title": "More space at the {{side}} than in {{basis}}",
+        "action": {
+          "left": "Extend the strokes on the left, or move all of it left, by about {{delta}}",
+          "right": "Extend the strokes on the right, or move all of it right, by about {{delta}}",
+          "top": "Extend the strokes at the top upwards by about {{delta}}",
+          "bottom": "Extend the strokes at the bottom downwards by about {{delta}}"
+        }
+      },
+      "low": {
+        "title": "Less space at the {{side}} than in {{basis}}",
+        "action": {
+          "left": "Pull the strokes on the left in, or move all of it right, by about {{delta}}",
+          "right": "Pull the strokes on the right in, or move all of it left, by about {{delta}}",
+          "top": "Pull the strokes at the top down by about {{delta}}",
+          "bottom": "Pull the strokes at the bottom up by about {{delta}}"
+        }
+      }
+    },
+    "width": {
+      "high": {
+        "title": "{{from}}, it is wide",
+        "action": "Make it narrower by about {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}, it is narrow",
+        "action": "Make it wider by about {{delta}}"
+      }
+    },
+    "height": {
+      "high": {
+        "title": "{{from}}, it is tall",
+        "action": "Make it lower by about {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}, it is short",
+        "action": "Make it taller by about {{delta}}"
+      }
+    },
+    "gapX": {
+      "high": {
+        "title": "{{from}}, the left and right parts are far apart",
+        "action": "Move the left and right parts closer, or check whether a part is misplaced"
+      },
+      "low": {
+        "title": "{{from}}, the left and right parts are tight",
+        "action": "Move the left and right parts a little apart"
+      }
+    },
+    "gapY": {
+      "high": {
+        "title": "{{from}}, the upper and lower parts are far apart",
+        "action": "Move the upper and lower parts closer, or check whether a part is misplaced"
+      },
+      "low": {
+        "title": "{{from}}, the upper and lower parts are tight",
+        "action": "Move the upper and lower parts a little apart"
+      }
+    },
+    "partGapX": {
+      "high": {
+        "title": "The left and right parts are far apart",
+        "action": "Move the left and right parts closer by about {{delta}}"
+      },
+      "low": {
+        "title": "The left and right parts are tight",
+        "action": "Move the left and right parts apart by about {{delta}}"
+      }
+    },
+    "partGapY": {
+      "high": {
+        "title": "The upper and lower parts are far apart",
+        "action": "Move the upper and lower parts closer by about {{delta}}"
+      },
+      "low": {
+        "title": "The upper and lower parts are tight",
+        "action": "Move the upper and lower parts apart by about {{delta}}"
+      }
+    },
+    "ink": {
+      "high": {
+        "title": "Heavy strokes: it looks darker than others in a text",
+        "action": "Make the strokes thinner, so that it is as grey as the others"
+      },
+      "low": {
+        "title": "Light strokes: it looks paler than others in a text",
+        "action": "Make the strokes bolder, so that it is as grey as the others"
+      }
+    },
+    "stroke": {
+      "high": {
+        "title": "The strokes are heavier than in {{basis}}",
+        "action": "Make the strokes about {{delta}} thinner"
+      },
+      "low": {
+        "title": "The strokes are lighter than in {{basis}}",
+        "action": "Make the strokes about {{delta}} bolder"
+      }
+    },
+    "partStrokeX": {
+      "high": {
+        "title": "The left part has heavier strokes than the right one",
+        "action": "Make the left part thinner or the right one bolder; they differ by about {{delta}}"
+      },
+      "low": {
+        "title": "The left part has lighter strokes than the right one",
+        "action": "Make the left part bolder or the right one thinner; they differ by about {{delta}}"
+      }
+    },
+    "partStrokeY": {
+      "high": {
+        "title": "The upper part has heavier strokes than the lower one",
+        "action": "Make the upper part thinner or the lower one bolder; they differ by about {{delta}}"
+      },
+      "low": {
+        "title": "The upper part has lighter strokes than the lower one",
+        "action": "Make the upper part bolder or the lower one thinner; they differ by about {{delta}}"
+      }
+    },
+    "centroidX": {
+      "high": {
+        "title": "Its weight is further right than in {{basis}}, so it seems to lean right",
+        "action": "Move all of it left, or make the left half heavier"
+      },
+      "low": {
+        "title": "Its weight is further left than in {{basis}}, so it seems to lean left",
+        "action": "Move all of it right, or make the right half heavier"
+      }
+    },
+    "centroidY": {
+      "high": {
+        "title": "Its weight is higher than in {{basis}}, so it looks top-heavy",
+        "action": "Bring some of the weight down"
+      },
+      "low": {
+        "title": "Its weight is lower than in {{basis}}, so it seems to sink",
+        "action": "Bring some of the weight up"
+      }
+    },
+    "other": "{{label}} is far from the others"
   }
 }

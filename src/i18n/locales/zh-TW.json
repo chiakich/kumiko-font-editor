@@ -1970,5 +1970,205 @@
     "fontInfo": "字型資訊",
     "settings": "設定",
     "settingsAssistant": "助理已連線"
+  },
+  "radarAdvice": {
+    "basis": {
+      "reference": "參考結構校正值",
+      "samePart": "其他字裡的「{{part}}」",
+      "baseline": "編輯前的字形",
+      "peers": "複雜度相近的字"
+    },
+    "from": {
+      "reference": "以參考結構校正後來看",
+      "samePart": "以其他字裡的「{{part}}」來看",
+      "baseline": "以編輯前的字形來看",
+      "peers": "以複雜度相近的字來看"
+    },
+    "range": "目前 {{value}}，{{basis}}常見 {{low}}–{{high}}",
+    "side": {
+      "left": "左側",
+      "right": "右側",
+      "top": "頂部",
+      "bottom": "底部"
+    },
+    "samePartStroke": {
+      "high": {
+        "title": "「{{part}}」的筆畫比{{basis}}偏粗",
+        "action": "將「{{part}}」調細約 {{delta}}"
+      },
+      "low": {
+        "title": "「{{part}}」的筆畫比{{basis}}偏細",
+        "action": "將「{{part}}」加粗約 {{delta}}"
+      }
+    },
+    "samePartPlace": {
+      "right": {
+        "title": "「{{part}}」比{{basis}}更靠右",
+        "action": "將「{{part}}」往左移約 {{delta}}"
+      },
+      "left": {
+        "title": "「{{part}}」比{{basis}}更靠左",
+        "action": "將「{{part}}」往右移約 {{delta}}"
+      },
+      "up": {
+        "title": "「{{part}}」比{{basis}}更靠上",
+        "action": "將「{{part}}」往下移約 {{delta}}"
+      },
+      "down": {
+        "title": "「{{part}}」比{{basis}}更靠下",
+        "action": "將「{{part}}」往上移約 {{delta}}"
+      }
+    },
+    "symmetry": {
+      "high": {
+        "title": "左右皆框架筆畫的字未視覺置中，整體偏右",
+        "action": "將整體往左移約 {{delta}}"
+      },
+      "low": {
+        "title": "左右皆框架筆畫的字未視覺置中，整體偏左",
+        "action": "將整體往右移約 {{delta}}"
+      }
+    },
+    "bearing": {
+      "high": {
+        "title": "{{side}}留白比{{basis}}多",
+        "action": {
+          "left": "將左側筆畫往左延伸或整體左移約 {{delta}}",
+          "right": "將右側筆畫往右延伸或整體右移約 {{delta}}",
+          "top": "將頂部筆畫往上延伸約 {{delta}}",
+          "bottom": "將底部筆畫往下延伸約 {{delta}}"
+        }
+      },
+      "low": {
+        "title": "{{side}}留白比{{basis}}少",
+        "action": {
+          "left": "將左側筆畫往內收或整體右移約 {{delta}}",
+          "right": "將右側筆畫往內收或整體左移約 {{delta}}",
+          "top": "將頂部筆畫往下收約 {{delta}}",
+          "bottom": "將底部筆畫往上收約 {{delta}}"
+        }
+      }
+    },
+    "width": {
+      "high": {
+        "title": "{{from}}，字面偏寬",
+        "action": "將字面寬度收窄約 {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}，字面偏窄",
+        "action": "將字面寬度拉寬約 {{delta}}"
+      }
+    },
+    "height": {
+      "high": {
+        "title": "{{from}}，字面偏高",
+        "action": "將字面高度壓低約 {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}，字面偏矮",
+        "action": "將字面高度加高約 {{delta}}"
+      }
+    },
+    "gapX": {
+      "high": {
+        "title": "{{from}}，左右部件間隔偏開",
+        "action": "將左右部件互相靠攏，或檢查部件是否放錯位置"
+      },
+      "low": {
+        "title": "{{from}}，左右部件間隔偏擠",
+        "action": "將左右部件稍微拉開"
+      }
+    },
+    "gapY": {
+      "high": {
+        "title": "{{from}}，上下部件間隔偏開",
+        "action": "將上下部件互相靠攏，或檢查部件是否放錯位置"
+      },
+      "low": {
+        "title": "{{from}}，上下部件間隔偏擠",
+        "action": "將上下部件稍微拉開"
+      }
+    },
+    "partGapX": {
+      "high": {
+        "title": "左右部件相向邊緣的間距偏開",
+        "action": "將左右部件互相靠攏約 {{delta}}"
+      },
+      "low": {
+        "title": "左右部件相向邊緣的間距偏擠",
+        "action": "將左右部件互相拉開約 {{delta}}"
+      }
+    },
+    "partGapY": {
+      "high": {
+        "title": "上下部件相向邊緣的間距偏開",
+        "action": "將上下部件互相靠攏約 {{delta}}"
+      },
+      "low": {
+        "title": "上下部件相向邊緣的間距偏擠",
+        "action": "將上下部件互相拉開約 {{delta}}"
+      }
+    },
+    "ink": {
+      "high": {
+        "title": "筆畫整體偏粗重，排版時這個字會比其他字黑",
+        "action": "將筆畫調細，讓灰度接近其他字"
+      },
+      "low": {
+        "title": "筆畫整體偏細淡，排版時這個字會比其他字淺",
+        "action": "將筆畫加粗，讓灰度接近其他字"
+      }
+    },
+    "stroke": {
+      "high": {
+        "title": "筆畫比{{basis}}偏粗",
+        "action": "將筆畫調細約 {{delta}}"
+      },
+      "low": {
+        "title": "筆畫比{{basis}}偏細",
+        "action": "將筆畫加粗約 {{delta}}"
+      }
+    },
+    "partStrokeX": {
+      "high": {
+        "title": "左側部件的筆畫相對右側部件偏粗",
+        "action": "將左側部件調細或將右側部件加粗，兩者粗細差約 {{delta}}"
+      },
+      "low": {
+        "title": "左側部件的筆畫相對右側部件偏細",
+        "action": "將左側部件加粗或將右側部件調細，兩者粗細差約 {{delta}}"
+      }
+    },
+    "partStrokeY": {
+      "high": {
+        "title": "上方部件的筆畫相對下方部件偏粗",
+        "action": "將上方部件調細或將下方部件加粗，兩者粗細差約 {{delta}}"
+      },
+      "low": {
+        "title": "上方部件的筆畫相對下方部件偏細",
+        "action": "將上方部件加粗或將下方部件調細，兩者粗細差約 {{delta}}"
+      }
+    },
+    "centroidX": {
+      "high": {
+        "title": "視覺重心比{{basis}}偏右，字看起來會往右倒",
+        "action": "將整體往左移，或加強左半部筆畫"
+      },
+      "low": {
+        "title": "視覺重心比{{basis}}偏左，字看起來會往左倒",
+        "action": "將整體往右移，或加強右半部筆畫"
+      }
+    },
+    "centroidY": {
+      "high": {
+        "title": "視覺重心比{{basis}}偏高，字看起來會頭重腳輕",
+        "action": "將整體往下調整重量分布"
+      },
+      "low": {
+        "title": "視覺重心比{{basis}}偏低，字看起來會下墜",
+        "action": "將整體往上調整重量分布"
+      }
+    },
+    "other": "{{label}}明顯偏離群體"
   }
 }
