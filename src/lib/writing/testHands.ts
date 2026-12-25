@@ -69,7 +69,12 @@ const PRESSURE_LEVELS = 1024
 export const drawOnDevice = (
   curves: Curve[],
   { interval, unitsPerPixel, isMouse }: Device,
-  { speed = 1, pressureAt, seed = 1 }: Omit<Hand, 'shake'> = {}
+  {
+    speed = 1,
+    pressureAt,
+    seed = 1,
+    restAt,
+  }: Omit<Hand, 'shake'> & { restAt?: number } = {}
 ): PenSample[] => {
   const random = makeRandom(seed)
   for (let index = 0; index < 5; index += 1) random()
@@ -77,9 +82,14 @@ export const drawOnDevice = (
   // Every millisecond, so that any device can look at it.
   const fine = drawByHand(curves, { shake: 0, speed: speed / 160 })
   const moments: Point[] = []
+  let hasRested = false
   for (let at = 0; at < fine.length - 1; ) {
     moments.push(fine[Math.floor(at)]!)
     const share = at / fine.length
+    if (restAt && share > restAt && !hasRested) {
+      hasRested = true
+      for (let rest = 0; rest < 400; rest += 1) moments.push(moments.at(-1)!)
+    }
     const isUnderWay = Math.min(1, 0.3 + share * 8)
     const waves =
       0.25 * Math.sin(share * 14 + phase) + 0.15 * Math.sin(share * 31 + sway)

@@ -6,12 +6,13 @@ import {
   listSegments,
   weightAlong,
 } from '@/lib/strokes/strokeLine'
-import {
-  smoothPoints,
-  smoothShares,
-  type DrawnPoint,
-} from '@/lib/writing/smooth'
+import { smoothPoints, STEP } from '@/lib/writing/smooth'
 import { readWidths, type StrokeWidth } from '@/lib/writing/widths'
+
+export interface DrawnPoint extends Point {
+  // How wide the stroke is there, of its weight.
+  share: number
+}
 
 // Where the round nib was and how big.
 export interface InkPlace extends Point {
@@ -56,19 +57,20 @@ export const inkOfDrawing = (
   isCut: boolean
 ): Ink => {
   if (points.length < 2) return makeDot(points[0]!, weight)
-  const line = smoothPoints(points, shake)
-  const shares = smoothShares(points, shake)
+  const line = smoothPoints(points, Math.max(shake, meanOf(weight) / 10))
   const last = line.length - 1
+  // Over a shorter way, a trembling hand would keep changing the weight.
+  const reach = Math.max(3, Math.round(meanOf(weight) / 4 / STEP))
   const places = line.map(({ x, y }, index) => {
     const direction = directionOf(
-      line[Math.max(0, index - 3)]!,
-      line[Math.min(last, index + 3)]!
+      line[Math.max(0, index - reach)]!,
+      line[Math.min(last, index + reach)]!
     )
     return {
       x,
       y,
       radius: makeRadius(
-        shares[index]!,
+        points[index]!.share,
         direction ? weightAlong(weight, direction) : meanOf(weight)
       ),
     }
