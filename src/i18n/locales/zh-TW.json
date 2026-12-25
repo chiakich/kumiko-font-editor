@@ -874,14 +874,14 @@
     "gray": {
       "article": "文章 {{number}}",
       "average": "整段平均灰度",
-      "deviation": "灰度標準差（越小越均勻）",
-      "outlierCount": "灰度離群字",
+      "deviation": "灰度的差異（越小越均勻）",
+      "outlierCount": "太黑或太淡的字",
       "compared": "範圍內字 vs 文章平均灰度",
       "nothingToCompare": "檢查範圍內沒有可估算灰度的輪廓，或不在文章中。",
       "even": "灰度一致",
       "dark": "偏黑",
       "light": "偏淡",
-      "outliers": "灰度離群字（與整段平均差異顯著）",
+      "outliers": "太黑或太淡的字（和整段平均差很多）",
       "noOutliers": "這段文章中沒有灰度明顯偏離的字。"
     },
     "samples": "{{count}} 個漢字樣本",
@@ -899,29 +899,29 @@
     "digitRatio": "數字高/漢字字面 {{ratio}}",
     "structure": {
       "analyzing": "正在背景分析字體幾何…",
-      "noOutlines": "字體中還沒有可分析的漢字輪廓，無法推導結構基準值。",
+      "noOutlines": "字體中還沒有可以量的漢字，沒辦法比較。",
       "overall": "整體健康度",
-      "outliers": "{{count}} 個離群字",
-      "tooFew": "漢字樣本不足（需 20 個以上），尚無法建立統計基準。",
+      "outliers": "{{count}} 個字差很多",
+      "tooFew": "漢字太少，還沒辦法比較。需要 20 個以上。",
       "unreliable": "漢字未滿 {{count}} 個，部分項目還量不準；沒有列出的字不代表沒有問題。",
-      "scopeIntro": "以整套字體現有 {{count}} 個漢字推導結構基準，再檢查範圍內的字是否偏離群體統計。",
-      "intro": "依 3type《中文字体解密组报告》：每個漢字的真實字面框由最外側的「邊界筆畫」定義，以線定義的是<b>框架筆畫</b>（粉紅），以點定義的是<b>樹枝筆畫</b>（藍）。以下基準值由字體現有 {{count}} 個漢字推導：各邊兩類筆畫邊距的眾數與 80% 集中區間，可用來檢查新做或新產生的字。",
+      "scopeIntro": "和整套字體現有的 {{count}} 個漢字比較，看這些字有沒有差很多。",
+      "intro": "依 3type《中文字体解密组报告》：每個漢字的真實字面框由最外側的「邊界筆畫」定義，以線定義的是<b>框架筆畫</b>（粉紅），以點定義的是<b>樹枝筆畫</b>（藍）。下面是從字體現有 {{count}} 個漢字量出的邊距：各邊最常見的大小，以及 80% 的字所在的範圍，可用來檢查新做或新產生的字。",
       "framing": "框架",
       "branching": "樹枝",
-      "centerOffset": "左右框架字 lsb−rsb 基準 {{value}}",
+      "centerOffset": "左右都是框架筆畫的字：左邊距減右邊距通常是 {{value}}",
       "scopedSides": "範圍內字的邊界筆畫分析（{{count}} 個漢字）",
       "nothingInScope": "檢查範圍內沒有可分析的漢字輪廓。",
-      "scopedOutliers": "範圍內字的離群分析",
+      "scopedOutliers": "這些字裡差很多的",
       "suspects": "最值得人工檢查的字（風險排名）",
-      "outlierCount": "{{count}} 個離群",
+      "outlierCount": "{{count}} 個",
       "suspectCount": "{{count}} 個可疑字",
       "nothingToAnalyze": "檢查範圍內沒有可分析的漢字。",
-      "noSuspects": "沒有偏離群體統計基準的字。",
-      "moreSuspects": "其餘 {{count}} 個可疑字已省略。",
+      "noSuspects": "沒有和其他字差很多的字。",
+      "moreSuspects": "還有 {{count}} 個字沒有列出。",
       "dismissed": "{{count}} 個字標記過「$t(qualityCheck.structure.dismiss)」，偏得更多時才會再列出。",
       "dismiss": "不是問題",
       "restoreAll": "全部還原",
-      "distribution": "眾數 {{mode}}・80% {{low}}–{{high}}・{{count}} 字",
+      "distribution": "最常見 {{mode}}・80% {{low}}–{{high}}・{{count}} 字",
       "noSamples": "無樣本",
       "advice": "建議：{{action}}",
       "peers": "同組參照",
@@ -930,7 +930,7 @@
         "reference": "參考結構",
         "baseline": "編輯前字形",
         "same-part": "相同部件",
-        "peers": "同儕統計"
+        "peers": "相似的字"
       },
       "risk": "風險 {{score}}",
       "bearing": "邊距 {{value}}",
@@ -1460,7 +1460,19 @@
     "downloading": "下載與解析中...",
     "reading": "讀取與解析中...",
     "defaultBranch": "預設 branch",
-    "importedFrom": "本地匯入: {{source}}"
+    "importedFrom": "本地匯入: {{source}}",
+    "unknownError": "未知錯誤",
+    "readGitHubFailed": "讀取 GitHub 專案失敗",
+    "readFileFailed": "讀取檔案失敗",
+    "failedBecause": "{{title}}：{{reason}}",
+    "createFailed": "建立專案失敗",
+    "openFailed": "開啟專案失敗",
+    "renameFailed": "重新命名失敗",
+    "deleteFailed": "刪除失敗",
+    "confirmDelete": "確定要永久刪除此字體專案草稿嗎？此動作無法復原。",
+    "createdNotFound": "建立後讀不到專案",
+    "importedNotFound": "匯入後讀不到專案",
+    "fontFileUnreadable": "讀不懂這個字型檔"
   },
   "projectControl": {
     "accept": "加入",
@@ -2116,7 +2128,8 @@
       },
       "low": {
         "title": "「{{part}}」的筆畫比{{basis}}偏細",
-        "action": "將「{{part}}」加粗約 {{delta}}"
+        "action": "將「{{part}}」加粗約 {{delta}}",
+        "actionMuch": "將「{{part}}」加粗很多"
       }
     },
     "samePartPlace": {
@@ -2244,7 +2257,8 @@
       },
       "low": {
         "title": "筆畫比{{basis}}偏細",
-        "action": "將筆畫加粗約 {{delta}}"
+        "action": "將筆畫加粗約 {{delta}}",
+        "actionMuch": "將筆畫加粗很多"
       }
     },
     "partStrokeX": {
@@ -2287,6 +2301,6 @@
         "action": "將整體往上調整重量分布"
       }
     },
-    "other": "{{label}}明顯偏離群體"
+    "other": "{{label}}和其他字差很多"
   }
 }

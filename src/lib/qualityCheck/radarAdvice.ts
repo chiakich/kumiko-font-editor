@@ -27,6 +27,10 @@ export interface RadarAdvice {
 const formatDelta = (reason: RadarReason) =>
   formatRadarValue(Math.abs(reason.value - reason.median), reason.format)
 
+// Beyond twice the weight a number says little, as for a hairline.
+const isMuch = (topic: string, { value, median }: RadarReason) =>
+  /[sS]troke\.low$/.test(topic) && median > value * 2
+
 const formatPercent = (ratio: number) => `${Math.round(ratio * 100)}%`
 
 // How much the strokes have to change from what they are now.
@@ -58,7 +62,10 @@ const describe = (topic: string, reason: RadarReason, delta: string): Text => {
   }
   return {
     title: translate(`${topic}.title`, values),
-    action: translate(`${topic}.action`, values),
+    action: translate(
+      `${topic}.${isMuch(topic, reason) ? 'actionMuch' : 'action'}`,
+      values
+    ),
   }
 }
 

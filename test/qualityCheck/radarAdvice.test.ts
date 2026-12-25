@@ -47,6 +47,28 @@ describe('buildRadarAdvice', () => {
   beforeEach(() => i18n.changeLanguage('zh-TW'))
   afterEach(() => i18n.changeLanguage('zh-TW'))
 
+  it('gives no huge number for a hairline', async () => {
+    const hairline = makeReason({
+      key: 'ink:stroke',
+      dimension: 'ink',
+      value: 1,
+      median: 100,
+      zScore: -5,
+    })
+    const inPart = {
+      ...hairline,
+      key: 'same-part:stroke:horizontal:0',
+      basis: 'same-part' as const,
+      part: '木',
+    }
+    expect(buildRadarAdvice(hairline).action).toBe('將筆畫加粗很多')
+    expect(buildRadarAdvice(inPart).action).toBe('將「木」加粗很多')
+    await i18n.changeLanguage('en')
+    expect(buildRadarAdvice(hairline).action).toBe(
+      'Make the strokes much bolder'
+    )
+  })
+
   it('can say everything in English', async () => {
     await i18n.changeLanguage('en')
     const bases = ['peers', 'reference', 'baseline'] as const

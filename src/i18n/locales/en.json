@@ -889,14 +889,14 @@
     "gray": {
       "article": "Text {{number}}",
       "average": "Average grey of the text",
-      "deviation": "Spread of the grey (the smaller, the more even)",
-      "outlierCount": "Uneven characters",
+      "deviation": "Differences in grey (the smaller, the more even)",
+      "outlierCount": "Too dark or too pale",
       "compared": "Checked characters against the average",
       "nothingToCompare": "None of the checked characters has an outline to measure and is in this text.",
       "even": "Even",
       "dark": "Dark",
       "light": "Pale",
-      "outliers": "Uneven characters (far from the average)",
+      "outliers": "Too dark or too pale (far from the average)",
       "noOutliers": "No character in this text stands out."
     },
     "samples_one": "{{count}} Chinese character",
@@ -922,20 +922,18 @@
       "outliers_other": "{{count}} characters stand out",
       "tooFew": "Too few Chinese characters to compare. At least 20 are needed.",
       "unreliable": "With fewer than {{count}} Chinese characters some measures are not reliable yet. A character that is not listed can still have problems.",
-      "scopeIntro": "The checked characters are compared with the {{count}} Chinese characters of the font.",
-      "intro": "After the 3type report 《中文字体解密组报告》: the outermost strokes of a character define its real face. <b>Framing strokes</b> (pink) define it with a line, <b>branching strokes</b> (blue) with a point. Measured in the {{count}} Chinese characters of the font, for each side: the most frequent space and the range of 80 %. New characters can be checked against them.",
+      "scopeIntro": "These are compared with the {{count}} Chinese characters of the font.",
+      "intro": "After the 3type report 《中文字体解密组报告》: the outermost strokes of a character define its real face. <b>Framing strokes</b> (pink) define it with a line, <b>branching strokes</b> (blue) with a point. Measured in the {{count}} Chinese characters of the font, for each side: the most frequent space and the range that holds 80 % of them. New characters can be checked against them.",
       "framing": "Framing",
       "branching": "Branching",
-      "centerOffset": "Usual lsb−rsb between two framing strokes: {{value}}",
+      "centerOffset": "Characters with framing strokes on both sides: left space minus right space is usually {{value}}",
       "scopedSides": "Outermost strokes of the checked characters ({{count}})",
       "nothingInScope": "There are no Chinese characters to measure among the checked ones.",
-      "scopedOutliers": "Checked characters that stand out",
+      "scopedOutliers": "Checked characters that differ a lot",
       "suspects": "Characters most worth a look",
-      "outlierCount": "{{count}} stand out",
       "suspectCount": "{{count}} to look at",
       "nothingToAnalyze": "There are no Chinese characters to measure among the checked ones.",
-      "noSuspects": "No character stands out.",
-      "moreSuspects": "{{count}} more are not shown.",
+      "noSuspects": "No character differs a lot from the others.",
       "dismissed": "Marked as “$t(qualityCheck.structure.dismiss)”: {{count}}. They are listed again only when they stand out more.",
       "dismiss": "Not a problem",
       "restoreAll": "Restore all",
@@ -948,7 +946,7 @@
         "reference": "Reference",
         "baseline": "Before editing",
         "same-part": "Same part",
-        "peers": "Others alike"
+        "peers": "Similar characters"
       },
       "risk": "Risk {{score}}",
       "bearing": "Space {{value}}",
@@ -957,7 +955,11 @@
         "proportion": "Proportions",
         "ink": "Weight",
         "balance": "Balance"
-      }
+      },
+      "outlierCount_one": "{{count}} stands out",
+      "outlierCount_other": "{{count}} stand out",
+      "moreSuspects_one": "{{count}} more is not shown.",
+      "moreSuspects_other": "{{count}} more are not shown."
     },
     "issueGroup": {
       "outline": "Outlines",
@@ -1478,7 +1480,19 @@
     "downloading": "Downloading and reading…",
     "reading": "Reading…",
     "defaultBranch": "Default branch",
-    "importedFrom": "Imported file: {{source}}"
+    "importedFrom": "Imported file: {{source}}",
+    "unknownError": "Unknown error",
+    "readGitHubFailed": "Could not read the GitHub project",
+    "readFileFailed": "Could not read the file",
+    "failedBecause": "{{title}}: {{reason}}",
+    "createFailed": "Could not create the project",
+    "openFailed": "Could not open the project",
+    "renameFailed": "Could not rename the project",
+    "deleteFailed": "Could not delete the project",
+    "confirmDelete": "Delete this font project draft for good? This cannot be undone.",
+    "createdNotFound": "The new project could not be read",
+    "importedNotFound": "The imported project could not be read",
+    "fontFileUnreadable": "This font file could not be read"
   },
   "projectControl": {
     "accept": "Add",
@@ -2143,7 +2157,8 @@
       },
       "low": {
         "title": "The strokes of “{{part}}” are lighter than in {{basis}}",
-        "action": "Make “{{part}}” about {{delta}} bolder"
+        "action": "Make “{{part}}” about {{delta}} bolder",
+        "actionMuch": "Make “{{part}}” much bolder"
       }
     },
     "samePartPlace": {
@@ -2271,7 +2286,8 @@
       },
       "low": {
         "title": "The strokes are lighter than in {{basis}}",
-        "action": "Make the strokes about {{delta}} bolder"
+        "action": "Make the strokes about {{delta}} bolder",
+        "actionMuch": "Make the strokes much bolder"
       }
     },
     "partStrokeX": {
