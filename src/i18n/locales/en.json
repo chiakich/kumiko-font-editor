@@ -700,7 +700,8 @@
     "dock": {
       "title": "Compare",
       "tracing": "Tracing",
-      "pickFont": "Choose a font to show behind"
+      "pickFont": "Choose a font to show behind",
+      "template": "Show this character of the system font faintly behind. The settings beside it change the font"
     },
     "zoom": {
       "title": "Zoom",

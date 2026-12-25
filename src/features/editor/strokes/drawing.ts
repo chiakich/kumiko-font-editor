@@ -2,6 +2,7 @@ import {
   activeLayer,
   getActiveLayerId,
   type PathData,
+  type StrokeCut,
   type StrokeNode,
 } from '@/domain'
 import { keyOfMaster } from '@/features/editor/strokes/fontWeight'
@@ -10,6 +11,7 @@ import {
   useStrokeState,
 } from '@/features/editor/strokes/strokeState'
 import type { Point } from '@/lib/curves/bezier'
+import { getBrushFlatChoice } from '@/lib/preferences/brushPreference'
 import { getStroke, type Stroke } from '@/lib/strokes/stroke'
 import {
   countLinePoints,
@@ -42,6 +44,11 @@ export const getNextWeight = (glyphId: string) => {
   )
 }
 
+export const getNextCut = (): StrokeCut => {
+  const { next, fontEnd } = useStrokeState.getState()
+  return next.cut ?? (fontEnd === 'round' ? 'round' : 'square')
+}
+
 // The uneven strokes of the brush say too little to measure its next one by.
 export const getBrushWeight = (glyphId: string) => {
   const { next, brushed } = useStrokeState.getState()
@@ -50,8 +57,11 @@ export const getBrushWeight = (glyphId: string) => {
     : getNextWeight(glyphId)
 }
 
+export const getIsBrushFlat = () =>
+  getBrushFlatChoice() ?? useStrokeState.getState().fontEnd === 'flat'
+
 export const buildNewStroke = (glyphId: string, line: StrokeNode[]): Stroke =>
-  createStroke(line, getNextWeight(glyphId), useStrokeState.getState().next.cut)
+  createStroke(line, getNextWeight(glyphId), getNextCut())
 
 // Undo, another character or another layer can end it.
 export const getDrawing = () => {
