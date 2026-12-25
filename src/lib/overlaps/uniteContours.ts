@@ -18,6 +18,7 @@ const STRAIGHT_JOIN = 0.3
 const TINY_LENGTH = 2
 const SCAN_LINES = 32
 const MAX_MOVE = 1.5
+const MIN_LOSS = 0.5
 const MAX_AREA_ERROR = 0.0002
 const MAX_SHIFT = 1
 const NEIGHBOURS = [-1, 0, 1].flatMap((dx) =>
@@ -644,8 +645,8 @@ const listInk = (lines: number[][], across: 0 | 1, place: number) => {
 export const drawsTheSame = (before: Curve[][], after: Curve[][]) => {
   const old = toLines(before)
   const lines = toLines(after)
-  const isAtEdge = (x: number, y: number) =>
-    old.some((line) => findNearest(line, x, y).distance <= MAX_MOVE)
+  const isNear = (outline: number[][], x: number, y: number) =>
+    outline.some((line) => findNearest(line, x, y).distance <= MAX_MOVE)
   for (const across of [0, 1] as const) {
     let [least, most] = [Infinity, -Infinity]
     for (const line of old) {
@@ -657,17 +658,20 @@ export const drawsTheSame = (before: Curve[][], after: Curve[][]) => {
     for (let index = 0; index < SCAN_LINES; index += 1) {
       // An uneven fraction keeps off the nodes and straight edges.
       const place = least + ((most - least) * (index + 0.5137)) / SCAN_LINES
-      const ends = [
-        ...listInk(old, across, place),
-        ...listInk(lines, across, place),
-      ].sort((left, right) => left - right)
+      const kept = listInk(lines, across, place)
+      const ends = [...listInk(old, across, place), ...kept].sort(
+        (left, right) => left - right
+      )
       // Between every other two of these, only one of the outlines has ink.
       for (let at = 0; at + 1 < ends.length; at += 2) {
-        if (ends[at + 1] - ends[at] <= MAX_MOVE) continue
+        const size = ends[at + 1] - ends[at]
+        if (size <= MIN_LOSS) continue
         const middle = (ends[at] + ends[at + 1]) / 2
-        const isSame =
-          across === 1 ? isAtEdge(middle, place) : isAtEdge(place, middle)
-        if (!isSame) return false
+        const point = across === 1 ? [middle, place] : [place, middle]
+        if (size > MAX_MOVE && !isNear(old, point[0], point[1])) return false
+        // A thin stroke is all edge, so its ink has to be found again.
+        const isLost = kept.filter((end) => end <= middle).length % 2 === 0
+        if (isLost && !isNear(lines, point[0], point[1])) return false
       }
     }
   }

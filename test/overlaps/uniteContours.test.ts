@@ -285,6 +285,17 @@ describe('drawsTheSame', () => {
       false
     )
   })
+
+  it('finds a hairline that is gone', () => {
+    const lines = [
+      polygon([576, 466], [577, 467], [601, 14], [600, 14]),
+      polygon([220, 529], [220, 530], [826, 136], [826, 135]),
+    ]
+    expect(drawsTheSame(lines, lines)).toBe(true)
+    expect(drawsTheSame(lines, lines.slice(1))).toBe(false)
+    expect(drawsTheSame(lines, [])).toBe(false)
+    expect(uniteContours(lines).status).toBe('failed')
+  })
 })
 
 const makeRandom = (seed: number) => () => {
