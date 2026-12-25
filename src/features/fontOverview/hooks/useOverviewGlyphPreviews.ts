@@ -6,16 +6,15 @@ import {
 } from '@/lib/glyph/glyphPreviewData'
 import type { GlyphData } from '@/domain'
 import { createOverviewGlyphPreviewSnapshot } from '@/features/fontOverview/utils/overviewPreviewSnapshot'
+import {
+  addOverviewPreviews,
+  type OverviewPreviewCache,
+} from '@/features/fontOverview/utils/overviewPreviewCache'
 import { buildOverviewGlyphPreviews } from '@/lib/glyph/overviewGlyphPreviewWorkerClient'
 import type {
   OverviewPreviewWorkerRequest,
   OverviewPreviewWorkerResult,
 } from '@/lib/glyph/overviewPreviewWorkerTypes'
-
-interface CachedOverviewPreview {
-  cacheKey: string
-  preview: GlyphPreviewData
-}
 
 interface UseOverviewGlyphPreviewsOptions {
   activeMasterId: string | null
@@ -56,9 +55,7 @@ export function useOverviewGlyphPreviews({
   glyphMap,
   unitsPerEm,
 }: UseOverviewGlyphPreviewsOptions) {
-  const [previewCache, setPreviewCache] = useState<
-    Record<string, CachedOverviewPreview>
-  >({})
+  const [previewCache, setPreviewCache] = useState<OverviewPreviewCache>({})
   const previewCacheRef = useRef(previewCache)
   const latestKeysRef = useRef(new Map<string, string>())
   const isMountedRef = useRef(true)
@@ -174,28 +171,9 @@ export function useOverviewGlyphPreviews({
         return
       }
 
-      setPreviewCache((current) => {
-        let didChange = false
-        const next = { ...current }
-        for (const result of results) {
-          if (latestKeysRef.current.get(result.glyphId) !== result.cacheKey) {
-            continue
-          }
-          if (!result.preview) {
-            if (next[result.glyphId]) {
-              delete next[result.glyphId]
-              didChange = true
-            }
-            continue
-          }
-          next[result.glyphId] = {
-            cacheKey: result.cacheKey,
-            preview: result.preview,
-          }
-          didChange = true
-        }
-        return didChange ? next : current
-      })
+      setPreviewCache((current) =>
+        addOverviewPreviews(current, results, latestKeysRef.current)
+      )
     }
 
     const fallbackTimeout = window.setTimeout(

@@ -247,3 +247,19 @@ it('keeps what was called finished in another tab', async () => {
   await expectShown({})
   expect((await loadBegunGlyphs(id))?.湖).toMatchObject({ isFinished: true })
 })
+
+it('looks at the font again once it has enough finished characters', async () => {
+  const late = finishedCharacters.slice(98, 100)
+  await open(
+    fontOf([
+      ...listFinished().slice(0, 98),
+      ...['湖', ...late].map((id) => glyphOf(id, { light: [] })),
+    ])
+  )
+  draw([water])
+  await pause()
+  await pause()
+  expect(shown()).toEqual({})
+  for (const id of late) draw(whole, 'light', id)
+  await expectShown({ 湖: [' 胡'] })
+})
