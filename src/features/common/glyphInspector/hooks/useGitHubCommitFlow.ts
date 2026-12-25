@@ -70,6 +70,7 @@ interface UseGitHubCommitFlowInput {
   hasGitHubSource: boolean
   githubRepoFullName: string | null
   canCommitToGitHub: boolean
+  isCheckingQuality: boolean
   hasBlockingQualityIssues: boolean
   localDirtyGlyphIds: string[]
   localDeletedGlyphIds: string[]
@@ -82,6 +83,7 @@ export const useGitHubCommitFlow = ({
   hasGitHubSource,
   githubRepoFullName,
   canCommitToGitHub,
+  isCheckingQuality,
   hasBlockingQualityIssues,
   localDirtyGlyphIds,
   localDeletedGlyphIds,
@@ -274,7 +276,13 @@ export const useGitHubCommitFlow = ({
     })
 
   const handleCreateGitHubCommit = async () => {
-    if (!fontData || !projectId || !projectTitle || isCommittingToGitHub) {
+    if (
+      !fontData ||
+      !projectId ||
+      !projectTitle ||
+      isCommittingToGitHub ||
+      isCheckingQuality
+    ) {
       return
     }
 

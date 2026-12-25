@@ -16,6 +16,7 @@ import {
   encodeFilterIdPart,
   matchesOverviewCustomFilter,
 } from '@/lib/glyph/overviewCustomFilters'
+import type { GlyphIds } from '@/lib/glyph/overviewCustomFilterValues'
 import { normalizeOverviewCustomFilters } from '@/lib/glyph/overviewCustomFilterSchema'
 import type {
   GlyphOverviewSection,
@@ -32,7 +33,7 @@ const getGlyphSortKey = (glyph: GlyphData) => {
   return codePoint === null ? glyph.id : codePoint.toString().padStart(8, '0')
 }
 
-const sortGlyphsByCodePoint = (glyphs: GlyphData[]) =>
+export const sortGlyphsByCodePoint = (glyphs: GlyphData[]) =>
   [...glyphs].sort((left, right) => {
     const leftCodePoint = getCodePoint(left)
     const rightCodePoint = getCodePoint(right)
@@ -193,11 +194,12 @@ const buildLanguageNodes = (glyphs: GlyphData[]) => {
 const buildFilterNodes = (
   glyphs: GlyphData[],
   glyphEditTimes: GlyphEditTimes,
-  customFilters: OverviewCustomFilter[]
+  customFilters: OverviewCustomFilter[],
+  unfinished?: GlyphIds
 ) => {
   return customFilters.map((filter) => {
     const filterGlyphs = glyphs.filter((glyph) =>
-      matchesOverviewCustomFilter(glyph, filter, glyphEditTimes)
+      matchesOverviewCustomFilter(glyph, filter, glyphEditTimes, unfinished)
     )
     const sortedGlyphs =
       filter.sort === 'recentEdit'
@@ -235,7 +237,8 @@ const buildCommentNodes = (glyphs: GlyphData[]) => {
 export const getGlyphOverviewTree = (
   glyphs: GlyphData[],
   glyphEditTimes: GlyphEditTimes,
-  customFilters: OverviewCustomFilter[] = createDefaultOverviewCustomFilters()
+  customFilters: OverviewCustomFilter[] = createDefaultOverviewCustomFilters(),
+  unfinished?: GlyphIds
 ): GlyphOverviewTreeNode[] => {
   const categoryNodes = buildCategoryNodes(glyphs)
   const languageNodes = buildLanguageNodes(glyphs)
@@ -244,7 +247,8 @@ export const getGlyphOverviewTree = (
     ...buildFilterNodes(
       glyphs,
       glyphEditTimes,
-      normalizeOverviewCustomFilters(customFilters)
+      normalizeOverviewCustomFilters(customFilters),
+      unfinished
     ),
   ]
 

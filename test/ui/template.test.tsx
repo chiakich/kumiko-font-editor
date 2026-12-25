@@ -27,6 +27,7 @@ import {
   useCompareStore,
 } from '@/features/editor/compare/compareStore'
 import { useTemplateStore } from '@/features/editor/template/templateStore'
+import { useUnfinishedStore } from '@/features/common/unfinished/unfinishedStore'
 import { useTracingImageStore } from '@/features/editor/tracingImage/tracingImageStore'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
@@ -203,6 +204,40 @@ describe('a character that is drawn from nothing', () => {
     draw('矛')
     fireEvent.click(screen.getByRole('button', { name: /平移/ }))
     expect(await readTemplate('矛')).toBe(FAINT)
+  })
+})
+
+describe('a character that was begun before', () => {
+  const mark = (
+    lacks: { layerId: string; masterId: null; parts: string[] }[]
+  ) =>
+    act(() =>
+      useUnfinishedStore.setState({
+        projectId: 'p',
+        glyphs: { 木: { begun: {}, lacks } },
+      })
+    )
+  afterEach(() => useUnfinishedStore.setState({ projectId: null, glyphs: {} }))
+
+  it('has its template again while it is not finished', async () => {
+    edit('木')
+    expect(await readTemplate('木')).toBeUndefined()
+    // The marks are read after the project.
+    mark([{ layerId: 'L', masterId: null, parts: ['人'] }])
+    expect(await readTemplate('木')).toBe(FAINT)
+    // Like any other, it keeps it until another one is opened.
+    mark([])
+    draw('木')
+    expect(await readTemplate('木')).toBe(FAINT)
+    edit('矛')
+    edit('木')
+    expect(await readTemplate('木')).toBeUndefined()
+  })
+
+  it('has none where only another master lacks something', async () => {
+    mark([{ layerId: 'other', masterId: null, parts: ['人'] }])
+    edit('木')
+    expect(await readTemplate('木')).toBeUndefined()
   })
 })
 

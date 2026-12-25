@@ -5,6 +5,7 @@ import {
   findCharacter,
   loadGlyphs,
 } from '@/features/common/assistant/assistantProject'
+import { getUnfinished } from '@/features/common/unfinished/unfinishedStore'
 import type { DrawnCharacter } from '@/lib/components/glyphAssembly'
 import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
 import { needsReview } from '@/lib/glyph/glyphReview'
@@ -55,15 +56,17 @@ export const flattenLayer = (
   return paths
 }
 
-export const listDrawnCharacters = ({ glyphs }: Pick<FontData, 'glyphs'>) =>
-  Object.values(glyphs).flatMap((glyph) =>
+export const listDrawnCharacters = ({ glyphs }: Pick<FontData, 'glyphs'>) => {
+  const unfinished = getUnfinished()
+  return Object.values(glyphs).flatMap((glyph) =>
     // A draft would hand on its flaws.
-    isEmptyGlyphToEdit(glyph) || needsReview(glyph)
+    isEmptyGlyphToEdit(glyph) || needsReview(glyph) || unfinished.has(glyph.id)
       ? []
       : getGlyphUnicodes(glyph).flatMap(
           (unicode) => unicodeHexToCharacter(unicode) ?? []
         )
   )
+}
 
 // Without those that this master lacks.
 export const loadDrawnCharacters = async (

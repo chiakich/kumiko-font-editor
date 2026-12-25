@@ -2,6 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { activeLayer, getActiveLayerId, type GlyphData } from '@/domain'
 import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { usePartDatasets } from '@/features/editor/leftPanel/hooks/usePartDatasets'
+import { useFontHabits } from '@/features/common/unfinished/fontHabits'
+import { useUnfinishedStore } from '@/features/common/unfinished/unfinishedStore'
 import { frameOf } from '@/features/editor/leftPanel/utils/partGlyphs'
 import { getPlacedParts } from '@/features/editor/leftPanel/utils/placedParts'
 import type { PartsNeed } from '@/features/editor/windows/partsRules'
@@ -19,6 +21,7 @@ import {
   type DirectSlot,
 } from '@/lib/components/missingParts'
 import type { PartSlot } from '@/lib/components/radicalForms'
+import { masterIdOf } from '@/lib/components/unfinishedLayers'
 import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
 import { getGlyphCharacter, isCjkCharacter } from '@/lib/glyph/glyphRelations'
 import { useStore } from '@/store'
@@ -51,6 +54,9 @@ export const useMissingParts = () => {
         state.editLocation
       )
   )
+  const isFinished = useUnfinishedStore((state) =>
+    Boolean(glyphId && state.glyphs[glyphId]?.isFinished)
+  )
   const unitsPerEm = useStore((state) => state.fontData?.unitsPerEm)
   const lineMetricsHorizontalLayout = useStore(
     (state) => state.fontData?.lineMetricsHorizontalLayout
@@ -65,6 +71,9 @@ export const useMissingParts = () => {
     [character, datasets]
   )
 
+  const mayLackParts = slots.length > 0
+  const habits = useFontHabits(glyphId, mayLackParts)
+
   const { need, missing } = useMemo((): {
     need: PartsNeed
     missing: PartSlot[]
@@ -77,6 +86,7 @@ export const useMissingParts = () => {
       const need = datasets && slots.length === 0 ? 'unknown' : 'missing'
       return { need, missing: slots }
     }
+    if (isFinished) return { need: 'complete', missing: NONE }
     if (!datasets || !isGlyphGeometryLoaded(glyph)) {
       return { need: 'loading', missing: NONE }
     }
@@ -92,16 +102,23 @@ export const useMissingParts = () => {
               { unitsPerEm, lineMetricsHorizontalLayout },
               layer.metrics.width
             ),
+            habits?.faces.get(masterIdOf(layer)) ?? null,
             new Map([...placed].map(([box, { pathIds }]) => [box, pathIds]))
           )
-    if (!found) return { need: 'unknown', missing: NONE }
+    if (!found) {
+      const isMeasuring = mayLackParts && habits === undefined
+      return { need: isMeasuring ? 'loading' : 'unknown', missing: NONE }
+    }
     return { need: found.length > 0 ? 'missing' : 'complete', missing: found }
   }, [
     character,
     datasets,
     glyph,
+    habits,
+    isFinished,
     isReadOnly,
     lineMetricsHorizontalLayout,
+    mayLackParts,
     projectId,
     slots,
     unitsPerEm,

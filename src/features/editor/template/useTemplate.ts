@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { GlyphData, GlyphLayerData } from '@/domain'
+import { useUnfinished } from '@/features/common/unfinished/unfinishedStore'
 import { useTemplateStore } from '@/features/editor/template/templateStore'
 import type { SceneController } from '@/features/editor/tools'
 import { useTracingImageStore } from '@/features/editor/tracingImage/tracingImageStore'
@@ -31,11 +32,12 @@ const open = (glyphId: string | null): Opened => ({
 // Undo gives back the layer itself.
 const isDrawnFromNothing = (
   { blank, finished }: Opened,
-  layer: GlyphLayerData
+  layer: GlyphLayerData,
+  isUnfinished: boolean
 ) => {
-  if (isBlank(layer)) blank.add(layer.id)
+  if (isUnfinished || isBlank(layer)) blank.add(layer.id)
   else if (!blank.has(layer.id)) finished.add(layer)
-  return blank.has(layer.id) && !finished.has(layer)
+  return isUnfinished || (blank.has(layer.id) && !finished.has(layer))
 }
 
 // Shows the character while it is drawn from nothing, until another one is
@@ -56,13 +58,20 @@ export const useTemplate = ({
   const layer = glyph?.layers?.[layerId ?? ''] ?? null
   const glyphId = glyph?.id ?? null
   const key = layer && !isReadOnly ? `${glyphId}/${layer.id}` : null
+  const isUnfinished = Boolean(
+    useUnfinished()
+      .get(glyphId ?? '')
+      ?.some(({ layerId: id }) => id === layer?.id)
+  )
   const openedRef = useRef(open(null))
   const [fromNothing, setFromNothing] = useState<string | null>(null)
   useEffect(() => {
     if (openedRef.current.glyphId !== glyphId) openedRef.current = open(glyphId)
     if (!key || !layer) return
-    setFromNothing(isDrawnFromNothing(openedRef.current, layer) ? key : null)
-  }, [glyphId, key, layer])
+    setFromNothing(
+      isDrawnFromNothing(openedRef.current, layer, isUnfinished) ? key : null
+    )
+  }, [glyphId, isUnfinished, key, layer])
 
   const hasFont = useStore((state) => state.referenceFontName !== null)
   const isFontVisible = useStore((state) => state.referenceFontVisible)

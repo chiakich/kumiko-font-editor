@@ -671,6 +671,11 @@
       "noWholeSource": "沒有別的字把完整的「{{part}}」當部件，可以改放{{smaller}}，或自己畫。",
       "quoted": "「{{part}}」"
     },
+    "steps": {
+      "allDone": "都完成了",
+      "goThrough": "箭頭依序走過",
+      "sameList": "目前的清單"
+    },
     "whole": {
       "title": "改成放整個字",
       "ready": "用「{{sources}}」裡的部件拼成了整個字，畫布上是放進來的樣子。",
@@ -743,6 +748,9 @@
     "openShort": "打開檢查",
     "highlightScopedGlyphs": "標示範圍內字",
     "loadingReport": "正在準備檢查結果…",
+    "checkedCount": "已檢查 {{checked}} / {{total}} 個字…",
+    "unread": "有 {{count}} 個字讀不到，沒有檢查。",
+    "showMore": "再列出 {{count}} 項",
     "scope": {
       "changed": "本次變更",
       "current": "目前字符",
@@ -876,6 +884,7 @@
         "component": "Component",
         "export": "會輸出",
         "empty": "空白",
+        "unfinished": "還沒畫完",
         "edited": "最近編輯",
         "hasUnicode": "有 Unicode",
         "hasComponents": "有 Components",
@@ -926,6 +935,7 @@
       "categoryUnencoded": "未編碼",
       "recentEdits": "最近編輯",
       "emptyGlyphs": "空白待編輯",
+      "unfinished": "還沒完成",
       "exporting": "會輸出",
       "notExporting": "不輸出",
       "hasUnicode": "有 Unicode",
@@ -1064,6 +1074,7 @@
       "draftLabel": "草稿 {{draft}}",
       "filterAll": "全部",
       "filterConflict": "衝突",
+      "filterUnfinished": "還沒畫完",
       "totalItems": "項目",
       "totalVoided": "劃掉不送",
       "totalConflicts": "衝突",
@@ -1122,6 +1133,7 @@
     },
     "checks": {
       "qualityDetail": "{{blocking}} 個阻擋 · {{warning}} 個提醒",
+      "unread": "有 {{count}} 個字沒檢查到，還是可以送出。",
       "nothingToCheck": "沒有待檢查的修改"
     },
     "route": {
@@ -1160,6 +1172,7 @@
       "retry": "再試一次",
       "resolveFirst": "先處理衝突",
       "nothingToSend": "沒有可送出的修改",
+      "checkingQuality": "正在檢查字形…",
       "fixQualityFirst": "修正品質問題後送出",
       "savedLocally": "本機已存檔",
       "pushAborted": "推送中止 · 本機已存檔"
@@ -1823,6 +1836,19 @@
       "psts": "後置基底替換",
       "haln": "Halant 字形"
     }
+  },
+  "unfinished": {
+    "part": "「{{part}}」",
+    "lacks": "還缺{{parts}}",
+    "lacksInMaster": "「{{master}}」還缺{{parts}}",
+    "blankMaster": "「{{master}}」還沒畫",
+    "separator": "，",
+    "count": "{{count}} 個字還沒畫完",
+    "settle": "這樣就完成了",
+    "settleHint": "以後不再提醒這個字。只記在這個瀏覽器裡。",
+    "settled": "已標為完成",
+    "undoSettle": "還沒完成",
+    "showMaster": "切換過去"
   },
   "projectBar": {
     "title": "專案",
