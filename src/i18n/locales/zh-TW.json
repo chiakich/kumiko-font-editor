@@ -1576,7 +1576,7 @@
     "editRule": "編輯規則 →",
     "openGlyph": "在編輯器開啟 →",
     "missingVertTitle": "這些字形還沒有 .vert 直排變體",
-    "kernVerticalHint": "直排不套用橫排 kern;直排字距請在 kern 工作檯的「直排 vkrn」分頁新增。",
+    "kernVerticalHint": "直排不套用橫排的字距；直排的字距請到「$t(featureNames.tags.kern)」按「$t(projectControl.shapingVertical)」新增。",
     "indexEmpty": "這個字型還沒有任何 OpenType 特性。",
     "ruleCount": "{{count}} 條規則",
     "specimenNoChange": "樣本無變化",
@@ -1719,7 +1719,7 @@
   },
   "projectUpdates": {
     "conflictTitle": "另一個視窗也改了這個專案",
-    "conflictDescription": "自動存檔已暫停。按「重試儲存」會保留這個視窗的版本；重新整理頁面則會改用另一個視窗的版本。"
+    "conflictDescription": "自動存檔已暫停。按「$t(projectBar.saveFailed)」會保留這個視窗的版本；重新整理頁面則會改用另一個視窗的版本。"
   },
   "partBatch": {
     "open": "套用到其他字…",

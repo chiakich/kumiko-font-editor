@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import i18n, { resources, supportedLanguages } from '@/i18n'
 import en from '@/i18n/locales/en.json'
 import zh from '@/i18n/locales/zh-TW.json'
 
@@ -30,3 +31,21 @@ it.each([
   )
   expect(missing).toEqual([])
 })
+
+it.each(supportedLanguages)(
+  'names buttons and tabs by their own text in %s',
+  (language) => {
+    const texts = JSON.stringify(resources[language].translation)
+    const t = i18n.getFixedT(language)
+    const named = [...texts.matchAll(/\$t\(([\w.]+)\)/g)].map(([, key]) => key!)
+    expect(named.filter((key) => !i18n.exists(key, { lng: language }))).toEqual(
+      []
+    )
+    expect(t('projectUpdates.conflictDescription')).toContain(
+      t('projectBar.saveFailed')
+    )
+    expect(t('featureWorkspace.kernVerticalHint')).toContain(
+      t('projectControl.shapingVertical')
+    )
+  }
+)

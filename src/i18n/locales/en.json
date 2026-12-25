@@ -1582,7 +1582,7 @@
     "editRule": "Edit rule →",
     "openGlyph": "Open in editor →",
     "missingVertTitle": "These glyphs have no .vert form yet",
-    "kernVerticalHint": "Vertical text does not apply horizontal kern; add vertical pairs in the kern workbench’s \"Vertical vkrn\" tab.",
+    "kernVerticalHint": "Vertical text does not use horizontal kerning. Add vertical pairs under “$t(projectControl.shapingVertical)” in $t(featureNames.tags.kern).",
     "indexEmpty": "This font has no OpenType features yet.",
     "ruleCount": "{{count}} rules",
     "specimenNoChange": "sample unchanged",
@@ -1725,7 +1725,7 @@
   },
   "projectUpdates": {
     "conflictTitle": "Another window changed this project too",
-    "conflictDescription": "Autosave is paused. Retry saving to keep the version in this window, or reload the page to use the version from the other window."
+    "conflictDescription": "Autosave is paused. Press “$t(projectBar.saveFailed)” to keep the version in this window, or reload the page to use the version from the other window."
   },
   "partBatch": {
     "open": "Copy to other glyphs…",
