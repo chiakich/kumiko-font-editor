@@ -8,14 +8,13 @@ import {
   MAX_SHOWN_COMMENTS,
 } from '@/features/editor/comments/shownComments'
 import {
-  getMoveIntoView,
   isInPin,
   toCanvasPoint,
   toGlyphPoint,
   type CanvasView,
   type Point,
 } from '@/features/editor/comments/commentPlaces'
-import { getInsets } from '@/features/editor/windows/freeArea'
+import { showPlace } from '@/features/editor/windows/showPlace'
 import type { SceneController } from '@/features/editor/tools'
 import { useStableCallback } from '@/hooks/useStableCallback'
 import { useStore } from '@/store'
@@ -195,14 +194,11 @@ export const useCanvasComments = ({
     if (masterName !== null) {
       useStore.getState().setActiveMasterId(comment.masterId)
     }
-    const move = getMoveIntoView(
-      toCanvasPoint(comment, view),
-      canvasSize,
-      getInsets(canvasSize)
+    showPlace(
+      sceneControllerRef.current?.canvasController,
+      comment,
+      view.origin
     )
-    if (move.x !== 0 || move.y !== 0) {
-      sceneControllerRef.current?.canvasController.panBy(move.x, move.y)
-    }
   })
   useEffect(() => {
     if (opened?.from === 'list') reveal()
