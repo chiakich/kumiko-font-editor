@@ -88,6 +88,27 @@ describe('quality lint report', () => {
     expect(report.issues.map((issue) => issue.id)).toContain('broken:open-path')
   })
 
+  it('says nothing of lines that have to be open in Glyphs', () => {
+    const line = makePath(
+      'line',
+      [
+        [0, 0],
+        [300, 0],
+        [300, 300],
+      ],
+      false
+    )
+    const stroked = {
+      ...line,
+      sourceData: { glyphs: { fields: { attr: { strokeWidth: 40 } } } },
+    }
+    const keysOf = (name: string, path: PathData) =>
+      issueKeys(makeFontData([makeGlyph(name, { paths: [path] })]))
+    expect(keysOf('a', line)).toContain('a:open-path')
+    expect(keysOf('a', stroked)).not.toContain('a:open-path')
+    expect(keysOf('_corner.x', line)).not.toContain('_corner.x:open-path')
+  })
+
   it('reports component missing sources and cycles', () => {
     const a = makeGlyph('a', {
       componentRefs: [

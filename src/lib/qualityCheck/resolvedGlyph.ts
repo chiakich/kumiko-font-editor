@@ -4,6 +4,7 @@ import {
   getStructureBodyBox,
   type StructureBodyBox,
 } from '@/lib/qualityCheck/hanClassification'
+import { mayMissShapes } from '@/lib/glyph/undrawnShapes'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
 
 /**
@@ -20,6 +21,8 @@ export interface ResolvedGlyph {
   advance: number
   paths: PathData[]
   componentRefs: GlyphComponentRef[]
+  // Not all of it is known, so it tells nothing about the font.
+  isPartial: boolean
 }
 
 export interface ResolvedFont {
@@ -44,6 +47,7 @@ export const resolveGlyph = (
     advance: layer?.metrics.width ?? 0,
     paths: layer?.paths ?? [],
     componentRefs: layer?.componentRefs ?? [],
+    isPartial: Boolean(layer && mayMissShapes(layer)),
   }
 }
 

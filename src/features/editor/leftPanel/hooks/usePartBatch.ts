@@ -12,6 +12,7 @@ import {
   type PartCopyPlan,
 } from '@/lib/components/partReplacement'
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
+import { mayMissShapes } from '@/lib/glyph/undrawnShapes'
 import { useStore } from '@/store'
 
 const GLYPHS_PER_STEP = 200
@@ -54,6 +55,7 @@ const planItems = async (
       if (!glyph || !layer || layer.componentRefs.length > 0) {
         return
       }
+      if (mayMissShapes(layer)) return
       const frame = frameOf(fontData, layer.metrics.width)
       const plan = planPartCopy(part, {
         paths: layer.paths,

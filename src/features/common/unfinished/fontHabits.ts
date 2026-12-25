@@ -19,6 +19,7 @@ import {
 import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
 import { getGlyphCharacter, isCjkCharacter } from '@/lib/glyph/glyphRelations'
 import { getGlyphwikiCompositionMap } from '@/lib/glyph/glyphwikiComposition'
+import { mayMissShapes } from '@/lib/glyph/undrawnShapes'
 import { loadProjectGlyphGeometries } from '@/lib/project/projectRepository'
 import { createPacer } from '@/lib/yieldToPage'
 import { useStore, type GlobalState } from '@/store'
@@ -131,7 +132,7 @@ const measure = async (state: GlobalState, key: string) => {
     for (const layer of layers) {
       const id = masterIdOf(layer)
       drawnCounts.set(id, (drawnCounts.get(id) ?? 0) + 1)
-      if (layer.componentRefs.length > 0) continue
+      if (layer.componentRefs.length > 0 || mayMissShapes(layer)) continue
       const sample = {
         paths: layer.paths,
         slots: slotsOf(glyph),

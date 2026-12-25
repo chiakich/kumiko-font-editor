@@ -306,3 +306,28 @@ it('offers a part beside one that was put in too wide', async () => {
     await screen.findByRole('button', { name: '放進來' })
   ).toBeInTheDocument()
 })
+
+const withCorner = (item: GlyphData): GlyphData => ({
+  ...item,
+  layers: {
+    m: {
+      ...item.layers!.m!,
+      hints: [{ type: 'Corner', name: '_corner.x', origin: [0, 1] }],
+    },
+  },
+})
+
+it('takes no part from a character that is not all shown, nor changes it', async () => {
+  const user = userEvent.setup()
+  setGlyphs([
+    withCorner(glyph('仕', [rect('ren2', 65, -50, 340, 805), shi])),
+    glyph('付', [rect('ren5', 65, -50, 340, 805), shi]),
+  ])
+  renderWithProviders(<Section />)
+  expect(await screen.findByRole('button', { name: '付' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: '仕' })).toBeNull()
+
+  act(() => setGlyphs([withCorner(glyph('仕', [shi]))]))
+  await openBatch(user)
+  expect(screen.getByRole('button', { name: '套用到 0 個字' })).toBeDisabled()
+})

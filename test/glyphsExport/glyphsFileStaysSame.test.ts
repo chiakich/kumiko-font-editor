@@ -12,6 +12,7 @@ import {
   serializeCanonicalGlyphsProjectToBlob,
 } from '@/lib/fontFormats/canonicalGlyphsExport'
 import { parseOpenStep } from '@/lib/fontFormats/openstepParser'
+import { listUndrawnShapes } from '@/lib/glyph/undrawnShapes'
 import { saveProjectDraft } from '@/lib/project/projectRepository'
 
 const lines = (...text: string[]) => `${text.join('\n')}\n`
@@ -563,4 +564,27 @@ it('keeps them in a layer with two kinds of curves', async () => {
 it('does the same in a file of Glyphs 2', async () => {
   const saved = await rewrite(FILE_2, (fontData) => drop(layerOf(fontData), 1))
   expect(saved).toContain('origin = "{0, 1}";')
+})
+
+it('tells what is not drawn, and nothing where all is', async () => {
+  const kindsIn = async (text: string) => {
+    const { glyphs } = (await importGlyphsFile(new File([text], 'T.glyphs')))
+      .fontData
+    return Object.fromEntries(
+      Object.values(glyphs).map((glyph) => [
+        glyph.id,
+        listUndrawnShapes(glyph, glyphs),
+      ])
+    )
+  }
+  expect(await kindsIn(FILE_3)).toEqual({
+    a: ['smart', 'corner', 'cap'],
+    // In the form in which the part itself is drawn.
+    b: [],
+    '_part.x': [],
+  })
+  expect(await kindsIn(FILE_2)).toEqual({ a: ['corner'], b: [] })
+  expect(await kindsIn(FILE_4)).toEqual({
+    a: ['corner', 'stroke', 'mask', 'hidden', 'picture', 'curve'],
+  })
 })

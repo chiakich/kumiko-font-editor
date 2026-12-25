@@ -6,6 +6,7 @@ import {
   loadShownGlyphs,
 } from '@/features/editor/strokes/fontWeight'
 import { packPaths } from '@/font/packPaths'
+import { listUndrawnShapes } from '@/lib/glyph/undrawnShapes'
 import { readInk } from '@/lib/measure/ink'
 import type { Side } from '@/lib/measure/measureInk'
 import {
@@ -48,9 +49,14 @@ const measureMaster = async (
       await yieldToPage()
       stepEnd = performance.now() + STEP_MS
     }
-    const outline =
-      glyphs[id] &&
-      readComparedOutline({ glyphs, axes, sources }, glyphs[id], place)
+    if (!glyphs[id] || listUndrawnShapes(glyphs[id], glyphs).length > 0) {
+      continue
+    }
+    const outline = readComparedOutline(
+      { glyphs, axes, sources },
+      glyphs[id],
+      place
+    )
     if (!outline?.paths.length) continue
     const ink = readInk(outline.shapes.map(packPaths))
     sample.push(sampleCharacter(ink, unitsPerEm))

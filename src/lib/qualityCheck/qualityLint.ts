@@ -18,6 +18,7 @@ import type {
   QualityDismissals,
 } from '@/lib/qualityCheck/qualityDismissals'
 import { getPrimaryGlyphUnicode } from '@/lib/glyph/glyphUnicode'
+import { isMeantOpen } from '@/lib/glyph/undrawnShapes'
 
 export type QualityScope = 'changed' | 'current' | 'selected' | 'font'
 export type QualityIssueSeverity = 'blocking' | 'warning' | 'info'
@@ -342,8 +343,8 @@ export const inspectGlyph = (
         : null,
     issues,
     faults: listGlyphFaults(fontData, glyph),
-    openPathIds: activeLayer.paths.flatMap(({ id, closed }) =>
-      closed ? [] : [id]
+    openPathIds: activeLayer.paths.flatMap((path) =>
+      path.closed || isMeantOpen(glyph.name, path) ? [] : [path.id]
     ),
     componentIds: activeLayer.componentRefs.map(({ glyphId }) => glyphId),
     hasOutlines: activeLayer.paths.length > 0,

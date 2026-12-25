@@ -16,6 +16,7 @@ import {
 } from '@/lib/glyph/glyphBlankness'
 import { isUnchangedSinceDraft, needsReview } from '@/lib/glyph/glyphReview'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
+import { listUndrawnShapes } from '@/lib/glyph/undrawnShapes'
 import {
   getEstimatedCompositionMap,
   getGlyphwikiCompositionMap,
@@ -266,10 +267,12 @@ export const createContext = async (): Promise<DraftContext> => {
       )
       const glyphs = await loadGlyphs([...new Set(ids.values())])
       for (const [character, id] of ids) {
-        const paths = flattenLayer(project, glyphs, id)
+        const isWhole =
+          glyphs[id] && listUndrawnShapes(glyphs[id], glyphs).length === 0
+        const paths = isWhole && flattenLayer(project, glyphs, id)
         const layer =
           glyphs[id] && getDraftLayer(fontData, glyphs[id], activeMasterId)
-        if (paths?.length && layer) {
+        if (paths && paths.length > 0 && layer) {
           known.set(character, { paths, advanceWidth: layer.metrics.width })
         }
       }
