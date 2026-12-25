@@ -12,6 +12,7 @@ import {
 import {
   listOwnFileNames,
   makeGlyphFileNamer,
+  toDiskName,
 } from '@/lib/fontFormats/glyphsFileNames'
 import {
   readFontFiles,
@@ -217,6 +218,17 @@ export const createGlyphsPackageDataFromFontData = (input: {
   }
 }
 
+// Files that Kumiko does not read, unless one of its own takes their place.
+const listLeftovers = (
+  otherFiles: Record<string, string> = {},
+  files: Record<string, string>
+) => {
+  const taken = new Set(Object.keys(files).map(toDiskName))
+  return Object.fromEntries(
+    Object.entries(otherFiles).filter(([path]) => !taken.has(toDiskName(path)))
+  )
+}
+
 export const createGlyphsPackageDataFromGlyphBatches = async (input: {
   baseFontData: FontData
   projectMetadata: Record<string, unknown> | null
@@ -265,13 +277,12 @@ export const createGlyphsPackageDataFromGlyphBatches = async (input: {
 
   Object.assign(
     files,
-    writeOrderFile(orderedGlyphNames, version, input.packageData?.order),
-    input.packageData?.otherFiles
+    writeOrderFile(orderedGlyphNames, version, input.packageData?.order)
   )
 
   return {
     packageName: ensureGlyphsPackageName(input.packageData?.packageName),
-    files,
+    files: { ...listLeftovers(input.packageData?.otherFiles, files), ...files },
     totalGlyphs,
   }
 }
