@@ -1,4 +1,7 @@
-import { getBrushWeight } from '@/features/editor/strokes/drawing'
+import {
+  getBrushWeight,
+  getIsBrushFlat,
+} from '@/features/editor/strokes/drawing'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import {
   BaseTool,
@@ -7,10 +10,7 @@ import {
 } from '@/features/editor/tools/BaseTool'
 import { notePressure } from '@/features/editor/tools/penInput'
 import { asyncEventIterator } from '@/features/editor/tools/toolPrimitives'
-import {
-  getIsBrushEven,
-  getIsBrushFlat,
-} from '@/lib/preferences/brushPreference'
+import { getIsBrushEven } from '@/lib/preferences/brushPreference'
 import { drawInkPath } from '@/lib/writing/drawInkPath'
 import { finishHandwriting, readHandwriting } from '@/lib/writing/handwriting'
 import { outlineInk } from '@/lib/writing/inkOutline'

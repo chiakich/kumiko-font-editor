@@ -7,6 +7,11 @@ import {
 } from '@/features/editor/compare/compareStore'
 import { ReferenceFontSettingsModal } from '@/features/editor/rightPanel/components/ReferenceFontSettingsModal'
 import {
+  hideTemplate,
+  showTemplate,
+  useTemplateStore,
+} from '@/features/editor/template/templateStore'
+import {
   DockSettingsButton,
   DockSwitch,
 } from '@/features/editor/windows/DockSwitch'
@@ -21,30 +26,35 @@ export function ReferenceFontSwitch({ glyphId }: { glyphId: string | null }) {
   const isComparing = useCompareStore((state) =>
     isComparedBehind(state, glyphId)
   )
+  const isTemplateShown = useTemplateStore((state) => state.isShown)
+  const canShowTemplate = useTemplateStore((state) => state.canShow)
   // Never shown together with a compared character.
-  const isShown = Boolean(name) && isVisible && !isComparing
+  const isShown = name ? isVisible && !isComparing : isTemplateShown
 
   return (
     <>
       <DockSwitch
         label={t('editor.referenceFont')}
-        hint={name ? name : t('editor.dock.pickFont')}
+        hint={
+          name ||
+          t(canShowTemplate ? 'editor.dock.template' : 'editor.dock.pickFont')
+        }
         isOn={isShown}
         onClick={() => {
-          if (!name) {
+          if (!name && !(canShowTemplate && glyphId)) {
             settings.onOpen()
             return
           }
           if (isComparing) closeComparison()
-          setVisible(!isShown)
+          if (name) setVisible(!isShown)
+          else if (isShown) hideTemplate()
+          else showTemplate(glyphId!)
         }}
       />
-      {name ? (
-        <DockSettingsButton
-          label={t('editor.referenceFontSettings')}
-          onClick={settings.onOpen}
-        />
-      ) : null}
+      <DockSettingsButton
+        label={t('editor.referenceFontSettings')}
+        onClick={settings.onOpen}
+      />
       <ReferenceFontSettingsModal
         isOpen={settings.open}
         onClose={settings.onClose}
