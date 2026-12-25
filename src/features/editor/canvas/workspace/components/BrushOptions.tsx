@@ -4,10 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { BAR_RADIUS, ROUND_CONTROLS } from '@/features/common/capsule'
 import type { StrokeCut } from '@/domain'
 import { BrushSizeSlider } from '@/features/editor/canvas/workspace/components/BrushSizeSlider'
-import {
-  ABOVE_TOOLBAR,
-  TOOLBAR_CENTER,
-} from '@/features/editor/windows/freeArea'
+import { ABOVE_TOOLBAR, useBarPlace } from '@/features/editor/windows/freeArea'
 import {
   ONE_ROW,
   SCROLLING_ROW,
@@ -51,6 +48,7 @@ export function BrushOptions({
   const hasPressure = usePenInput((state) => state.hasPressure)
   const isPenPlain = usePenInput((state) => state.isPenPlain)
   const isEven = useIsBrushEven()
+  const place = useBarPlace()
   const isSizing = useBrushNib((state) => state.isSizing)
   // The weight and the ends are read from all of these.
   useStrokeState((state) => state.next)
@@ -105,13 +103,11 @@ export function BrushOptions({
       className="dark"
       colorPalette="gray"
       position="absolute"
-      left={TOOLBAR_CENTER}
       bottom={ABOVE_TOOLBAR}
       css={{ ...ROUND_CONTROLS, ...TOUCH_BAR, ...SCROLLING_ROW }}
-      transform="translateX(-50%)"
       w="max-content"
       {...ONE_ROW}
-      maxW="calc(100% - 8px)"
+      {...place}
       align="center"
       columnGap={{ base: 2, md: 3 }}
       rowGap={1}
