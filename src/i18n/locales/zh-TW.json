@@ -1827,6 +1827,8 @@
     "sendConflicts": "{{count}} 個衝突",
     "sendFailed": "沒有送成",
     "signIn": "登入後送出",
+    "comparing": "比對中",
+    "sendFontChanges": "送出修改",
     "nothingToSend": "都送出了",
     "export": "匯出字型…",
     "version": "版本",

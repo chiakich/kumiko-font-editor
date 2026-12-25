@@ -18,6 +18,7 @@ import {
   loadKumikoProjectRecord,
 } from '@/lib/project/kumikoProjectPersistence'
 import type { FontData } from '@/domain'
+import { countUnsentGlyphs } from '@/features/common/projectControl/sendState'
 import { useStore } from '@/store'
 import {
   buildSuggestedGitHubBranchName,
@@ -88,6 +89,7 @@ export const useGitHubCommitFlow = ({
 }: UseGitHubCommitFlowInput) => {
   const { t } = useTranslation()
   const persistenceStatus = useStore((state) => state.persistenceStatus)
+  const hasLocalChanges = useStore((state) => state.hasLocalChanges)
   const gitHubModal = useDisclosure()
   const [isPreparingGitHubCommit, setIsPreparingGitHubCommit] = useState(false)
   // The git transport does not go through a mutation, so its pending state has
@@ -425,11 +427,23 @@ export const useGitHubCommitFlow = ({
     },
   }
 
+  const changedGlyphIds = [...localDirtyGlyphIds, ...localDeletedGlyphIds]
+
   return {
     openGitHubModal: handleOpenGitHubModal,
     modalProps,
     versionMenuProps,
-    pendingChangeCount: changeReceipt.totalCount,
+    pendingGlyphCount: countUnsentGlyphs(
+      changeReceipt,
+      syncReport?.unsentGlyphIds ?? [],
+      changedGlyphIds
+    ),
+    isComparing: viewerQuery.isLoading || (syncStatus.isLoading && !syncReport),
+    hasFontChanges:
+      changeReceipt.fontLines.length > 0 ||
+      (canCommitToGitHub &&
+        changedGlyphIds.length === 0 &&
+        (!syncReport || hasLocalChanges)),
     conflictCount: changeReceipt.conflictCount,
     hasSubmitError: Boolean(submitErrorMessage),
     isSubmitting: isCommittingToGitHub,
