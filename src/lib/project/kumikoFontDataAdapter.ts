@@ -232,7 +232,7 @@ const toKumikoComponentRefRecord = (
   }
 }
 
-const toKumikoLayerContentRecord = (
+export const toKumikoLayerContentRecord = (
   content: GlyphLayerContent
 ): KumikoGlyphLayerContentRecord => {
   return {

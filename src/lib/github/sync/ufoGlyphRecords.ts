@@ -21,15 +21,11 @@ import {
   buildBoundsResolver,
   glyphRecordToLayerContent,
   isUfoBackgroundLayer,
-  pathToUfoContour,
 } from '@/lib/fontFormats/ufoFormat'
-import { toUfoGuideline } from '@/lib/fontFormats/ufoGuidelines'
+import { toUfoLayerContent } from '@/lib/fontFormats/ufoLayerContent'
 import type { UfoGlyphRecord, UfoLayerRecord } from '@/lib/fontFormats/ufoTypes'
 import { parseUfoColor, serializeUfoColor } from '@/lib/color/kumikoColor'
-import {
-  getKumikoComponentRefMatrix,
-  kumikoGlyphRecordToGlyphData,
-} from '@/lib/project/kumikoFontDataAdapter'
+import { kumikoGlyphRecordToGlyphData } from '@/lib/project/kumikoFontDataAdapter'
 import {
   findSourceIdAtLocation,
   getOrderedGlyphLayers,
@@ -152,32 +148,7 @@ export const toUfoGlyphRecord = (input: {
       width: content.metrics.width,
       height: isOwnFile ? (layer.verticalMetrics?.height ?? null) : null,
     },
-    anchors: content.anchors.map((anchor) => ({
-      x: anchor.x,
-      y: anchor.y,
-      name: anchor.name,
-      color: serializeUfoColor(anchor.color),
-      identifier: anchor.identifier ?? null,
-    })),
-    guidelines: content.guidelines.map(toUfoGuideline),
-    contours: content.paths.map((path) => pathToUfoContour(path)),
-    components: content.componentRefs.map((component) => {
-      const matrix = getKumikoComponentRefMatrix(component)
-      // Only the parts of the transform that differ from the format's defaults.
-      // Writing xScale="1" on an unscaled component put an attribute in every
-      // composed glyph that the source never had — and in a CJK font almost
-      // every glyph is composed.
-      return {
-        base: component.glyphId,
-        identifier: component.identifier ?? null,
-        ...(matrix.a !== 1 ? { xScale: matrix.a } : {}),
-        ...(matrix.b !== 0 ? { xyScale: matrix.b } : {}),
-        ...(matrix.c !== 0 ? { yxScale: matrix.c } : {}),
-        ...(matrix.d !== 1 ? { yScale: matrix.d } : {}),
-        ...(matrix.e !== 0 ? { xOffset: matrix.e } : {}),
-        ...(matrix.f !== 0 ? { yOffset: matrix.f } : {}),
-      }
-    }),
+    ...toUfoLayerContent(content),
     note: isPrimaryDefaultGlyph
       ? (layerSource.note ?? input.glyph.note ?? null)
       : isOwnFile
