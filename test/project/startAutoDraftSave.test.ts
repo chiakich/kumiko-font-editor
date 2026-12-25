@@ -8,6 +8,7 @@ import {
   AUTO_DRAFT_SAVE_MAX_WAIT_MS,
   startAutoDraftSave,
 } from '@/hooks/startAutoDraftSave'
+import i18n from '@/i18n'
 import type { SaveDraftSnapshotInput } from '@/lib/project/draftSave'
 import { useStore } from '@/store'
 
@@ -227,7 +228,7 @@ it('does not repeat a failed save until something is edited or the page is left'
   expect(saves.drafts).toHaveLength(1)
   expect(store()).toMatchObject({
     persistenceStatus: 'error',
-    persistenceError: 'disk is full',
+    persistenceError: i18n.t('projectControl.localSaveRefused'),
   })
 
   setVisibility('hidden')
