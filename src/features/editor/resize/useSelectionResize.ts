@@ -4,7 +4,10 @@ import {
   getAllNodes,
   type NodePositionUpdate,
 } from '@/features/common/transform/utils/transformGeometry'
-import { listAttachedHandleKeys } from '@/features/editor/shapeKeeping/movingNodes'
+import {
+  carryHandles,
+  listAttachedHandleKeys,
+} from '@/features/editor/shapeKeeping/movingNodes'
 import { showResizeNote } from '@/features/editor/resize/showResizeNote'
 import {
   findSelectedPart,
@@ -42,10 +45,17 @@ export const useSelectionResize = (
     }
   }, [glyph, selectedNodeIds])
 
+  const carry = (updates: NodePositionUpdate[]) =>
+    carryHandles(
+      glyph ? activeLayer(glyph).paths : [],
+      new Set(selectedNodeIds),
+      updates
+    )
+
   // Takes the plain updates, one for each moving node.
   const resizeSelection = (updates: NodePositionUpdate[]) => {
     if (!getKeepsStrokeWeight() || part.blocker || part.paths.length === 0) {
-      onMove(updates)
+      onMove(carry(updates))
       return
     }
     const { paths, note } = resizePart(
@@ -57,7 +67,7 @@ export const useSelectionResize = (
     )
     const resized = new Set(paths.map(({ id }) => id))
     onMove([
-      ...updates.filter(({ pathId }) => !resized.has(pathId)),
+      ...carry(updates).filter(({ pathId }) => !resized.has(pathId)),
       ...getAllNodes(paths).map(({ pathId, nodeId, x, y }) => ({
         pathId,
         nodeId,
@@ -67,5 +77,5 @@ export const useSelectionResize = (
     showResizeNote(note)
   }
 
-  return { part, movingNodes, resizeSelection }
+  return { part, movingNodes, resizeSelection, carry }
 }

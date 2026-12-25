@@ -5,6 +5,7 @@ import type { GlyphData } from '@/domain'
 import { AnchorBehaviorTableRow } from '@/features/editor/rightPanel/behaviors/AnchorBehaviorTableRow'
 import { TransformCard } from '@/features/editor/rightPanel/components/TransformCard'
 import i18n from '@/i18n'
+import { toggleRow } from '@/features/editor/windows/windowStore'
 import { drawStroke } from '@/lib/strokes/reshapeStroke'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -104,6 +105,9 @@ it('takes the handles beside the selected points along', () => {
     fireEvent.focus(field)
     fireEvent.change(field, { target: { value } })
     fireEvent.blur(field)
+    return readUpdates()
+  }
+  const readUpdates = () => {
     const updates = onMoveSelection.mock.lastCall![0] as Array<{
       nodeId: string
       newPos: { x: number; y: number }
@@ -112,6 +116,7 @@ it('takes the handles beside the selected points along', () => {
       updates.map(({ nodeId, newPos }) => [nodeId, [newPos.x, newPos.y]])
     )
   }
+  toggleRow('turn', true)
   show('a', 'b')
   // The place and size are those of the points alone.
   expect(screen.getByRole('textbox', { name: 'X' })).toHaveDisplayValue('100')
@@ -121,12 +126,33 @@ it('takes the handles beside the selected points along', () => {
     h2: [280, 300],
     h3: [340, 270],
   })
+  // They lie outside of what is scaled, so they move just as far as their node.
   expect(type(i18n.t('editor.fieldWidth'), '60')).toEqual({
     a: [85, 100],
     b: [145, 50],
-    h2: [485, 300],
-    h3: [605, 270],
+    h2: [285, 300],
+    h3: [375, 270],
   })
+  fireEvent.click(screen.getByLabelText(i18n.t('editor.alignLeft')))
+  expect(readUpdates()).toEqual({ b: [100, 50], h3: [330, 270] })
+  fireEvent.click(screen.getByText(i18n.t('editor.mirrorX')))
+  expect(readUpdates()).toEqual({
+    a: [130, 100],
+    b: [100, 50],
+    h2: [330, 300],
+    h3: [330, 270],
+  })
+  cleanup()
+  // Between two selected nodes all of the curve is scaled.
+  show('far', 'a')
+  expect(type(i18n.t('editor.fieldWidth'), '600')).toEqual({
+    far: [550, 800],
+    h1: [550, 550],
+    h2: [350, 300],
+    a: [-50, 100],
+  })
+  fireEvent.click(screen.getByLabelText(i18n.t('editor.alignLeft')))
+  expect(readUpdates()).toEqual({ far: [100, 800], h1: [100, 550] })
   cleanup()
   // A handle alone moves alone.
   show('h2')
