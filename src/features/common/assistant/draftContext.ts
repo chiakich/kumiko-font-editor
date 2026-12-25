@@ -1,21 +1,17 @@
 // What is known about the drafts of the assistant and the font they are for.
 
 import type { FontData, GlyphData, GlyphLayerData, PathData } from '@/domain'
+import { getProject } from '@/features/common/assistant/assistantProject'
 import {
-  findCharacter,
-  getProject,
-  loadGlyphs,
-} from '@/features/common/assistant/assistantProject'
+  listDrawnCharacters,
+  loadDrawnCharacters,
+} from '@/features/common/drawnCharacters'
 import { checkGlyphInterpolationCompatibility } from '@/font/glyphCompatibility'
 import type { DrawnCharacter, LayoutPart } from '@/lib/components/glyphAssembly'
 import { canShareLayer } from '@/lib/components/partReplacement'
 import type { PartScalingIssue } from '@/lib/components/partScaling'
-import {
-  isEmptyGlyphToEdit,
-  isKnownBlankGlyph,
-} from '@/lib/glyph/glyphBlankness'
-import { isUnchangedSinceDraft, needsReview } from '@/lib/glyph/glyphReview'
-import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
+import { isKnownBlankGlyph } from '@/lib/glyph/glyphBlankness'
+import { isUnchangedSinceDraft } from '@/lib/glyph/glyphReview'
 import {
   getEstimatedCompositionMap,
   getGlyphwikiCompositionMap,
@@ -25,11 +21,8 @@ import {
   canonicalizeComponent,
   getGlyphwikiVariantMap,
 } from '@/lib/glyph/glyphwikiVariants'
-import { getKumikoComponentRefMatrix } from '@/lib/project/kumikoFontDataAdapter'
-import { unicodeHexToCharacter } from '@/lib/project/unicode'
 import { getDraftLayer } from '@/store/draftLayer'
 const MAX_KEPT_DRAFTS = 500
-const MAX_COMPONENT_DEPTH = 5
 
 export const ISSUES: Record<PartScalingIssue, string> = {
   empty: 'The source is empty.',
@@ -105,51 +98,6 @@ export const requireMaster = ({
     )
   }
 }
-
-// Outlines of a layer with its components drawn in.
-export const flattenLayer = (
-  project: ReturnType<typeof getProject>,
-  glyphs: Record<string, GlyphData>,
-  id: string,
-  depth = 0
-): PathData[] | null => {
-  const glyph = glyphs[id]
-  const layer =
-    glyph && getDraftLayer(project.fontData, glyph, project.activeMasterId)
-  if (!layer || depth > MAX_COMPONENT_DEPTH) {
-    return null
-  }
-  const paths = layer.paths.filter(({ nodes }) => nodes.length > 0)
-  for (const ref of layer.componentRefs) {
-    const inner = flattenLayer(project, glyphs, ref.glyphId, depth + 1)
-    if (!inner) {
-      return null
-    }
-    const { a, b, c, d, e, f } = getKumikoComponentRefMatrix(ref)
-    paths.push(
-      ...inner.map((path) => ({
-        ...path,
-        id: `${ref.id}/${path.id}`,
-        nodes: path.nodes.map((node) => ({
-          ...node,
-          x: a * node.x + c * node.y + e,
-          y: b * node.x + d * node.y + f,
-        })),
-      }))
-    )
-  }
-  return paths
-}
-
-const listDrawnCharacters = ({ glyphs }: FontData) =>
-  Object.values(glyphs).flatMap((glyph) =>
-    // A draft would hand on its flaws.
-    isEmptyGlyphToEdit(glyph) || needsReview(glyph)
-      ? []
-      : getGlyphUnicodes(glyph).flatMap(
-          (unicode) => unicodeHexToCharacter(unicode) ?? []
-        )
-  )
 
 export const nameNewGlyph = (character: string) => {
   const unicode = character
@@ -247,31 +195,20 @@ export const createContext = async (): Promise<DraftContext> => {
     getEstimatedCompositionMap(),
     getGlyphwikiVariantMap(),
   ])
-  const { fontData, activeMasterId } = project
   const known = new Map<string, DrawnCharacter>()
   return {
     project,
     compositionMap: new Map([...estimatedMap, ...knownMap]),
     isEstimated: (character) => !knownMap.has(character),
     toForm: (part) => canonicalizeComponent(variantMap, part),
-    drawnCharacters: listDrawnCharacters(fontData),
+    drawnCharacters: listDrawnCharacters(project.fontData),
     loadCharacters: async (characters) => {
-      const ids = new Map(
-        characters
-          .filter((character) => !known.has(character))
-          .flatMap((character) => {
-            const glyph = findCharacter(fontData, character)
-            return glyph ? [[character, glyph.id] as const] : []
-          })
+      const [drawn] = await loadDrawnCharacters(
+        [project],
+        characters.filter((character) => !known.has(character))
       )
-      const glyphs = await loadGlyphs([...new Set(ids.values())])
-      for (const [character, id] of ids) {
-        const paths = flattenLayer(project, glyphs, id)
-        const layer =
-          glyphs[id] && getDraftLayer(fontData, glyphs[id], activeMasterId)
-        if (paths?.length && layer) {
-          known.set(character, { paths, advanceWidth: layer.metrics.width })
-        }
+      for (const [character, found] of drawn!) {
+        known.set(character, found)
       }
       return known
     },

@@ -29,8 +29,15 @@ export const commitMovedPoints = (
     : uniquePointIndices
   const dx = dragState.snappedDelta.x
   const dy = dragState.snappedDelta.y
-  const updates = committedPointIndices.flatMap((idx) => {
+  const { shapedHandles = new Map() } = dragState
+  const updates = [
+    ...new Set([...committedPointIndices, ...shapedHandles.keys()]),
+  ].flatMap((idx) => {
     const pointRef = pointRefs[idx]
+    const shaped = shapedHandles.get(idx)
+    if (pointRef && shaped) {
+      return [{ ...pointRef, newPos: { x: shaped.x, y: shaped.y } }]
+    }
     const snapshotPoint = dragState.pathSnapshot.get(idx)
     if (!pointRef || !snapshotPoint) {
       return []

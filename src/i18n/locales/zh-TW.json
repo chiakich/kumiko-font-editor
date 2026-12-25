@@ -154,7 +154,7 @@
       "missing": "字型裡還沒有：{{characters}}",
       "noNeighbours": "字型裡還沒有其他畫好的字，畫好後會出現在旁邊。"
     },
-    "pointerHint": "選取整個輪廓後，按在裡面就能拖走，按住 Alt 會拖出一份複本；從其他地方按住 Alt 框選，碰到的輪廓都會整個選取。拖曳選取框旁的圓形把手可以旋轉，按住 Shift 每 15° 一格。拖曳時按住 Shift 鎖定方向或等比縮放，按住 Ctrl 暫停吸附；Alt+Delete 刪除節點時不補形狀",
+    "pointerHint": "選取整個輪廓後，按在裡面就能拖走，按住 Alt 會拖出一份複本；從其他地方按住 Alt 框選，碰到的輪廓都會整個選取。拖曳選取框旁的圓形把手可以旋轉，按住 Shift 每 15° 一格。拖曳筆畫的整個末端時，兩側的弧度會跟著伸縮，按住 Alt 則不變；拖曳其他節點時相反。拖曳時按住 Shift 鎖定方向或等比縮放，按住 Ctrl 暫停吸附，按 Esc 取消；Alt+Delete 刪除節點時不補形狀",
     "rulerHint": "指著筆畫看粗細，指著空白看間隔；拖曳可以拉出一條線來量。按住 M 臨時使用，放開就回到原來的工具",
     "measureLevel": "橫 {{size}}",
     "measureUpright": "直 {{size}}",
@@ -706,6 +706,7 @@
       "isMissing": "還缺",
       "withPart": "含「{{part}}」的字",
       "pickSource": "從哪個字拿「{{part}}」？點一下先在畫布上看。",
+      "pickFarSource": "字體裡的「{{part}}」都和這裡需要的大小不同。放進來後，拖曳外框調整大小。",
       "thenNext": "放好後換「{{part}}」。",
       "thenDone": "放好這個，這一欄會自己收起來。",
       "noSource": "沒有別的字把完整的「{{part}}」當部件，所以沒得拿，要自己畫。",
@@ -717,6 +718,14 @@
       "allDone": "都完成了",
       "goThrough": "箭頭依序走過",
       "sameList": "目前的清單"
+    },
+    "whole": {
+      "title": "改成放整個字",
+      "ready": "用「{{sources}}」裡的部件拼成了整個字，畫布上是放進來的樣子。",
+      "putIn": "放進整個字",
+      "otherMasters": "{{names}} 也會用同樣的部件拼好。",
+      "thenDone": "放好後，這一欄會自己收起來。",
+      "byParts": "改成一個一個放部件"
     },
     "windows": {
       "close": "收起{{window}}",

@@ -9,6 +9,7 @@ import { isGlyphGeometryLoaded } from '@/domain/glyphGeometryState'
 import { isInterpolatedGlyphLocation } from '@/font/designspaceLocation'
 import {
   canShareLayer,
+  cutPartFromCharacter,
   cutPartFromDonor,
   findReplaceablePart,
   keepConsistentCuts,
@@ -21,10 +22,12 @@ import {
   findInnerSlots,
   findPartSlots,
   getRadicalForms,
+  isSameBox,
   type PartSlot,
 } from '@/lib/components/radicalForms'
+import { unionBoxes } from '@/lib/glyph/glyphwikiComposition'
 import { getGlyphCharacter } from '@/lib/glyph/glyphRelations'
-import { isSameBox, keyOfBox } from '@/lib/components/missingParts'
+import { keyOfBox } from '@/lib/components/missingParts'
 import { canonicalizeComponent } from '@/lib/glyph/glyphwikiVariants'
 import {
   usePartDatasets,
@@ -71,7 +74,7 @@ export interface PartSource {
   whole: PathData[]
 }
 
-const findSources = async (input: {
+interface SourceSearch {
   projectId: string
   fontData: FontData
   form: string
@@ -79,7 +82,12 @@ const findSources = async (input: {
   target: PartSlot
   layerId: string
   advanceWidth: number
-}) => {
+}
+
+const findSources = async (
+  input: SourceSearch,
+  cut: typeof cutPartFromDonor = cutPartFromDonor
+) => {
   const { fontData, target } = input
   const donors = input.donors.slice(0, MAX_TRIED_SOURCES)
   const standaloneId = Object.values(fontData.glyphs).find(
@@ -95,7 +103,8 @@ const findSources = async (input: {
       return []
     }
     const frame = frameOf(fontData, layer.metrics.width)
-    const part = cutPartFromDonor(layer.paths, donor.slot, frame)
+    const isWhole = donor.slot.siblings.length === 0
+    const part = isWhole ? layer.paths : cut(layer.paths, donor.slot, frame)
     return part
       ? [
           {
@@ -136,25 +145,64 @@ const listDonors = (
   { compositionMap }: PartDatasets,
   { toForm }: PartMatcher,
   glyphId: string | null,
-  slot: PartSlot
+  slot: PartSlot,
+  isAnySize = false
 ) =>
   rankPartDonors(
     // Read once per search: outlines change on every edit, characters do not.
     Object.values(useStore.getState().fontData?.glyphs ?? {}).flatMap(
       (glyph) => {
         const donor = glyph.id === glyphId ? null : getGlyphCharacter(glyph)
-        const slots = donor ? findPartSlots(compositionMap, donor, toForm) : []
+        if (!donor) return []
+        const form = isAnySize && toForm(donor)
+        const slots = form
+          ? [{ form, box: boxOfWhole(compositionMap, donor), siblings: [] }]
+          : findPartSlots(compositionMap, donor, toForm)
         return slots.length > 0 ? [{ glyphId: glyph.id, slots }] : []
       }
     ),
-    slot
+    slot,
+    isAnySize ? Number.POSITIVE_INFINITY : undefined
   )
+
+const boxOfWhole = (
+  compositionMap: PartDatasets['compositionMap'],
+  character: string
+) =>
+  unionBoxes(
+    (
+      compositionMap.get(character) ?? [
+        { box: { x1: 0, y1: 0, x2: 200, y2: 200 } },
+      ]
+    ).map(({ box }) => box)
+  )
+
+// For when nothing better was found: cut with the boxes fitted to the font,
+// and after that of another size than the place.
+const findOtherSources = async (
+  datasets: PartDatasets,
+  glyphId: string | null,
+  input: SourceSearch
+) => {
+  const sources = await findSources(input, cutPartFromCharacter)
+  if (sources.length > 0) return { sources, smaller: NONE }
+  const matcher = makeMatcher(datasets, input.form)
+  const donors = listDonors(datasets, matcher, glyphId, input.target, true)
+  return {
+    sources: await findSources(
+      { ...input, donors: donors.get(input.form) ?? [] },
+      cutPartFromCharacter
+    ),
+    smaller: await findSmaller(datasets, glyphId, input),
+    isFar: true,
+  }
+}
 
 // The parts of a part that can be taken where the whole one cannot.
 const findSmaller = async (
   datasets: PartDatasets,
   glyphId: string | null,
-  input: Omit<Parameters<typeof findSources>[0], 'form' | 'donors'>
+  input: Omit<SourceSearch, 'form' | 'donors'>
 ) => {
   const smaller: string[] = []
   for (const target of findInnerSlots(datasets.compositionMap, input.target)) {
@@ -259,6 +307,7 @@ export function usePartForms(
     search: typeof search
     sources: PartSource[]
     smaller: string[]
+    isFar?: boolean
   } | null>(null)
   useEffect(() => {
     const fontData = useStore.getState().fontData
@@ -268,13 +317,11 @@ export function usePartForms(
     let cancelled = false
     const input = { projectId, fontData, ...search }
     void findSources(input)
-      .then(async (sources) => ({
-        sources,
-        smaller:
-          sources.length === 0
-            ? await findSmaller(datasets, glyphId, input)
-            : NONE,
-      }))
+      .then(async (sources) =>
+        sources.length > 0
+          ? { sources, smaller: NONE }
+          : findOtherSources(datasets, glyphId, input)
+      )
       .catch(() => ({ sources: [], smaller: NONE }))
       .then((result) => {
         if (!cancelled) {
@@ -324,7 +371,14 @@ export function usePartForms(
     unitsPerEm,
   ])
   const isSearching = search !== null && found?.search !== search
-  const foundSources = found && !isSearching ? found.sources : NO_SOURCES
+  const isFar = Boolean(found?.isFar)
+  const foundSources =
+    found &&
+    !isSearching &&
+    // What is drawn has the size that the place needs.
+    !(isFar && replaceable && replaceable.length > 0)
+      ? found.sources
+      : NO_SOURCES
   const removed = useMemo(() => {
     const [source] = foundSources
     if (!replaceable) return EMPTY_PATHS
@@ -393,6 +447,7 @@ export function usePartForms(
     slots,
     slotIndex,
     isSearching,
+    isFar,
     sources,
     smaller: found && found.search === search ? found.smaller : NONE,
     selectedSource,
@@ -409,12 +464,13 @@ export function usePartForms(
         const pathIds = replacePaths(
           glyphId,
           removed.map((path) => path.id),
-          selectedSource.paths
+          selectedSource.paths,
+          (pathIds) =>
+            rememberPlacedPart([projectId, glyphId, layerId], slot.box, {
+              form,
+              pathIds,
+            })
         )
-        rememberPlacedPart([projectId, glyphId, layerId], slot.box, {
-          form,
-          pathIds,
-        })
         selectPaths(glyphId, pathIds)
         // The same part can be missing in a second place.
         const isLast = missing.every(

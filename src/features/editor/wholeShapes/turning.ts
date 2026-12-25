@@ -66,8 +66,10 @@ export const dragTurn = async ({
   const ids = new Set(paths.map(({ id }) => id))
   let degrees = turn.degrees
   let isStarted = false
+  let isEscaped = false
   let last: ToolEvent | undefined
   const show = (event: ToolEvent) => {
+    if (isEscaped) return
     const pointer = localPoint(event)
     isStarted ||=
       Math.hypot(pointer.x - start.x, pointer.y - start.y) *
@@ -90,8 +92,12 @@ export const dragTurn = async ({
     model.turning = { pivot: turn.pivot, pointer, label: `${degrees}°` }
     canvas.requestUpdate()
   }
-  const handleKey = ({ altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
-    if (last && shiftKey !== last.shiftKey) {
+  const handleKey = ({ key, altKey, ctrlKey, shiftKey }: KeyboardEvent) => {
+    if (key === 'Escape') {
+      isEscaped = true
+      model.turning = undefined
+      preview.end({ isKept: false })
+    } else if (last && shiftKey !== last.shiftKey) {
       last = { ...last, altKey, ctrlKey, shiftKey }
       show(last)
     }
@@ -110,6 +116,7 @@ export const dragTurn = async ({
   }
   const isKept =
     !eventStream.isCancelled &&
+    !isEscaped &&
     preview.isCurrent &&
     degrees !== turn.degrees &&
     useStore
