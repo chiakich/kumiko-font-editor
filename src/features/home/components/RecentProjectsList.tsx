@@ -101,7 +101,12 @@ export function RecentProjectsList({
                   <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
                     {project.sourceType === 'github'
                       ? `GitHub: ${project.githubSource?.owner}/${project.githubSource?.repo}${project.githubSource?.ref ? ` @ ${project.githubSource.ref}` : ''}`
-                      : `本地匯入: ${project.sourceName ?? project.projectSourceFormat ?? 'Kumiko project'}`}
+                      : t('home.importedFrom', {
+                          source:
+                            project.sourceName ??
+                            project.projectSourceFormat ??
+                            'Kumiko project',
+                        })}
                   </Text>
                   <Text fontSize="xs" color="mutedForeground" fontFamily="mono">
                     {new Date(project.updatedAt).toLocaleString()}

@@ -60,7 +60,6 @@ interface ExportFontModalProps {
 const exportOptions: Array<{
   format: FontExportFormat
   label: string
-  description: string
   group: 'source' | 'font'
   // When set, only show this option for the matching project source format.
   sourceFormat?: ProjectSourceFormat
@@ -69,78 +68,53 @@ const exportOptions: Array<{
   {
     format: 'zip',
     label: 'UFO (ZIP)',
-    description: '可再匯入或交給其他字型工具編輯。',
     group: 'source',
   },
   {
     format: 'glyphs2',
     label: 'Glyphs 2 (.glyphs)',
-    description: '匯出 Glyphs 2 相容檔案，使用 paths/components 結構。',
     group: 'source',
   },
   {
     format: 'glyphs3',
     label: 'Glyphs 3 (.glyphs)',
-    description: '匯出 Glyphs 3 相容檔案，使用 shapes 與 tuple nodes。',
     group: 'source',
   },
   {
     format: 'glyphspackage',
     label: 'Glyphs Package (ZIP)',
-    description: '回存 .glyphspackage 內容，打包成 ZIP。',
     group: 'source',
     sourceFormat: 'glyphspackage',
   },
   {
     format: 'variable-otf',
     label: 'Variable OTF',
-    description:
-      '使用 fontTools 建立含 fvar/CFF2 variation tables 的可變字型。',
     group: 'font',
     requiresVariableFont: true,
   },
   {
     format: 'ttf',
     label: 'TTF',
-    description: 'TrueType 字型檔。',
     group: 'font',
   },
   {
     format: 'otf',
     label: 'OTF',
-    description: 'OpenType 字型檔。',
     group: 'font',
   },
   {
     format: 'woff',
     label: 'WOFF',
-    description: '網頁字型格式。',
     group: 'font',
   },
   {
     format: 'woff2',
     label: 'WOFF2',
-    description: '壓縮率較高的網頁字型格式。',
     group: 'font',
   },
 ]
 
-const exportOptionGroups: Array<{
-  id: 'source' | 'font'
-  label: string
-  description: string
-}> = [
-  {
-    id: 'source',
-    label: '工作檔',
-    description: '保留編輯結構，適合備份、同步或交給其他字型工具。',
-  },
-  {
-    id: 'font',
-    label: '字型檔',
-    description: '產生可安裝或可在網頁使用的字型輸出。',
-  },
-]
+const exportOptionGroups = ['source', 'font'] as const
 
 const binaryFormats = new Set<FontExportFormat>(['ttf', 'otf', 'woff', 'woff2'])
 const fontOutputFormats = new Set<FontExportFormat>([
@@ -174,6 +148,8 @@ function GlyphsExportWarnings({
 }: {
   warnings: GlyphsExportWarning[]
 }) {
+  const { t } = useTranslation()
+
   if (warnings.length === 0) {
     return null
   }
@@ -190,10 +166,11 @@ function GlyphsExportWarnings({
     >
       <Alert.Indicator mt={1} />
       <Stack gap={1}>
-        <Alert.Title fontSize="sm">Glyphs 3 component transform</Alert.Title>
+        <Alert.Title fontSize="sm">
+          {t('fontExport.transformTitle')}
+        </Alert.Title>
         <Alert.Description fontSize="sm">
-          匯出會用 matrix transform 保留 sheared components，請在 Glyphs
-          重新開啟確認。
+          {t('fontExport.transformDescription')}
         </Alert.Description>
         <Stack as="ul" gap={1} mt={2} pl={4}>
           {previewWarnings.map((warning) => (
@@ -207,7 +184,7 @@ function GlyphsExportWarnings({
           ))}
           {hiddenCount > 0 && (
             <Text as="li" fontSize="sm">
-              還有 {hiddenCount} 個 component
+              {t('fontExport.moreComponents', { count: hiddenCount })}
             </Text>
           )}
         </Stack>
@@ -301,9 +278,11 @@ export const ExportFontModal = memo(function ExportFontModal({
       (!option.requiresVariableFont || canExportVariableFont)
   )
   const visibleOptionGroups = exportOptionGroups
-    .map((group) => ({
-      ...group,
-      options: visibleOptions.filter((option) => option.group === group.id),
+    .map((id) => ({
+      id,
+      label: t(`fontExport.group.${id}`),
+      description: t(`fontExport.group.${id}Description`),
+      options: visibleOptions.filter((option) => option.group === id),
     }))
     .filter((group) => group.options.length > 0)
   const exportableInstances = useMemo(
@@ -427,7 +406,7 @@ export const ExportFontModal = memo(function ExportFontModal({
                     fontWeight="normal"
                     color="mutedForeground"
                   >
-                    {option.description}
+                    {t(`fontExport.format.${option.format}`)}
                   </Text>
                 </Stack>
               </Button>
@@ -452,7 +431,7 @@ export const ExportFontModal = memo(function ExportFontModal({
           <Separator />
           <Stack gap={3}>
             <Text fontSize="sm" fontWeight="semibold">
-              靜態 instance
+              {t('fontExport.staticFonts')}
             </Text>
             <Checkbox
               disabled={!canExport || isExporting}
@@ -462,7 +441,7 @@ export const ExportFontModal = memo(function ExportFontModal({
               checked={includeDefaultBinary}
             >
               <Text as="span" fontSize="sm">
-                目前字型
+                {t('fontExport.currentFont')}
               </Text>
             </Checkbox>
             <Stack gap={2}>

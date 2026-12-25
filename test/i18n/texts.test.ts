@@ -49,3 +49,19 @@ it.each(supportedLanguages)(
     )
   }
 )
+
+it.each(['common/fontExport', 'home/components'])(
+  'writes no Chinese into the code of %s',
+  (folder) => {
+    const written = Object.entries(sources)
+      .filter(([file]) => file.startsWith(`/src/features/${folder}/`))
+      .flatMap(([file, code]) =>
+        code
+          .split('\n')
+          .filter((line) => /\p{Script=Han}/u.test(line))
+          .filter((line) => !/^\s*(\/\/|\/?\*|\{\/\*)/.test(line))
+          .map((line) => `${file}: ${line.trim()}`)
+      )
+    expect(written).toEqual([])
+  }
+)
