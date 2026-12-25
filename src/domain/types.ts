@@ -183,7 +183,13 @@ export interface GlyphLayerData {
 // glyph content lives in a layer, never on GlyphData directly.
 export type GlyphLayerContent = Pick<
   GlyphLayerData,
-  'paths' | 'componentRefs' | 'anchors' | 'guidelines' | 'metrics'
+  | 'paths'
+  | 'componentRefs'
+  | 'anchors'
+  | 'guidelines'
+  | 'metrics'
+  | 'hints'
+  | 'sourceData'
 >
 
 // Written by hand in a repository too, so unknown fields are kept as they are.

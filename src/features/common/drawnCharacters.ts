@@ -10,6 +10,7 @@ import type { DrawnCharacter } from '@/lib/components/glyphAssembly'
 import { isEmptyGlyphToEdit } from '@/lib/glyph/glyphBlankness'
 import { needsReview } from '@/lib/glyph/glyphReview'
 import { getGlyphUnicodes } from '@/lib/glyph/glyphUnicode'
+import { listUndrawnShapes } from '@/lib/glyph/undrawnShapes'
 import { getKumikoComponentRefMatrix } from '@/lib/project/kumikoFontDataAdapter'
 import { unicodeHexToCharacter } from '@/lib/project/unicode'
 import { getDraftLayer } from '@/store/draftLayer'
@@ -68,7 +69,7 @@ export const listDrawnCharacters = ({ glyphs }: Pick<FontData, 'glyphs'>) => {
   )
 }
 
-// Without those that this master lacks.
+// Without those that this master lacks, or that are not all shown here.
 export const loadDrawnCharacters = async (
   masters: FontMaster[],
   characters: string[]
@@ -81,6 +82,12 @@ export const loadDrawnCharacters = async (
     })
   )
   const glyphs = await loadGlyphs([...new Set(ids.values())])
+  for (const [character, id] of ids) {
+    const glyph = glyphs[id]
+    if (!glyph || listUndrawnShapes(glyph, glyphs).length > 0) {
+      ids.delete(character)
+    }
+  }
   return masters.map((master) => {
     const drawn = new Map<string, DrawnCharacter>()
     for (const [character, id] of ids) {

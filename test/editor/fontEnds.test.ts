@@ -167,6 +167,23 @@ it('stays as it was where the ends of the font differ', async () => {
   expect(getIsBrushFlat()).toBe(false)
 })
 
+it('does not measure characters that are not all shown', async () => {
+  open(
+    'corners',
+    [...CHARACTERS, '六', '七', '八'].map((id, index) => {
+      const isShown = index < CHARACTERS.length
+      const item = glyph(id, { L: cross(isShown ? 'square' : 'round') })
+      const hints = [{ type: 'Corner', name: '_corner.x', origin: [0, 1] }]
+      return isShown
+        ? item
+        : { ...item, layers: { L: { ...item.layers!.L!, hints } } }
+    })
+  )
+  takeTool()
+  await measured()
+  expect(getIsBrushFlat()).toBe(true)
+})
+
 it('reads characters that are made of components', async () => {
   open('components', [
     ...CHARACTERS.map((id) => glyph(id, { L: [] }, 'part')),

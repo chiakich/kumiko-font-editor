@@ -165,13 +165,7 @@ it.each([2, 3] as const)('writes back a Glyphs %i file', async (version) => {
   const text = await exportAs(id, version)
   const { glyphs, ...font } = parse(FILES[version])
   const { glyphs: newGlyphs, ...newFont } = parse(text)
-  expect(newFont).toEqual({
-    customParameters: [],
-    classes: [],
-    featurePrefixes: [],
-    instances: [],
-    ...font,
-  })
+  expect(newFont).toEqual(font)
   const pick = ({ glyphname, unicode, ...rest }: Record<string, unknown>) =>
     Object.fromEntries(
       Object.entries({ glyphname, unicode, ...rest }).filter(
@@ -608,7 +602,7 @@ it.each([2, 3] as const)(
     const before = parse(text)
     expect(same.properties).toEqual(before.properties)
     expect(same.copyright).toEqual(before.copyright)
-    expect(same.customParameters).toEqual(before.customParameters ?? [])
+    expect(same.customParameters).toEqual(before.customParameters)
 
     const other = await exportAs(`info-${version}`, version === 2 ? 3 : 2)
     expect((await read(other)).fontData.fontInfo).toEqual({
@@ -882,7 +876,7 @@ it('takes axes that a layer does not mention from its master', async () => {
   expect(layers!.x.braceLocation).toEqual({ Weight: 75, Width: 100 })
   expect(layers!.y.braceLocation).toEqual({ Weight: 75, Width: 1000 })
   const converted = layersIn(await convert(text, 'brace-width', 3))
-  expect(converted[3].attributes).toEqual({ coordinates: [75, 1000] })
+  expect(converted[3].attr).toEqual({ coordinates: [75, 1000] })
   const same = layersIn(await exportAs('brace-width', 2))
   expect(same.map(({ name }) => name).slice(2)).toEqual(['{75}', '{75}'])
 })
@@ -899,7 +893,7 @@ it('reads and writes Glyphs 2 axes by position', async () => {
   })
   const document = parse(await convert(text, 'position', 2))
   expect(document.fontMaster).toEqual(parse(text).fontMaster)
-  expect(document.customParameters).toEqual([])
+  expect(document.customParameters).toBeUndefined()
   expect(
     (document.glyphs![0].layers as Record<string, unknown>[])[2].name
   ).toBe('mid {70, 100, 50}')
@@ -1379,9 +1373,9 @@ it('writes edited metrics and leaves out layers of a removed master', async () =
   const layers = document.glyphs!.flatMap(
     (item) => item.layers as Record<string, unknown>[]
   )
-  expect(new Set(layers.map((item) => item.associatedMasterId))).toEqual(
-    new Set(['m-1'])
-  )
+  expect(
+    new Set(layers.map((item) => item.associatedMasterId ?? item.layerId))
+  ).toEqual(new Set(['m-1']))
 })
 
 it('does not make up an axis for a file without any', async () => {
