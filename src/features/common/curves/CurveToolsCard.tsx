@@ -1,11 +1,14 @@
 import { Button, Stack, Text } from '@chakra-ui/react'
 import { Section } from '@/features/common/section/Section'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getGlyphLayer } from '@/domain'
 import { toaster } from '@/components/ui/toaster'
 import { Tooltip } from '@/components/ui/tooltip'
 import { describeCurveEdit } from '@/features/common/curves/curveMessages'
+import { SimplifyPanel } from '@/features/common/curves/simplify/SimplifyPanel'
+import { simplifyGlyphs } from '@/features/common/curves/simplify/simplifyGlyphs'
+import { useSimplify } from '@/features/common/curves/simplify/useSimplify'
 import {
   hasCurveSelection,
   type CurveCommand,
@@ -13,6 +16,8 @@ import {
 } from '@/lib/curves/editGlyphCurves'
 import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
+
+type Command = CurveCommand | 'simplify'
 
 interface CurveToolsCardProps {
   glyphIds: string[]
@@ -30,7 +35,8 @@ export function CurveToolsCard({
 }: CurveToolsCardProps) {
   const { t } = useTranslation()
   const editCurves = useStore((state) => state.editCurves)
-  const [running, setRunning] = useState<CurveCommand | null>(null)
+  const applyOutlineEdits = useStore((state) => state.applyOutlineEdits)
+  const [running, setRunning] = useState<Command | null>(null)
   const isRunningRef = useRef(false)
   const isAllLocked = useStore(({ fontData }) => {
     const locked = selection?.lockedPathIds
@@ -44,11 +50,85 @@ export function CurveToolsCard({
     )
   })
   const hasSelection = Boolean(selection && hasCurveSelection(selection))
-  const commands: CurveCommand[] = selection
-    ? ['extremes', 'clean', 'balance']
-    : ['extremes', 'clean']
+  const commands: Command[] = selection
+    ? ['extremes', 'clean', 'simplify', 'balance']
+    : ['extremes', 'clean', 'simplify']
+  const simplifier = useSimplify(
+    selection && !isReadOnly ? (glyphIds[0] ?? null) : null,
+    selection
+  )
+  const { session } = simplifier
+  const simplifyRef = useRef<HTMLButtonElement>(null)
+  const isOpen = session !== null
+  const wasOpenRef = useRef(false)
+  useEffect(() => {
+    // The keyboard goes on where it was.
+    if (
+      wasOpenRef.current &&
+      !isOpen &&
+      document.activeElement === document.body
+    ) {
+      simplifyRef.current?.focus({ preventScroll: true })
+    }
+    wasOpenRef.current = isOpen
+  }, [isOpen])
 
-  const run = async (command: CurveCommand) => {
+  const say = (toast: { type: string; title: string; description?: string }) =>
+    toaster.create({ ...toast, duration: 4200, closable: true })
+
+  const simplifyBatch = async () => {
+    const { fontData, activeMasterId, projectId } = useStore.getState()
+    if (!fontData) return
+    const { edits, counts } = await simplifyGlyphs(
+      fontData,
+      glyphIds,
+      activeMasterId
+    )
+    if (useStore.getState().projectId !== projectId) return
+    const changed = applyOutlineEdits(edits).length
+    const missed = edits.length - changed
+    const { before, after, otherLayers, failed, left } = counts
+    say({
+      type: missed + failed > 0 ? 'warning' : changed > 0 ? 'success' : 'info',
+      title:
+        changed > 0
+          ? t('curves.reduce.done', { before, after })
+          : t('curves.reduce.noneOfMany'),
+      description: [
+        changed > 0 && t('curves.glyphCount', { count: changed }),
+        otherLayers > 0 && t('curves.otherLayers', { count: otherLayers }),
+        left > 0 &&
+          t(`curves.reduce.${changed > 0 ? 'left' : 'leftAll'}`, {
+            count: left,
+          }),
+        missed > 0 && t('corners.changedMeanwhile', { count: missed }),
+        failed > 0 && t('corners.failedGlyphs', { count: failed }),
+      ]
+        .filter(Boolean)
+        .join(' '),
+    })
+  }
+
+  const openSimplifier = () => {
+    const refusal = simplifier.open()
+    if (!refusal) return
+    say({
+      type: 'info',
+      title: t('curves.reduce.none'),
+      description:
+        refusal === 'nothing'
+          ? t('curves.reduce.noneDetail')
+          : t(`curves.reduce.${refusal}`),
+    })
+  }
+
+  const accept = () => {
+    const result = simplifier.accept()
+    if (!result) return
+    say({ type: 'success', title: t('curves.reduce.done', { ...result }) })
+  }
+
+  const run = async (command: Command) => {
     if (isRunningRef.current) {
       return
     }
@@ -58,6 +138,11 @@ export function CurveToolsCard({
       await onLoadGlyphs?.(glyphIds)
       // The work blocks the page, so the busy state must be drawn before it.
       await yieldToPage()
+      if (command === 'simplify') {
+        if (selection) openSimplifier()
+        else await simplifyBatch()
+        return
+      }
       const result = editCurves(glyphIds, command, selection)
       toaster.create({
         ...describeCurveEdit(t, command, result, !selection),
@@ -100,13 +185,21 @@ export function CurveToolsCard({
       }
     >
       <Stack gap={2}>
-        {commands.map((command) => (
+        {session ? (
+          <SimplifyPanel
+            model={simplifier}
+            session={session}
+            onAccept={accept}
+          />
+        ) : null}
+        {(session ? [] : commands).map((command) => (
           <Tooltip
             key={command}
             content={t(`curves.${command}Hint`)}
             positioning={{ placement: 'left' }}
           >
             <Button
+              ref={command === 'simplify' ? simplifyRef : undefined}
               size="sm"
               variant="outline"
               w="100%"

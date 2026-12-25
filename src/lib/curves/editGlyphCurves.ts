@@ -46,7 +46,7 @@ export const listFittingLayers = (glyph: GlyphData, layer: GlyphLayerData) =>
           haveCompatiblePaths(layer, other)
       )
 
-const listSelectedSegments = (
+export const listSelectedSegments = (
   contour: Contour,
   { nodeIds, segment }: CurveSelection
 ): Set<number> => {
@@ -104,7 +104,10 @@ const listSelectedKnots = (
   )
 }
 
-const isPathSelected = (path: PathData, { nodeIds, segment }: CurveSelection) =>
+export const isPathSelected = (
+  path: PathData,
+  { nodeIds, segment }: CurveSelection
+) =>
   segment?.pathId === path.id ||
   nodeIds.some((key) => key.startsWith(`${path.id}:`))
 
