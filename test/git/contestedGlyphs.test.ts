@@ -118,10 +118,11 @@ const addGlyph = async (
   project: Project,
   projectId: string,
   name: string,
-  width: number
+  width: number,
+  model = 'D'
 ) => {
   await saveKumikoGlyphRecord({
-    ...structuredClone((await project.glyphs()).get('D')!),
+    ...structuredClone((await project.glyphs()).get(model)!),
     glyphId: name,
     name,
     production: undefined,
@@ -1108,6 +1109,29 @@ it.each([500, 700])(
     await chooseAll(project, id, 'takeRemote')
     const { glyphs } = await expectSettled(project, id)
     expect(Object.keys(glyphs).sort()).toEqual(['A', 'B', 'D'])
+  }
+)
+
+it.each(CHOICES)(
+  'asks before a sent deletion and a new glyph meet a moved file: %s',
+  async (choice) => {
+    const id = `made again ${choice}`
+    const project = await setup(id, {})
+    await removeGlyph(id, 'D')
+    await project.send()
+    await addGlyph(project, id, 'D', 300, 'C')
+    await pushUpstream(project, {
+      ...inBoth('glyphs/D.glif', () => null),
+      ...inBoth('glyphs/moved.glif', () => glif('D', 777)),
+      ...listed({ ...REST, D: 'moved.glif' }),
+    })
+    expect((await reportOf(project, id)).conflictGroups).toHaveLength(1)
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect([
+      glyphs.D?.layers.Light?.metrics.width,
+      glyphs.D?.production,
+    ]).toEqual(choice === 'keepLocal' ? [300, null] : [777, 'D.prod'])
   }
 )
 

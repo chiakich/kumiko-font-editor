@@ -153,13 +153,13 @@ export const markContestedGlyphs = (
     if (there === undefined) return false
     if (replacedNames.has(there)) return true
     if (isRemovedHere(there)) return !renamedPaths.has(entry.path)
-    // The same new glyph from both sides, in files that are named differently.
+    // A new glyph here whose name upstream has in a file named differently.
     const own = entryHere.get(`${dirOf(entry.path)}${there}`)
     return (
       own !== undefined &&
       own !== entry &&
       own.localOid !== entry.remoteOid &&
-      isNewIn(dirOf(entry.path), there)
+      (own.baseOid === null || isNewIn(dirOf(entry.path), there))
     )
   }
 
@@ -219,7 +219,14 @@ export const markContestedGlyphs = (
       const [there, formerName] = [nameThere(entry), formerNameOf(entry)]
       const isNewOnBothSides =
         there !== undefined && liveNames.has(there) && !isKnown(there)
-      if (isNewOnBothSides || replacedNames.has(there!)) {
+      const own = entryHere.get(`${dirOf(entry.path)}${there}`)
+      // Deleted and sent, then made again in the file it had.
+      const isMadeAgain =
+        own !== undefined &&
+        own !== entry &&
+        own.baseOid === null &&
+        base.nameByPath.get(own.path) === there
+      if (isNewOnBothSides || isMadeAgain || replacedNames.has(there!)) {
         entry.isOtherGlyph = true
       }
       if (there !== undefined && there !== entry.entity.name) {
