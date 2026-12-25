@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type { FontData, GlyphData, PathData } from '@/domain'
+import { beginMaster } from '@/features/common/unfinished/masterCopies'
 import {
   readPlacedParts,
   writePlacedParts,
@@ -38,6 +39,10 @@ const shown = () =>
   )
 const expectShown = (expected: Record<string, string[]>) =>
   vi.waitFor(() => expect(shown()).toEqual(expected))
+const expectCopy = () =>
+  vi.waitFor(() =>
+    expect(getUnfinished().get('湖')?.[0]).toMatchObject({ copyOf: 'light' })
+  )
 const pause = () => new Promise((resolve) => setTimeout(resolve, 30))
 
 const draw = (paths: PathData[], layerId = 'light', id = '湖') => {
@@ -221,7 +226,93 @@ it('asks for the other master of a character that was added', async () => {
   await pause()
   draw(whole)
   await expectShown({ 湖: ['bold'] })
-  store().createGlyphMasterLayer('湖', 'bold')
+  beginMaster('湖', 'bold')
+  await expectCopy()
+  draw([water, rect('hu', 340, 0, 930, 830)], 'bold')
+  await expectShown({})
+  useStore.temporal.getState().undo()
+  await expectShown({ 湖: ['bold'] })
+  useStore.temporal.getState().undo()
+  await vi.waitFor(() =>
+    expect(getUnfinished().get('湖')?.[0]?.copyOf).toBeUndefined()
+  )
+  await expectShown({ 湖: ['bold'] })
+})
+
+const imported = (light: PathData[], bold?: PathData[]) =>
+  fontOf(
+    [
+      glyphOf('湖', bold ? { light, bold } : { light }),
+      ...listFinished({ light: whole, bold: whole }).slice(0, 12),
+    ],
+    ['light', 'bold']
+  )
+
+it('says nothing about masters that came alike, cleared or not', async () => {
+  await open(imported(whole, whole))
+  store().deleteSelectedNodes(
+    '湖',
+    whole.flatMap(({ id, nodes }) => nodes.map((node) => `${id}:${node.id}`))
+  )
+  expect(store().fontData!.glyphs.湖!.layers!.bold!.paths).toEqual([])
+  await pause()
+  useStore.temporal.getState().undo()
+  await pause()
+  await pause()
+  expect(shown()).toEqual({})
+})
+
+it('remembers a copy through undo, redo and a reload', async () => {
+  const id = await open(imported(whole))
+  beginMaster('湖', 'bold')
+  await expectCopy()
+  const copied = store().fontData!
+  useStore.temporal.getState().undo()
+  await expectShown({})
+  useStore.temporal.getState().redo()
+  await expectCopy()
+  await open(copied, id)
+  await expectCopy()
+  draw([water, rect('hu', 340, 0, 930, 830)], 'bold')
+  await expectShown({})
+})
+
+it('does not take what follows from another master for drawn', async () => {
+  await open(imported(whole))
+  beginMaster('湖', 'bold')
+  store().setActiveMasterId('light')
+  store().updateNodePosition('湖', 'hu', 'hu1', { x: 900, y: -60 })
+  store().deleteSelectedNodes('湖', ['hu:hu2'])
+  const { bold } = store().fontData!.glyphs.湖!.layers!
+  expect(bold!.paths[1]!.nodes).toHaveLength(3)
+  await pause()
+  await expectCopy()
+  useStore.temporal.getState().undo()
+  await pause()
+  await expectCopy()
+  store().setActiveMasterId('bold')
+  store().updateNodePosition('湖', 'hu', 'hu1', { x: 950, y: -60 })
+  await expectShown({})
+})
+
+it('learns from what is called finished that a master is optional', async () => {
+  const finished = listFinished({ light: whole, bold: whole }).slice(0, 12)
+  const added = ['湖', ...finishedCharacters.slice(20, 23)]
+  await open(fontOf(finished, ['light', 'bold']))
+  store().addGlyphs(
+    added.map((id) => ({
+      id,
+      name: id,
+      unicode: id.codePointAt(0)!.toString(16).toUpperCase(),
+    }))
+  )
+  await pause()
+  for (const id of added.slice(1)) draw(whole, 'light', id)
+  await vi.waitFor(() => expect(getUnfinished().size).toBe(3))
+  setFinished(added.slice(1), true)
+  draw(whole)
+  await expectShown({ 湖: ['bold'] })
+  // The font is measured again when there is time for it.
   await expectShown({})
 })
 

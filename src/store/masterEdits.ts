@@ -149,7 +149,8 @@ export const rememberMasterEdit = (
   glyphId: string,
   others: GlyphLayerData[],
   followed: MasterEdit['layers'],
-  missedIds: string[] = []
+  missedIds: string[] = [],
+  hasOwnParts = false
 ) => {
   const open = readOpenLayer(state, glyphId)
   if (open && others.length > 0) {
@@ -167,6 +168,7 @@ export const rememberMasterEdit = (
       openLayerId: layer.id,
       layers: [...beforeAll.values()],
       missedIds,
+      ...(hasOwnParts && { hasOwnParts }),
     }
   }
 }

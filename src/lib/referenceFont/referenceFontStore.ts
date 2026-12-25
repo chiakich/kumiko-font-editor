@@ -3,7 +3,8 @@
 // are persisted per-project in IndexedDB (see referenceFontPersistence); this
 // module just holds the parsed font for the current session.
 
-import opentype from 'opentype.js'
+import type opentype from 'opentype.js'
+import { parseOpenType } from '@/lib/fontFormats/parseOpenType'
 
 interface LoadedReferenceFont {
   name: string
@@ -119,7 +120,7 @@ export function loadReferenceFontFromBytes(
   fallbackName?: string,
   locale?: string | null
 ): string {
-  const font = opentype.parse(buffer)
+  const font = parseOpenType(buffer)
   const name = getLocalizedFontName(font, locale) ?? fallbackName ?? 'Reference'
   loaded = { name, font, unitsPerEm: font.unitsPerEm, fontBytes: buffer }
   return name
