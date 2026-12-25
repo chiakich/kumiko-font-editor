@@ -14,7 +14,7 @@ import {
   type GitCommitAuthor,
   type GitWorktree,
 } from '@/lib/git/worktree'
-import { readTreeOids, writeTreeFrom } from '@/lib/git/commitTree'
+import { hasCommit, readTreeOids, writeTreeFrom } from '@/lib/git/commitTree'
 import {
   clearSupersededTip,
   moveContentHead,
@@ -559,6 +559,14 @@ export const applyGitRemoteChanges = async (input: {
 }) => {
   const { projectId, remoteHeadSha } = input
   const worktree = await openGitWorktree({ projectId, store: input.store })
+  if (!(await hasCommit(worktree, remoteHeadSha))) {
+    const { owner, repo, ref } = input.report.target
+    await fetchRemoteBranch({
+      worktree,
+      repo: `${owner}/${repo}`,
+      branch: ref,
+    })
+  }
   const comparison = await compareWithRemote({
     worktree,
     projectId,

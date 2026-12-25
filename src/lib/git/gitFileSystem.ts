@@ -15,6 +15,12 @@ export class GitFsError extends Error {
   }
 }
 
+// A file that is there but cannot be read right now is not a missing one.
+export const orMissing = (error: unknown) => {
+  if ((error as { code?: unknown } | null)?.code === 'ENOENT') return null
+  throw error
+}
+
 const FILE_MODE = 0o100644
 const DIR_MODE = 0o40000
 
@@ -67,11 +73,17 @@ const wantsText = (options: Encoding) =>
     ? options === 'utf8' || options === 'utf-8'
     : options?.encoding === 'utf8' || options?.encoding === 'utf-8'
 
+// Git writes no empty files: one was created by a tab that was closed before it
+// could fill it. As an absent one, it is written again when it is needed.
+const isUnfinished = (path: string, size: number) =>
+  size === 0 && `/${path}`.includes('/.git/')
+
 // Builds the PromiseFsClient isomorphic-git expects on top of a FileStore.
 export const createGitFs = (store: FileStore) => {
   const readFile = async (path: string, options?: Encoding) => {
-    const data = await store.readFile(normalizeStorePath(path))
-    if (data === null) {
+    const normalized = normalizeStorePath(path)
+    const data = await store.readFile(normalized)
+    if (data === null || isUnfinished(normalized, data.byteLength)) {
       throw new GitFsError('ENOENT', path)
     }
     return wantsText(options) ? decoder.decode(data) : data
@@ -119,8 +131,12 @@ export const createGitFs = (store: FileStore) => {
   }
 
   const stat = async (path: string) => {
-    const found = await store.statPath(normalizeStorePath(path))
-    if (!found) {
+    const normalized = normalizeStorePath(path)
+    const found = await store.statPath(normalized)
+    if (
+      !found ||
+      (found.kind === 'file' && isUnfinished(normalized, found.size))
+    ) {
       throw new GitFsError('ENOENT', path)
     }
     return makeStats(found)

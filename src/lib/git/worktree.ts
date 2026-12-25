@@ -1,6 +1,7 @@
 import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
-import { createGitFs, type GitFs } from '@/lib/git/gitFileSystem'
+import { createGitFs, orMissing, type GitFs } from '@/lib/git/gitFileSystem'
+import { initKeepingHead, restoreHead } from '@/lib/git/contentHead'
 import { createOpfsFileStore } from '@/lib/git/opfsFileStore'
 import type { FileStore } from '@/lib/git/fileStore'
 import {
@@ -30,6 +31,21 @@ export interface GitCommitAuthor {
   email: string
 }
 
+// Without its index a pack counts for nothing, and the next fetch brings it
+// again. An empty index makes every read fail.
+const dropUnfinishedIndexes = async ({ fs, dir }: GitWorktree) => {
+  const packDir = `${dir}/.git/objects/pack`
+  for (const name of await fs.promises.readdir(packDir).catch(() => [])) {
+    const path = `${packDir}/${name}`
+    if (
+      name.endsWith('.idx') &&
+      !(await fs.promises.stat(path).catch(orMissing))
+    ) {
+      await fs.promises.unlink(path)
+    }
+  }
+}
+
 export const openGitWorktree = async (input: {
   projectId: string
   store?: FileStore
@@ -39,9 +55,12 @@ export const openGitWorktree = async (input: {
   const fs = createGitFs(store)
   const dir = worktreeDirFor(input.projectId)
 
-  // init is idempotent: on an existing repo it leaves refs and objects alone.
-  await git.init({ fs, dir, defaultBranch: 'main' })
-  return { fs, dir }
+  const worktree = { fs, dir }
+
+  await initKeepingHead(worktree)
+  await dropUnfinishedIndexes(worktree)
+  await restoreHead(worktree)
+  return worktree
 }
 
 export interface WorktreeSyncResult {

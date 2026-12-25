@@ -1,6 +1,10 @@
 import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
 import http from 'isomorphic-git/http/web'
+import {
+  RemoteRefusedError,
+  RemoteUnreachableError,
+} from '@/lib/git/remoteErrors'
 import type { GitWorktree } from '@/lib/git/worktree'
 
 // Everything git-over-HTTP goes through our own origin: the credential stays in
@@ -28,18 +32,56 @@ export interface FetchRemoteResult {
   localHeadSha: string | null
 }
 
+type HttpClient = Parameters<typeof git.fetch>[0]['http']
+
+// Browsers word a lost connection differently, and isomorphic-git drops the
+// error of one that is lost in the middle of an answer.
+const watchConnection = () => {
+  let error: unknown = null
+  const watch = async <T>(run: () => Promise<T>) => {
+    try {
+      return await run()
+    } catch (cause) {
+      error = cause
+      throw cause
+    }
+  }
+  const client: HttpClient = {
+    request: async (request) => {
+      const response = await watch(() => http.request(request))
+      const body = response.body?.[Symbol.asyncIterator]()
+      return {
+        ...response,
+        body: body && {
+          next: () => watch(() => body.next()),
+          [Symbol.asyncIterator]() {
+            return this
+          },
+        },
+      }
+    },
+  }
+  return { client, getError: () => error }
+}
+
 // isomorphic-git surfaces only `HTTP Error: 401`, hiding both the proxy's own
 // "not logged in" JSON and GitHub's reason for refusing the token.
-const withRemoteErrorContext = async <T>(run: () => Promise<T>): Promise<T> => {
+const withRemoteErrorContext = async <T>(
+  run: (http: HttpClient) => Promise<T>
+): Promise<T> => {
+  const connection = watchConnection()
   try {
-    return await run()
+    return await run(connection.client)
   } catch (error) {
+    if (connection.getError()) {
+      throw new RemoteUnreachableError(connection.getError())
+    }
     if (
       error instanceof git.Errors.HttpError &&
       (error.data.statusCode === 401 || error.data.statusCode === 403)
     ) {
       const detail = error.data.response?.trim()
-      throw new Error(
+      throw new RemoteRefusedError(
         `GitHub 拒絕這次 git 連線（HTTP ${error.data.statusCode}）：${
           detail || '請重新登入 GitHub 後再試。'
         }`
@@ -82,7 +124,7 @@ export const fetchRemoteBranch = async (input: {
     force: true,
   })
 
-  await withRemoteErrorContext(() =>
+  await withRemoteErrorContext((http) =>
     git.fetch({
       fs: worktree.fs,
       http,
@@ -147,7 +189,7 @@ export const pushBranch = async (input: {
       force: true,
     })
   }
-  const result = await withRemoteErrorContext(() =>
+  const result = await withRemoteErrorContext((http) =>
     git.push({
       fs: input.worktree.fs,
       http,

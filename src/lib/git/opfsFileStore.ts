@@ -69,7 +69,15 @@ const writeFileHandle = async (
       const accessHandle = await handle.createSyncAccessHandle()
       try {
         accessHandle.truncate(0)
-        accessHandle.write(data, { at: 0 })
+        try {
+          if (accessHandle.write(data, { at: 0 }) < data.byteLength) {
+            throw new DOMException('No space left', 'QuotaExceededError')
+          }
+        } catch (error) {
+          // Half a file would pass for a whole one.
+          accessHandle.truncate(0)
+          throw error
+        }
         accessHandle.flush()
         return
       } finally {

@@ -8,6 +8,7 @@ import {
   readBlobAtCommit,
   trackingRefFor,
 } from '@/lib/git/remote'
+import { RemoteUnreachableError } from '@/lib/git/remoteErrors'
 import { createMemoryFileStore } from './memoryFileStore'
 
 // the proxy url reads self.location so it works in a worker too
@@ -190,5 +191,37 @@ describe('pushing a new branch', () => {
   it('still sends everything when the shared branch is unknown here', async () => {
     // Both commits, both trees, and both versions of the edited file.
     expect(await countPushed('main', () => 'a'.repeat(40))).toBe(25)
+  })
+})
+
+describe('a connection that is lost', () => {
+  const fetchMain = async () =>
+    fetchRemoteBranch({
+      worktree: await makeWorktree(),
+      repo: 'owner/repo',
+      branch: 'main',
+    })
+
+  it.each([
+    ['before', () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      'during',
+      () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              pull: (controller) => controller.error(new TypeError('network')),
+            }),
+            {
+              headers: {
+                'content-type': 'application/x-git-upload-pack-advertisement',
+              },
+            }
+          )
+        ),
+    ],
+  ])('is told apart %s a download', async (_, answer) => {
+    vi.stubGlobal('fetch', answer)
+    await expect(fetchMain()).rejects.toBeInstanceOf(RemoteUnreachableError)
   })
 })
