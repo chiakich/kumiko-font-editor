@@ -831,17 +831,84 @@ Flush rules:
 - Block export, commit, push, and tab close while a required flush is still
   failing; otherwise the external target can be built from stale local records.
 
+## Changing the Database
+
+The site is live: the projects of its users exist only in their browsers until
+they are exported or sent. Never delete a store or records that may hold data.
+
+`src/lib/project/databaseUpgrades.ts` holds `DB_VERSION` and one step per
+version. A browser runs all steps between its version and the current one, in
+order and in one transaction. A new browser runs all of them from the start, so
+there is no second description of the stores.
+
+New optional fields in a record need no new version, only code that reads
+records without them. A new version is needed for a new store or index, or for
+records in another shape:
+
+1. Raise `DB_VERSION` by one and add the step under that number to
+   `DATABASE_UPGRADES`. Never change or remove a step that has been released.
+2. Only add stores and indexes. To replace a store, add the new one, copy the
+   records, and leave the old one until a much later version.
+3. A step that rewrites records does so with requests on the transaction that
+   it is given. Awaiting anything else ends the transaction too early.
+4. Add the change to `test/project/databaseUpgrade.test.ts`. It opens a database
+   of version 10 that is written out by hand, which must stay as it is.
+
+What happens when it does not go well:
+
+- **A missing or failing step** aborts the transaction. The database keeps its
+  version and all its data, and a notice says that the projects cannot be read.
+- **A newer database and an older app**, for example after a rollback: the
+  browser refuses to open it, nothing is changed, and the same notice offers to
+  reload. Going back to an older version of the site therefore needs a new
+  release that knows the database, not only the old files.
+- **An older tab is still open**: each page and worker keeps one connection. When
+  another tab wants to upgrade, the older tab saves its draft, closes its
+  connections, and says that it must be reloaded. If the last changes could not
+  be saved, the notice says so. `withDatabaseHeld` keeps the connection during a
+  job of several transactions, and the upgrade waits for it: saves, imports, new
+  masters, Git sync, and the UFO export use it. The save worker holds its
+  connection until its page has saved for the last time.
+- **A new tab has to wait** for more than three seconds: it asks to close the
+  other tabs, and to look for unsaved changes in them first. Tabs from before
+  this was added do not close their connections by themselves. While a new tab
+  waits, they cannot save; that works again once the new tab is closed.
+
+`openDatabase` tries each connection before it returns it, because a browser can
+close one without saying so. Always call it again for the next transaction, and
+do not keep its result across a pause.
+
+Before raising the version, know that these are still open:
+
+- A job without `withDatabaseHeld` is cut off between two transactions by an
+  upgrade in another tab, and fails with the "older version" error. Use it for
+  every new job that writes in more than one transaction.
+- A job that never ends keeps the other tab waiting until this one is closed.
+- What is edited in an older tab after its last save cannot be stored any more.
+
+Databases of version 1 to 9 are from before the first release. Their stores are
+kept but not read.
+
+The Git working copy in OPFS has no version. It can be built again from
+IndexedDB and a fetch, and nothing deletes it when the app changes.
+
+## Asking the Browser to Keep the Data
+
+By default a browser may delete the storage of a site: Safari after seven days
+of use without a visit, others when the disk is full. `keepStorage` calls
+`navigator.storage.persist()` once per page load as soon as a project is open.
+Chrome and Safari decide by themselves and show nothing. Firefox asks the user,
+so there it waits until a project has changes that are not exported or sent, and
+asks only once per browser. A refusal is not reported.
+
 ## Migration Plan
 
-The project has not shipped yet and has no users, so there is no data to migrate
-and no backward compatibility to preserve. The cutover is a clean reset:
+This was the plan for the first Kumiko stores, before the site had users. Its
+first step deleted all older stores; that must not happen again, see
+[Changing the Database](#changing-the-database).
 
-1. Bump the IndexedDB version. In `onupgradeneeded`, delete every existing store
-   — `projects`, `project_summaries`, and the whole `ufo_*` family
-   (`ufo_projects`, `ufo_metadata`, `ufo_glyphs`, `ufo_ui_state`) — and create
-   only `kumiko_projects`, `kumiko_glyphs`, and `kumiko_ui_state` with the
-   indexes above. No record-level migration runs; old local databases are
-   discarded on upgrade.
+1. Create `kumiko_projects`, `kumiko_glyphs`, and `kumiko_ui_state` with the
+   indexes above.
 2. Extract the current UFO per-glyph persistence helpers into generic Kumiko
    project/glyph persistence helpers, then delete the UFO-specific stores and the
    `UfoGlyphRecord` path once nothing reads them.
