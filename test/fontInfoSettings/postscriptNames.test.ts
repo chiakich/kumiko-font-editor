@@ -45,6 +45,13 @@ describe('buildUfoLibFromFontData public.postscriptNames', () => {
     const lib = buildUfoLibFromFontData(makeFontData([makeGlyph('A', null)]))
     expect('public.postscriptNames' in lib).toBe(false)
   })
+
+  it('drops the imported names once no glyph has one', () => {
+    const lib = buildUfoLibFromFontData(makeFontData([makeGlyph('A', null)]), {
+      'public.postscriptNames': { leftArrow: 'arrowleft' },
+    })
+    expect(lib['public.postscriptNames']).toEqual({})
+  })
 })
 
 describe('buildUfoLibFromFontData public.glyphOrder', () => {

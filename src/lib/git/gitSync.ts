@@ -825,9 +825,9 @@ export const applyGitRemoteChanges = async (input: {
 const flagSettledNames = async (
   projectId: string,
   entries: ProjectSyncReport['entries'],
-  { kept, refused }: SettledNames
+  { kept, refused, others }: SettledNames
 ) => {
-  if (kept.size === 0 && refused.size === 0) return
+  if (kept.size + refused.size + others.size === 0) return
   const project = await loadKumikoProjectRecord(projectId)
   const ufo = project?.sourceData?.ufo
   if (!project || !ufo) return

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { buildProjectSyncReport } from '@/lib/github/sync'
+import { buildComparedReport } from '@/features/common/glyphInspector/utils/comparedReport'
 import { fetchCachedGitHubForkStatus } from '@/lib/github/githubQueries'
 import { githubSyncReportQueryKey } from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
 
@@ -38,7 +38,7 @@ export const useGitSyncPrewarm = (input: {
     // hit. prefetchQuery never throws; the fork-status fetch can.
     void queryClient.prefetchQuery({
       queryKey: githubSyncReportQueryKey(projectId),
-      queryFn: () => buildProjectSyncReport({ projectId }),
+      queryFn: () => buildComparedReport(projectId),
       staleTime: 30_000,
       retry: false,
     })

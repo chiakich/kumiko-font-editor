@@ -5,7 +5,7 @@ import {
   listDirectSlots,
 } from '@/lib/components/missingParts'
 import { measurePartFace } from '@/lib/components/partFace'
-import { compositionMap, hu, rect, water } from '@/lib/components/testParts'
+import { compositionMap, hu, water } from '@/lib/components/testParts'
 
 const slots = listDirectSlots(compositionMap, '湖')
 const frame = {
@@ -34,14 +34,19 @@ it('learns from the finished characters where a font draws the parts', () => {
   expect(measurePartFace(samplesOf(99, small))).toBeNull()
 })
 
-it('is silent where it was wrong about finished characters', () => {
-  const half = [rect('water', 80, -50, 340, 820)]
-  const face = measurePartFace([
-    ...samplesOf(100, whole),
-    ...samplesOf(1, half),
+const parted = (count: number, paths: PathData[]) =>
+  measurePartFace([
+    ...samplesOf(600 - count, whole),
+    ...samplesOf(count, paths),
   ])
-  expect([...face!.unsureForms]).toEqual(['胡'])
-  expect(
-    measurePartFace([...samplesOf(100, whole), ...samplesOf(2, half)])
-  ).toBeNull()
+
+it('is not put off by the half-drawn characters of others', () => {
+  expect(parted(2, [water])?.unsureForms).toEqual(new Set())
+  // The same part in several characters is a habit of the font.
+  expect(parted(3, [water])?.unsureForms).toEqual(new Set(['胡']))
+  expect(parted(12, [water])).not.toBeNull()
+})
+
+it('is silent where it is often wrong about finished characters', () => {
+  expect(parted(13, [water])).toBeNull()
 })

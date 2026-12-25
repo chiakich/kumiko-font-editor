@@ -185,7 +185,52 @@ describe('glyph actions', () => {
       glyph: 'A.alt',
     })
     expect(state.deletedGlyphIds).toContain('A')
-    expect(state.dirtyGlyphIds).toContain('A.alt')
+    expect(state.dirtyGlyphIds).toEqual(['A.alt', 'B'])
+  })
+
+  it('renames a glyph that refers to itself, and undoes it', () => {
+    const refersToA = { id: 'ref', glyphId: 'A', x: 0, y: 0 }
+    const makeReferringGlyph = (id: string) =>
+      ({
+        ...makeMetadataGlyph(id),
+        leftMetricsKey: 'A',
+        layers: {
+          'public.default': {
+            id: 'public.default',
+            name: 'public.default',
+            type: 'master',
+            paths: [],
+            componentRefs: id === 'A' ? [] : [refersToA],
+            anchors: [],
+            guidelines: [],
+            metrics: { width: 1000, lsb: 0, rsb: 0 },
+            background: { paths: [], componentRefs: [refersToA] },
+          },
+        },
+      }) as unknown as GlyphData
+    useStore.getState().loadProjectState('project-a', 'Project A', {
+      glyphOrder: ['A', 'B'],
+      glyphs: { A: makeReferringGlyph('A'), B: makeReferringGlyph('B') },
+      verticalKerningPairsByMaster: {
+        bold: [
+          {
+            left: { kind: 'glyph', glyph: 'A' },
+            right: { kind: 'glyph', glyph: 'A' },
+            value: 5,
+          },
+        ],
+      },
+    })
+    const before = useStore.getState().fontData!
+
+    expect(useStore.getState().renameGlyph('A', 'C')).toBe(true)
+    const { fontData, dirtyGlyphIds } = useStore.getState()
+    expect(Object.keys(fontData!.glyphs).sort()).toEqual(['B', 'C'])
+    expect(JSON.stringify(fontData)).not.toContain('"A"')
+    expect(dirtyGlyphIds).toEqual(['C', 'B'])
+
+    useStore.temporal.getState().undo()
+    expect(useStore.getState().fontData!.glyphs).toEqual(before.glyphs)
   })
 
   it('refuses to rename onto an existing glyph', () => {

@@ -69,6 +69,7 @@ import {
   markGlyphsAdded,
   markGlyphsDeleted,
   markGlyphDirty,
+  markGlyphsDirty,
   markUiStateDirty,
 } from '@/store/dirtyState'
 import { createGlyphCopies, insertGlyphIdsAfter } from '@/domain/glyphCopy'
@@ -113,33 +114,36 @@ const renameGlyphSelector = (
     ? { ...selector, glyph: newGlyphId }
     : selector
 
+const METRICS_KEYS = [
+  'leftMetricsKey',
+  'rightMetricsKey',
+  'widthMetricsKey',
+] as const
+
 const renameGlyphReferences = (
   fontData: FontData,
   oldGlyphId: string,
   newGlyphId: string
 ) => {
+  const changedGlyphIds = new Set<string>()
   for (const glyph of Object.values(fontData.glyphs)) {
     for (const layer of Object.values(glyph.layers ?? {})) {
-      for (const componentRef of layer.componentRefs) {
+      for (const componentRef of [
+        ...layer.componentRefs,
+        ...(layer.background?.componentRefs ?? []),
+      ]) {
         if (componentRef.glyphId === oldGlyphId) {
           componentRef.glyphId = newGlyphId
-        }
-      }
-      for (const componentRef of layer.background?.componentRefs ?? []) {
-        if (componentRef.glyphId === oldGlyphId) {
-          componentRef.glyphId = newGlyphId
+          changedGlyphIds.add(glyph.id)
         }
       }
     }
 
-    if (glyph.leftMetricsKey === oldGlyphId) {
-      glyph.leftMetricsKey = newGlyphId
-    }
-    if (glyph.rightMetricsKey === oldGlyphId) {
-      glyph.rightMetricsKey = newGlyphId
-    }
-    if (glyph.widthMetricsKey === oldGlyphId) {
-      glyph.widthMetricsKey = newGlyphId
+    for (const key of METRICS_KEYS) {
+      if (glyph[key] === oldGlyphId) {
+        glyph[key] = newGlyphId
+        changedGlyphIds.add(glyph.id)
+      }
     }
   }
 
@@ -153,6 +157,8 @@ const renameGlyphReferences = (
     pair.left = renameGlyphSelector(pair.left, oldGlyphId, newGlyphId)
     pair.right = renameGlyphSelector(pair.right, oldGlyphId, newGlyphId)
   }
+  changedGlyphIds.delete(oldGlyphId)
+  return [...changedGlyphIds]
 }
 
 const createRenamedGlyph = (
@@ -287,6 +293,12 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         return
       }
 
+      // The renamed copy is frozen, so its references to itself go first.
+      const changedGlyphIds = renameGlyphReferences(
+        fontData,
+        oldGlyphId,
+        trimmedNewGlyphId
+      )
       const renamedGlyph = createRenamedGlyph(
         current(glyph),
         oldGlyphId,
@@ -305,7 +317,6 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         fontData.glyphOrder.push(trimmedNewGlyphId)
       }
 
-      renameGlyphReferences(fontData, oldGlyphId, trimmedNewGlyphId)
       state.editorGlyphIds = state.editorGlyphIds.map((glyphId) =>
         glyphId === oldGlyphId ? trimmedNewGlyphId : glyphId
       )
@@ -315,6 +326,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       }
       markGlyphDeleted(state, oldGlyphId)
       markGlyphAdded(state, trimmedNewGlyphId)
+      markGlyphsDirty(state, changedGlyphIds)
       syncFilteredGlyphList(state)
       renamed = true
     })

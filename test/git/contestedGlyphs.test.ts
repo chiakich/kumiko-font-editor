@@ -39,8 +39,17 @@ vi.mock('@/lib/project/kumikoProjectPersistence', async (importOriginal) => {
   }
 })
 
-const { BASE, fileMap, fontinfo, glif, inBoth, lib, setup, summaryOfImport } =
-  await import('./multiMasterHarness')
+const {
+  BASE,
+  fileMap,
+  fontinfo,
+  glif,
+  inBoth,
+  lib,
+  NAMES,
+  setup,
+  summaryOfImport,
+} = await import('./multiMasterHarness')
 const { buildGitSyncReport } = await import('@/lib/git/gitSync')
 
 type Project = Awaited<ReturnType<typeof setup>>
@@ -109,10 +118,11 @@ const addGlyph = async (
   project: Project,
   projectId: string,
   name: string,
-  width: number
+  width: number,
+  model = 'D'
 ) => {
   await saveKumikoGlyphRecord({
-    ...structuredClone((await project.glyphs()).get('D')!),
+    ...structuredClone((await project.glyphs()).get(model)!),
     glyphId: name,
     name,
     production: undefined,
@@ -1017,6 +1027,111 @@ it.each(CHOICES)(
     expect(glyphs.C!.layers.Light!.metrics.width).toBe(
       choice === 'keepLocal' ? 300 : 700
     )
+  }
+)
+
+it.each(
+  CHOICES.flatMap((choice) => [
+    ['swapped', choice, { A: 'B', B: 'A' }] as const,
+    ['shifted', choice, { A: 'B', B: 'E' }] as const,
+  ])
+)(
+  'keeps production names with their glyphs when upstream %s the names: %s',
+  async (_, choice, names: Record<string, string>) => {
+    const id = `production ${Object.values(names).join('')} ${choice}`
+    const project = await setup(
+      id,
+      {},
+      {
+        ...BASE,
+        ...inBoth('lib.plist', () => lib(NAMES, { A: 'A.prod', D: 'D.prod' })),
+      }
+    )
+    await project.setWidth('A', 'Light', 331)
+    const renamed = NAMES.map((name) => names[name] ?? name)
+    await pushUpstream(project, {
+      ...inBoth('glyphs/A.glif', () => glif(names.A!, 500)),
+      ...inBoth('glyphs/B.glif', () => glif(names.B!, 700)),
+      ...inBoth('bg/A.glif', () => null),
+      ...inBoth('bg/B.glif', () => null),
+      ...inBoth('bg/contents.plist', () => fileMap({})),
+      ...inBoth('glyphs/contents.plist', () =>
+        fileMap(
+          Object.fromEntries(
+            NAMES.map((name) => [names[name] ?? name, `${name}.glif`])
+          )
+        )
+      ),
+      ...inBoth('lib.plist', () =>
+        lib(renamed, { [names.A!]: 'A.prod', D: 'D.prod' })
+      ),
+    })
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect(
+      Object.keys(glyphs).filter((name) => glyphs[name]!.production)
+    ).toEqual(choice === 'keepLocal' ? ['A', 'D'] : [names.A, 'D'])
+  }
+)
+
+it.each(CHOICES)(
+  'gives a new glyph no production name of the other new one: %s',
+  async (choice) => {
+    const id = `production of new ${choice}`
+    const project = await setup(id, {})
+    await addGlyph(project, id, 'E', 300)
+    await pushUpstream(project, {
+      ...inBoth('glyphs/E.glif', () => glif('E', 700)),
+      ...listed({ ...REST, D: 'D.glif', E: 'E.glif' }),
+      ...inBoth('lib.plist', () => lib([...NAMES, 'E'], { E: 'E.prod' })),
+    })
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect(glyphs.E!.production ?? undefined).toBe(
+      choice === 'keepLocal' ? undefined : 'E.prod'
+    )
+  }
+)
+
+it.each([500, 700])(
+  'asks about a name deleted on both sides only if its new glyph changed: %s',
+  async (width) => {
+    const id = `deleted twice ${width}`
+    const project = await setup(id, {})
+    await removeGlyph(id, 'D')
+    await pushUpstream(project, {
+      ...inBoth('glyphs/D.glif', () => null),
+      ...inBoth('glyphs/C.glif', (master) => glif('D', width + master * 100)),
+      ...listed({ A: 'A.glif', B: 'B.glif', D: 'C.glif' }),
+    })
+    const { conflictGroups } = await reportOf(project, id)
+    expect(conflictGroups).toHaveLength(width === 500 ? 0 : 1)
+    await chooseAll(project, id, 'takeRemote')
+    const { glyphs } = await expectSettled(project, id)
+    expect(Object.keys(glyphs).sort()).toEqual(['A', 'B', 'D'])
+  }
+)
+
+it.each(CHOICES)(
+  'asks before a sent deletion and a new glyph meet a moved file: %s',
+  async (choice) => {
+    const id = `made again ${choice}`
+    const project = await setup(id, {})
+    await removeGlyph(id, 'D')
+    await project.send()
+    await addGlyph(project, id, 'D', 300, 'C')
+    await pushUpstream(project, {
+      ...inBoth('glyphs/D.glif', () => null),
+      ...inBoth('glyphs/moved.glif', () => glif('D', 777)),
+      ...listed({ ...REST, D: 'moved.glif' }),
+    })
+    expect((await reportOf(project, id)).conflictGroups).toHaveLength(1)
+    await chooseAll(project, id, choice)
+    const { glyphs } = await expectSettled(project, id)
+    expect([
+      glyphs.D?.layers.Light?.metrics.width,
+      glyphs.D?.production,
+    ]).toEqual(choice === 'keepLocal' ? [300, null] : [777, 'D.prod'])
   }
 )
 
