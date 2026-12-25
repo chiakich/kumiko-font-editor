@@ -68,6 +68,71 @@ it('moves nodes with decimals only when a value was typed', () => {
   expect(onMoveSelection).toHaveBeenCalledOnce()
 })
 
+it('takes the handles beside the selected points along', () => {
+  const layer = GLYPH.layers!['m']!
+  const at = (id: string, x: number, y: number, isHandle = false) =>
+    isHandle
+      ? { id, x, y, kind: 'offcurve' as const }
+      : { id, x, y, kind: 'oncurve' as const, segmentType: 'cubic' as const }
+  const path = {
+    id: 'q',
+    closed: true,
+    nodes: [
+      at('far', 400, 800),
+      at('h1', 400, 550, true),
+      at('h2', 300, 300, true),
+      at('a', 100, 100),
+      at('b', 130, 50),
+      at('h3', 360, 270, true),
+      at('h4', 470, 540, true),
+      at('top', 470, 800),
+    ],
+  }
+  const onMoveSelection = vi.fn()
+  const show = (...ids: string[]) =>
+    renderWithProviders(
+      <TransformCard
+        glyph={{ ...GLYPH, layers: { m: { ...layer, paths: [path] } } }}
+        selectedNodeIds={ids.map((id) => `q:${id}`)}
+        onMoveSelection={onMoveSelection}
+        onPathOperation={vi.fn()}
+        onOutlineOffset={vi.fn()}
+      />
+    )
+  const type = (name: string, value: string) => {
+    const field = screen.getByRole('textbox', { name })
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value } })
+    fireEvent.blur(field)
+    const updates = onMoveSelection.mock.lastCall![0] as Array<{
+      nodeId: string
+      newPos: { x: number; y: number }
+    }>
+    return Object.fromEntries(
+      updates.map(({ nodeId, newPos }) => [nodeId, [newPos.x, newPos.y]])
+    )
+  }
+  show('a', 'b')
+  // The place and size are those of the points alone.
+  expect(screen.getByRole('textbox', { name: 'X' })).toHaveDisplayValue('100')
+  expect(type('X', '80')).toEqual({
+    a: [80, 100],
+    b: [110, 50],
+    h2: [280, 300],
+    h3: [340, 270],
+  })
+  expect(type(i18n.t('editor.fieldWidth'), '60')).toEqual({
+    a: [85, 100],
+    b: [145, 50],
+    h2: [485, 300],
+    h3: [605, 270],
+  })
+  cleanup()
+  // A handle alone moves alone.
+  show('h2')
+  expect(type('X', '310')).toEqual({ h2: [310, 300] })
+})
+
 it('aligns a stroke as a whole and single points one by one', () => {
   const makePath = (id: string, x: number, y: number) =>
     drawStroke(

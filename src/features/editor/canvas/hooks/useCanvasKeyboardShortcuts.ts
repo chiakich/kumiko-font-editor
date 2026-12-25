@@ -8,11 +8,12 @@ import { stepComparison } from '@/features/editor/compare/compareStore'
 import { getNextPenTool } from '@/features/editor/strokes/penMode'
 import { readBlockSelection } from '@/features/common/transform/utils/contourBlocks'
 import { getLockedPathIds } from '@/features/editor/locks/contourLocks'
+import { listAttachedHandleKeys } from '@/features/editor/shapeKeeping/movingNodes'
 import { nudgeNodes } from '@/features/editor/shapeKeeping/nudgeNodes'
 import { handleStrokeKey } from '@/features/editor/strokes/strokeKeys'
-import { getGlyphLayer, isOffCurveNode, type FontData } from '@/domain'
+import { getGlyphLayer, type FontData } from '@/domain'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
-import type { GlyphLayerData, PathData } from '@/domain'
+import type { GlyphLayerData } from '@/domain'
 import {
   waitForPaste,
   type PastedContent,
@@ -55,78 +56,23 @@ interface UseCanvasKeyboardShortcutsOptions {
 }
 
 const getSelectedNodeMoveKeys = (
-  activeLayer: GlyphLayerData,
+  { paths }: GlyphLayerData,
   selectedNodeIds: string[],
   lockedPathIds: ReadonlySet<string>
 ) => {
-  const { blocks } = readBlockSelection(
-    activeLayer.paths,
-    selectedNodeIds,
-    lockedPathIds
-  )
-  const moveKeys = new Set([
-    ...selectedNodeIds,
-    ...blocks.flatMap(({ paths }) =>
-      paths.flatMap(({ id, nodes }) => nodes.map((node) => `${id}:${node.id}`))
-    ),
-  ])
-
-  for (const selectedNodeId of selectedNodeIds) {
-    const [pathId, nodeId] = selectedNodeId.split(':')
-    const path = activeLayer.paths.find((candidate) => candidate.id === pathId)
-    if (!path) {
-      continue
-    }
-
-    const nodeIndex = path.nodes.findIndex(
-      (candidate) => candidate.id === nodeId
-    )
-    const node = path.nodes[nodeIndex]
-    if (!node || isOffCurveNode(node)) {
-      continue
-    }
-
-    for (const handleIndex of getAttachedHandleIndices(path, nodeIndex)) {
-      const handle = path.nodes[handleIndex]
-      if (handle) {
-        moveKeys.add(`${path.id}:${handle.id}`)
-      }
-    }
-  }
-
-  return [...moveKeys]
-}
-
-const getAttachedHandleIndices = (path: PathData, nodeIndex: number) => {
-  const indices: number[] = []
-  const addIfHandle = (index: number | null) => {
-    if (index === null) {
-      return
-    }
-    const node = path.nodes[index]
-    if (node && isOffCurveNode(node)) {
-      indices.push(index)
-    }
-  }
-
-  addIfHandle(getAdjacentNodeIndex(path, nodeIndex, -1))
-  addIfHandle(getAdjacentNodeIndex(path, nodeIndex, 1))
-  return indices
-}
-
-const getAdjacentNodeIndex = (
-  path: PathData,
-  nodeIndex: number,
-  direction: -1 | 1
-) => {
-  const candidateIndex = nodeIndex + direction
-  if (candidateIndex >= 0 && candidateIndex < path.nodes.length) {
-    return candidateIndex
-  }
-
-  return path.closed
-    ? (candidateIndex + path.nodes.length) % path.nodes.length
-    : null
+  const { blocks } = readBlockSelection(paths, selectedNodeIds, lockedPathIds)
+  const selected = new Set(selectedNodeIds)
+  return [
+    ...new Set([
+      ...selectedNodeIds,
+      ...blocks.flatMap((block) =>
+        block.paths.flatMap(({ id, nodes }) =>
+          nodes.map((node) => `${id}:${node.id}`)
+        )
+      ),
+      ...paths.flatMap((path) => listAttachedHandleKeys(path, selected)),
+    ]),
+  ]
 }
 
 // A shorter press is a tap, which keeps the tool.
