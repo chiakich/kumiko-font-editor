@@ -18,3 +18,16 @@ export const yieldToPage = () =>
       setTimeout(resolve, 0)
     })
   })
+
+const SLICE_MS = 8
+
+// Tells whether it has let the page go on.
+export const createPacer = () => {
+  let start = performance.now()
+  return async () => {
+    if (performance.now() - start < SLICE_MS) return false
+    await yieldToPage()
+    start = performance.now()
+    return true
+  }
+}

@@ -182,6 +182,16 @@ export const loadProjectGlyphGeometry = async (
   return record ? kumikoGlyphRecordToGlyphData(record) : null
 }
 
+export const loadProjectGlyphGeometries = async (
+  projectId: string,
+  glyphIds: string[]
+) =>
+  (
+    await loadKumikoGlyphRecords(
+      glyphIds.map((glyphId) => makeKumikoGlyphKey(projectId, glyphId))
+    )
+  ).map(kumikoGlyphRecordToGlyphData)
+
 export const loadProjectGlyphGeometryClosure = async (
   projectId: string,
   glyphIds: string[],

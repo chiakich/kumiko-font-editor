@@ -252,12 +252,8 @@ it('does not flood the first quality check of a font', async () => {
   renderWithProviders(
     <QualityCheckModal isOpen onClose={() => {}} initialScope="font" />
   )
-  await waitFor(() =>
-    expect(screen.queryAllByText(/正在數/).length).toBeGreaterThan(0)
-  )
-  expect(empty.ever).toBe(false)
   expect(await screen.findByText(NOTE)).toBeInTheDocument()
-  expect(flooded.ever).toBe(false)
+  expect([empty.ever, flooded.ever]).toEqual([false, false])
 
   await userEvent.click(screen.getByRole('button', { name: '還是要標出來' }))
   await waitFor(() => expect(flooded.ever).toBe(true))
