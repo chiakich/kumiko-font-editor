@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import git from 'isomorphic-git'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readTreeOids } from '@/lib/git/commitTree'
 import { hasOpenPull, resolveContentHead } from '@/lib/git/contentHead'
 import type { FileStore } from '@/lib/git/fileStore'
@@ -300,36 +300,53 @@ describe('a tab that is closed while it writes', () => {
     return t
   }
 
-  const pickOneOfEachKind = (writes: string[]) => {
-    const steps = new Map<string, number>()
-    writes.forEach((path, index) => {
-      steps.set(
-        path.replace(/[0-9a-f]{2}\/[0-9a-f]{38}|[0-9a-f]{40}/, '*'),
-        index + 1
-      )
-    })
-    return [...steps.values()]
-  }
+  const kindOf = (path: string) =>
+    path
+      .replace(/^.*\/\.git\//, '')
+      .replace(/[0-9a-f]{2}\/[0-9a-f]{38}|[0-9a-f]{40}/, '*')
+  const kinds = [
+    'config',
+    'HEAD',
+    'refs/remotes/origin/main',
+    'objects/pack/pack-*.pack',
+    'objects/pack/pack-*.idx',
+    'objects/*',
+    'refs/kumiko/pulling',
+    'refs/kumiko/pending/draft',
+    'refs/heads/main',
+    'refs/heads/draft',
+    'refs/kumiko/content',
+  ]
 
-  it.each([
-    ['empty', empty],
-    ['cut off', cut],
-  ])('leaves nothing to notice when a file is %s', async (_, how) => {
+  const lastWriteOf = new Map<string, number>()
+
+  beforeAll(async () => {
     const whole = await start()
     await work(whole)
-    const steps = pickOneOfEachKind(whole.store.writes)
-    expect(steps.length).toBeGreaterThan(10)
-    for (const step of steps) {
-      const t = await start()
-      t.store.closeAtWrite(step, how)
-      await work(t).catch(() => undefined)
-      expect(t.store.isClosed()).toBe(true)
-      t.store.reopen()
-      await work(t)
-      await check(t).catch((error: unknown) => {
-        throw new Error(t.store.writes[step - 1], { cause: error })
-      })
-    }
+    whole.store.writes.forEach((path, index) =>
+      lastWriteOf.set(kindOf(path), index + 1)
+    )
+  })
+
+  it('knows every kind of file that is written', () => {
+    expect([...lastWriteOf.keys()].sort()).toEqual([...kinds].sort())
+  })
+
+  it.each(
+    kinds.flatMap(
+      (kind): Array<[string, string, Tear]> => [
+        [kind, 'empty', empty],
+        [kind, 'cut off', cut],
+      ]
+    )
+  )('leaves nothing to notice when %s is %s', async (kind, _, how) => {
+    const t = await start()
+    t.store.closeAtWrite(lastWriteOf.get(kind)!, how)
+    await work(t).catch(() => undefined)
+    expect(t.store.isClosed()).toBe(true)
+    t.store.reopen()
+    await work(t)
+    await check(t)
   })
 })
 
