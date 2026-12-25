@@ -21,10 +21,13 @@ import { getGlyphCharacter, isCjkCharacter } from '@/lib/glyph/glyphRelations'
 import { getGlyphwikiCompositionMap } from '@/lib/glyph/glyphwikiComposition'
 import { mayMissShapes } from '@/lib/glyph/undrawnShapes'
 import { loadProjectGlyphGeometries } from '@/lib/project/projectRepository'
+import { whenIdle } from '@/lib/whenIdle'
 import { createPacer } from '@/lib/yieldToPage'
 import { useStore, type GlobalState } from '@/store'
 
 const SAMPLE_COUNT = 600
+// More finished characters tell more, so they are looked at again.
+const STEPS = [MIN_FACE_SAMPLES, 200, SAMPLE_COUNT]
 const GLYPHS_PER_LOAD = 100
 const USUAL_SHARE = 0.9
 // All characters of the font were scaled or moved, for example.
@@ -34,11 +37,14 @@ interface Measured {
   key: string
   habits: FontHabits | null
   editTimes: ReadonlyMap<string, number | undefined>
+  map: CompositionMap | null
 }
 
 const useMeasured = create<{ measured: Measured | null }>(() => ({
   measured: null,
 }))
+type CompositionMap = Awaited<ReturnType<typeof getGlyphwikiCompositionMap>>
+
 let running: { key: string; habits: Promise<FontHabits | null> } | null = null
 
 const keyOf = ({
@@ -66,6 +72,36 @@ const isCurrent = (measured: Measured, state: GlobalState) => {
   return editedCount <= measured.editTimes.size * MAX_EDITED_SHARE
 }
 
+// Half-drawn ones that nothing is known about pass too: some are expected.
+const createIsFinished = (state: GlobalState, map: CompositionMap) => {
+  const { glyphs } = useUnfinishedStore.getState()
+  // What is open is asked about, so it cannot tell.
+  const openIds = new Set(state.editorGlyphIds)
+  return (glyph: GlyphData | undefined) => {
+    if (!glyph || openIds.has(glyph.id)) return false
+    const { lacks, isFinished } = glyphs[glyph.id] ?? {}
+    return (
+      (isFinished || !lacks?.length) &&
+      map.has(getGlyphCharacter(glyph) ?? '') &&
+      !isEmptyGlyphToEdit(glyph)
+    )
+  }
+}
+
+const countSteps = (count: number) =>
+  STEPS.filter((step) => count >= step).length
+
+const hasReachedStep = ({ editTimes, map }: Measured, state: GlobalState) => {
+  const steps = countSteps(editTimes.size)
+  if (!map || steps === STEPS.length) return false
+  const isFinished = createIsFinished(state, map)
+  // All of them were samples, so the others were finished since.
+  const added = Object.keys(state.glyphEditTimes).filter(
+    (id) => !editTimes.has(id) && isFinished(state.fontData?.glyphs[id])
+  )
+  return countSteps(editTimes.size + added.length) > steps
+}
+
 const pickEvenly = <T>(items: T[], count: number) => {
   const step = Math.max(1, items.length / count)
   return Array.from(
@@ -74,7 +110,7 @@ const pickEvenly = <T>(items: T[], count: number) => {
   )
 }
 
-const readGlyphs = async function* (
+export const readGlyphs = async function* (
   projectId: string,
   ids: string[],
   { glyphs }: FontData
@@ -95,31 +131,17 @@ const measure = async (state: GlobalState, key: string) => {
   const { projectId, fontData } = state
   const map = await getGlyphwikiCompositionMap()
   if (!projectId || !fontData) return null
-  const { glyphs: begunGlyphs } = useUnfinishedStore.getState()
   const slotsOf = (glyph: GlyphData) => {
     const character = getGlyphCharacter(glyph)
     return character && isCjkCharacter(character)
       ? listDirectSlots(map, character)
       : []
   }
-  // What is open is asked about, so it cannot tell.
-  const openIds = new Set(state.editorGlyphIds)
-  const finished = Object.values(fontData.glyphs).filter(
-    (glyph) =>
-      !openIds.has(glyph.id) &&
-      !begunGlyphs[glyph.id]?.begun &&
-      map.has(getGlyphCharacter(glyph) ?? '') &&
-      !isEmptyGlyphToEdit(glyph)
-  )
   const pace = createPacer()
-  // One that is being drawn is not finished, unless all of the font was changed.
-  const untouched = finished.filter(({ id }) => !state.glyphEditTimes[id])
-  const isMostlyUntouched =
-    untouched.length >= finished.length * (1 - MAX_EDITED_SHARE)
-  const ids = pickEvenly(
-    isMostlyUntouched ? untouched : finished,
-    SAMPLE_COUNT
-  ).map(({ id }) => id)
+  const finished = Object.values(fontData.glyphs).filter(
+    createIsFinished(state, map)
+  )
+  const ids = pickEvenly(finished, SAMPLE_COUNT).map(({ id }) => id)
   const samples = new Map<string, FaceSample[]>()
   const drawnCounts = new Map<string, number>()
   let drawnCount = 0
@@ -165,26 +187,18 @@ const measure = async (state: GlobalState, key: string) => {
       key,
       habits,
       editTimes: new Map(ids.map((id) => [id, state.glyphEditTimes[id]])),
+      map,
     },
   })
   return habits
 }
 
-// Looked at once for each version of the font, when it is first asked for.
-export const measureFontHabits = (): Promise<FontHabits | null> => {
-  const state = useStore.getState()
-  const { measured } = useMeasured.getState()
-  if (measured && isCurrent(measured, state)) {
-    return Promise.resolve(measured.habits)
-  }
-  const key = keyOf(state)
-  if (running?.key === key) return running.habits
-  if (measured) useMeasured.setState({ measured: null })
+const startMeasuring = (state: GlobalState, key: string) => {
   const habits = measure(state, key)
     .catch((error: unknown) => {
       console.warn(error)
       useMeasured.setState({
-        measured: { key, habits: null, editTimes: new Map() },
+        measured: { key, habits: null, editTimes: new Map(), map: null },
       })
       return null
     })
@@ -194,6 +208,41 @@ export const measureFontHabits = (): Promise<FontHabits | null> => {
   running = { key, habits }
   return habits
 }
+
+let hasPlan = false
+const planMeasuring = () => {
+  if (hasPlan) return
+  hasPlan = true
+  whenIdle(() => {
+    hasPlan = false
+    const state = useStore.getState()
+    const { measured } = useMeasured.getState()
+    if (!running && measured && hasReachedStep(measured, state)) {
+      void startMeasuring(state, keyOf(state))
+    }
+  })
+}
+
+// Looked at once for each version of the font, when it is first asked for, and
+// again when there is much more to learn from.
+export const measureFontHabits = (): Promise<FontHabits | null> => {
+  const state = useStore.getState()
+  const { measured } = useMeasured.getState()
+  if (measured && isCurrent(measured, state)) {
+    if (hasReachedStep(measured, state)) planMeasuring()
+    return Promise.resolve(measured.habits)
+  }
+  const key = keyOf(state)
+  if (running?.key === key) return running.habits
+  if (measured) useMeasured.setState({ measured: null })
+  return startMeasuring(state, key)
+}
+
+// Calls back when more is known about the same version of the font.
+export const watchFontHabits = (onChange: () => void) =>
+  useMeasured.subscribe(({ measured }, { measured: before }) => {
+    if (measured && before?.key === measured.key) onChange()
+  })
 
 // Undefined while it is not known yet, null when it cannot be told.
 export const useFontHabits = (glyphId: string | null, isNeeded: boolean) => {
