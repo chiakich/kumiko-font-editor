@@ -25,6 +25,7 @@ While excellent tools like [Fontra](https://github.com/googlefonts/fontra) exist
 ### Completing CJK characters
 
 - **Coverage lists**: see which characters of a set, such as JF7000, are missing and how many are still empty, and add the missing ones in one step.
+- **Unfinished characters**: empty and half-drawn characters are kept in one list that names the missing parts. The arrows in the editor go through it and come back to the ones you skipped.
 - **Find parts to reuse**: search the font for characters that share a part and insert its outlines.
 - **Compare with another character**: show one from the same font behind your drawing, aligned as a whole or by the part they share, and step to the next with one key.
 - **Radical forms**: Kumiko suggests the form that fits the position (亻 or 人) and swaps it after a preview.
@@ -55,7 +56,7 @@ Reading and adding glyphs are separate permissions, and adding is off by default
 - **Round corners**: starts from the radius the rest of your font uses, previews on the canvas, and turns arcs back into sharp corners. Compatible masters change along.
 - **Even spacing**: select three or more strokes and make the white between them equal in one step. A dragged stroke also snaps to where the white on both sides is the same.
 - **Vertical text**: edit in a column with vertical metrics, kerning and vertical forms, and centre a character or drag its place in the column.
-- **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font.
+- **Strokes with an adjustable weight**: write a stroke in one drag, then move its centre line, change its weight or taper its ends. It starts with the weight of your font, and with round ends where your font has them. A character that is still empty is shown faintly on the canvas, and stays there while you draw.
 - **Weight of a part**: when a part taken from another character looks too heavy or too light, match it to your font in one click, or type the weight of its upright and level strokes. The strokes stay where they are.
 - **Several masters and variable fonts**: edit axes and masters, and preview any position between them. Adding or deleting a point changes all masters, and masters that no longer match can be repaired.
 - **Kerning**: pairs, groups and exceptions, for horizontal and vertical text.

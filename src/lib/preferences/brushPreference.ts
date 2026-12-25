@@ -8,6 +8,7 @@ export const useIsBrushEven = even.useFlag
 
 const flat = createStoredFlag('kumiko.app.brushIsFlat.v1')
 
-export const getIsBrushFlat = flat.get
+// Null leaves it to the font.
+export const getBrushFlatChoice = flat.getChoice
 export const setIsBrushFlat = flat.set
-export const useIsBrushFlat = flat.useFlag
+export const useBrushFlatChoice = flat.useChoice

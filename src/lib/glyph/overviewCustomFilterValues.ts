@@ -19,6 +19,8 @@ import type { OverviewCustomFilterRuleField } from '@/lib/glyph/overviewTypes'
 import { activeLayer } from '@/domain/glyphLayer'
 import type { GlyphData } from '@/domain'
 
+export type GlyphIds = Pick<ReadonlySet<string>, 'has'>
+
 const hasMetricsKeys = (glyph: GlyphData) =>
   Boolean(
     glyph.leftMetricsKey || glyph.rightMetricsKey || glyph.widthMetricsKey
@@ -148,7 +150,8 @@ const hasCornerComponent = (glyph: GlyphData) =>
 export const getOverviewCustomFilterRuleValues = (
   glyph: GlyphData,
   field: OverviewCustomFilterRuleField,
-  glyphEditTimes: GlyphEditTimes
+  glyphEditTimes: GlyphEditTimes,
+  unfinished: GlyphIds
 ) => {
   const { category, subCategory } = getGlyphCategoryPath(glyph)
   const layer = getLayer(glyph)
@@ -190,6 +193,8 @@ export const getOverviewCustomFilterRuleValues = (
       return [booleanString(glyph.export !== false)]
     case 'empty':
       return [booleanString(isEmptyGlyphToEdit(glyph))]
+    case 'unfinished':
+      return [booleanString(unfinished.has(glyph.id))]
     case 'edited':
       return [booleanString(Number.isFinite(glyphEditTimes[glyph.id]))]
     case 'hasUnicode':

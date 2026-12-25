@@ -433,7 +433,9 @@ export const buildPositionedGlyphs = ({
         sourceLength: run.sourceLength,
         isEditing,
         isSelected: isAtCursor,
-        isEmpty: activeLayer.paths.length === 0,
+        isEmpty:
+          activeLayer.paths.length === 0 &&
+          activeLayer.componentRefs.length === 0,
         ...(place && { vertical: place.vertical }),
       }
       previousGlyphId = run.kernedGlyphId ?? glyph.id

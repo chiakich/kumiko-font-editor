@@ -7,13 +7,15 @@ vi.mock('paper/dist/paper-core', () => ({ default: {} }))
 
 import type { FontData } from '@/domain'
 import { BrushOptions } from '@/features/editor/canvas/workspace/components/BrushOptions'
-import { getBrushWeight } from '@/features/editor/strokes/drawing'
+import {
+  getBrushWeight,
+  getIsBrushFlat,
+} from '@/features/editor/strokes/drawing'
 import { useStrokeState } from '@/features/editor/strokes/strokeState'
 import { isMacSafari } from '@/features/editor/tools/isMacSafari'
 import { drawWithFingers, notePressure } from '@/features/editor/tools/penInput'
 import {
   getIsBrushEven,
-  getIsBrushFlat,
   setIsBrushEven,
   setIsBrushFlat,
 } from '@/lib/preferences/brushPreference'

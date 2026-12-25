@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import {
   createDefaultOverviewCustomFilters,
+  updateTodoFilter,
   normalizeOverviewCustomFilters,
   type OverviewCustomFilter,
 } from '@/lib/glyph/glyphOverview'
@@ -31,7 +32,7 @@ const currentSeededFilterIds = () =>
 
 const migrateAppOverviewCustomFilters = (filters: OverviewCustomFilter[]) => {
   const seededFilterIds = currentSeededFilterIds()
-  return filters.filter(
+  return updateTodoFilter(filters).filter(
     (filter) => filter.source !== 'seeded' || seededFilterIds.has(filter.id)
   )
 }

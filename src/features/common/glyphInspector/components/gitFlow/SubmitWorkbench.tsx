@@ -4,11 +4,14 @@ import {
   Button,
   HStack,
   Link,
+  Spinner,
   Stack,
   Text,
   Textarea,
 } from '@chakra-ui/react'
+import { Check, WarningTriangle } from 'iconoir-react'
 import { useTranslation } from 'react-i18next'
+import type { QualityProgress } from '@/features/common/qualityCheck/hooks/useQualityReport'
 import type { GitHubSyncTarget } from '@/lib/github/sync/types'
 import type { QualitySummary } from '@/lib/qualityCheck/qualityLint'
 
@@ -40,6 +43,7 @@ interface SubmitWorkbenchProps {
   errorMessage: string | null
   proposal: WorkbenchProposal | null
   qualitySummary?: QualitySummary
+  qualityProgress?: QualityProgress
   isAdvancedOpen: boolean
   canPushDirect: boolean
   conflictSlot?: ReactNode
@@ -77,6 +81,29 @@ function SectionLabel({ children }: { children: ReactNode }) {
   )
 }
 
+function QualityMark({
+  summary,
+  progress,
+}: {
+  summary: QualitySummary
+  progress?: QualityProgress
+}) {
+  if (progress?.isPending) return <Spinner size="xs" />
+  const isBlocked = summary.hasBlockingIssues
+  if (isBlocked || progress?.unreadCount) {
+    return (
+      <Box color={isBlocked ? 'dangerText' : 'warningText'} aria-hidden="true">
+        <WarningTriangle width={14} height={14} />
+      </Box>
+    )
+  }
+  return (
+    <Box color="successText" aria-hidden="true">
+      <Check width={14} height={14} />
+    </Box>
+  )
+}
+
 export function SubmitWorkbench({
   state,
   sendCount,
@@ -92,6 +119,7 @@ export function SubmitWorkbench({
   errorMessage,
   proposal,
   qualitySummary,
+  qualityProgress: progress,
   isAdvancedOpen,
   canPushDirect,
   conflictSlot,
@@ -302,27 +330,7 @@ export function SubmitWorkbench({
         >
           <Stack gap={0.5}>
             <HStack gap={1.5}>
-              <Box
-                color={
-                  qualitySummary.hasBlockingIssues
-                    ? 'dangerText'
-                    : 'successText'
-                }
-                aria-hidden="true"
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 12.5l5 5L20 6.5" />
-                </svg>
-              </Box>
+              <QualityMark summary={qualitySummary} progress={progress} />
               <Text fontSize="xs" fontWeight={600}>
                 {t('qualityCheck.commit.title')}
               </Text>
@@ -330,11 +338,21 @@ export function SubmitWorkbench({
             <Text fontSize="11px" color="mutedForeground">
               {state === 'empty'
                 ? t('gitFlow.checks.nothingToCheck')
-                : t('gitFlow.checks.qualityDetail', {
-                    blocking: qualitySummary.blockingCount,
-                    warning: qualitySummary.warningCount,
-                  })}
+                : progress?.isPending
+                  ? t('qualityCheck.checkedCount', {
+                      checked: progress.checkedCount.toLocaleString(),
+                      total: progress.glyphCount.toLocaleString(),
+                    })
+                  : t('gitFlow.checks.qualityDetail', {
+                      blocking: qualitySummary.blockingCount,
+                      warning: qualitySummary.warningCount,
+                    })}
             </Text>
+            {progress && !progress.isPending && progress.unreadCount > 0 ? (
+              <Text fontSize="11px" color="warningText" role="status">
+                {t('gitFlow.checks.unread', { count: progress.unreadCount })}
+              </Text>
+            ) : null}
           </Stack>
           {onOpenQualityCheck ? (
             <Button size="xs" variant="ghost" onClick={onOpenQualityCheck}>

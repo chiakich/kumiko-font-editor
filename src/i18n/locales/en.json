@@ -385,7 +385,7 @@
     "strokeNotPut": "{{masters}}: a stroke was left out, as an ordinary contour is already there",
     "strokeToMastersHint": "Adds the same stroke to the other masters with the weight of their characters. Strokes added before are updated",
     "addStrokePoint": "Add a point",
-    "addStrokePointHint": "In the middle of the part after the selected point, or of the longest part when no point is selected",
+    "addStrokePointHint": "In the middle of the part after the selected point, or of the longest part when no point is selected or you keep adding",
     "strokeSelectedHint": "This is a stroke. Drag the points of its centre line on the canvas to change its shape. Click a point in the middle of the line to make it a corner or smooth here. Its weight is set below the canvas.",
     "partWeight": "Stroke weight",
     "partWeightUpright": "Vertical",
@@ -705,6 +705,11 @@
       "noWholeSource": "No other character has a complete “{{part}}” as a part to take. Put in {{smaller}} instead, or draw it.",
       "quoted": "“{{part}}”"
     },
+    "steps": {
+      "allDone": "All done",
+      "goThrough": "Arrows go through",
+      "sameList": "This list"
+    },
     "windows": {
       "close": "Close {{window}}",
       "characters": "Characters",
@@ -730,7 +735,8 @@
     "dock": {
       "title": "Compare",
       "tracing": "Tracing",
-      "pickFont": "Choose a font to show behind"
+      "pickFont": "Choose a font to show behind",
+      "template": "Show this character of the system font faintly behind. The settings beside it change the font"
     },
     "zoom": {
       "title": "Zoom",
@@ -768,6 +774,9 @@
     "openShort": "Open check",
     "highlightScopedGlyphs": "Highlight scoped glyphs",
     "loadingReport": "Preparing check results…",
+    "checkedCount": "Checked {{checked}} of {{total}} glyphs…",
+    "unread": "Could not be read and were not checked: {{count}}",
+    "showMore": "Show more ({{count}} left)",
     "scope": {
       "changed": "Changed glyphs",
       "current": "Current glyph",
@@ -902,6 +911,7 @@
         "component": "Component",
         "export": "Export",
         "empty": "Empty",
+        "unfinished": "Unfinished",
         "edited": "Recently edited",
         "hasUnicode": "Has Unicode",
         "hasComponents": "Has Components",
@@ -952,6 +962,7 @@
       "categoryUnencoded": "Unencoded",
       "recentEdits": "Recently Edited",
       "emptyGlyphs": "Empty Glyphs",
+      "unfinished": "Unfinished",
       "exporting": "Exporting",
       "notExporting": "Not Exporting",
       "hasUnicode": "Has Unicode",
@@ -1090,6 +1101,7 @@
       "draftLabel": "Draft {{draft}}",
       "filterAll": "All",
       "filterConflict": "Conflicts",
+      "filterUnfinished": "Unfinished",
       "totalItems": "Items",
       "totalVoided": "Struck out",
       "totalConflicts": "Conflicts",
@@ -1148,6 +1160,7 @@
     },
     "checks": {
       "qualityDetail": "{{blocking}} blocking · {{warning}} warning(s)",
+      "unread": "Not checked: {{count}}. You can still send.",
       "nothingToCheck": "Nothing to check"
     },
     "route": {
@@ -1186,6 +1199,7 @@
       "retry": "Try again",
       "resolveFirst": "Resolve the conflicts first",
       "nothingToSend": "Nothing to send",
+      "checkingQuality": "Checking the characters…",
       "fixQualityFirst": "Fix the quality issues first",
       "savedLocally": "Saved on this device",
       "pushAborted": "Push aborted · saved on this device"
@@ -1849,6 +1863,19 @@
       "psts": "Post-base substitutions",
       "haln": "Halant forms"
     }
+  },
+  "unfinished": {
+    "part": "“{{part}}”",
+    "lacks": "Still needs {{parts}}",
+    "lacksInMaster": "“{{master}}” still needs {{parts}}",
+    "blankMaster": "“{{master}}” is not drawn yet",
+    "separator": "; ",
+    "count": "Not finished: {{count}}",
+    "settle": "Finished as it is",
+    "settleHint": "There are no more reminders about it. Kept in this browser only.",
+    "settled": "Marked as finished",
+    "undoSettle": "Not finished yet",
+    "showMaster": "Go there"
   },
   "projectBar": {
     "title": "Project",
