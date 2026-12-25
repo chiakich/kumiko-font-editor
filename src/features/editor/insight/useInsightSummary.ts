@@ -27,10 +27,7 @@ export const useInsightSummary = () => {
     () => insight.evaluation && withoutDismissed(insight.evaluation, dismissed),
     [dismissed, insight.evaluation]
   )
-  const advices = useMemo(
-    () => evaluation?.reasons.map(buildRadarAdvice) ?? [],
-    [evaluation]
-  )
+  const advices = evaluation?.reasons.map(buildRadarAdvice) ?? []
   // Same cut as the list of suspects, so that both agree.
   const isSuspect = (evaluation?.score ?? 0) >= RADAR_SUSPECT_SCORE
 

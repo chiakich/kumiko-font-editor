@@ -150,14 +150,14 @@ export function ExportErrorModal({
     try {
       await navigator.clipboard.writeText(detailsText)
       toaster.create({
-        title: '已複製錯誤詳情',
+        title: t('fontExport.detailsCopied'),
         type: 'success',
         duration: 1600,
         closable: true,
       })
     } catch {
       toaster.create({
-        title: '無法複製錯誤詳情',
+        title: t('fontExport.detailsNotCopied'),
         type: 'warning',
         duration: 2200,
         closable: true,
@@ -182,7 +182,7 @@ export function ExportErrorModal({
           <Dialog.Content maxH="86vh">
             <Dialog.Header pr={14}>
               <Stack gap={1}>
-                <Text>匯出失敗</Text>
+                <Text>{t('fontExport.failed')}</Text>
                 <HStack gap={2} flexWrap="wrap">
                   {report.formats.map((format) => (
                     <Badge key={format} colorPalette="red">
@@ -203,7 +203,9 @@ export function ExportErrorModal({
                 >
                   <Alert.Indicator mt={1} />
                   <Stack gap={1}>
-                    <Alert.Title fontSize="sm">錯誤摘要</Alert.Title>
+                    <Alert.Title fontSize="sm">
+                      {t('fontExport.errorSummary')}
+                    </Alert.Title>
                     <Alert.Description fontSize="sm">
                       {report.message}
                     </Alert.Description>
@@ -213,7 +215,7 @@ export function ExportErrorModal({
                 {report.diagnostics.length > 0 ? (
                   <Stack gap={2}>
                     <Text fontSize="sm" fontWeight="800">
-                      Diagnostics
+                      {t('fontExport.diagnostics')}
                     </Text>
                     {report.diagnostics.map((diagnostic) => (
                       <Stack
@@ -261,7 +263,7 @@ export function ExportErrorModal({
             <Dialog.Footer flexWrap="wrap" rowGap={2}>
               <Button variant="ghost" onClick={() => void handleCopyDetails()}>
                 <Copy width={18} height={18} strokeWidth={1.9} aria-hidden />
-                複製詳情
+                {t('fontExport.copyDetails')}
               </Button>
               {onRetryWithoutFeatures && canRetryWithoutFeatures(report) ? (
                 <Button
@@ -273,7 +275,7 @@ export function ExportErrorModal({
                 </Button>
               ) : null}
               <Button ml={3} onClick={onClose}>
-                關閉
+                {t('fontExport.close')}
               </Button>
             </Dialog.Footer>
           </Dialog.Content>

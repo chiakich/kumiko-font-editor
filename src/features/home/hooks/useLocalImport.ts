@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { toaster } from '@/components/ui/toaster'
 import { loadProjectImport } from '@/features/home/utils/loadImporters'
@@ -6,7 +7,7 @@ import type { KumikoProjectSummary } from '@/lib/project/projectTypes'
 import type { DesignspaceCandidate } from '@/lib/fontFormats/adapters/ufo'
 
 const getErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : '未知錯誤'
+  error instanceof Error ? error.message : i18n.t('home.unknownError')
 
 export const useLocalImport = (input: {
   onProjectImported: (project: LoadedKumikoProject) => Promise<void> | void
@@ -87,7 +88,7 @@ export const useLocalImport = (input: {
         await importFiles(selectedFiles)
       } catch (error: unknown) {
         console.error(error)
-        showImportError('讀取本地專案失敗', error)
+        showImportError(i18n.t('home.readFileFailed'), error)
       } finally {
         setIsLoadingLocal(false)
         event.target.value = ''
@@ -119,7 +120,7 @@ export const useLocalImport = (input: {
       await importFiles(pending.files, { designspacePath })
     } catch (error: unknown) {
       console.error(error)
-      showImportError('讀取本地專案失敗', error)
+      showImportError(i18n.t('home.readFileFailed'), error)
     } finally {
       setIsLoadingLocal(false)
     }
@@ -197,7 +198,7 @@ export const useLocalImport = (input: {
       }
     } catch (error: unknown) {
       console.error(error)
-      showImportError('拖曳匯入失敗', error)
+      showImportError(i18n.t('home.readFileFailed'), error)
     } finally {
       setIsLoadingLocal(false)
     }

@@ -15,9 +15,9 @@ import type { ViewportState } from '@/store'
 import type { ToolId } from '@/features/editor/canvas/workspace/types'
 import { getUnitsPerEm } from '@/features/editor/vertical/cell'
 import { getColumnCursorY } from '@/features/editor/vertical/column'
+import { buildGlyphIdByCharacter } from '@/lib/glyph/glyphIdByCharacter'
 import {
   buildTextInputCommitPlan,
-  buildGlyphIdByCharacter,
   charIndexToCodeUnitIndex,
   codeUnitIndexToCharIndex,
 } from '@/features/editor/canvas/workspace/layout/textInput'

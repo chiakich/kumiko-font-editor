@@ -47,12 +47,14 @@ export const useTemplate = ({
   layerId,
   isReadOnly,
   isComparing,
+  isWholePreviewed,
   sceneControllerRef,
 }: {
   glyph: GlyphData | null
   layerId: string | null
   isReadOnly: boolean
   isComparing: boolean
+  isWholePreviewed: boolean
   sceneControllerRef: RefObject<SceneController | null>
 }) => {
   const layer = glyph?.layers?.[layerId ?? ''] ?? null
@@ -81,10 +83,6 @@ export const useTemplate = ({
   )
   const isTracing = useTracingImageStore(
     (state) => state.record !== null && state.isVisible
-  )
-
-  const isWholePreviewed = useStore((state) =>
-    Boolean(state.partReplacementPreview?.isWhole)
   )
 
   const character = getGlyphUnicodeChar(glyph ?? undefined)

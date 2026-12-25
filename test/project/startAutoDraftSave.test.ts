@@ -8,6 +8,7 @@ import {
   AUTO_DRAFT_SAVE_MAX_WAIT_MS,
   startAutoDraftSave,
 } from '@/hooks/startAutoDraftSave'
+import i18n from '@/i18n'
 import type { SaveDraftSnapshotInput } from '@/lib/project/draftSave'
 import { useStore } from '@/store'
 
@@ -125,7 +126,7 @@ it('saves soon after a gesture that ends when a save is overdue', async () => {
   expect(widthsSaved('A')).toEqual([700])
 })
 
-it('does not wait for ever for a pointer or key that stays down', async () => {
+it('does not wait for ever for a pointer that stays down', async () => {
   point('pointerdown')
   setWidth('A', 501)
   await pass(AUTO_DRAFT_SAVE_DELAY_MS + AUTO_DRAFT_SAVE_MAX_HOLD_MS)
@@ -227,7 +228,7 @@ it('does not repeat a failed save until something is edited or the page is left'
   expect(saves.drafts).toHaveLength(1)
   expect(store()).toMatchObject({
     persistenceStatus: 'error',
-    persistenceError: 'disk is full',
+    persistenceError: i18n.t('projectControl.localSaveRefused'),
   })
 
   setVisibility('hidden')

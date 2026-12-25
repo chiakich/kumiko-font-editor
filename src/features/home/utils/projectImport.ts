@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { importBinaryFontFile } from '@/lib/fontFormats/adapters/binary'
 import {
   loadProjectDraftMetadata,
@@ -66,7 +67,7 @@ const loadSavedImportedProject = async (
 ): Promise<ImportedKumikoProject> => {
   const draft = await loadProjectDraftMetadata(summary.id)
   if (!draft?.fontData) {
-    throw new Error('匯入後無法載入專案 metadata')
+    throw new Error(i18n.t('home.importedNotFound'))
   }
 
   return {
@@ -146,7 +147,7 @@ export const importLocalProjectFiles = async (
     const extension = fontFile.name.split('.').pop()?.toLowerCase() ?? null
     const importedBinary = await importBinaryFontFile(fontFile)
     if (!importedBinary) {
-      throw new Error('字型檔解析失敗')
+      throw new Error(i18n.t('home.fontFileUnreadable'))
     }
 
     const now = Date.now()

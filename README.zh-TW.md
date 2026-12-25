@@ -100,7 +100,7 @@ Kumiko 近期聚焦在**協作補字工作流**，貢獻者流程與體驗優先
 
 ### 與 Fontra 的關係
 
-Kumiko 參考了許多 [Fontra](https://github.com/googlefonts/fontra) 的設計，並逐檔移植部分純演算法模組到 `src/font/fontra-ported/`。但兩者技術棧分歧到無法直接 fork：Fontra 以 web UI 搭配 Python WebSocket 後端，Kumiko 則盡可能維持純前端。跟進策略、目前對齊的 Fontra baseline SHA 與 re-sync 流程見 [docs/fontra-parity.md](docs/fontra-parity.md)。
+Kumiko 參考了許多 [Fontra](https://github.com/googlefonts/fontra) 的設計，但兩者技術棧分歧到無法直接 fork：Fontra 以 web UI 搭配 Python WebSocket 後端，Kumiko 則盡可能維持純前端。畫布仍有一部分程式移植自 Fontra，列在 [CREDITS.md](CREDITS.md)。
 
 ## 授權
 

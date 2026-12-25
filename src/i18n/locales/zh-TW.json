@@ -103,6 +103,11 @@
       "anchor-count": "{{layer}} 有 {{found}} 個錨點，{{base}} 有 {{expected}} 個",
       "anchor-name": "{{layer}} 沒有錨點「{{anchor}}」",
       "anchor-duplicate-name": "{{layer}} 有重複的錨點「{{anchor}}」"
+    },
+    "problem": {
+      "no-source-at-place": "{{wanted}} 沒有主板，現在用的是 {{used}} 的主板。請在 {{wanted}} 新增主板。",
+      "bad-master-set": "現在顯示的是最近的主板：有兩個主板在同一個位置，或這個字在各軸的預設值上沒有主板。請檢查主板的位置。",
+      "values-do-not-match": "主板的結構不同，現在顯示的是最近的主板。請讓它們的輪廓、節點和組件一致。"
     }
   },
   "history": {
@@ -177,10 +182,10 @@
     "spacingIsEvenX": "左右的空白已經一樣大",
     "spacingIsSettledY": "中間的筆畫上下已經放好。最外側、外框、連在一起和緊鄰點的長筆畫不會動，所以空白不全相同。",
     "spacingIsSettledX": "中間的筆畫左右已經放好。最外側、外框、連在一起和緊鄰點的長筆畫不會動，所以空白不全相同。",
-    "spacingJoined": "這些筆畫連在一起，移動會讓它們分開，所以沒有移動",
+    "spacingJoined": "這些筆畫連在一起，移動會讓它們分開，所以不能等距",
     "spacingNeedsThree": "選三個以上的輪廓才能讓間距相等",
-    "spacingCrowded": "筆畫之間的空白不夠分，所以沒有移動",
-    "spacingUnordered": "看不出這些筆畫該怎麼排列，所以沒有移動。可以只選要等距的筆畫再試。",
+    "spacingCrowded": "筆畫之間的空白不夠分，所以不能等距",
+    "spacingUnordered": "看不出這些筆畫該怎麼排列，所以不能等距。可以只選要等距的筆畫再試。",
     "analyzing": "分析中",
     "anchorName": "錨點名稱",
     "anchors": "錨點",
@@ -188,11 +193,18 @@
     "anchorY": "錨點 Y",
     "brushOptions": "筆刷",
     "brushPressure": "筆壓",
-    "brushPressureHint": "粗細跟著筆的壓力變化。滑鼠、手指和沒有壓感的筆，則依速度與起收筆模擬。",
-    "brushPressureSafari": "用繪圖板卻一直是模擬的話，請改用 Chrome 或 Firefox，Mac 的 Safari 可能讀不到筆壓。",
-    "brushSimulated": "模擬筆壓",
+    "brushPressureHint": "粗細跟著筆的壓力變化：輕輕畫就細，用力就粗",
+    "brushPressureSafari": "。用繪圖板卻一直沒有筆壓的話，請改用 Chrome 或 Firefox，Mac 的 Safari 可能讀不到",
+    "brushSimulated": "輕重",
     "brushEven": "均勻",
     "brushEvenHint": "整筆一樣粗，不理會筆壓",
+    "brushSimulatedHint": "依下筆、收筆和快慢畫出粗細，滑鼠和手指也可以用。換成有筆壓的筆，就會自動跟著筆壓",
+    "brushPlainPenHint": "這支筆沒有傳來壓力，所以粗細依下筆、收筆和快慢變化",
+    "brushHint": "按 [ 變細、] 變粗，或按住 Alt 左右拖曳來調整粗細",
+    "brushSize": "筆刷粗細",
+    "brushSizeHint": "筆刷粗細，中間是這個字型平常的粗細。在畫布上也可以按 [ 變細、] 變粗，或按住 Alt 左右拖曳",
+    "brushUsual": "字型粗細",
+    "brushUsualHint": "和這個字型平常的筆畫一樣粗",
     "componentPreview": "部件預覽",
     "componentSearchHint": "點一下部件，就放進正在畫的字；拖曳可以框選幾個，再一起放。",
     "insertFramed": "放進框選的",
@@ -437,30 +449,30 @@
     "type": "類型",
     "unusedGlyph": "這個字形沒有規則在用了",
     "kerning": "字距調整",
-    "kerningCurrentPair": "目前 Pair",
-    "kerningNoPairHint": "在編輯列加入至少兩個字符後即可調整 kerning。",
-    "kerningPrevPair": "上一組 pair",
-    "kerningNextPair": "下一組 pair",
-    "kerningPairs": "Kerning Pairs",
-    "kerningGroups": "Kerning 群組",
-    "kerningLeftGroups": "左側（kern1）",
-    "kerningRightGroups": "右側（kern2）",
-    "kerningAddPair": "新增 kerning pair",
-    "kerningDeletePair": "刪除 pair",
+    "kerningCurrentPair": "目前的字對",
+    "kerningNoPairHint": "在編輯列加入至少兩個字符後即可調整字距。",
+    "kerningPrevPair": "上一組字對",
+    "kerningNextPair": "下一組字對",
+    "kerningPairs": "字對",
+    "kerningGroups": "字距群組",
+    "kerningLeftGroups": "左側",
+    "kerningRightGroups": "右側",
+    "kerningAddPair": "新增字對",
+    "kerningDeletePair": "刪除字對",
     "kerningAddGroup": "新增群組",
     "kerningDeleteGroup": "刪除群組",
-    "kerningSearchPairs": "搜尋 pair…",
+    "kerningSearchPairs": "搜尋字對…",
     "kerningSearchGroups": "搜尋群組…",
-    "kerningNoPairs": "尚無 kerning pair。",
-    "kerningNoMatchingPairs": "沒有符合搜尋的 pair。",
+    "kerningNoPairs": "還沒有字對。",
+    "kerningNoMatchingPairs": "沒有符合搜尋的字對。",
     "kerningNoGroups": "尚無群組。",
     "kerningGroupName": "群組名稱",
     "kerningGroupGlyphsPlaceholder": "成員字符，以空格分隔",
-    "kerningDuplicateMembership": "同側重複 membership 的字符：{{glyphs}}",
+    "kerningDuplicateMembership": "在同一側的多個群組裡的字符：{{glyphs}}",
     "kerningCreateException": "建立例外",
-    "kerningCreateExceptionHint": "建立只影響這組 glyph pair 的例外值，覆蓋 class 值",
-    "kerningRevertToClass": "回到 class 值",
-    "kerningRevertToClassHint": "刪除例外並回到 class 值（{{value}}）",
+    "kerningCreateExceptionHint": "只為這一對字符另外設定字距，不用群組的值",
+    "kerningRevertToClass": "回到群組的值",
+    "kerningRevertToClassHint": "刪除例外並回到群組的值（{{value}}）",
     "kerningOverridesClassPair": "覆蓋 {{pair}} = {{value}}",
     "kerningLeftSelectorPlaceholder": "左側字符或 @群組",
     "kerningRightSelectorPlaceholder": "右側字符或 @群組",
@@ -468,10 +480,10 @@
     "save": "儲存",
     "kerningWordList": "巡覽字串",
     "kerningWordListHint": "每行一組字串，點擊即載入編輯列。",
-    "kerningValidationIssues": "Kerning 檢查警告",
+    "kerningValidationIssues": "字距檢查",
     "kerningIssueEmptyGroup": "空群組",
     "kerningIssueMissingGlyph": "字符不存在",
-    "kerningIssueDuplicateMembership": "同側重複 membership",
+    "kerningIssueDuplicateMembership": "同一側在多個群組裡",
     "kerningIssueMissingGroupReference": "引用不存在的群組",
     "openInFeatureWorkspace": "在特性工作區開啟",
     "unusedGlyphDeleteSaveFailed": "刪除沒有完成",
@@ -699,7 +711,8 @@
       "thenDone": "放好這個，這一欄會自己收起來。",
       "noSource": "沒有別的字把完整的「{{part}}」當部件，所以沒得拿，要自己畫。",
       "noWholeSource": "沒有別的字把完整的「{{part}}」當部件，可以改放{{smaller}}，或自己畫。",
-      "quoted": "「{{part}}」"
+      "quoted": "「{{part}}」",
+      "keepsStrokes": "這裡已經有手畫的筆畫。放進來時不會拿掉它們。"
     },
     "steps": {
       "allDone": "都完成了",
@@ -765,13 +778,63 @@
       "hand": "平移"
     },
     "showLayer": "顯示圖層「{{name}}」",
-    "kerningValue": "字距"
+    "kerningValue": "字距",
+    "kerningLevel": {
+      "glyph-glyph": "字符和字符",
+      "glyph-group": "字符和群組",
+      "group-glyph": "群組和字符",
+      "group-group": "群組和群組",
+      "none": "—"
+    }
   },
   "fontExport": {
     "close": "關閉",
     "export": "匯出",
     "exportFont": "匯出字型",
-    "exportWithoutFeatures": "匯出（字型不含特性）"
+    "exportWithoutFeatures": "匯出（字型不含特性）",
+    "group": {
+      "source": "工作檔",
+      "sourceDescription": "可以再編輯的檔案，適合備份或交給其他字型工具。",
+      "font": "字型檔",
+      "fontDescription": "可以安裝或放到網頁上的字型。"
+    },
+    "format": {
+      "zip": "可以再匯入，或用其他字型工具打開。",
+      "glyphs2": "給 Glyphs 2 用。",
+      "glyphs3": "給 Glyphs 3 用。",
+      "glyphspackage": "和匯入時一樣的 .glyphspackage，打包成 ZIP。",
+      "variable-otf": "可變字型，所有粗細都在同一個檔案裡。匯出時需要網路。",
+      "ttf": "TrueType 字型檔。",
+      "otf": "OpenType 字型檔。",
+      "woff": "網頁字型。",
+      "woff2": "網頁字型，檔案更小。"
+    },
+    "transformTitle": "有歪斜的元件",
+    "transformDescription": "歪斜會以矩陣寫進檔案，請在 Glyphs 打開確認。",
+    "moreComponents": "還有 {{count}} 個",
+    "staticFonts": "一般字型",
+    "currentFont": "目前字型",
+    "failed": "匯出失敗",
+    "errorSummary": "錯誤摘要",
+    "diagnostics": "問題",
+    "copyDetails": "複製詳情",
+    "detailsCopied": "已複製錯誤詳情",
+    "detailsNotCopied": "無法複製錯誤詳情",
+    "exporting": "匯出中...",
+    "exportingCount": "匯出中 {{completed}}/{{total}}",
+    "exportingUfo": "正在匯出 UFO...",
+    "exportingVariable": "正在建立可變字型，可能需要數十秒...",
+    "nothingChosen": "請選擇至少一個要匯出的字型檔案。",
+    "cannotExport": "目前無法匯出字型。",
+    "transformCount": "匯出的檔案裡有 {{count}} 個歪斜的元件，請在 Glyphs 打開確認。",
+    "notVariableTitle": "有些樣式沒有可變字型",
+    "notVariableDescription": "「{{names}}」需要兩個以上的主板，其中一個在軸的預設值。其他樣式已匯出。",
+    "nameSeparator": "」、「",
+    "defaultStyle": "預設樣式",
+    "exportedZip": "已匯出 ZIP",
+    "exportedFormat": "已匯出 {{format}}",
+    "exportedFiles": "已匯出 {{count}} 個檔案。",
+    "exportedGlyphs": "已匯出 {{files}} 個檔案，包含 {{count}} 個字符。"
   },
   "qualityCheck": {
     "title": "品質檢查",
@@ -788,19 +851,19 @@
       "font": "整套字體"
     },
     "tabs": {
-      "lint": "Lint",
+      "lint": "問題",
       "mixedProof": "混排",
       "grayProof": "灰度",
       "structure": "結構"
     },
     "description": {
-      "font": "整套字體的 Lint、灰度分布與結構離群檢查",
-      "focused": "{{scope}}的 Lint 與 proof 比對，全域基準僅作參考"
+      "font": "檢查整套字體的輪廓、灰度與結構",
+      "focused": "檢查{{scope}}，並和整套字體比較。"
     },
     "summary": {
       "scope": "檢查範圍",
-      "glyphs": "Glyphs",
-      "glyphCount": "{{count}} glyphs",
+      "glyphs": "字符",
+      "glyphCount": "{{count}} 個字符",
       "blocking": "阻擋",
       "warning": "警告",
       "info": "提示",
@@ -817,7 +880,7 @@
     "commit": {
       "title": "提交前品質檢查",
       "blockingToastTitle": "有阻擋品質問題",
-      "blockingToastDescription": "請先打開品質檢查，修正 blocking lint 後再提交。"
+      "blockingToastDescription": "請先打開品質檢查，修好標為「$t(qualityCheck.severity.blocking)」的問題再提交。"
     },
     "showPlace": "看位置",
     "openGlyph": "打開字形",
@@ -827,7 +890,105 @@
     "habitHide": "不用標了",
     "habitCounting": "正在數這套字型有多少字也是這樣，太多的就不標…",
     "outlineDismissed": "{{count}} 個字有輪廓提示標記過「不是問題」。",
-    "restoreAll": "全部還原"
+    "restoreAll": "全部還原",
+    "locate": "定位",
+    "gray": {
+      "article": "文章 {{number}}",
+      "average": "整段平均灰度",
+      "deviation": "灰度的差異（越小越均勻）",
+      "outlierCount": "太黑或太淡的字",
+      "compared": "範圍內字 vs 文章平均灰度",
+      "nothingToCompare": "檢查範圍內沒有可估算灰度的輪廓，或不在文章中。",
+      "even": "灰度一致",
+      "dark": "偏黑",
+      "light": "偏淡",
+      "outliers": "太黑或太淡的字（和整段平均差很多）",
+      "noOutliers": "這段文章中沒有灰度明顯偏離的字。"
+    },
+    "samples": "{{count}} 個漢字樣本",
+    "missing": "缺 {{count}} 個字",
+    "severity": {
+      "blocking": "阻擋",
+      "warning": "警告",
+      "info": "提示"
+    },
+    "nothingToCheck": "沒有可以檢查的字符",
+    "noProblems": "目前沒有找到問題",
+    "noProofText": "沒有可以顯示的文字。",
+    "capRatio": "大寫高/漢字字面 {{ratio}}",
+    "xRatio": "x字高/漢字字面 {{ratio}}",
+    "digitRatio": "數字高/漢字字面 {{ratio}}",
+    "structure": {
+      "analyzing": "正在背景分析字體幾何…",
+      "noOutlines": "字體中還沒有可以量的漢字，沒辦法比較。",
+      "overall": "整體健康度",
+      "outliers": "{{count}} 個字差很多",
+      "tooFew": "漢字太少，還沒辦法比較。需要 20 個以上。",
+      "unreliable": "漢字未滿 {{count}} 個，部分項目還量不準；沒有列出的字不代表沒有問題。",
+      "scopeIntro": "和整套字體現有的 {{count}} 個漢字比較，看這些字有沒有差很多。",
+      "intro": "依 3type《中文字体解密组报告》：每個漢字的真實字面框由最外側的「邊界筆畫」定義，以線定義的是<b>框架筆畫</b>（粉紅），以點定義的是<b>樹枝筆畫</b>（藍）。下面是從字體現有 {{count}} 個漢字量出的邊距：各邊最常見的大小，以及 80% 的字所在的範圍，可用來檢查新做或新產生的字。",
+      "framing": "框架",
+      "branching": "樹枝",
+      "centerOffset": "左右都是框架筆畫的字：左邊距減右邊距通常是 {{value}}",
+      "scopedSides": "範圍內字的邊界筆畫分析（{{count}} 個漢字）",
+      "nothingInScope": "檢查範圍內沒有可分析的漢字輪廓。",
+      "scopedOutliers": "這些字裡差很多的",
+      "suspects": "最值得人工檢查的字（風險排名）",
+      "outlierCount": "{{count}} 個",
+      "suspectCount": "{{count}} 個可疑字",
+      "nothingToAnalyze": "檢查範圍內沒有可分析的漢字。",
+      "noSuspects": "沒有和其他字差很多的字。",
+      "moreSuspects": "還有 {{count}} 個字沒有列出。",
+      "dismissed": "{{count}} 個字標記過「$t(qualityCheck.structure.dismiss)」，偏得更多時才會再列出。",
+      "dismiss": "不是問題",
+      "restoreAll": "全部還原",
+      "distribution": "最常見 {{mode}}・80% {{low}}–{{high}}・{{count}} 字",
+      "noSamples": "無樣本",
+      "advice": "建議：{{action}}",
+      "peers": "同組參照",
+      "openPeer": "開啟「{{character}}」",
+      "basis": {
+        "reference": "參考結構",
+        "baseline": "編輯前字形",
+        "same-part": "相同部件",
+        "peers": "相似的字"
+      },
+      "risk": "風險 {{score}}",
+      "bearing": "邊距 {{value}}",
+      "dimension": {
+        "boundary": "邊界一致性",
+        "proportion": "字面比例",
+        "ink": "墨量穩定",
+        "balance": "視覺重心"
+      }
+    },
+    "issueGroup": {
+      "outline": "路徑",
+      "coordinates": "座標",
+      "metrics": "度量",
+      "export": "匯出",
+      "component": "元件"
+    },
+    "issue": {
+      "emptyContour": "{{count}} 條路徑節點不足",
+      "tinyContour": "{{count}} 個極小輪廓，可能是碎片",
+      "duplicatePoints": "{{count}} 組相鄰重複點",
+      "doubledContour": "{{count}} 個輪廓在同一位置重複",
+      "nestedContour": "{{count}} 個輪廓被外圈蓋住，方向相同所以沒有挖空",
+      "spike": "{{count}} 處線條原路折返",
+      "nearlyLevel": "{{count}} 條邊差 1 單位沒有水平或垂直",
+      "turnedElsewhere": "主板「{{master}}」有個輪廓方向相反，沒有挖空",
+      "openPath": "{{count}} 條開放路徑",
+      "invalidCoordinates": "{{count}} 個節點座標不是有效數字",
+      "zeroAdvance": "有輪廓但字寬是 {{width}}",
+      "advanceWidth": "漢字字寬 {{width}} 不是全形（{{unitsPerEm}}）",
+      "coordinateRange": "輪廓離得很遠：{{xMin}}, {{yMin}} 到 {{xMax}}, {{yMax}}",
+      "overWidth": "輪廓超出字寬：x {{xMin}} 到 {{xMax}}，字寬 {{width}}",
+      "overHeight": "輪廓上下超出太多：y {{yMin}} 到 {{yMax}}",
+      "emptyExport": "沒有內容也沒有 Unicode，仍會被匯出",
+      "missingComponents": "{{count}} 個元件找不到來源字符",
+      "componentCycle": "元件互相引用，形成循環"
+    }
   },
   "fontOverview": {
     "add": "新增",
@@ -1314,7 +1475,25 @@
     "repository": "Repository",
     "uploadFile": "上傳檔案",
     "uploadFolder": "上傳資料夾",
-    "untitledNewProject": "未命名字體"
+    "untitledNewProject": "未命名字體",
+    "showRef": "指定 branch / tag / commit",
+    "hideRef": "收合 branch / tag / commit",
+    "downloading": "下載與解析中...",
+    "reading": "讀取與解析中...",
+    "defaultBranch": "預設 branch",
+    "importedFrom": "本地匯入: {{source}}",
+    "unknownError": "未知錯誤",
+    "readGitHubFailed": "讀取 GitHub 專案失敗",
+    "readFileFailed": "讀取檔案失敗",
+    "failedBecause": "{{title}}：{{reason}}",
+    "createFailed": "建立專案失敗",
+    "openFailed": "開啟專案失敗",
+    "renameFailed": "重新命名失敗",
+    "deleteFailed": "刪除失敗",
+    "confirmDelete": "確定要永久刪除此字體專案草稿嗎？此動作無法復原。",
+    "createdNotFound": "建立後讀不到專案",
+    "importedNotFound": "匯入後讀不到專案",
+    "fontFileUnreadable": "讀不懂這個字型檔"
   },
   "projectControl": {
     "accept": "加入",
@@ -1391,6 +1570,8 @@
     "localSaveGlyphsFailed": "有 {{count}} 個字符沒有存進去：{{glyphs}}（{{reason}}）",
     "localSaveRetryFailed": "本機儲存仍失敗",
     "localSaveRetrySucceeded": "本機儲存已更新",
+    "localSaveNoSpace": "儲存空間滿了。請清出一些空間再試一次，先不要關閉這個分頁",
+    "localSaveRefused": "瀏覽器沒有把修改存進去。修改還在這個分頁裡，請再試一次，先不要關閉或重新載入",
     "localSaveNow": "立即儲存到本機",
     "locationJson": "Location JSON",
     "lookup": "lookup",
@@ -1585,7 +1766,7 @@
     "editRule": "編輯規則 →",
     "openGlyph": "在編輯器開啟 →",
     "missingVertTitle": "這些字形還沒有 .vert 直排變體",
-    "kernVerticalHint": "直排不套用橫排 kern;直排字距請在 kern 工作檯的「直排 vkrn」分頁新增。",
+    "kernVerticalHint": "直排不套用橫排的字距；直排的字距請到「$t(featureNames.tags.kern)」按「$t(projectControl.shapingVertical)」新增。",
     "indexEmpty": "這個字型還沒有任何 OpenType 特性。",
     "ruleCount": "{{count}} 條規則",
     "specimenNoChange": "樣本無變化",
@@ -1628,8 +1809,8 @@
     "featureVariationsReadOnly": "唯讀",
     "featureVariationsHint": "匯入的字型隨軸變化的特性。這裡只能看，不能編輯，也不會收進匯出的字型。",
     "featureVariationsAlways": "(無條件)",
-    "kernMaster": "Master:{{master}}",
-    "kernVerticalChipHint": "此專案有直排字距。HarfBuzz 不會自動套用 vkrn,請在右上開啟 vkrn 特性才看得到效果。",
+    "kernMaster": "主板：{{master}}",
+    "kernVerticalChipHint": "這個專案有直排字距。要在上面開啟「$t(featureNames.tags.vkrn)」才看得到效果。",
     "allFeatures": "全部特性",
     "tryOut": "試打",
     "paneFeatures": "特性",
@@ -1726,9 +1907,19 @@
     "overviewRight": "專案與資訊",
     "openEditor": "編輯 {{glyph}}"
   },
+  "database": {
+    "blockedTitle": "正在等其他 Kumiko 分頁",
+    "blockedDescription": "其他分頁開著舊版，要先關掉，這裡才能讀取專案。關之前請先看有沒有還沒存的修改；如果有，請先關掉這個新分頁，回去存好再來。",
+    "outdatedTitle": "Kumiko 在另一個分頁更新了",
+    "outdatedDescription": "這個分頁是舊版，不能再存檔。請重新載入頁面。存好的專案都還在。",
+    "outdatedUnsavedDescription": "這個分頁是舊版，不能再存檔。最後的修改沒有存進去，重新載入後會消失；之前存好的都還在。",
+    "unreadableTitle": "讀不到這個瀏覽器裡的專案",
+    "upgradeFailedDescription": "專案的儲存格式更新失敗，內容沒有變動。請重新載入頁面；如果還是一樣，請回報問題，不要清除瀏覽器的資料。",
+    "reload": "重新載入"
+  },
   "projectUpdates": {
     "conflictTitle": "另一個視窗也改了這個專案",
-    "conflictDescription": "自動存檔已暫停。按「重試儲存」會保留這個視窗的版本；重新整理頁面則會改用另一個視窗的版本。"
+    "conflictDescription": "自動存檔已暫停。按「$t(projectBar.saveFailed)」會保留這個視窗的版本；重新整理頁面則會改用另一個視窗的版本。"
   },
   "partBatch": {
     "open": "套用到其他字…",
@@ -1930,5 +2121,207 @@
     "fontInfo": "字型資訊",
     "settings": "設定",
     "settingsAssistant": "助理已連線"
+  },
+  "radarAdvice": {
+    "basis": {
+      "reference": "參考結構校正值",
+      "samePart": "其他字裡的「{{part}}」",
+      "baseline": "編輯前的字形",
+      "peers": "複雜度相近的字"
+    },
+    "from": {
+      "reference": "以參考結構校正後來看",
+      "samePart": "以其他字裡的「{{part}}」來看",
+      "baseline": "以編輯前的字形來看",
+      "peers": "以複雜度相近的字來看"
+    },
+    "range": "目前 {{value}}，{{basis}}常見 {{low}}–{{high}}",
+    "side": {
+      "left": "左側",
+      "right": "右側",
+      "top": "頂部",
+      "bottom": "底部"
+    },
+    "samePartStroke": {
+      "high": {
+        "title": "「{{part}}」的筆畫比{{basis}}偏粗",
+        "action": "將「{{part}}」調細約 {{delta}}"
+      },
+      "low": {
+        "title": "「{{part}}」的筆畫比{{basis}}偏細",
+        "action": "將「{{part}}」加粗約 {{delta}}",
+        "actionMuch": "將「{{part}}」加粗很多"
+      }
+    },
+    "samePartPlace": {
+      "right": {
+        "title": "「{{part}}」比{{basis}}更靠右",
+        "action": "將「{{part}}」往左移約 {{delta}}"
+      },
+      "left": {
+        "title": "「{{part}}」比{{basis}}更靠左",
+        "action": "將「{{part}}」往右移約 {{delta}}"
+      },
+      "up": {
+        "title": "「{{part}}」比{{basis}}更靠上",
+        "action": "將「{{part}}」往下移約 {{delta}}"
+      },
+      "down": {
+        "title": "「{{part}}」比{{basis}}更靠下",
+        "action": "將「{{part}}」往上移約 {{delta}}"
+      }
+    },
+    "symmetry": {
+      "high": {
+        "title": "左右皆框架筆畫的字未視覺置中，整體偏右",
+        "action": "將整體往左移約 {{delta}}"
+      },
+      "low": {
+        "title": "左右皆框架筆畫的字未視覺置中，整體偏左",
+        "action": "將整體往右移約 {{delta}}"
+      }
+    },
+    "bearing": {
+      "high": {
+        "title": "{{side}}留白比{{basis}}多",
+        "action": {
+          "left": "將左側筆畫往左延伸或整體左移約 {{delta}}",
+          "right": "將右側筆畫往右延伸或整體右移約 {{delta}}",
+          "top": "將頂部筆畫往上延伸約 {{delta}}",
+          "bottom": "將底部筆畫往下延伸約 {{delta}}"
+        }
+      },
+      "low": {
+        "title": "{{side}}留白比{{basis}}少",
+        "action": {
+          "left": "將左側筆畫往內收或整體右移約 {{delta}}",
+          "right": "將右側筆畫往內收或整體左移約 {{delta}}",
+          "top": "將頂部筆畫往下收約 {{delta}}",
+          "bottom": "將底部筆畫往上收約 {{delta}}"
+        }
+      }
+    },
+    "width": {
+      "high": {
+        "title": "{{from}}，字面偏寬",
+        "action": "將字面寬度收窄約 {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}，字面偏窄",
+        "action": "將字面寬度拉寬約 {{delta}}"
+      }
+    },
+    "height": {
+      "high": {
+        "title": "{{from}}，字面偏高",
+        "action": "將字面高度壓低約 {{delta}}"
+      },
+      "low": {
+        "title": "{{from}}，字面偏矮",
+        "action": "將字面高度加高約 {{delta}}"
+      }
+    },
+    "gapX": {
+      "high": {
+        "title": "{{from}}，左右部件間隔偏開",
+        "action": "將左右部件互相靠攏，或檢查部件是否放錯位置"
+      },
+      "low": {
+        "title": "{{from}}，左右部件間隔偏擠",
+        "action": "將左右部件稍微拉開"
+      }
+    },
+    "gapY": {
+      "high": {
+        "title": "{{from}}，上下部件間隔偏開",
+        "action": "將上下部件互相靠攏，或檢查部件是否放錯位置"
+      },
+      "low": {
+        "title": "{{from}}，上下部件間隔偏擠",
+        "action": "將上下部件稍微拉開"
+      }
+    },
+    "partGapX": {
+      "high": {
+        "title": "左右部件相向邊緣的間距偏開",
+        "action": "將左右部件互相靠攏約 {{delta}}"
+      },
+      "low": {
+        "title": "左右部件相向邊緣的間距偏擠",
+        "action": "將左右部件互相拉開約 {{delta}}"
+      }
+    },
+    "partGapY": {
+      "high": {
+        "title": "上下部件相向邊緣的間距偏開",
+        "action": "將上下部件互相靠攏約 {{delta}}"
+      },
+      "low": {
+        "title": "上下部件相向邊緣的間距偏擠",
+        "action": "將上下部件互相拉開約 {{delta}}"
+      }
+    },
+    "ink": {
+      "high": {
+        "title": "筆畫整體偏粗重，排版時這個字會比其他字黑",
+        "action": "將筆畫調細，讓灰度接近其他字"
+      },
+      "low": {
+        "title": "筆畫整體偏細淡，排版時這個字會比其他字淺",
+        "action": "將筆畫加粗，讓灰度接近其他字"
+      }
+    },
+    "stroke": {
+      "high": {
+        "title": "筆畫比{{basis}}偏粗",
+        "action": "將筆畫調細約 {{delta}}"
+      },
+      "low": {
+        "title": "筆畫比{{basis}}偏細",
+        "action": "將筆畫加粗約 {{delta}}",
+        "actionMuch": "將筆畫加粗很多"
+      }
+    },
+    "partStrokeX": {
+      "high": {
+        "title": "左側部件的筆畫相對右側部件偏粗",
+        "action": "將左側部件調細或將右側部件加粗，兩者粗細差約 {{delta}}"
+      },
+      "low": {
+        "title": "左側部件的筆畫相對右側部件偏細",
+        "action": "將左側部件加粗或將右側部件調細，兩者粗細差約 {{delta}}"
+      }
+    },
+    "partStrokeY": {
+      "high": {
+        "title": "上方部件的筆畫相對下方部件偏粗",
+        "action": "將上方部件調細或將下方部件加粗，兩者粗細差約 {{delta}}"
+      },
+      "low": {
+        "title": "上方部件的筆畫相對下方部件偏細",
+        "action": "將上方部件加粗或將下方部件調細，兩者粗細差約 {{delta}}"
+      }
+    },
+    "centroidX": {
+      "high": {
+        "title": "視覺重心比{{basis}}偏右，字看起來會往右倒",
+        "action": "將整體往左移，或加強左半部筆畫"
+      },
+      "low": {
+        "title": "視覺重心比{{basis}}偏左，字看起來會往左倒",
+        "action": "將整體往右移，或加強右半部筆畫"
+      }
+    },
+    "centroidY": {
+      "high": {
+        "title": "視覺重心比{{basis}}偏高，字看起來會頭重腳輕",
+        "action": "將整體往下調整重量分布"
+      },
+      "low": {
+        "title": "視覺重心比{{basis}}偏低，字看起來會下墜",
+        "action": "將整體往上調整重量分布"
+      }
+    },
+    "other": "{{label}}和其他字差很多"
   }
 }

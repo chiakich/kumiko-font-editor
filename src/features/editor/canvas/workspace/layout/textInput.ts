@@ -1,5 +1,4 @@
 import type { FontData } from '@/domain'
-import { getGlyphUnicodeChar } from '@/lib/glyph/glyphUnicode'
 
 interface GlyphAdditionCandidate {
   id: string
@@ -104,23 +103,6 @@ export const codeUnitIndexToCharIndex = (
     charIndex += 1
   }
   return charIndex
-}
-
-export const buildGlyphIdByCharacter = (fontData: FontData | null) => {
-  const entries = new Map<string, string>()
-  if (!fontData) {
-    return entries
-  }
-
-  for (const glyph of Object.values(fontData.glyphs)) {
-    const character = getGlyphUnicodeChar(glyph)
-    if (!character) continue
-    if (!entries.has(character)) {
-      entries.set(character, glyph.id)
-    }
-  }
-
-  return entries
 }
 
 export const buildTextInputCommitPlan = ({
