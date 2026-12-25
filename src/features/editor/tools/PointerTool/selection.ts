@@ -170,64 +170,32 @@ export const stepContourIndex = (
   return nextIndex
 }
 
+// The handle beside a node goes with it, and all those up to the next node only
+// when that one moves too.
 export const findAttachedHandleIndices = (
   path: {
     getPoint?(index: number): Point
     contourInfo?: Array<{ endPoint: number; isClosed?: boolean }>
   },
-  pointIndex: number
+  pointIndex: number,
+  isMoving: (index: number) => boolean
 ): number[] => {
-  if (!path.getPoint || !path.contourInfo?.length) {
+  const contourBounds = findContourBounds(path.contourInfo ?? [], pointIndex)
+  if (!path.getPoint || !contourBounds) {
     return []
   }
 
-  const contourBounds = findContourBounds(path.contourInfo, pointIndex)
-  if (!contourBounds) {
-    return []
-  }
-
-  const attached = new Set<number>()
-  collectHandleRun(path, pointIndex, -1, contourBounds, attached)
-  collectHandleRun(path, pointIndex, 1, contourBounds, attached)
-  return [...attached]
-}
-
-const collectHandleRun = (
-  path: {
-    getPoint?(index: number): Point
-  },
-  startIndex: number,
-  direction: -1 | 1,
-  contourBounds: { start: number; end: number; isClosed: boolean },
-  attached: Set<number>
-) => {
-  if (!path.getPoint) {
-    return
-  }
-
-  let currentIndex = startIndex
-  while (true) {
-    currentIndex += direction
-
-    if (
-      currentIndex < contourBounds.start ||
-      currentIndex > contourBounds.end
+  return ([-1, 1] as const).flatMap((direction) => {
+    const handles: number[] = []
+    let index = stepContourIndex(pointIndex, direction, contourBounds)
+    while (
+      index !== null &&
+      index !== pointIndex &&
+      path.getPoint!(index).type !== 'onCurve'
     ) {
-      if (!contourBounds.isClosed) {
-        return
-      }
-      currentIndex = direction > 0 ? contourBounds.start : contourBounds.end
+      handles.push(index)
+      index = stepContourIndex(index, direction, contourBounds)
     }
-
-    if (currentIndex === startIndex) {
-      return
-    }
-
-    const point = path.getPoint(currentIndex)
-    if (!point || point.type === 'onCurve') {
-      return
-    }
-
-    attached.add(currentIndex)
-  }
+    return index === null || isMoving(index) ? handles : handles.slice(0, 1)
+  })
 }

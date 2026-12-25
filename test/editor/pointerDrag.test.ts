@@ -196,6 +196,19 @@ describe('dragging nodes', () => {
     expect(guides).toEqual([])
   })
 
+  it('leaves the handle at the other end of a curve where it is', async () => {
+    const cubic = [on(100, 100), off(150, 300), off(300, 450), on(500, 450)]
+    open(cubic)
+    select(3)
+    await drag([500, 450], [560, 510], { ctrlKey: true })
+    expect(committed[2]).toEqual({ x: 360, y: 510 })
+    expect(committed[1] ?? { x: 150, y: 300 }).toEqual({ x: 150, y: 300 })
+    open(cubic)
+    select(0, 3)
+    await drag([500, 450], [560, 510], { ctrlKey: true })
+    expect(committed[1]).toEqual({ x: 210, y: 360 })
+  })
+
   it('moves in single units at a high zoom', async () => {
     open(BOX, 12)
     await drag([203, 200], [207, 203], { ctrlKey: true })
