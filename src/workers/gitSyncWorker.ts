@@ -10,6 +10,7 @@ import {
   type GitSyncReport,
   type GitSyncTarget,
 } from '@/lib/git/gitSync'
+import { withDatabaseHeld } from '@/lib/project/persistence'
 import type { GitCommitAuthor } from '@/lib/git/worktree'
 import type {
   ProjectSyncReport,
@@ -149,7 +150,11 @@ self.onmessage = (event: MessageEvent<GitSyncRequest>) => {
   const { payload } = request
   void withProjectLock(
     'target' in payload ? payload.target.projectId : payload.projectId,
-    () => handleRequest(request)
+    // A comparison stores nothing, and its download can take long.
+    () =>
+      request.type === 'build-git-sync-report'
+        ? handleRequest(request)
+        : withDatabaseHeld(() => handleRequest(request))
   )
 }
 
