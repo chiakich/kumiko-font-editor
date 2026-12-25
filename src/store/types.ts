@@ -236,7 +236,11 @@ export interface GlobalState {
   // Ghost outline previewed in the editor before inserting a component copy.
   componentGhostPaths: PathData[] | null
   // Outlines a part replacement would add and remove, shown before it applies.
-  partReplacementPreview: { added: PathData[]; removed: PathData[] } | null
+  partReplacementPreview: {
+    added: PathData[]
+    removed: PathData[]
+    isWhole?: boolean
+  } | null
   // Outlines shown on the canvas in place of those of the layer.
   outlinePreview: OutlinePreview | null
   // Destination region of the searched component, in glyph font units.

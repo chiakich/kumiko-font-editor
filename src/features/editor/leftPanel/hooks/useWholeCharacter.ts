@@ -171,6 +171,7 @@ export const useWholeCharacter = (
     setPreview({
       added: whole.layers[0]!.parts.flatMap(({ paths }) => paths),
       removed: [],
+      isWhole: true,
     })
     return () => setPreview(null)
   }, [isTaken, setPreview, whole])

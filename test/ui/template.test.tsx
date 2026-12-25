@@ -187,6 +187,18 @@ describe('a character that is drawn from nothing', () => {
     expect(await readTemplate('矛')).toBe(FAINT)
   })
 
+  it('has it faint behind the whole character that is offered', async () => {
+    const preview = { added: [triangle('a')], removed: [] }
+    const { setPartReplacementPreview } = useStore.getState()
+    act(() => setPartReplacementPreview(preview))
+    expect(await readTemplate('矛')).toBe(FULL)
+    act(() => setPartReplacementPreview({ ...preview, isWhole: true }))
+    expect(await readTemplate('矛')).toBe(FAINT)
+    expect(isOn()).toBe(true)
+    act(() => setPartReplacementPreview(null))
+    expect(await readTemplate('矛')).toBe(FULL)
+  })
+
   it('keeps it in the hand tool, as the switch says', async () => {
     draw('矛')
     fireEvent.click(screen.getByRole('button', { name: /平移/ }))

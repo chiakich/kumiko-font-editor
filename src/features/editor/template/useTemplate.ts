@@ -74,6 +74,10 @@ export const useTemplate = ({
     (state) => state.record !== null && state.isVisible
   )
 
+  const isWholePreviewed = useStore((state) =>
+    Boolean(state.partReplacementPreview?.isWhole)
+  )
+
   const character = getGlyphUnicodeChar(glyph ?? undefined)
   const isKnown = Boolean(character) && !PRIVATE.test(character!)
   const isEmpty = layer !== null && isBlank(layer)
@@ -105,7 +109,9 @@ export const useTemplate = ({
   useEffect(() => {
     const controller = sceneControllerRef.current
     if (!controller) return
-    controller.sceneModel.template = isShown ? { isFaint: !isEmpty } : undefined
+    controller.sceneModel.template = isShown
+      ? { isFaint: !isEmpty || isWholePreviewed }
+      : undefined
     controller.canvasController.requestUpdate()
-  }, [isEmpty, isShown, sceneControllerRef])
+  }, [isEmpty, isShown, isWholePreviewed, sceneControllerRef])
 }
