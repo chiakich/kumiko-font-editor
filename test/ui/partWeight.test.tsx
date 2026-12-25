@@ -15,6 +15,21 @@ vi.mock('@/lib/project/projectRepository', async (importOriginal) => ({
   loadProjectGlyphGeometryClosure: loadGeometry,
 }))
 
+vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
+  const box = { x1: 10, y1: 10, x2: 190, y2: 100 }
+  const parts = [...'日一'].map((char) => ({ char, box, variant: null }))
+  return {
+    ...(await importOriginal<object>()),
+    getGlyphwikiCompositionMap: () =>
+      Promise.resolve(new Map([...'旦旨旬'].map((char) => [char, parts]))),
+    getEstimatedCompositionMap: () => Promise.resolve(new Map()),
+  }
+})
+vi.mock('@/lib/glyph/glyphwikiVariants', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getGlyphwikiVariantMap: () => Promise.resolve(new Map()),
+}))
+
 type ChangePartWeight =
   typeof import('@/lib/components/partWeight/changePartWeight')
 const changing = vi.hoisted(() => ({ fails: false }))
@@ -203,9 +218,12 @@ const sampleNow = () => useFontSample.getState().byMaster
 const queryMatch = () => screen.queryByRole('button', { name: /Match|配合/ })
 const findMatch = () =>
   screen.findByRole('button', { name: /Match|配合/ }, { timeout: 5000 })
-// Until the finished characters have been measured.
-const settleSample = () =>
-  waitFor(() => expect(sampleNow()).not.toBeNull(), { timeout: 5000 })
+// Until the finished characters have been measured, and those with the same
+// part, which nothing on the page tells of.
+const settleSample = async () => {
+  await waitFor(() => expect(sampleNow()).not.toBeNull(), { timeout: 5000 })
+  await act(() => new Promise((done) => setTimeout(done, 250)))
+}
 
 beforeEach(() => open())
 afterEach(() => {
@@ -467,6 +485,34 @@ describe('the button', () => {
     // Not next to another number.
     type(upright(), '100')
     expect(screen.queryByText(/About as|差不多粗/)).toBeNull()
+  })
+
+  it('goes by the same part in other characters before the density', async () => {
+    const heavy = [...'一二三四五六七八九']
+    const light = [...'旦旨旬']
+    const openWith = (weight: [number, number]) => {
+      open({ finished: heavy })
+      const { glyphs } = useStore.getState().fontData!
+      const others = light.map((id) => makeGlyph(id, sun(...weight), []))
+      const all = [...Object.values(glyphs), ...others]
+      act(() =>
+        useStore.setState((state) => {
+          others.forEach((glyph) => (state.fontData!.glyphs[glyph.id] = glyph))
+        })
+      )
+      loadGeometry.mockImplementation((_: string, ids: string[]) =>
+        Promise.resolve(all.filter(({ id }) => ids.includes(id)))
+      )
+      renderWithProviders(<Bar />)
+      select()
+    }
+    openWith([61, 41])
+    await settleSample()
+    expect(queryMatch()).toBeNull()
+    expect(screen.getByText(/About as|差不多粗/)).toBeVisible()
+    cleanup()
+    openWith([90, 60])
+    expect(await findMatch()).toHaveTextContent(/90.*60/)
   })
 
   it('stays away where finished characters differ as much', async () => {

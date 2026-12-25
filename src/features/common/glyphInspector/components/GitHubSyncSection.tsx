@@ -1,22 +1,14 @@
 import { toaster } from '@/components/ui/toaster'
-import {
-  Badge,
-  Box,
-  Button,
-  ButtonGroup,
-  HStack,
-  Spinner,
-  Stack,
-  Text,
-} from '@chakra-ui/react'
+import { Box, Button, HStack, Spinner, Stack, Text } from '@chakra-ui/react'
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type {
-  GlyphSyncEntry,
   ProjectSyncReport,
+  SyncConflict,
   SyncConflictResolution,
 } from '@/lib/github/sync'
+import { SyncConflictList } from '@/features/common/glyphInspector/components/SyncConflictList'
 import { projectSyncDirtyStatusQueryKey } from '@/features/common/glyphInspector/hooks/useProjectSyncDirtyStatus'
 import { useGitHubSyncStatus } from '@/features/common/glyphInspector/hooks/useGitHubSyncStatus'
 
@@ -27,7 +19,10 @@ export interface GitHubSyncSectionProps {
   resolutions: Record<string, SyncConflictResolution>
   isApplying: boolean
   unresolvedConflictCount: number
-  onResolutionChange: (path: string, resolution: SyncConflictResolution) => void
+  onResolutionChange: (
+    conflict: SyncConflict,
+    resolution: SyncConflictResolution
+  ) => void
   onResolveAll: (resolution: SyncConflictResolution) => void
   onApplyRemote: () => void
 }
@@ -60,6 +55,17 @@ export function GitHubSyncSectionContainer({
       void queryClient.invalidateQueries({
         queryKey: projectSyncDirtyStatusQueryKey(projectId),
       })
+      // An edit saved since the list was read can contest more than it showed.
+      if (result.remainingConflicts > 0) {
+        toaster.create({
+          title: t('glyphInspector.toast.applyRemotePartialTitle'),
+          description: t('glyphInspector.toast.applyRemotePartialDescription'),
+          type: 'warning',
+          duration: 4200,
+          closable: true,
+        })
+        return
+      }
       toaster.create({
         title: t('glyphInspector.toast.applyRemoteSuccessTitle'),
         description: t('glyphInspector.toast.applyRemoteSuccessDescription', {
@@ -95,52 +101,6 @@ export function GitHubSyncSectionContainer({
       onResolveAll={syncStatus.setAllResolutions}
       onApplyRemote={() => void handleApplyRemoteSync()}
     />
-  )
-}
-
-// A diverged CJK font can conflict in every glyph. Rendering one row per
-// conflict then costs tens of thousands of nodes and freezes the tab, so the
-// list is capped and the rest is handled by the bulk actions.
-const MAX_LISTED_CONFLICTS = 50
-
-function ConflictRow({
-  entry,
-  resolution,
-  onResolutionChange,
-}: {
-  entry: GlyphSyncEntry
-  resolution: SyncConflictResolution | undefined
-  onResolutionChange: (path: string, resolution: SyncConflictResolution) => void
-}) {
-  const { t } = useTranslation()
-
-  return (
-    <HStack justify="space-between" gap={3}>
-      <HStack gap={2} minWidth={0}>
-        <Text fontSize="sm" fontWeight="medium" lineClamp={1}>
-          {entry.glyphName ?? entry.fileName}
-        </Text>
-        {entry.remoteSha === null ? (
-          <Badge colorPalette="red">
-            {t('glyphInspector.syncRemoteDeleted')}
-          </Badge>
-        ) : null}
-      </HStack>
-      <ButtonGroup size="xs" attached variant="outline">
-        <Button
-          data-active={resolution === 'keepLocal' ? '' : undefined}
-          onClick={() => onResolutionChange(entry.path, 'keepLocal')}
-        >
-          {t('glyphInspector.syncKeepLocal')}
-        </Button>
-        <Button
-          data-active={resolution === 'takeRemote' ? '' : undefined}
-          onClick={() => onResolutionChange(entry.path, 'takeRemote')}
-        >
-          {t('glyphInspector.syncTakeRemote')}
-        </Button>
-      </ButtonGroup>
-    </HStack>
   )
 }
 
@@ -196,7 +156,8 @@ export function GitHubSyncSection({
   }
 
   const hasRemoteChanges = report.remoteChanges.length > 0
-  const hasConflicts = report.conflicts.length > 0
+  const conflicts = report.conflictGroups ?? []
+  const hasConflicts = conflicts.length > 0
 
   return (
     <Box
@@ -215,46 +176,16 @@ export function GitHubSyncSection({
         ) : null}
 
         {hasConflicts ? (
-          <Stack gap={2}>
-            <Text fontSize="sm" fontWeight="medium" color="warningText">
-              {t('glyphInspector.syncConflicts', {
-                count: report.conflicts.length,
-              })}
-            </Text>
-            {report.conflicts.slice(0, MAX_LISTED_CONFLICTS).map((entry) => (
-              <ConflictRow
-                key={entry.path}
-                entry={entry}
-                resolution={resolutions[entry.path]}
-                onResolutionChange={onResolutionChange}
-              />
-            ))}
-            {report.conflicts.length > MAX_LISTED_CONFLICTS ? (
-              <Text fontSize="xs" color="mutedForeground">
-                {t('glyphInspector.syncConflictsTruncated', {
-                  shown: MAX_LISTED_CONFLICTS,
-                  count: report.conflicts.length,
-                })}
-              </Text>
-            ) : null}
-            <ButtonGroup size="xs" variant="outline">
-              <Button
-                disabled={isApplying}
-                onClick={() => onResolveAll('keepLocal')}
-              >
-                {t('glyphInspector.syncKeepAllLocal')}
-              </Button>
-              <Button
-                disabled={isApplying}
-                onClick={() => onResolveAll('takeRemote')}
-              >
-                {t('glyphInspector.syncTakeAllRemote')}
-              </Button>
-            </ButtonGroup>
-          </Stack>
+          <SyncConflictList
+            conflicts={conflicts}
+            resolutions={resolutions}
+            isApplying={isApplying}
+            onResolutionChange={onResolutionChange}
+            onResolveAll={onResolveAll}
+          />
         ) : null}
 
-        <HStack justify="space-between">
+        <HStack justify="space-between" wrap="wrap">
           <Text fontSize="xs" color="mutedForeground">
             {report.target.owner}/{report.target.repo}@{report.target.ref}
           </Text>

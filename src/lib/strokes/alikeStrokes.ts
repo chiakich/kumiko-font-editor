@@ -2,6 +2,8 @@
 // masters could not be interpolated.
 
 import type { PathData, PathNode } from '@/domain'
+import { deviationBetween } from '@/lib/curves/bezier'
+import { flattenContour } from '@/lib/qualityCheck/polygonGeometry'
 import { reuseIds, type OutlineKind } from '@/lib/strokes/reshapeStroke'
 import { readStroke, withStroke, type Stroke } from '@/lib/strokes/stroke'
 import { outlineStrokes } from '@/lib/strokes/strokeOutline'
@@ -18,6 +20,17 @@ const segmentOf = (node: PathNode) =>
 const haveSamePoints = (one: PathNode[], other: PathNode[]) =>
   one.length === other.length &&
   one.every((node, index) => segmentOf(node) === segmentOf(other[index]!))
+
+const VISIBLE_MOVE = 5
+
+// Points that were only added leave the outline where it was.
+export const looksOther = (one: PathData, other: PathData) => {
+  const [from, to] = [one, other].map(({ nodes }) => {
+    const points = flattenContour(nodes)
+    return [...points, points[0]!]
+  })
+  return deviationBetween(from!, to!) > VISIBLE_MOVE
+}
 
 // Gives them all the points that any of them needs. Tells only which of them
 // have to be replaced, and leaves alone those that are too different.

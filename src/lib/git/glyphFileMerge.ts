@@ -189,3 +189,11 @@ export const isSameGlyphFile = (a: string, b: string) => {
     return false
   }
 }
+
+// Kumiko does not write code points to backgrounds.
+export const isSameBackgroundFile = (a: string, b: string) => {
+  const [left, right] = [a, b].map((text) =>
+    text.replace(/<unicode\b[^>]*>/g, '')
+  )
+  return isSameGlyphFile(left!, right!)
+}

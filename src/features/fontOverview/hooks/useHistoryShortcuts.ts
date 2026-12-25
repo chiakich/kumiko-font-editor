@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { shouldIgnoreGlobalShortcut } from '@/features/common/keyboardShortcutTargets'
-import { useStore } from '@/store'
+import { stepHistory } from '@/features/common/stepHistory'
 
 /**
  * Wires Cmd/Ctrl+Z (undo) and Cmd/Ctrl+Shift+Z / Cmd/Ctrl+Y (redo) to the
@@ -25,16 +25,7 @@ export function useHistoryShortcuts() {
       }
 
       event.preventDefault()
-      const temporal = useStore.temporal.getState()
-      const isRedo = key === 'y' || (key === 'z' && event.shiftKey)
-      if (isRedo) {
-        temporal.redo()
-      } else {
-        temporal.undo()
-      }
-      // undo/redo restores fontData only; rebuild the overview grid list so it
-      // re-renders against the reverted glyph data.
-      useStore.getState().refreshFilteredGlyphList()
+      stepHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo')
     }
 
     window.addEventListener('keydown', handleKeyDown)

@@ -8,7 +8,7 @@ import type { OutlineOffsetOptions } from '@/lib/outlineOffset'
 import { emboldenPaths } from '@/lib/strokes/emboldenPaths'
 import { getKeepsMastersAlike } from '@/lib/preferences/mastersAlikePreference'
 import { rememberMasterEdit } from '@/store/masterEdits'
-import { drawAlike } from '@/lib/strokes/alikeStrokes'
+import { drawAlike, looksOther } from '@/lib/strokes/alikeStrokes'
 import {
   findCovered,
   findTwins,
@@ -28,6 +28,7 @@ import {
   type Stroke,
 } from '@/lib/strokes/stroke'
 import { scaleWeight } from '@/lib/strokes/strokeDefaults'
+import { pickLayerLocks, useContourLocks } from '@/store/contourLocks'
 import { markGlyphDirty } from '@/store/dirtyState'
 import type { GlobalState } from '@/store/types'
 
@@ -134,17 +135,28 @@ export const listTwins = (
   return twins
 }
 
+const findLocked = (state: GlobalState, glyphId: string) => {
+  const locks = pickLayerLocks(useContourLocks.getState(), state, glyphId)
+  return ({ layer, id }: Twin) => Boolean(locks[layer.id]?.includes(id))
+}
+
 const readTwin = ({ layer, id }: Twin) =>
   current(layer).paths.find((path) => path.id === id)!
 
 // A bold master can need points that a light one does not, so both get them.
+// Tells in which of the other layers that can be seen, and where a lock is in
+// the way.
 export const matchTwins = (
   state: GlobalState,
+  glyphId: string,
   layer: GlyphLayerData,
   twinsOf: Map<string, Twin[]>,
   pathIds: string[]
 ) => {
   const kind = getOutlineKind(state, layer)
+  const isLocked = findLocked(state, glyphId)
+  const movedIds = new Set<string>()
+  const lockedIds = new Set<string>()
   for (const id of pathIds) {
     const path = current(layer).paths.find((one) => one.id === id)
     const twins = twinsOf.get(id)
@@ -159,15 +171,22 @@ export const matchTwins = (
     twins.forEach((twin, index) => {
       const next = changes.get(paths[index]!)
       if (!next) return
+      if (looksOther(paths[index]!, next)) {
+        const isKept = isLocked(twin)
+        ;(isKept ? lockedIds : movedIds).add(twin.layer.id)
+        if (isKept) return
+      }
       replacePath(twin.layer, next)
       recomputeGlyphSidebearings(twin.layer)
     })
   }
+  return { movedIds, lockedIds }
 }
 
 // Ends of another shape have other points, so masters share them.
 const matchCuts = (
   state: GlobalState,
+  glyphId: string,
   before: PathData[],
   strokes: PathData[],
   twinsOf: Map<string, Twin[]>
@@ -177,9 +196,11 @@ const matchCuts = (
     ({ id, stroke }) => stroke && stroke.cut !== cuts.get(id)
   )
   if (changed.length === 0 || !getKeepsMastersAlike()) return null
+  const isLocked = findLocked(state, glyphId)
   const layerIds = new Set<string>()
   for (const { id, stroke } of changed) {
     for (const twin of twinsOf.get(id) ?? []) {
+      if (isLocked(twin)) continue
       const path = readTwin(twin)
       const own = readStroke(path)
       const kind = getOutlineKind(state, twin.layer)
@@ -193,11 +214,12 @@ const matchCuts = (
   return layerIds
 }
 
-const tellCuts = (
+const tellFollowed = (
   state: GlobalState,
   glyph: GlyphData,
   layer: GlyphLayerData,
-  layerIds: Set<string>
+  layerIds: Set<string>,
+  hasMissed: (layer: GlyphLayerData) => boolean
 ) => {
   const old = original(state)!.fontData!
   const others = listOtherMasters(
@@ -213,8 +235,8 @@ const tellCuts = (
     other.paths = after
     return [{ id, before: paths, after }]
   })
-  const missedIds = others.flatMap(({ id, paths }) =>
-    !layerIds.has(id) && paths.length === layer.paths.length ? [id] : []
+  const missedIds = others.flatMap((other) =>
+    !layerIds.has(other.id) && hasMissed(other) ? [other.id] : []
   )
   rememberMasterEdit(state, glyph.id, others, followed, missedIds)
 }
@@ -233,14 +255,26 @@ export const placeStrokes = (
     replacePath(layer, stroke)
     reselectPath(state, stroke)
   }
-  const cutIds = matchCuts(state, before.paths, strokes, twinsOf)
-  matchTwins(
+  const cutIds = matchCuts(state, glyph.id, before.paths, strokes, twinsOf)
+  const { movedIds, lockedIds } = matchTwins(
     state,
+    glyph.id,
     layer,
     twinsOf,
     strokes.map(({ id }) => id)
   )
-  if (cutIds) tellCuts(state, glyph, layer, cutIds)
+  if (cutIds || movedIds.size > 0 || lockedIds.size > 0) {
+    const layerIds = new Set([...(cutIds ?? []), ...movedIds])
+    tellFollowed(
+      state,
+      glyph,
+      layer,
+      layerIds,
+      ({ id, paths }) =>
+        lockedIds.has(id) ||
+        (cutIds !== null && paths.length === layer.paths.length)
+    )
+  }
 }
 
 // Another path can have its id already.
@@ -396,7 +430,13 @@ export const buildStrokeActions = (set: ImmerSet) => ({
         }
       }
       if (copies.changed.length === 0) return
-      matchTwins(state, source, listTwins(state, glyph, source, own), pathIds)
+      matchTwins(
+        state,
+        glyphId,
+        source,
+        listTwins(state, glyph, source, own),
+        pathIds
+      )
       markGlyphDirty(state, glyphId)
     })
     return copies
