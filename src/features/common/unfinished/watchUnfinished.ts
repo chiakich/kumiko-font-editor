@@ -4,6 +4,7 @@ import {
   readPlacedParts,
   writePlacedParts,
 } from '@/features/common/unfinished/placedParts'
+import { followCopies } from '@/features/common/unfinished/masterCopies'
 import {
   measureFontHabits,
   readGlyphs,
@@ -57,7 +58,7 @@ const judge = async (
   known: BegunGlyph | undefined
 ): Promise<{ judged: BegunGlyph; completeLayerIds: string[] }> => {
   if (!isMeantToBeDrawn(glyph)) return { judged: {}, completeLayerIds: [] }
-  const { begun, lacks, copies, completeLayerIds } = judgeGlyph({
+  const { begun, lacks, completeLayerIds } = judgeGlyph({
     before,
     glyph,
     font,
@@ -78,9 +79,9 @@ const judge = async (
     completeLayerIds,
     judged: {
       ...(layerIds.length > 0
-        ? { begun, lacks, ...readPlaced(projectId, glyph.id, layerIds) }
+        ? { begun, ...readPlaced(projectId, glyph.id, layerIds) }
         : {}),
-      ...(Object.keys(copies).length > 0 ? { copies } : {}),
+      ...(layerIds.length > 0 || lacks.length > 0 ? { lacks } : {}),
     },
   }
 }
@@ -155,6 +156,12 @@ const judgeEdits = async (
     shown.projectId === projectId
       ? shown.glyphs
       : ((await loadBegunGlyphs(projectId)) ?? {})
+  // A master can be copied while others are judged.
+  const copiesOf = (glyphId: string) => {
+    const now = useUnfinishedStore.getState()
+    const glyphs = now.projectId === projectId ? now.glyphs : known
+    return glyphs[glyphId]?.copies
+  }
   const changes: BegunGlyphs = {}
   const editedIds = Object.keys(glyphEditTimes).filter(
     (id) => glyphEditTimes[id] !== before.glyphEditTimes[id]
@@ -162,6 +169,7 @@ const judgeEdits = async (
   if (editedIds.length === 0) return
   const formerIds = listFormerIds(before.fontData, fontData, editedIds)
   const habits = await measureFontHabits()
+  const judgedIds: Array<[id: string, formerId: string]> = []
   for (const id of editedIds) {
     const glyph = fontData.glyphs[id]
     const formerId = formerIds.get(id) ?? id
@@ -180,7 +188,7 @@ const judgeEdits = async (
       { before: origin, glyph },
       { font: fontData, habits },
       projectId,
-      knownGlyph
+      { ...knownGlyph, copies: copiesOf(formerId) }
     )
     origins.set(
       id,
@@ -191,8 +199,14 @@ const judgeEdits = async (
       )
     )
     if (formerId !== id && knownGlyph?.isFinished) judged.isFinished = true
-    if (knownGlyph || judged.begun || judged.copies) changes[id] = judged
+    changes[id] = judged
+    judgedIds.push([id, formerId])
     await pace()
+  }
+  for (const [id, formerId] of judgedIds) {
+    const copies = copiesOf(formerId)
+    if (copies) changes[id]!.copies = copies
+    else if (!known[formerId] && !changes[id]!.begun) delete changes[id]
   }
   keepBegunGlyphs(projectId, changes)
 }
@@ -204,7 +218,10 @@ const lookAgain = async (
 ) => {
   const { glyphs = {} } = useStore.getState().fontData ?? {}
   const ids = Object.keys(known).filter(
-    (id) => known[id]!.begun && glyphs[id] && !isEmptyGlyphToEdit(glyphs[id])
+    (id) =>
+      (known[id]!.begun || known[id]!.copies) &&
+      glyphs[id] &&
+      !isEmptyGlyphToEdit(glyphs[id])
   )
   if (ids.length === 0) return
   const habits = await measureFontHabits()
@@ -284,6 +301,7 @@ export const watchUnfinished = (quietMs = 400) => {
     )
   )
   const unsubscribe = useStore.subscribe((state, previous) => {
+    followCopies(state, previous)
     if (
       state.projectId !== previous.projectId ||
       state.projectLoadCount !== previous.projectLoadCount

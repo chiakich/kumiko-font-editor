@@ -6,7 +6,7 @@ import { UnfinishedNotice } from '@/features/common/unfinished/UnfinishedNotice'
 import { useUnfinishedStore } from '@/features/common/unfinished/unfinishedStore'
 import { GlyphHeader } from '@/features/editor/windows/GlyphHeader'
 import { ReadOnlyNote } from '@/features/editor/windows/ReadOnlyNote'
-import { fontOf, glyphOf, water } from '@/lib/components/testParts'
+import { fontOf, glyphOf, rect, water } from '@/lib/components/testParts'
 import { useStore } from '@/store'
 import { renderWithProviders } from './renderWithProviders'
 
@@ -70,6 +70,29 @@ it('leads to a master that can be drawn in, in one step', async () => {
   expect(glyph().layers).not.toHaveProperty('bold')
   // It can be copied again from where the undo left it.
   expect(screen.getAllByRole('button', { name: '複製過來改' })).toHaveLength(2)
+})
+
+it('begins a master between others with the interpolated shape', async () => {
+  open()
+  const { fontData } = store()
+  const [light, bold] = [100, 200].map((x) => rect('stem', 0, 0, x, 800))
+  act(() =>
+    store().loadProjectState('p', 'P', {
+      ...fontData!,
+      sources: {
+        ...fontData!.sources,
+        medium: { id: 'medium', name: 'medium', location: { Weight: 25 } },
+      },
+      glyphs: { 湖: glyphOf('湖', { light: [light!], bold: [bold!] }) },
+    })
+  )
+  act(() => store().setActiveMasterId('medium'))
+  const button = screen.getByRole('button', { name: '從內插的形狀改' })
+  await userEvent.click(button)
+  expect(glyph().activeLayerId).toBe('medium')
+  expect(glyph().layers!.medium!.paths[0]!.nodes[1]!.x).toBe(125)
+  // It is no copy of another master.
+  expect(useUnfinishedStore.getState().glyphs.湖?.copies).toBeUndefined()
 })
 
 it('tells an axis on a master from one between them', () => {

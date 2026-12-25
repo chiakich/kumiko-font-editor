@@ -77,7 +77,9 @@ export const buildWholeActions = (set: ImmerSet) => ({
         state,
         glyphId,
         followed.map(({ id }) => glyph.layers![id]!),
-        followed
+        followed,
+        [],
+        true
       )
       markGlyphDirty(state, glyphId)
     })
@@ -106,7 +108,9 @@ export const buildWholeActions = (set: ImmerSet) => ({
         state,
         glyphId,
         followed.map(({ id }) => layers[id]!),
-        followed
+        followed,
+        [],
+        true
       )
       markGlyphDirty(state, glyphId)
     })

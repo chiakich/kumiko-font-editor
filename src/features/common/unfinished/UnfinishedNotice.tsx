@@ -6,7 +6,10 @@ import {
   useUnfinished,
   useUnfinishedStore,
 } from '@/features/common/unfinished/unfinishedStore'
-import { CopyMasterButton } from '@/features/common/unfinished/CopyMasterButton'
+import {
+  CopyMasterButton,
+  CopyMasterHint,
+} from '@/features/common/unfinished/CopyMasterButton'
 import { useLackLabel } from '@/features/common/unfinished/useLackLabel'
 import { getGlyphMasterLayerForSource } from '@/font/designspaceLocation'
 import { useStore } from '@/store'
@@ -14,9 +17,11 @@ import { useStore } from '@/store'
 function Notice({
   text,
   isMarked = false,
+  hint,
   children,
 }: {
   text: string
+  hint?: ReactNode
   isMarked?: boolean
   children: ReactNode
 }) {
@@ -34,6 +39,7 @@ function Notice({
       <Text fontSize="xs" flex="1 0 auto" maxW="100%">
         {text}
       </Text>
+      {hint}
       <HStack gap={2} ml="auto">
         {children}
       </HStack>
@@ -104,7 +110,13 @@ export function UnfinishedNotice({ glyphIds }: { glyphIds: string[] }) {
     Boolean(masterId && glyph?.layers) &&
     !getGlyphMasterLayerForSource(glyph, masterId)
   return (
-    <Notice isMarked text={describe(lacks)}>
+    <Notice
+      isMarked
+      text={describe(lacks)}
+      hint={
+        isToBeCopied && <CopyMasterHint glyph={glyph!} masterId={masterId!} />
+      }
+    >
       {isToBeCopied ? (
         <CopyMasterButton glyph={glyph!} masterId={masterId!} />
       ) : masterId && !here ? (

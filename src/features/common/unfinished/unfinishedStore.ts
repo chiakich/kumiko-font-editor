@@ -3,6 +3,7 @@ import type { PlacedPart } from '@/features/common/unfinished/placedParts'
 import type {
   Beginnings,
   Copies,
+  Copy,
   Lack,
 } from '@/lib/components/unfinishedLayers'
 import {
@@ -97,6 +98,29 @@ export const keepBegunGlyphs = (projectId: string, changes: BegunGlyphs) => {
     )
     return keepFlags(changes, stored)
   })
+}
+
+const withCopy =
+  (glyphId: string, layerId: string, copy: Copy) => (before: BegunGlyphs) => {
+    const glyph = before[glyphId]
+    const copies = { ...glyph?.copies, [layerId]: copy }
+    return { [glyphId]: { ...glyph, copies } }
+  }
+
+export const showCopy = (
+  projectId: string,
+  ...place: Parameters<typeof withCopy>
+) => {
+  const { glyphs } = useUnfinishedStore.getState()
+  showBegunGlyphs(projectId, withCopy(...place)(glyphs))
+}
+
+export const keepCopy = (
+  projectId: string,
+  ...place: Parameters<typeof withCopy>
+) => {
+  showCopy(projectId, ...place)
+  save(projectId, withCopy(...place))
 }
 
 export const setFinished = (glyphIds: string[], isFinished: boolean) => {

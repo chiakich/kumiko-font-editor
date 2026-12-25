@@ -1,7 +1,10 @@
 import { Stack, Text } from '@chakra-ui/react'
 import { useTranslation } from 'react-i18next'
 import type { GlyphData } from '@/domain'
-import { CopyMasterButton } from '@/features/common/unfinished/CopyMasterButton'
+import {
+  CopyMasterButton,
+  CopyMasterHint,
+} from '@/features/common/unfinished/CopyMasterButton'
 import {
   useMasterAtAxes,
   useMissingMaster,
@@ -29,7 +32,10 @@ export function ReadOnlyNote({ glyph }: { glyph: GlyphData }) {
             )}
       </Text>
       {missingId ? (
-        <CopyMasterButton glyph={glyph} masterId={missingId} />
+        <>
+          <CopyMasterHint glyph={glyph} masterId={missingId} />
+          <CopyMasterButton glyph={glyph} masterId={missingId} />
+        </>
       ) : null}
     </Stack>
   )

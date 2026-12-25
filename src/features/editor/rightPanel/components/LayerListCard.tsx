@@ -15,6 +15,7 @@ import { Plus } from 'iconoir-react'
 import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Section } from '@/features/common/section/Section'
+import { beginMaster } from '@/features/common/unfinished/masterCopies'
 import { EyeToggle } from '@/features/editor/rightPanel/components/LayerListCard/EyeToggle'
 import {
   LayerColorContextMenu,
@@ -50,10 +51,6 @@ export function LayerListCard({
     useState<LayerColorMenuState | null>(null)
   const createBackupLayer = useStore((state) => state.createBackupLayer)
   const sources = useStore((state) => state.fontData?.sources)
-  const createGlyphMasterLayer = useStore(
-    (state) => state.createGlyphMasterLayer
-  )
-  const setActiveMasterId = useStore((state) => state.setActiveMasterId)
   const duplicateLayer = useStore((state) => state.duplicateLayer)
   const deleteBackupLayer = useStore((state) => state.deleteBackupLayer)
   const renameBackupLayer = useStore((state) => state.renameBackupLayer)
@@ -270,10 +267,7 @@ export function LayerListCard({
                 px={1}
                 aria-label={`${t('editor.addBackupLayer')} ${source.name}`}
                 title={source.name}
-                onClick={() => {
-                  createGlyphMasterLayer(glyphId, source.id)
-                  setActiveMasterId(source.id)
-                }}
+                onClick={() => beginMaster(glyphId, source.id)}
               >
                 +
               </Button>

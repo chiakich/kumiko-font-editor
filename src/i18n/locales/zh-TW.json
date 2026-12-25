@@ -2128,6 +2128,8 @@
     "copyMaster": "複製過來改",
     "copyMasterHint": "先把「{{source}}」的輪廓放進「{{master}}」再修改。兩邊的點一樣，才能內插。",
     "drawHere": "在這裡畫",
+    "interpolateMaster": "從內插的形狀改",
+    "interpolateMasterHint": "先把其他主板內插出來的形狀放進「{{master}}」再修改。點和其他主板一樣，才能內插。",
     "separator": "，",
     "count": "{{count}} 個字還沒畫完",
     "settle": "這樣就完成了",

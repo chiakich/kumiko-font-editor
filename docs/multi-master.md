@@ -179,7 +179,7 @@ master 名稱無固定字串（Glyphs 的 `customName`、designspace 的 source 
 ### M4 — 匯出與 Master / sparse layer 管理（已完成）
 
 - 匯出走 canonical project records：`buildKumikoUfoExportManifest` 依 source 產生 `.ufo`，並用 `serializeDesignspace` 產生 `.designspace`，zip worker 分批寫出 GLIF。
-- sparse layer 建立：「圖層」列出缺漏的 master，`createGlyphMasterLayer` 自已畫好的 master layer 複製建立（作用中的優先）。軸停在缺漏的 master 時，畫布只能看；「這個字」、「選取」和「放部件」都有按鈕建立這個 layer。
+- sparse layer 建立：「圖層」列出缺漏的 master，`createGlyphMasterLayer` 自已畫好的 master layer 複製建立（作用中的優先）；位置在其他 master 之間時，從內插的形狀建立。軸停在缺漏的 master 時，畫布只能看；「這個字」、「選取」和「放部件」都有按鈕建立這個 layer。
 - master 新增 / 刪除 / 改名：沿用 `FontSourcesTab`；`updateFontSettings` 在 source 刪除/改名時同步清理/更新每字 layer 與 active 參照。
 
 ### 之後

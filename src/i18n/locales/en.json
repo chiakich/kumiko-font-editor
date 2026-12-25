@@ -2156,6 +2156,8 @@
     "copyMaster": "Copy and adjust",
     "copyMasterHint": "Puts the outlines of “{{source}}” into “{{master}}” to be adjusted. Interpolation needs the same points in both.",
     "drawHere": "Draw it here",
+    "interpolateMaster": "Adjust the interpolated shape",
+    "interpolateMasterHint": "Puts the shape interpolated from the other masters into “{{master}}” to be adjusted. Its points match theirs, as interpolation needs.",
     "separator": "; ",
     "count": "Not finished: {{count}}",
     "settle": "Finished as it is",

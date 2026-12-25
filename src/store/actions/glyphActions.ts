@@ -3,7 +3,7 @@ import { listAllKerningPairs } from '@/lib/kerning/kerningPairSets'
  * Glyph-level store actions: add/delete glyphs, update node positions/types,
  * update glyph metrics.
  */
-import { current } from 'immer'
+import { current, original } from 'immer'
 import type { StateCreator } from 'zustand'
 import type {
   FontData,
@@ -23,7 +23,7 @@ import type { GlyphSelector } from '@/lib/openTypeFeatures'
 import { readRawFeatureVerbatimText } from '@/lib/openTypeFeatures/featureSourceSections'
 import { sourceTextStillDescribes } from '@/lib/openTypeFeatures/ufoFeatureText'
 import { keepGdefGlyphs } from '@/lib/openTypeFeatures/gdefGlyphs'
-import { findLayerToCopy } from '@/lib/glyph/glyphBlankness'
+import { planMasterBeginning } from '@/lib/glyph/beginningMaster'
 import { copyVerticalMetrics } from '@/lib/fontFormats/verticalMetrics'
 import { copyTracingImage } from '@/lib/tracingImage/tracingImagePersistence'
 import {
@@ -738,7 +738,12 @@ export const buildGlyphActions = (set: ImmerSet) => ({
       if (!glyph?.layers || !source || glyph.layers[masterId]) {
         return
       }
-      const base = findLayerToCopy(current(glyph))
+      const fontData = original(state)!.fontData!
+      const { layer: base } = planMasterBeginning(
+        fontData.glyphs[glyphId]!,
+        fontData,
+        masterId
+      )
       glyph.layers = glyph.layers ?? {}
       glyph.layers[masterId] = {
         id: masterId,
@@ -752,6 +757,7 @@ export const buildGlyphActions = (set: ImmerSet) => ({
         metrics: structuredClone(base.metrics),
         ...copyVerticalMetrics(base),
       }
+      recomputeGlyphSidebearings(glyph.layers[masterId])
       glyph.layerOrder = [...(glyph.layerOrder ?? []), masterId]
       activateShownLayer(state, state.fontData)
       markGlyphDirty(state, glyphId)

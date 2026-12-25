@@ -7,11 +7,13 @@ import {
   fontOf,
   glyphOf,
   hu,
+  layerOf,
   listFinished,
   rect,
   water,
 } from '@/lib/components/testParts'
 import { judgeGlyph, type FontHabits } from '@/lib/components/unfinishedLayers'
+import { shapeOf } from '@/lib/glyph/beginningMaster'
 
 const face = {
   x: { scale: 1, offset: 0 },
@@ -150,37 +152,37 @@ it('knows a master that the character has no layer for', () => {
   expect(judge(glyph, moved, masters).lacks).toEqual([])
 })
 
-it('takes a copy of another master for not drawn until it is changed', () => {
-  const blank = glyphOf('湖', { light: [] })
+it('takes only what was copied here for a copy, until it is changed', () => {
   const whole = [water, hu]
+  const light = [water, rect('hu', 340, 0, 900, 830)]
+  const copies = {
+    bold: { of: 'light', shapes: [shapeOf(layerOf('', whole))] },
+  }
   const judgeBold = (
     layers: Record<string, PathData[]>,
-    known: Pick<ReturnType<typeof judge>, 'begun' | 'copies'>
+    known: Pick<Parameters<typeof judgeGlyph>[0], 'begun' | 'copies'>
   ) => {
     const glyph = glyphOf('湖', layers)
     return judgeGlyph({
       ...known,
-      before: blank,
+      before: glyphOf('湖', { light: whole }),
       glyph,
       font: fontOf([glyph], ['light', 'bold']),
       character: '湖',
       slots: listDirectSlots(compositionMap, '湖'),
       habits: habitsOf(['light', 'bold']),
-    })
+    }).lacks
   }
-  const added = judgeBold({ light: whole }, { begun: {}, copies: {} })
-  const copied = judgeBold({ light: whole, bold: whole }, added)
   const isCopy = [
     { layerId: 'bold', masterId: 'bold', parts: [], copyOf: 'light' },
   ]
-  expect(copied.lacks).toEqual(isCopy)
+  expect(judgeBold({ light: whole, bold: whole }, { copies })).toEqual(isCopy)
   // Work on the original does not draw the copy.
-  const lighter = rect('hu', 340, 0, 900, 830)
-  const light = [water, lighter]
-  expect(judgeBold({ light, bold: whole }, copied).lacks).toEqual(isCopy)
-  const drawn = judgeBold({ light: whole, bold: light }, copied)
-  expect(drawn.lacks).toEqual([])
-  expect(judgeBold({ light: whole, bold: whole }, drawn).lacks).toEqual(isCopy)
+  expect(judgeBold({ light, bold: whole }, { copies })).toEqual(isCopy)
+  expect(judgeBold({ light: whole, bold: light }, { copies })).toEqual([])
+  // Cleared and brought back, with masters that are meant to be alike.
+  const begun = { light: 'glyph', bold: 'glyph' } as const
+  expect(judgeBold({ light: whole, bold: whole }, { begun })).toEqual([])
 })
 
 it('takes a copy that arrives with outlines for no beginning', () => {
