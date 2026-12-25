@@ -123,8 +123,8 @@ const interpolateGroup = <Value>(masters: Master<Value>[]) => {
   }
 }
 
-// Locations and axes are in design units. The answer can be asked for any
-// number of places.
+// Locations and axes are in design units. The axes have to be in the order of
+// the font, which decides how masters share the space between them.
 export const interpolateMasters = <Value>({
   axes,
   locations,
@@ -132,10 +132,7 @@ export const interpolateMasters = <Value>({
 }: MastersInput<Value>): ((location: Location) => InterpolatedValue<Value>) => {
   // Axes with a list of values, such as italic, have nothing in between.
   const listedAxes = axes.filter((axis) => axis.values?.length)
-  const rangeAxes = axes
-    .filter((axis) => !axis.values?.length)
-    .map(putInOrder)
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  const rangeAxes = axes.filter((axis) => !axis.values?.length).map(putInOrder)
   const toSpot = (location: Location) =>
     listedAxes.map((axis) => pickListedValue(axis, location))
   const toPlace = (location: Location) =>

@@ -106,7 +106,7 @@ describe('the share of each master', () => {
     run({ axes, masters, values: units, results })
   })
 
-  it('does not depend on the order of masters and axes', () => {
+  it('does not depend on the order of the masters', () => {
     for (const { axes, masters, weights: results } of cases) {
       const ids = masters.map((_, index) => index * index + 1)
       const at = results.at(-1)!.at
@@ -116,7 +116,7 @@ describe('the share of each master', () => {
         values: ids,
       })(at)
       const turned = interpolateMasters({
-        axes: axes.toReversed(),
+        axes,
         locations: masters.toReversed(),
         values: ids.toReversed(),
       })(at)
@@ -136,6 +136,16 @@ describe('interpolateMasters', () => {
     })
     const answers = [0, 20, 40, 70, 100, 20].map((wght) => at({ wght }).value)
     expectClose(answers, [0, 5, 10, 25, 40, 5])
+  })
+
+  it('fades to the end of the axis when the last master is missing', () => {
+    const at = interpolateMasters({
+      axes: [weight],
+      locations: threeWeights,
+      values: [0, 10, null],
+    })
+    const answers = [20, 40, 70, 85, 100].map((wght) => at({ wght }).value)
+    expectClose(answers, [5, 10, 5, 2.5, 0])
   })
 
   it('gives a master and what all of them share without rounding', () => {

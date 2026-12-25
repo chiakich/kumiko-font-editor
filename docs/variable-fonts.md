@@ -21,7 +21,7 @@
 - `GlyphData.layers: Record<string, GlyphLayerData>`，`GlyphLayerData.associatedMasterId` 連到 source。
 - store 已有 `activeMasterId` / `editLocation`，master 切換時會把 `editLocation` 吸附到該 source 的 location。
 - `.designspace` + 多 `.ufo` 與 `.glyphs` / `.glyphspackage` 匯入已能建立多 master layers，並可用既有 master UI 在離散 source 間切換。
-- 插值演算法在 `src/font/interpolation/`（`interpolateMasters`），使用者單位與設計單位的換算在 `src/font/axisMapping.ts`。方法與 `fontTools.varLib.models` 相同；`test/interpolation/cases/` 是對照用的數字。
+- 插值演算法在 `src/font/interpolation/`（`interpolateMasters`），使用者單位與設計單位的換算在 `src/font/axisMapping.ts`。方法與匯出時 `fontTools.varLib` 建置字型相同：主板的影響一直延伸到軸的端點，軸的順序照字型裡的順序（不可另外排序）。`test/interpolation/cases/` 是對照用的數字，`test/fontExport/variablePreview.test.ts` 比對預覽和匯出的字型。已知差異：匯出時，任何一個字的中間層都會成為所有字的主板，所以自己在兩個軸之間也有中間層的字，可能和預覽略有不同。
 
 ### 缺口
 

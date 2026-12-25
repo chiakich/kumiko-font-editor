@@ -46,7 +46,7 @@ const compareLists = (a: number[], b: number[]) => {
   return at < 0 ? 0 : a[at] - b[at]
 }
 
-// Regions depend on the order, so it follows fontTools.
+// Regions depend on the order of masters and axes, so it follows fontTools.
 const orderMasters = (places: Place[]) => {
   const masters = places.map((place, master) => ({
     master,
@@ -91,15 +91,14 @@ const cutTents = (tents: Tent[], place: Place) => {
 
 const buildTents = (
   { place, used }: OrderedMaster,
-  earlier: OrderedMaster[],
-  places: Place[]
+  earlier: OrderedMaster[]
 ): Tent[] => {
   const tents = used.map((axis) => {
     const peak = place[axis]
-    const onAxis = places.map((other) => other[axis])
+    // To the end of the axis, also where no master is there.
     return peak > 0
-      ? { axis, lower: 0, peak, upper: Math.max(...onAxis) }
-      : { axis, lower: Math.min(...onAxis), peak, upper: 0 }
+      ? { axis, lower: 0, peak, upper: 1 }
+      : { axis, lower: -1, peak, upper: 0 }
   })
   for (const other of earlier) {
     const hasSameAxes =
@@ -134,7 +133,7 @@ export const createMasterShares = (
 
   const ordered = orderMasters(places)
   const regions = ordered.map((master, index) =>
-    buildTents(master, ordered.slice(0, index), places)
+    buildTents(master, ordered.slice(0, index))
   )
   const heightsAtMasters = ordered.map(({ place }, index) =>
     regions.slice(0, index).map((tents) => heightAt(tents, place))
