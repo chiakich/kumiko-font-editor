@@ -2,8 +2,8 @@ import '@/lib/git/nodeGlobals'
 import git from 'isomorphic-git'
 import { hasCommit } from '@/lib/git/commitTree'
 import { fetchRemoteBranch } from '@/lib/git/remote'
-import { RemoteUnreachableError } from '@/lib/git/remoteErrors'
-import type { GitWorktree } from '@/lib/git/gitFileSystem'
+import { orMissing, type GitWorktree } from '@/lib/git/gitFileSystem'
+import { RemoteBranchMissingError } from '@/lib/git/remoteErrors'
 import type { KumikoProjectRecord } from '@/lib/project/kumikoProjectTypes'
 
 export interface ContentHead {
@@ -23,8 +23,23 @@ export const UNKNOWN_SHA = '0'.repeat(40)
 const PULLING_REF = 'refs/kumiko/pulling'
 const supersededRefFor = (branch: string) => `refs/kumiko/superseded/${branch}`
 
-export const readRef = (worktree: GitWorktree, ref: string) =>
-  git.resolveRef({ fs: worktree.fs, dir: worktree.dir, ref }).catch(() => null)
+const readText = async ({ fs, dir }: GitWorktree, path: string) =>
+  ((await fs.promises
+    .readFile(`${dir}/.git/${path}`, 'utf8')
+    .catch(orMissing)) as string | null) ?? null
+
+// isomorphic-git takes a file that cannot be read right now for a missing one.
+export const readRef = async (
+  worktree: GitWorktree,
+  ref: string
+): Promise<string | null> => {
+  const text = (await readText(worktree, ref))?.trim() ?? ''
+  if (/^[0-9a-f]{40}$/.test(text)) return text
+  if (text.startsWith('ref: ')) return readRef(worktree, text.slice(5))
+  return git
+    .resolveRef({ fs: worktree.fs, dir: worktree.dir, ref })
+    .catch(() => null)
+}
 
 export const writeRef = (worktree: GitWorktree, ref: string, value: string) =>
   git.writeRef({
@@ -43,6 +58,14 @@ const deleteRef = (worktree: GitWorktree, ref: string) =>
 export const resolveHeadSha = (worktree: GitWorktree) =>
   readRef(worktree, 'HEAD')
 
+// The marker moves after HEAD. One that is there without a commit in it was cut
+// off, and says the same as a whole one.
+const hasUnfinishedMarker = async ({ fs, dir }: GitWorktree) =>
+  (
+    (await fs.promises.readdir(`${dir}/.git/refs/kumiko`).catch(orMissing)) ??
+    []
+  ).includes('content')
+
 export const resolveContentHead = async (input: {
   worktree: GitWorktree
   project: KumikoProjectRecord | null | undefined
@@ -57,11 +80,13 @@ export const resolveContentHead = async (input: {
     if (isReplacing) {
       return { sha: head, isTrusted: false }
     }
+    const marker = await readRef(worktree, CONTENT_MARKER_REF)
     if (
       !source?.commitSha ||
       head === source.commitSha ||
       // An earlier version can move HEAD on without moving the marker.
-      (await readRef(worktree, CONTENT_MARKER_REF)) === head
+      marker === head ||
+      (marker === null && (await hasUnfinishedMarker(worktree)))
     ) {
       return { sha: head, isTrusted: true }
     }
@@ -121,8 +146,8 @@ const fetchMissingCommit = async (
       repo: `${origin.owner}/${origin.repo}`,
       branch: origin.ref,
     }).catch((error: unknown) => {
-      if (error instanceof RemoteUnreachableError) throw error
-      return null
+      if (error instanceof RemoteBranchMissingError) return null
+      throw error
     })
   }
   return (await hasCommit(worktree, sha)) ? sha : null
@@ -170,11 +195,7 @@ export const moveContentHead = async (
   await deleteRef(worktree, REPLACING_REF)
 }
 
-const readHeadFile = (worktree: GitWorktree) =>
-  worktree.fs.promises
-    .readFile(`${worktree.dir}/.git/HEAD`, 'utf8')
-    .then(String)
-    .catch(() => null)
+const readHeadFile = (worktree: GitWorktree) => readText(worktree, 'HEAD')
 
 // Git makes a new HEAD together with a new config, over one that is there.
 export const initKeepingHead = async (worktree: GitWorktree) => {
