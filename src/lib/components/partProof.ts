@@ -111,7 +111,13 @@ export const proveCuts = async (
   for (const { layout, cuts: all, alone } of placed) {
     const cuts = all.filter(({ cost }) => cost <= MAX_COST)
     const kins = cuts.map((cut): Kin => {
-      const found = findNeighbours(compositionMap, cut.character, cut.slot)
+      const { character, slot } = cut
+      // Nothing is beside a part that is the character, though its own first
+      // part may fill the same box.
+      const found =
+        slot.siblings.length > 0
+          ? findNeighbours(compositionMap, character, slot)
+          : null
       return {
         cut,
         family: found?.parent ?? cut.character,

@@ -73,12 +73,12 @@ const 旺 = drawn(...left(SUN), ...right(BLUE))
 const 月 = drawn(...ladder(60, 940, MOON))
 const 王 = drawn(...ladder(60, 940, BLUE))
 
-const suggest = (given: Font) => {
+const suggest = (given: Font, compositions = compositionMap) => {
   const font: Font = { 青, ...請, ...given }
   return suggestWhole({
     character: '晴',
     masters: [{ id: 'm', advanceWidth: 1000, drawn: [] }],
-    compositionMap,
+    compositionMap: compositions,
     drawnCharacters: Object.keys(font),
     loadCharacters: async (characters) => [
       new Map(
@@ -136,5 +136,13 @@ describe('proof that a part is whole', () => {
     ['the neighbours are not known', { 明, 旺 }],
   ])('trusts no cut when %s', async (_, font) => {
     expect(await suggest(font)).toBeNull()
+  })
+
+  it('is not misled by a part that fills the whole of its character', async () => {
+    const enclosed = new Map([
+      ...compositionMap,
+      ['日', row(['囗', 0, 75], ['一', 15, 60])] as const,
+    ])
+    expect(await suggest({ 日: drawn(...left(SUN)) }, enclosed)).toBeNull()
   })
 })
