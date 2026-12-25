@@ -30,7 +30,12 @@
       "cancel": "Cancel",
       "accept": "Apply",
       "done": "Reduced {{before}} points to {{after}}",
-      "none": "There are few points already, so none need to go",
+      "none": "Hardly any points can go",
+      "noneDetail": "With fewer, the shape would change, so nothing was changed.",
+      "stairs": "The outline goes up and down in steps, like an enlarged pixel picture. Levelling them would clearly change the shape, so nothing was changed.",
+      "noneOfMany": "None of the selected glyphs was changed",
+      "left": "{{count}} other glyph(s) would lose less than 30 % of their points and stay as they are.",
+      "leftAll": "Each of the {{count}} glyph(s) would lose less than 30 % of its points and stays as it is. To reduce one anyway, open it.",
       "mastersDiffer": "This master could do with fewer, but other masters still need theirs in the same places. All must have equal points, so nothing was changed.",
       "masters": {
         "together": "{{count}} other master(s) or layer(s) lose the same points.",

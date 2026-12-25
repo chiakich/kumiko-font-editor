@@ -71,7 +71,10 @@ export function SimplifyPanel({
   }
   useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
   const accept = () => {
-    if (wantedRef.current !== null) setLevel(wantedRef.current)
+    // What is not drawn yet is not taken either.
+    cancelAnimationFrame(frameRef.current)
+    frameRef.current = 0
+    wantedRef.current = null
     onAccept()
   }
 

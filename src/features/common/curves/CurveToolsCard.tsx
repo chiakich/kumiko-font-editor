@@ -87,16 +87,20 @@ export function CurveToolsCard({
     if (useStore.getState().projectId !== projectId) return
     const changed = applyOutlineEdits(edits).length
     const missed = edits.length - changed
-    const { before, after, otherLayers, failed } = counts
+    const { before, after, otherLayers, failed, left } = counts
     say({
       type: missed + failed > 0 ? 'warning' : changed > 0 ? 'success' : 'info',
       title:
         changed > 0
           ? t('curves.reduce.done', { before, after })
-          : t('curves.reduce.none'),
+          : t('curves.reduce.noneOfMany'),
       description: [
         changed > 0 && t('curves.glyphCount', { count: changed }),
         otherLayers > 0 && t('curves.otherLayers', { count: otherLayers }),
+        left > 0 &&
+          t(`curves.reduce.${changed > 0 ? 'left' : 'leftAll'}`, {
+            count: left,
+          }),
         missed > 0 && t('corners.changedMeanwhile', { count: missed }),
         failed > 0 && t('corners.failedGlyphs', { count: failed }),
       ]
@@ -112,7 +116,9 @@ export function CurveToolsCard({
       type: 'info',
       title: t('curves.reduce.none'),
       description:
-        refusal === 'mastersDiffer' ? t('curves.reduce.mastersDiffer') : '',
+        refusal === 'nothing'
+          ? t('curves.reduce.noneDetail')
+          : t(`curves.reduce.${refusal}`),
     })
   }
 

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GlyphData, GlyphLayerData } from '@/domain'
 import { getGlyphLayer } from '@/domain/glyphLayer'
 import { listOtherMasters } from '@/font/fittingLayers'
 import { toOutlineEdit } from '@/features/common/curves/simplify/outlineEdit'
 import {
+  isWorthIt,
+  LEAST_GAIN,
   MOST_LEVEL,
   toTolerance,
   USUAL_LEVEL,
@@ -20,9 +22,6 @@ import { pickOutlineKind } from '@/lib/strokes/reshapeStroke'
 import { useStore } from '@/store'
 import type { OutlinePreview } from '@/store/types'
 
-// Below this, even the simplest outline is not worth a look.
-const LEAST_GAIN = 0.1
-
 export type MastersNote = 'together' | 'unlike' | 'onlyHere' | null
 
 interface Session {
@@ -36,7 +35,7 @@ interface Session {
   preview: OutlinePreview
 }
 
-export type Refusal = 'nothing' | 'mastersDiffer'
+export type Refusal = 'nothing' | 'mastersDiffer' | 'stairs'
 
 const readMasters = (
   glyph: GlyphData,
@@ -50,10 +49,8 @@ const readMasters = (
   return layers.length > 1 ? 'together' : null
 }
 
-const canGain = ({ before, simplify }: GlyphSimplifier) => {
-  const least = simplify(toTolerance(MOST_LEVEL))
-  return least !== null && before - least.after >= before * LEAST_GAIN
-}
+const canGain = ({ simplify }: GlyphSimplifier) =>
+  isWorthIt(simplify(toTolerance(MOST_LEVEL)), LEAST_GAIN)
 
 // The fewer points are only shown until they are accepted. What it is about is
 // settled when it opens, so that one may look around with the hand tool.
@@ -61,7 +58,13 @@ export const useSimplify = (
   glyphId: string | null,
   selection: CurveSelection | undefined
 ) => {
-  const [session, setSession] = useState<Session | null>(null)
+  const [session, setShownSession] = useState<Session | null>(null)
+  // What is shown now, also before the panel is drawn again.
+  const sessionRef = useRef<Session | null>(null)
+  const setSession = (next: Session | null) => {
+    sessionRef.current = next
+    setShownSession(next)
+  }
   const layerNow = useStore((state) =>
     session
       ? getGlyphLayer(state.fontData?.glyphs[session.glyph.id], null)
@@ -77,7 +80,8 @@ export const useSimplify = (
 
   const close = useStableCallback(() => {
     const state = useStore.getState()
-    if (session && state.outlinePreview === session.preview) {
+    const now = sessionRef.current
+    if (now && state.outlinePreview === now.preview) {
       state.setOutlinePreview(null)
     }
     setSession(null)
@@ -108,9 +112,10 @@ export const useSimplify = (
       })
     const simplifier = read(getKeepsMastersAlike())
     if (!canGain(simplifier)) {
-      return simplifier.layers.length > 1 && canGain(read(false))
-        ? 'mastersDiffer'
-        : 'nothing'
+      if (simplifier.layers.length > 1 && canGain(read(false))) {
+        return 'mastersDiffer'
+      }
+      return simplifier.hasStairs() ? 'stairs' : 'nothing'
     }
     const result = simplifier.simplify(toTolerance(USUAL_LEVEL))
     const preview = makePreview(glyph, layer, result)
@@ -128,18 +133,30 @@ export const useSimplify = (
     return null
   }
 
+  const readOpen = () => {
+    const { fontData, outlinePreview } = useStore.getState()
+    const now = sessionRef.current
+    return now &&
+      outlinePreview === now.preview &&
+      getGlyphLayer(fontData?.glyphs[now.glyph.id], null) === now.layer
+      ? now
+      : null
+  }
+
   const setLevel = useStableCallback((level: number) => {
-    if (!session || !isOpen || level === session.level) return
-    const { glyph, layer, simplifier } = session
+    const now = readOpen()
+    if (!now || level === now.level) return
+    const { glyph, layer, simplifier } = now
     const result = simplifier.simplify(toTolerance(level))
     const preview = makePreview(glyph, layer, result)
-    setSession({ ...session, level, result, preview })
+    setSession({ ...now, level, result, preview })
     useStore.getState().setOutlinePreview(preview)
   })
 
   const accept = (): SimplifiedGlyph | null => {
-    if (!session || !isOpen || !session.result) return null
-    const { glyph, layer, result } = session
+    const now = readOpen()
+    if (!now?.result) return null
+    const { glyph, layer, result } = now
     const { applyOutlineEdits, selectedNodeIds } = useStore.getState()
     const { nodeIds } = keepExisting(
       { nodeIds: selectedNodeIds, segment: null },

@@ -9,6 +9,10 @@ import { yieldToPage } from '@/lib/yieldToPage'
 import { useStore } from '@/store'
 import { readLoadKey, useContourLocks } from '@/store/contourLocks'
 import type { OutlineEdit } from '@/store/types'
+import {
+  isWorthIt,
+  LEAST_BATCH_GAIN,
+} from '@/features/common/curves/simplify/simplifyLevel'
 import { toOutlineEdit } from '@/features/common/curves/simplify/outlineEdit'
 
 const SLICE_MS = 30
@@ -20,7 +24,7 @@ export const simplifyGlyphs = async (
   masterId: string | null
 ) => {
   const edits: OutlineEdit[] = []
-  const counts = { before: 0, after: 0, otherLayers: 0, failed: 0 }
+  const counts = { before: 0, after: 0, otherLayers: 0, failed: 0, left: 0 }
   const usualKind = pickOutlineKind([], fontData)
   const { loadKey, glyphs: locks } = useContourLocks.getState()
   const hasLocks = loadKey === readLoadKey(useStore.getState())
@@ -37,7 +41,7 @@ export const simplifyGlyphs = async (
       ),
     }
     try {
-      const { layers, simplify } = readGlyphSimplifier(
+      const { layers, before, simplify } = readGlyphSimplifier(
         glyph,
         layer,
         selection,
@@ -47,7 +51,9 @@ export const simplifyGlyphs = async (
         }
       )
       const result = simplify(USUAL_TOLERANCE)
-      if (result) {
+      if (!isWorthIt(result, LEAST_BATCH_GAIN)) {
+        if (before > 0) counts.left += 1
+      } else {
         counts.before += result.before
         counts.after += result.after
         counts.otherLayers += layers.length - 1

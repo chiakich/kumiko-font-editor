@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { FontData, GlyphData, PathData } from '@/domain'
 import { Toaster } from '@/components/ui/toaster'
 import { CurveToolsCard } from '@/features/common/curves/CurveToolsCard'
+import { useSimplify } from '@/features/common/curves/simplify/useSimplify'
 import { stepHistory } from '@/features/common/stepHistory'
 import { flatten } from '@/lib/curves/simplify/testBlowUps'
 import { makePath, off, on } from '@/lib/curves/testOutlines'
@@ -176,11 +183,78 @@ it('follows the slider', async () => {
   expect(undoSteps()).toBe(1)
 })
 
+// Has fewer points the further it may move.
+const wave = () =>
+  makePath(
+    Array.from({ length: 180 }, (_, index) => {
+      const angle = (index * Math.PI) / 90
+      const reach = 250 + 3 * Math.sin(angle * 9)
+      return on(
+        Math.round(300 + reach * Math.cos(angle)),
+        Math.round(300 + reach * Math.sin(angle))
+      )
+    })
+  )
+
+it('takes what is shown when Enter comes right after an arrow key', async () => {
+  open({ A: { light: [wave()] } })
+  renderWithProviders(<Editor />)
+  const slider = await start()
+  const shown = preview()!.paths[0]!.nodes.length
+  // No frame passes between the two.
+  act(() => {
+    fireEvent.keyDown(slider, { key: 'End' })
+    fireEvent.keyDown(slider, { key: 'Enter' })
+  })
+  expect(countOf('A')).toBe(shown)
+  expect(preview()).toBeNull()
+  await act(() => new Promise((done) => requestAnimationFrame(done)))
+  expect(preview()).toBeNull()
+  expect(undoSteps()).toBe(1)
+})
+
+it('takes the last level even before the panel is drawn again', () => {
+  open({ A: { light: [wave()] } })
+  const { result } = renderHook(() => useSimplify('A', undefined))
+  act(() => void result.current.open())
+  const old = result.current
+  const usual = preview()!.paths[0]!.nodes.length
+  let shown = 0
+  act(() => {
+    old.setLevel(100)
+    shown = preview()!.paths[0]!.nodes.length
+    old.accept()
+  })
+  expect(shown).toBeLessThan(usual)
+  expect(countOf('A')).toBe(shown)
+  expect(preview()).toBeNull()
+})
+
+it('takes its preview away with it', async () => {
+  const { unmount } = renderWithProviders(<Editor />)
+  await start()
+  expect(preview()).not.toBeNull()
+  unmount()
+  expect(preview()).toBeNull()
+})
+
+it('says that an outline has steps that are too large', async () => {
+  const stairs = Array.from({ length: 24 }, (_, step) => [
+    on(step * 6, step * 6),
+    on(step * 6 + 6, step * 6),
+  ]).flat()
+  open({ A: { light: [makePath([...stairs, on(144, 200), on(0, 200)])] } })
+  renderWithProviders(<Editor />)
+  fireEvent.click(button('減少節點'))
+  expect(await screen.findByText(/一格一格的階梯/)).toBeVisible()
+  expect(preview()).toBeNull()
+})
+
 it('says so when there is nothing to gain', async () => {
   open({ A: { light: [box()] } })
   renderWithProviders(<Editor />)
   fireEvent.click(button('減少節點'))
-  expect(await screen.findByText('節點已經很少，不需要再減')).toBeVisible()
+  expect(await screen.findByText('幾乎沒有可以減少的節點')).toBeVisible()
   expect(preview()).toBeNull()
   expect(screen.queryByRole('slider')).toBeNull()
 })
@@ -235,6 +309,28 @@ it('reduces many glyphs in one step and leaves locked contours', async () => {
     await screen.findByText(`節點從 ${many * 2} 個減到 24 個`)
   ).toBeVisible()
   expect([countOf('A'), countOf('B'), countOf('C')]).toEqual([12, 12, many])
+  expect(screen.getByText(/另外 1 個字能減的節點不到三成/)).toBeVisible()
   expect(undoSteps()).toBe(1)
   expect(preview()).toBeNull()
+})
+
+it('leaves glyphs alone that would lose only a few points', async () => {
+  const good = makePath([
+    ...Array.from({ length: 9 }, (_, step) => on(step * 60, (step % 2) * 40)),
+    on(480, 300),
+    on(240, 300),
+    on(0, 300),
+  ])
+  open({ A: { light: [good] }, B: { light: [good] } })
+  renderWithProviders(
+    <>
+      <CurveToolsCard glyphIds={['A', 'B']} />
+      <Toaster />
+    </>
+  )
+  fireEvent.click(button('減少節點'))
+  expect(await screen.findByText('選取的字都沒有修改')).toBeVisible()
+  expect(screen.getByText(/這 2 個字能減的節點都不到三成/)).toBeVisible()
+  expect(countOf('A')).toBe(good.nodes.length)
+  expect(undoSteps()).toBe(0)
 })
