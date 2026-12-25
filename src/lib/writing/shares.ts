@@ -9,86 +9,192 @@ const SOFTNESS = 7
 const shareOfPressure = (pressure: number) =>
   MOST * (1 - Math.exp(-SOFTNESS * pressure))
 
+const clamp = (value: number, least: number, most: number) =>
+  Math.min(most, Math.max(least, value))
+
 const smoothStep = (from: number, to: number, value: number) => {
-  const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
+  const t = clamp((value - from) / (to - from), 0, 1)
   return t * t * (3 - 2 * t)
 }
 
-const SPEED_WINDOW = 40
-const LIFT_WINDOW = 60
-const FASTEST_SHARE = 0.75
-const SLOWEST_SHARE = 1.06
+// In milliseconds.
+const CALM_TIME = 25
+const LIFT_TIME = 60
+const RESTING = [45, 75] as const
+// Of the weight.
+const LIFT_WAY = 0.4
+// In weights per millisecond.
+const CREEPING = [0.001, 0.003] as const
+const FASTEST = -0.25
+const SLOWEST = 0.06
 const TIP = 0.06
 
-const measureSpeeds = (samples: PenSample[]) => {
+// A straight line through what lies near each place, which counts less the
+// further off it is: its value and slope there. Unlike a mean it keeps the ends
+// as they are.
+const fitNearby = (
+  places: number[],
+  values: number[],
+  reachAt: (index: number) => number,
+  ahead: number
+) =>
+  places.map((place, index) => {
+    const reach = reachAt(index)
+    const until = place + Math.min(ahead, reach)
+    const own = values[index]!
+    let sum = 0
+    let sumX = 0
+    let sumXX = 0
+    let sumY = 0
+    let sumXY = 0
+    let at = index
+    while (at > 0 && places[at - 1]! > place - reach) at -= 1
+    for (; at < places.length && places[at]! <= until; at += 1) {
+      const x = (places[at]! - place) / reach
+      const y = values[at]! - own
+      const near = 1 - x * x
+      const factor = near * near
+      sum += factor
+      sumX += factor * x
+      sumXX += factor * x * x
+      sumY += factor * y
+      sumXY += factor * x * y
+    }
+    const width = sum * sumXX - sumX * sumX
+    const slope = width > 1e-6 ? (sum * sumXY - sumX * sumY) / width : 0
+    return { value: own + (sumY - slope * sumX) / sum, slope: slope / reach }
+  })
+
+const listLengths = (points: PenSample[]) => {
   const lengths = [0]
-  for (let index = 1; index < samples.length; index += 1) {
+  for (let index = 1; index < points.length; index += 1) {
     lengths.push(
-      lengths[index - 1]! + distance(samples[index - 1]!, samples[index]!)
+      lengths[index - 1]! + distance(points[index - 1]!, points[index]!)
     )
   }
-  const speedBetween = (from: number, to: number) => {
-    const time = samples[to]!.time - samples[from]!.time
-    return time > 0 ? (lengths[to]! - lengths[from]!) / time : null
+  return lengths
+}
+
+// A rest says nothing of how fast the hand moves otherwise.
+const listMovingTimes = (points: PenSample[]) => {
+  const times = [0]
+  for (let index = 1; index < points.length; index += 1) {
+    const step = points[index]!.time - points[index - 1]!.time
+    times.push(times[index - 1]! + clamp(step, 0, RESTING[0]))
   }
-  let from = 0
+  return times
+}
+
+// Units per millisecond on the way to each place.
+const listUsualSpeeds = (lengths: number[], times: number[]) =>
+  lengths.map((length, index) => {
+    const time = times[index]!
+    return time > 0 ? length / time : 0
+  })
+
+// How fast the hand is at each place, compared with its usual speed. Only what
+// follows within the weight counts, so that what is drawn stays as it is.
+const compareSpeeds = (
+  lengths: number[],
+  times: number[],
+  usual: number[],
+  weight: number
+) => {
+  const paces = fitNearby(lengths, times, () => weight * 2.5, weight)
   let to = 0
-  const speeds = samples.map(({ time }, index) => {
-    while (samples[from]!.time < time - SPEED_WINDOW) from += 1
+  return paces.map(({ slope }, index) => {
     while (
-      to < samples.length - 1 &&
-      (to < index || samples[to]!.time < time + SPEED_WINDOW)
+      to < lengths.length - 1 &&
+      lengths[to + 1]! <= lengths[index]! + weight
     ) {
       to += 1
     }
-    // Compared with the way until there, so that what is drawn stays as it is.
-    const usual = speedBetween(0, to)
-    const speed = speedBetween(from, to)
-    return usual && speed !== null ? speed / usual : 1
+    return usual[to]! > 0 ? 1 / Math.max(1e-6, slope * usual[to]!) : 1
   })
-  const last = samples.length - 1
-  const lift = samples.findIndex(
-    ({ time }) => time >= samples[last]!.time - LIFT_WINDOW
+}
+
+// From 0 for a hand that rests or creeps to 1 for one that leaves in motion.
+const measureFlick = (
+  points: PenSample[],
+  lengths: number[],
+  usual: number,
+  weight: number
+) => {
+  const times = points.map(({ time }) => time)
+  const last = lengths.length - 1
+  if (usual <= 0) return 0
+  // Over less than this, a slow hand goes only a pixel or two.
+  const way = lengths[last]! - weight * LIFT_WAY
+  let from = Math.max(0, last - 1)
+  while (
+    from > 0 &&
+    (lengths[from]! > way || times[from]! > times[last]! - LIFT_TIME)
+  ) {
+    from -= 1
+  }
+  const speed =
+    (lengths[last]! - lengths[from]!) / Math.max(1, times[last]! - times[from]!)
+  const rest = times[last]! - times[Math.max(0, last - 1)]!
+  return (
+    smoothStep(0.3, 0.8, speed / usual) *
+    smoothStep(...CREEPING, speed / weight) *
+    (1 - smoothStep(...RESTING, rest))
   )
-  const usual = speedBetween(0, last)
-  const atEnd = speedBetween(Math.min(lift, Math.max(0, last - 1)), last)
-  return { lengths, speeds, liftSpeed: usual ? (atEnd ?? 0) / usual : 0 }
 }
 
 // How a brush would press: it sets down, runs thinner where it is fast, and
 // ends in a point when it leaves the paper in motion or in a rest when it stops.
-const simulate = (samples: PenSample[], weight: number) => {
-  const { lengths, speeds, liftSpeed } = measureSpeeds(samples)
+const simulate = (points: PenSample[], weight: number, isLifted: boolean) => {
+  const lengths = listLengths(points)
+  const times = listMovingTimes(points)
+  const usual = listUsualSpeeds(lengths, times)
+  const speeds = compareSpeeds(lengths, times, usual, weight)
+  const flick = measureFlick(points, lengths, usual.at(-1)!, weight)
   const total = lengths.at(-1)!
-  const flick = smoothStep(0.3, 0.8, liftSpeed)
-  const taper = Math.min(total * 0.45, weight * (1 + 1.6 * flick)) || 1
+  // Until the pen is lifted, the point stays short and leaves the rest alone.
+  const point = isLifted ? 1 + 1.6 * flick : 1
+  const taper = Math.min(total * 0.45, weight * point) || 1
   const rest = weight * 0.45
-  return samples.map((_, index) => {
+  return points.map((_, index) => {
     const done = lengths[index]!
     const left = total - done
-    const body = Math.min(
-      SLOWEST_SHARE,
-      Math.max(FASTEST_SHARE, 1 + 0.25 * (1 - speeds[index]!))
-    )
+    // Next to the pen there is too little to judge the speed by.
+    const known = Math.min(1, 0.3 + (0.7 * left) / weight)
+    const slower = 0.25 * known * (1 - speeds[index]!)
+    const body = 1 + clamp(slower, FASTEST, SLOWEST)
     const near = done / rest
     const start =
       1 - 0.35 * Math.exp(-2.5 * near) + 0.12 * near * Math.exp(1 - near)
     const off = left / rest
     const stop = 1 + 0.07 * Math.exp(-off * off)
     const ahead = Math.min(1, left / taper)
-    const point = TIP + (1 - TIP) * ahead * (2 - ahead)
-    return body * start * (stop + (point - stop) * flick)
+    const pointed = TIP + (1 - TIP) * ahead * (2 - ahead)
+    return body * start * (stop + (pointed - stop) * flick)
   })
 }
 
-// How wide the stroke is at every sample, as a share of its weight.
+// What a device tells of the pressure trembles even when the hand does not.
+const calmPressures = (points: PenSample[], weight: number) => {
+  const lengths = listLengths(points)
+  const usual = listUsualSpeeds(lengths, listMovingTimes(points))
+  return fitNearby(
+    lengths,
+    points.map(({ pressure }) => pressure),
+    // A quick pen tells its pressure at few places.
+    (index) => clamp(usual[index]! * CALM_TIME, weight * 0.5, weight),
+    weight
+  ).map(({ value }) => Math.max(0, value))
+}
+
+// How wide the stroke is at every place, as a share of its weight.
 export const listShares = (
-  samples: PenSample[],
+  points: PenSample[],
   source: 'even' | 'pen' | 'simulated',
-  weight: number
+  weight: number,
+  isLifted = true
 ): number[] => {
-  if (source === 'even' || samples.length === 0) return samples.map(() => 1)
+  if (source === 'even' || points.length === 0) return points.map(() => 1)
   return source === 'pen'
-    ? samples.map(({ pressure }) => shareOfPressure(pressure))
-    : simulate(samples, weight)
+    ? calmPressures(points, weight).map(shareOfPressure)
+    : simulate(points, weight, isLifted)
 }

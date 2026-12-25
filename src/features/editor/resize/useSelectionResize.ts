@@ -4,6 +4,10 @@ import {
   getAllNodes,
   type NodePositionUpdate,
 } from '@/features/common/transform/utils/transformGeometry'
+import {
+  carryHandles,
+  listAttachedHandleKeys,
+} from '@/features/editor/shapeKeeping/movingNodes'
 import { showResizeNote } from '@/features/editor/resize/showResizeNote'
 import {
   findSelectedPart,
@@ -31,19 +35,27 @@ export const useSelectionResize = (
       // A double-click selects only the points of a contour.
       movingNodes: paths.flatMap((path) => {
         const nodes = getAllNodes([path])
-        return isWholeContour(path, selected)
-          ? nodes
-          : nodes.filter(({ pathId, nodeId }) =>
-              selected.has(`${pathId}:${nodeId}`)
-            )
+        if (isWholeContour(path, selected)) return nodes
+        const attached = new Set(listAttachedHandleKeys(path, selected))
+        return nodes.filter(({ pathId, nodeId }) => {
+          const key = `${pathId}:${nodeId}`
+          return selected.has(key) || attached.has(key)
+        })
       }),
     }
   }, [glyph, selectedNodeIds])
 
+  const carry = (updates: NodePositionUpdate[]) =>
+    carryHandles(
+      glyph ? activeLayer(glyph).paths : [],
+      new Set(selectedNodeIds),
+      updates
+    )
+
   // Takes the plain updates, one for each moving node.
   const resizeSelection = (updates: NodePositionUpdate[]) => {
     if (!getKeepsStrokeWeight() || part.blocker || part.paths.length === 0) {
-      onMove(updates)
+      onMove(carry(updates))
       return
     }
     const { paths, note } = resizePart(
@@ -55,7 +67,7 @@ export const useSelectionResize = (
     )
     const resized = new Set(paths.map(({ id }) => id))
     onMove([
-      ...updates.filter(({ pathId }) => !resized.has(pathId)),
+      ...carry(updates).filter(({ pathId }) => !resized.has(pathId)),
       ...getAllNodes(paths).map(({ pathId, nodeId, x, y }) => ({
         pathId,
         nodeId,
@@ -65,5 +77,5 @@ export const useSelectionResize = (
     showResizeNote(note)
   }
 
-  return { part, movingNodes, resizeSelection }
+  return { part, movingNodes, resizeSelection, carry }
 }

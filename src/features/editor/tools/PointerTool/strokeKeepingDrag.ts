@@ -121,6 +121,10 @@ export class StrokeKeepingDrag {
     this.write()
   }
 
+  stop() {
+    clearTimeout(this.timer)
+  }
+
   finish() {
     clearTimeout(this.timer)
     if (!this.scaling || !this.getPath()) {

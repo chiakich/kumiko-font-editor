@@ -47,12 +47,14 @@ export const useTemplate = ({
   layerId,
   isReadOnly,
   isComparing,
+  isWholePreviewed,
   sceneControllerRef,
 }: {
   glyph: GlyphData | null
   layerId: string | null
   isReadOnly: boolean
   isComparing: boolean
+  isWholePreviewed: boolean
   sceneControllerRef: RefObject<SceneController | null>
 }) => {
   const layer = glyph?.layers?.[layerId ?? ''] ?? null
@@ -114,7 +116,9 @@ export const useTemplate = ({
   useEffect(() => {
     const controller = sceneControllerRef.current
     if (!controller) return
-    controller.sceneModel.template = isShown ? { isFaint: !isEmpty } : undefined
+    controller.sceneModel.template = isShown
+      ? { isFaint: !isEmpty || isWholePreviewed }
+      : undefined
     controller.canvasController.requestUpdate()
-  }, [isEmpty, isShown, sceneControllerRef])
+  }, [isEmpty, isShown, isWholePreviewed, sceneControllerRef])
 }

@@ -74,7 +74,8 @@ export const expandPointIndicesForMove = (
   path: MutablePointPath,
   pointIndices: number[]
 ): number[] => {
-  const expanded = new Set<number>(pointIndices)
+  const moving = new Set(pointIndices)
+  const expanded = new Set(pointIndices)
 
   if (!path.getPoint || !path.contourInfo?.length) {
     return [...expanded]
@@ -86,7 +87,11 @@ export const expandPointIndicesForMove = (
       continue
     }
 
-    for (const attachedIndex of findAttachedHandleIndices(path, index)) {
+    for (const attachedIndex of findAttachedHandleIndices(
+      path,
+      index,
+      (other) => moving.has(other)
+    )) {
       expanded.add(attachedIndex)
     }
   }

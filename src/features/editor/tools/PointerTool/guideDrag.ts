@@ -81,13 +81,30 @@ export const dragGuide = async ({
   const threshold = 3 / canvas.magnification
   const glyphId = model.glyph?.glyphId
   let place: Point | null = null
-  for await (const event of asyncEventIterator(eventStream)) {
-    const point = localPoint(event)
-    if (!place && !BaseTool.shouldInitiateDrag(start, point, threshold))
-      continue
-    place = moveGuide(guide, start, point)
-    model.draggedGuideline = { ...ref, ...place }
+  let isEscaped = false
+  const handleKey = ({ key }: KeyboardEvent) => {
+    if (key !== 'Escape') return
+    isEscaped = true
+    place = null
+    model.draggedGuideline = undefined
     canvas.requestUpdate()
+  }
+  window.addEventListener('keydown', handleKey)
+  try {
+    for await (const event of asyncEventIterator(eventStream)) {
+      const point = localPoint(event)
+      if (
+        isEscaped ||
+        (!place && !BaseTool.shouldInitiateDrag(start, point, threshold))
+      ) {
+        continue
+      }
+      place = moveGuide(guide, start, point)
+      model.draggedGuideline = { ...ref, ...place }
+      canvas.requestUpdate()
+    }
+  } finally {
+    window.removeEventListener('keydown', handleKey)
   }
   model.draggedGuideline = undefined
   if (
