@@ -247,6 +247,11 @@ export const writeGlyphsLayerPlace = (
 ) => {
   const { braceLocation, bracketAxisRules } = layer
   const { axisNames, masterLocation } = context
+  if (context.formatVersion === 2) {
+    target.name = makeG2LayerName(layer.name ?? '', layer, context)
+  }
+  // Projects from before Kumiko read these fields only have them in the source.
+  if (!hasPlace(layer)) return
   const { coordinates, axisRules, ...oldAttributes } = asRecord(
     target.attributes
   )
@@ -260,9 +265,7 @@ export const writeGlyphsLayerPlace = (
   }
   if (readAxisRules(attributes.axisRules, axisNames))
     delete attributes.axisRules
-  if (context.formatVersion === 2) {
-    target.name = makeG2LayerName(layer.name ?? '', layer, context)
-  } else {
+  if (context.formatVersion === 3) {
     if (braceLocation) {
       const location = { ...masterLocation, ...braceLocation }
       attributes.coordinates = [
