@@ -349,13 +349,14 @@ export function usePartForms(
       ? (sources[0] ?? null)
       : (sources.find(({ glyphId }) => glyphId === choice.sourceId) ?? null)
 
+  const isSuggested = choice.form === null && choice.sourceId === null
   useEffect(() => {
     if (!selectedSource) {
       return
     }
-    setPreview({ added: selectedSource.paths, removed })
+    setPreview({ added: selectedSource.paths, removed, isSuggested })
     return () => setPreview(null)
-  }, [removed, selectedSource, setPreview])
+  }, [isSuggested, removed, selectedSource, setPreview])
 
   const drawnForm = swapped?.form ?? slot?.form
   const batchTargets = drawnForm ? donorsByForm.get(drawnForm) : undefined

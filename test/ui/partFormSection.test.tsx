@@ -26,6 +26,7 @@ vi.mock('@/lib/glyph/glyphwikiComposition', async (importOriginal) => {
 })
 
 import type { GlyphData, PathData } from '@/domain'
+import { getShownPartPreview } from '@/features/editor/canvas/workspace/hooks/useCanvasSceneModelSync'
 import { PartFormSection } from '@/features/editor/leftPanel/components/PartFormSection'
 import { rememberPlacedPart } from '@/features/editor/leftPanel/utils/placedParts'
 import { useStore } from '@/store'
@@ -133,6 +134,21 @@ it('suggests the form for the position, previews a swap, then applies it', async
 
   act(() => useStore.temporal.getState().undo())
   expect(pathsOfTarget().map(({ id }) => id)).toEqual(['ren', 'mu'])
+})
+
+it('offers a missing part on the canvas, but not to whoever draws it', async () => {
+  const user = userEvent.setup()
+  setGlyphs([glyph('休', [rect('mu', 290, -40, 910, 805)])])
+  renderWithProviders(<Section />)
+  const preview = () => useStore.getState().partReplacementPreview
+  await waitFor(() => expect(preview()?.added).toHaveLength(1))
+  expect(getShownPartPreview(preview(), 'pointer')).toBe(preview())
+  expect(getShownPartPreview(preview(), 'stroke')).toBeNull()
+  expect(getShownPartPreview(preview(), 'pen')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: '人' }))
+  await waitFor(() => expect(preview()?.isSuggested).toBe(false))
+  expect(getShownPartPreview(preview(), 'pen')).toBe(preview())
 })
 
 it('swaps out exactly the outlines an earlier swap put in', async () => {
